@@ -241,7 +241,7 @@ class ChainTest(unittest.TestCase):
         self.assertLess(ran.index("annotate"), ran.index("select"))
         self.assertLess(ran.index("select"), ran.index("build"))
         self.assertIn("manage", ran)
-        self.assertEqual(NEXT["extract"], ("manage", "annotate"))
+        self.assertEqual(NEXT["extract"], ("manage", "annotate", "study"))
 
     def test_nothing_new_stops_the_chain(self):
         ran: list[str] = []

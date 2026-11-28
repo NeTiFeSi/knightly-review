@@ -71,6 +71,11 @@ CREATE TABLE IF NOT EXISTS candidates (   -- stage 3: positions worth a puzzle, 
   PRIMARY KEY (fen_key, ply, mine)
 );
 CREATE INDEX IF NOT EXISTS candidates_order ON candidates (status, ply, mine, loss);
+CREATE TABLE IF NOT EXISTS guesses (      -- the study stage: positions of other players' games judged for a card
+  key TEXT PRIMARY KEY,      -- the note key (notes.guess_key): player and position
+  status TEXT NOT NULL,      -- made | rejected
+  updated INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS outbox (       -- notes and suspensions waiting to be written into the collection
   seq INTEGER PRIMARY KEY AUTOINCREMENT,
   kind TEXT NOT NULL,        -- note | suspend
@@ -129,6 +134,9 @@ class Cache(Protocol):
     def candidate_keys(self) -> set[tuple[str, int, bool]]: ...
     def set_candidate(self, fen_key: str, ply: int, mine: bool, status: str) -> None: ...
     def clear_candidates(self) -> None: ...
+    def guesses(self) -> dict[str, str]: ...
+    def set_guess(self, key: str, status: str) -> None: ...
+    def clear_guesses(self) -> None: ...
     def outbox_put(self, kind: str, data: Any) -> int: ...
     def outbox(self) -> list[tuple[int, str, Any]]: ...
     def outbox_done(self, seqs: Iterable[int], notes: dict[str, str] | None = None) -> None: ...
@@ -369,6 +377,20 @@ class SqliteCache:
     def clear_candidates(self) -> None:
         with self._conn() as c:
             c.execute("DELETE FROM candidates")
+
+    def guesses(self) -> dict[str, str]:
+        """Guess-the-move positions judged already: note key → made | rejected."""
+        return dict(self._conn().execute("SELECT key, status FROM guesses").fetchall())
+
+    def set_guess(self, key: str, status: str) -> None:
+        with self._conn() as c:
+            c.execute(
+                "INSERT OR REPLACE INTO guesses (key, status, updated) VALUES (?,?,?)", (key, status, int(time.time()))
+            )
+
+    def clear_guesses(self) -> None:
+        with self._conn() as c:
+            c.execute("DELETE FROM guesses")
 
     def outbox_put(self, kind: str, data: Any) -> int:
         with self._conn() as c:

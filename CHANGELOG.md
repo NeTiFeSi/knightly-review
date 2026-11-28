@@ -9,8 +9,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 - **Several accounts, yours or other players'.** The settings now have a table of accounts: any number of Lichess
   and Chess.com usernames, each marked as yours or as another player's (a master, a rival, someone to compare
-  with). Puzzles still come from your games only; other players' games are downloaded and exported, ready for
-  later features. Your old Lichess and Chess.com usernames become accounts of yours.
+  with). Puzzles come from your games; other players' games are downloaded, exported, and become
+  guess-the-move cards (below). Your old Lichess and Chess.com usernames become accounts of yours.
 - **Games from PGN files.** Add PGN files, or folders of them, in the settings. Games where one of your names
   plays become puzzles like your online games; a name listed as another player's is followed too.
 - **PGN export.** Choose an export folder to have every account's games written there as PGN after each update,
@@ -22,6 +22,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
   replace their `knightly::` tags when they are written again (on by default), and suspend the notes this
   version can no longer keep up to date (off by default): notes from versions before puzzle keys, and notes made
   under older rules whose game is no longer among your games. Suspending is part of the update's undo step.
+- **Guess the move, from other players' games.** For each account marked as another player's, positions you
+  also reach (any move order) where they played a good move you never played there become cards: you play
+  their move, then their next ones while they stay good. Any good move counts and the back says which one
+  they played; the card setting **only their move counts** makes it stricter. A few per run, the positions
+  you reach most first (**Other players** page). Tagged `knightly::guess` and `knightly::player::<name>`.
 - **Statistics:** **Tools → Knightly Review → Statistics** shows how the engine judged your moves: inaccuracies,
   mistakes and blunders per 100 moves by month, by phase of the game and by time control; your most played
   openings with your score; results by colour; and how many puzzles are made and waiting. **Save as HTML…**

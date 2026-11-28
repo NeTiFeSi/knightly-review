@@ -26,6 +26,7 @@ SCHEMA: dict[str, tuple] = {
     "gradeFailed": ("num", 1, 4, True),
     "hints": ("bool",),
     "acceptNeutral": ("bool",),
+    "guessOnlyGameMove": ("bool",),
     "timed": ("bool",),
     "timeLimit": ("num", 5, 600, True),
     "timeAffects": ("choice", ("nothing", "fail", "grade")),

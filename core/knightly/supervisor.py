@@ -37,15 +37,15 @@ import traceback
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
-from . import export, http, puzzles, stats
+from . import export, http, notes, puzzles, stats
 from .cache import Cache
-from .config import Config
+from .config import OTHER, Config
 from .engine.analyse import Analyser
 from .engine.broker import BACKFILL, BUILD, CONFIRM, PROCESS, SCAN, Pool
 from .jobs import collection_state
 from .model import NoteSpec
 from .progress import Tracker
-from .stages import extract
+from .stages import extract, study
 from .stages.annotate import Annotator, annotated, positions, scan_from_json, scan_to_json
 from .stages.budget import UNBOUNDED, Budget, Stop
 from .stages.build import Builder
@@ -55,8 +55,8 @@ from .stages.report import Reporter
 
 log = logging.getLogger(__name__)
 
-STAGES = ("extract", "manage", "annotate", "select", "build")
-NEXT = {"extract": ("manage", "annotate"), "annotate": ("select",), "select": ("build",)}
+STAGES = ("extract", "manage", "annotate", "select", "build", "study")
+NEXT = {"extract": ("manage", "annotate", "study"), "annotate": ("select",), "select": ("build",)}
 NOTE, SUSPEND = "note", "suspend"
 IDLE_ENGINE_SECONDS = 60
 TURN_KEY, WANT_KEY = "stages_turn", "stages_wanted"  # kv: who runs the stages; the add-on asking for its turn
@@ -364,6 +364,61 @@ def run_manage(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome:
         return out
 
 
+def run_study(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome:
+    """Guess-the-move cards from other players' games (stages/study.py), up to `study.guess_cards` per run."""
+    cfg, cache = ctx.cfg, ctx.cache
+    if cfg.study.guess_cards <= 0 or not any(a.role == OTHER for a in cfg.extract.accounts):
+        return Outcome(summary="no other players' games to study")
+    fp = cfg.fingerprint("annotate", "study")
+    if cache.get("guesses_settings") != fp:  # what makes a card changed: judge every position again
+        cache.clear_guesses()
+        cache.set("guesses_settings", fp)
+    with ctx.notes_lock:
+        existing, have_collection = ctx.snapshot()
+        if not have_collection:
+            return Outcome(summary="no collection")
+        # Positions on a card already (a puzzle of yours, say) are not made again.
+        claimed = {k for key, pgn in existing.items() if not notes.is_guess_key(key) for k in notes.card_ids(pgn)}
+        judged = cache.guesses()
+        todo = [
+            s
+            for s in study.spots(cfg, cache)
+            if s.key not in existing
+            and s.fen_key not in claimed
+            and judged.get(s.key) != "rejected"  # made: its card was deleted, or never arrived; made again
+        ]
+        if not todo:
+            return Outcome(summary="no new positions to study")
+        budget = Budget(cfg.build.analysis_minutes, cfg.study.guess_cards)
+        out = Outcome()
+        done = 0
+        tracker.stage(
+            "cards", f"Judging {len(todo)} positions of other players' games", total=len(todo), unit="positions"
+        )
+        with ctx.analyser(tracker, BUILD, BUILD) as an:
+            try:
+                for s in todo:
+                    budget.tick()
+                    spec = study.build(s, an, cfg)
+                    if spec is None:
+                        cache.set_guess(s.key, "rejected")
+                    else:
+                        cache.outbox_put(NOTE, spec.to_json())
+                        cache.set_guess(s.key, "made")
+                        out.notes.append(spec)
+                    done += 1
+                    tracker.advance()
+                    if len(out.notes) >= cfg.study.guess_cards:
+                        break
+            except Stop:
+                pass
+        made = len(out.notes)
+        out.progressed = made > 0
+        out.more = done < len(todo)
+        out.summary = f"{made} guess-the-move card{'s' if made != 1 else ''}"
+        return out
+
+
 def _manage_fingerprint(cfg: Config, existing: dict[str, str], games) -> str:
     blob = json.dumps(
         [
@@ -382,6 +437,7 @@ WORKERS: dict[str, Callable[[Context, Tracker, bool], Outcome]] = {
     "annotate": run_annotate,
     "select": run_select,
     "build": run_build,
+    "study": run_study,
 }
 
 
@@ -502,6 +558,8 @@ class Supervisor:
                 self.trigger(name)
         if old.fingerprint("manage", "annotate", "select") != cfg.fingerprint("manage", "annotate", "select"):
             self.trigger("manage")
+        if old.fingerprint("annotate", "study") != cfg.fingerprint("annotate", "study"):
+            self.trigger("study")
 
     def hand_over(self) -> None:
         """Give the turn to the process asking for it: stop what runs now, and run it again once the turn is

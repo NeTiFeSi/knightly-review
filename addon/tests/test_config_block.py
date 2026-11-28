@@ -23,6 +23,7 @@ DEFAULT = {
     "gradeFailed": 1,
     "hints": True,
     "acceptNeutral": False,
+    "guessOnlyGameMove": False,
     "timed": False,
     "timeLimit": 30,
     "timeAffects": "nothing",

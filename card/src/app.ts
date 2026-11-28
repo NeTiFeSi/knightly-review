@@ -237,6 +237,7 @@ export class App {
     if (card.side === 'front') {
       clearResult(this.key);
       this.run = new PuzzleRun(puzzle.position, acceptList(cfg), puzzle.gameMove.hint, cfg.strictMate, cardVisits(this.key));
+      this.run.onlyLine = puzzle.game.headers.get('KRKind') === 'guess' && cfg.guessOnlyGameMove;
     } else {
       this.result = loadResult(this.key);
     }
@@ -818,17 +819,17 @@ export class App {
         if (hint.kind === 'piece') hint.squares.forEach(sq => push({ orig: makeSquare(sq) as Key, brush: 'yellow' }));
       });
     } else if (run && run.failure && node === run.failure.at) {
-      acceptedMoves(node, node === run.start, acceptList(this.cfg), this.cfg.strictMate).forEach(n => push(this.arrow(n, 'green', glyph(n))));
+      acceptedMoves(node, node === run.start, acceptList(this.cfg), this.cfg.strictMate, this.onlyLine()).forEach(n => push(this.arrow(n, 'green', glyph(n))));
       if (this.failMove) push(this.moveArrow(this.failMove, 'red'));
     } else if (!run && node === this.puzzle.position) {
-      const accepted = acceptedMoves(node, true, acceptList(this.cfg), this.cfg.strictMate);
+      const accepted = acceptedMoves(node, true, acceptList(this.cfg), this.cfg.strictMate, this.onlyLine());
       accepted.forEach(n => push(this.arrow(n, 'green', glyph(n))));
       if (!this.gameMoveIsAnswer()) push(this.arrow(this.puzzle.gameMove, 'red', glyph(this.puzzle.gameMove)));
       const mine = this.userFirstMove();
       if (mine && !accepted.concat([this.puzzle.gameMove]).some(n => n.uci === mine.uci))
         push(this.moveArrow(mine.move, 'blue'));
     } else if (!run && this.result && this.result.failAt === node.id && this.result.failAt !== this.puzzle.position.id) {
-      acceptedMoves(node, false, acceptList(this.cfg), this.cfg.strictMate).forEach(n => push(this.arrow(n, 'green', glyph(n))));
+      acceptedMoves(node, false, acceptList(this.cfg), this.cfg.strictMate, this.onlyLine()).forEach(n => push(this.arrow(n, 'green', glyph(n))));
       if (this.result.failUci) push(this.moveArrow(parseUci(this.result.failUci), 'red'));
     }
     if (!shapes.length && !shapesHidden(node, this.view))
@@ -975,7 +976,9 @@ export class App {
       }
     } else line('kr-status-main', toMove + '.');
     this.acceptedLine(line, this.puzzle.position, true);
-    if (!this.gameMoveIsAnswer()) line('kr-status-sub', this.mistakeLabel() + ' ', this.moveBadge(this.puzzle.gameMove));
+    if (this.isGuess()) line('kr-status-sub', this.guessPlayer() + ' played: ', this.moveBadge(this.puzzle.gameMove));
+    else if (!this.gameMoveIsAnswer())
+      line('kr-status-sub', this.mistakeLabel() + ' ', this.moveBadge(this.puzzle.gameMove));
     if (this.puzzle.gameMove.hint) line('kr-status-sub', '💡 Hint: ' + this.puzzle.gameMove.hint);
     if (this.gradePending)
       line('kr-status-sub kr-status-note', 'Marking as ' + this.gradePending.label + '… tap anywhere to cancel.');
@@ -986,6 +989,22 @@ export class App {
    * The tagged move is normally the mistake (played in a game, or the best move that is not good). On a
    * punishment card it is the answer itself: it is no "game move" then, so no red arrow and no "Game:" line.
    */
+  /** A guess-the-move card: the tagged move is another player's move, the answer to guess. */
+  private isGuess(): boolean {
+    return this.puzzle.game.headers.get('KRKind') === 'guess';
+  }
+
+  /** Only the player's own moves count (a guess-the-move card, with that setting). */
+  private onlyLine(): boolean {
+    return this.isGuess() && this.cfg.guessOnlyGameMove;
+  }
+
+  /** The name of the player whose move is guessed: the side to move at the puzzle position. */
+  private guessPlayer(): string {
+    const h = this.puzzle.game.headers;
+    return (this.puzzle.position.turn === 'white' ? h.get('White') : h.get('Black')) || 'They';
+  }
+
   private gameMoveIsAnswer(): boolean {
     return isAccepted(this.puzzle.gameMove.nags, acceptList(this.cfg));
   }
@@ -1000,7 +1019,7 @@ export class App {
     at: KNode,
     first: boolean,
   ): void {
-    const acc = acceptedMoves(at, first, acceptList(this.cfg), this.cfg.strictMate);
+    const acc = acceptedMoves(at, first, acceptList(this.cfg), this.cfg.strictMate, this.onlyLine());
     if (!acc.length) return;
     const parts: (string | Node)[] = ['Best: '];
     acc.forEach((n, i) => {

@@ -397,6 +397,7 @@ class SettingsDialog(QDialog):
         self._page_annotate()
         self._page_candidates()
         self._page_puzzles()
+        self._page_study()
         self._page_notes()
         self.page_list.setCurrentRow(0)
 
@@ -660,6 +661,30 @@ class SettingsDialog(QDialog):
         )
         f.addRow("Time per run:", self.minutes)
 
+    def _page_study(self) -> None:
+        f = self._page(
+            "Other players",
+            "Guess-the-move cards from the games of the accounts marked as another player's (Games page): a "
+            "position you also reach, where they played a good move you never played there. You play their "
+            "move, then their next ones while those stay good. Any good move counts; the back says which one "
+            "they played (on a card, ⚙ → “only their move counts” changes that).",
+        )
+        self.guess_cards = QSpinBox()
+        self.guess_cards.setRange(0, 100)
+        self.guess_cards.setSpecialValueText("none")
+        self.guess_cards.setValue(int(self.cfg.get("guess_cards", 5)))
+        f.addRow("New cards per run:", self.guess_cards)
+        self.guess_line = QSpinBox()
+        self.guess_line.setRange(1, 6)
+        self.guess_line.setValue(int(self.cfg.get("guess_line_moves", 3)))
+        self.guess_line.setToolTip("Their moves you play on one card: the first, and the ones after it.")
+        f.addRow("Their moves per card:", self.guess_line)
+        self.guess_from = QSpinBox()
+        self.guess_from.setRange(0, 60)
+        self.guess_from.setValue(int(self.cfg.get("guess_from_ply", 8)))
+        self.guess_from.setToolTip("Half-moves played before the position: earlier positions are everyone's.")
+        f.addRow("From half-move:", self.guess_from)
+
     def _page_notes(self) -> None:
         f = self._page(
             "Notes in Anki",
@@ -800,6 +825,9 @@ class SettingsDialog(QDialog):
             hash_mb=self.hash.value(),
             deck=self.deck.text().strip() or "Knightly Review",
             max_new_cards=self.max_cards.value(),
+            guess_cards=self.guess_cards.value(),
+            guess_line_moves=self.guess_line.value(),
+            guess_from_ply=self.guess_from.value(),
             analysis_minutes=self.minutes.value(),
             annotate_minutes=self.annotate_minutes.value(),
             keep_annotating=keep,
@@ -840,7 +868,14 @@ class SettingsDialog(QDialog):
 class ProgressWindow(QDialog):
     """One row per stage (its progress and its last result), the engine at work, and a log of everything."""
 
-    ORDER: ClassVar[tuple[str, ...]] = ("build", "manage", "annotate", "select", "extract")  # whose engine to show
+    ORDER: ClassVar[tuple[str, ...]] = (
+        "build",
+        "study",
+        "manage",
+        "annotate",
+        "select",
+        "extract",
+    )  # whose engine to show
 
     def __init__(self, parent: QWidget):
         super().__init__(parent)

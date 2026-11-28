@@ -85,8 +85,18 @@ export function mateMiss(position: KNode, node: KNode, strictMate: boolean): Mat
  * When a move here mates by force, only moves that keep a forced mate count,
  * whatever their NAG (a won position without the mate isn't the answer). With
  * `strictMate`, only the fastest mate does.
+ *
+ * `onlyLine`: only the line's own move counts (a guess-the-move card where only the
+ * player's move does).
  */
-export function acceptedMoves(position: KNode, first: boolean, accept: readonly number[], strictMate = false): KNode[] {
+export function acceptedMoves(
+  position: KNode,
+  first: boolean,
+  accept: readonly number[],
+  strictMate = false,
+  onlyLine = false,
+): KNode[] {
+  if (onlyLine) return position.children.slice(0, 1);
   const byNag = position.children.filter(
     (c, i) => isAccepted(c.nags, accept) || (!first && i === 0 && !isRejected(c.nags, accept)),
   );
@@ -106,6 +116,8 @@ export class PuzzleRun {
   status: 'playing' | 'solved' | 'failed' = 'playing';
   /** Position where the user is to move. */
   cur: KNode;
+  /** Only the line's own moves count (see `acceptedMoves`). */
+  onlyLine = false;
   readonly userColor: Color;
   /** User moves played so far (accepted ones). */
   readonly played: KNode[] = [];
@@ -149,7 +161,7 @@ export class PuzzleRun {
 
   accepted(): KNode[] {
     expandAlias(this.cur);
-    return acceptedMoves(this.cur, this.isFirst, this.accept, this.strictMate);
+    return acceptedMoves(this.cur, this.isFirst, this.accept, this.strictMate, this.onlyLine);
   }
 
   /** Hints available at the current position: text first (puzzle start only), then the piece. */

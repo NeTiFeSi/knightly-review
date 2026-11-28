@@ -113,6 +113,7 @@ Invalid values, unknown keys and a `KR_CONFIG` script that fails to run show a â
 | `autoReplyDelay` | `400` | ms before the opponent's reply. |
 | `showEval` / `evalOnPuzzleFront` | `true` / `false` | Eval bar and numbers; whether to show them at the puzzle position on the front. |
 | `acceptNeutral` | `false` | Also accept moves with no NAG (normal play: losing a little more than a good move, under an inaccuracy). |
+| `guessOnlyGameMove` | `false` | On guess-the-move cards (PGN header `[KRKind "guess"]`), only the move the player played counts, at every turn of the line. Off: any accepted move does, and the back says which one they played. |
 | `timed` | `false` | Timed puzzles: a clock runs on the front while you think (not during the opponent's reply), and the back shows the time taken. |
 | `timeLimit` | `30` | Timed: seconds for the whole puzzle (5â€“600). |
 | `timeAffects` | `'nothing'` | Timed: when time is up, `'nothing'` only shows the time, `'fail'` ends the attempt as failed and shows the answer, `'grade'` lets you finish but a solve over the limit is graded `gradeSlow` (with `afterAnswer: 'grade'`). |

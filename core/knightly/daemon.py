@@ -1,6 +1,6 @@
 """`knightly daemon`: the stages in a process of their own, next to Anki.
 
-It runs extract, annotate, select and build on the add-on's cache, with the add-on's settings (read again when
+It runs extract, annotate, select, build and study on the add-on's cache, with the add-on's settings (read again when
 they change), so puzzles are ready before Anki opens. It has no collection: it knows the notes on cards from
 what the add-on publishes into the cache (`publish_notes`, and at every outbox drain), plus the outbox. Manage,
 which rewrites and suspends notes, runs only in the add-on. Notes go to the outbox, which the add-on writes into
@@ -24,8 +24,14 @@ from .engine.broker import Lease, Pool
 from .progress import Tracker
 from .supervisor import Context, Outcome, Supervisor, Turn
 
-STAGES = ("extract", "annotate", "select", "build")
-LABELS = {"extract": "Games", "annotate": "Annotating", "select": "Candidates", "build": "Puzzles"}
+STAGES = ("extract", "annotate", "select", "build", "study")
+LABELS = {
+    "extract": "Games",
+    "annotate": "Annotating",
+    "select": "Candidates",
+    "build": "Puzzles",
+    "study": "Other players",
+}
 RELOAD_SECONDS = 10
 
 

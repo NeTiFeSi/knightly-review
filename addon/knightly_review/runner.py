@@ -40,7 +40,14 @@ from .vendor.knightly.supervisor import NOTE, STAGES, SUSPEND, Context, Outcome,
 log = logging.getLogger(__name__)
 
 Listener = Callable[[str, int, int, str], None]
-LABELS = {"extract": "Games", "manage": "Notes", "annotate": "Annotating", "select": "Candidates", "build": "Puzzles"}
+LABELS = {
+    "extract": "Games",
+    "manage": "Notes",
+    "annotate": "Annotating",
+    "select": "Candidates",
+    "build": "Puzzles",
+    "study": "Other players",
+}
 DRAIN_MS = 3000
 DRAIN_TRIES = 3  # an outbox item that fails this many times is dropped
 START_DELAY_MS = 20_000  # after the profile opens, so Anki starts at full speed

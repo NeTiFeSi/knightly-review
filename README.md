@@ -119,6 +119,7 @@ These change how a card plays, per device or, with **Save for all devices**, for
 | `afterAnswer` | `flip` | After the puzzle: show the back, stay on the front, or flip and then grade by itself (`grade`: Good if solved, Hard with hints, Again if failed). |
 | `hints` | on | The Hint button: a text hint if the card has one, then the piece to move. |
 | `acceptNeutral` | off | Also accept normal moves: no mark, between a good move and an inaccuracy. |
+| `guessOnlyGameMove` | off | On guess-the-move cards (another player's games), only the move they played counts. |
 | `timed`, `timeLimit`, `timeAffects` | off, 30 s, nothing | A clock while you think. Out of time can do nothing, fail the card, or grade a slow solve lower. |
 | `showEval` | on | The eval bar and numbers. |
 

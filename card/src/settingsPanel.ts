@@ -74,6 +74,12 @@ const GROUPS: Group[] = [
         kind: 'toggle',
         help: 'When there is a forced mate, a move must keep a forced mate either way; with this on, it must also be as fast as the best one.',
       },
+      {
+        key: 'guessOnlyGameMove',
+        label: 'Guess the move: only their move counts',
+        kind: 'toggle',
+        help: "On cards from another player's games, only the move they played is correct. Off: any good move is, and the back says which one they played.",
+      },
       { key: 'hints', label: 'Show the Hint button', kind: 'toggle' },
       { key: 'autoReplyDelay', label: "Opponent's reply delay", kind: 'range', min: 0, max: 2000, step: 100 },
     ],

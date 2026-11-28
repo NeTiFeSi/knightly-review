@@ -27,7 +27,7 @@ from ..config import Config
 from ..follow import follow_puzzle
 from ..model import CardSpec, Choice, Game
 from ..progress import Tracker
-from ..puzzles import Puzzle, parse_key
+from ..puzzles import Puzzle
 from ..select import GOOD, build_card, grade_position
 from .budget import Budget, Stop
 from .build import Builder, _from_a_tree
@@ -81,7 +81,7 @@ class Manager:
     def outdated(self) -> list[str]:
         """The keys of the notes this version can no longer maintain: notes from before puzzle keys, and notes
         still on older rules whose game is gone (all of them when notes are not updated)."""
-        out = [k for k in self.b.existing if parse_key(k) is None]
+        out = [k for k in self.b.existing if k.startswith("legacy:")]
         for key, p in self.old_rules.items():
             if key not in self.b.existing:
                 continue

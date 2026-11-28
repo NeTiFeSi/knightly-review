@@ -150,6 +150,16 @@ class Build:
 
 
 @dataclass
+class Study:
+    """Guess-the-move cards from other players' games (stages/study.py): a position you also reach, where they
+    played a good move other than yours; you play their move, and their next ones while those stay good."""
+
+    guess_cards: int = 5  # new guess-the-move cards per run; 0 = none
+    guess_line_moves: int = 3  # their moves you play on one card (the first one and the ones after it)
+    guess_from_ply: int = 8  # positions from this ply on (half-moves played): earlier ones are everyone's
+
+
+@dataclass
 class Manage:
     """What is done to the notes already in the collection (stages/manage.py)."""
 
@@ -165,6 +175,7 @@ SECTIONS: dict[str, type] = {
     "select": Select,
     "build": Build,
     "manage": Manage,
+    "study": Study,
 }
 SECRETS = {("extract", "lichess_token")}
 # When stages run, not what they produce: left out of the fingerprints too.
@@ -197,6 +208,7 @@ class Config:
     select: Select = field(default_factory=Select)
     build: Build = field(default_factory=Build)
     manage: Manage = field(default_factory=Manage)
+    study: Study = field(default_factory=Study)
 
     @classmethod
     def from_dict(cls, d: dict[str, Any] | None) -> Config:
