@@ -67,7 +67,6 @@ from knightly.select import (
     build_card,
     build_punish,
     grade,
-    line_material,
 )
 from knightly.sources import chesscom, lichess
 
@@ -415,10 +414,10 @@ class ChesscomTest(unittest.TestCase):
 class SelectTest(unittest.TestCase):
     cfg = Config()
 
-    def g(self, moves, legal=20, current=0, **cfg):
+    def g(self, moves, legal=20, current=0, most=None, **cfg):
         """Grade (move, loss, material) triples; returns {move: nag}."""
         c = Config.from_dict(dict(**cfg))
-        return {m.move: m.nag for m in grade([Graded(*t) for t in moves], legal, c, current)}
+        return {m.move: m.nag for m in grade([Graded(*t) for t in moves], legal, c, current, most)}
 
     def test_brilliant_and_singular(self):
         # Only one good move; it gives up 3 points that another (bad) line keeps.
@@ -436,10 +435,17 @@ class SelectTest(unittest.TestCase):
     def test_interesting_and_good(self):
         nags = self.g([("sac", 0, -3), ("safe", 0.8, 0), ("bad", 8, 0)])
         self.assertEqual(nags, {"sac": INTERESTING, "safe": GOOD, "bad": DUBIOUS})
-        # Two good moves that sacrifice the same: neither has a good alternative keeping more material.
+        # Two good moves that sacrifice the same: each is a good sacrifice with another good move beside it.
         self.assertEqual(
-            self.g([("x", 0, -3), ("y", 1, -3), ("greedy", 25, 0)]), {"x": GOOD, "y": GOOD, "greedy": BLUNDER}
+            self.g([("x", 0, -3), ("y", 1, -3), ("greedy", 25, 0)]),
+            {"x": INTERESTING, "y": INTERESTING, "greedy": BLUNDER},
         )
+
+    def test_most_comes_from_every_legal_move(self):
+        # Only the sacrifice was analysed; a move outside the lines keeps the material (`most`), so it is !!.
+        self.assertEqual(self.g([("sac", 0, -3)], most=0), {"sac": BRILLIANT})
+        # Without that move, nothing keeps more: no sacrifice.
+        self.assertEqual(self.g([("sac", 0, -3)], most=-3, current=-3), {"sac": SINGULAR})
 
     def test_bad_move_bands_and_threshold(self):
         nags = self.g([("best", 0, 0), ("a", 5, 0), ("b", 10, 0), ("c", 10.5, 0), ("d", 20, 0), ("e", 21, 0)])
@@ -466,31 +472,6 @@ class SelectTest(unittest.TestCase):
         self.assertEqual(g([("m2", 0, 2), ("won", 0, None)]), {"m2": SINGULAR, "won": DUBIOUS})
         # Being mated isn't a mate to keep: plain WDL grading.
         self.assertEqual(g([("a", 0, -3), ("b", 0, -2)]), {"a": GOOD, "b": GOOD})
-
-    def test_line_material(self):
-        b = chess.Board()
-        # Counted at 4 plies, but Nxf7 is a capture in progress: follow it through Kxf7.
-        self.assertEqual(line_material(b, ["g1f3", "e7e5", "f3e5", "d7d6", "e5f7", "e8f7"], 4), -1)
-        # The recapture finishes the exchange; Nc3 is quiet.
-        self.assertEqual(line_material(b, ["e2e4", "d7d5", "e4d5", "d8d5", "b1c3", "d5a5"], 4), 0)
-        # A short line is continued by the engine when given one.
-        short = chess.Board("4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1")
-        table = {
-            fen_key(chess.Board("4k3/8/8/3P4/8/8/8/4K3 b - - 0 1").fen()): Eval(
-                20, [Line(S(0, 0, 1000, 0), ["e8d7", "e1e2", "d7d6", "e2d3"])]
-            )
-        }
-        self.assertEqual(line_material(short, ["e4d5"], 4, FakeAnalyser(table=table)), 1)
-
-    def test_line_material_in_between_move(self):
-        # Berlin-style 5.Re1 Nd6 6.Nxe5 Nxe5 7.Bf1 Be7 8.Rxe5: Bf1 is an in-between move, Rxe5 is still owed.
-        b = chess.Board("r1bqkb1r/pppp1ppp/2n5/1B2p3/4n3/5N2/PPPP1PPP/RNBQ1RK1 w kq - 0 5")
-        line = ["f1e1", "e4d6", "f3e5", "c6e5", "b5f1", "f8e7", "e1e5", "e8g8"]
-        self.assertEqual(line_material(b, line, 4), 0)
-        # 5.Nxe5 Nxe5 6.d4: nothing to recapture with yet, the knight really is given up for a while.
-        b = chess.Board("r1bqk2r/ppppnppp/2n5/1Bb1p3/4P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 6 5")
-        line = ["f3e5", "c6e5", "d2d4", "c7c6", "b5e2", "c5d6", "d4e5", "d6e5"]
-        self.assertEqual(line_material(b, line, 4), -2)
 
     def test_build_card(self):
         card = build_card(board_at(SCHOLAR_MOVES, 5), 5, "g8f6", FakeAnalyser(), self.cfg)

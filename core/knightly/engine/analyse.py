@@ -25,6 +25,7 @@ from typing import Self
 import chess
 import chess.engine
 
+from .. import material as material_mod
 from ..cache import Cache, fen_key
 from ..config import Config
 from ..http import Cancelled
@@ -273,6 +274,16 @@ class Analyser:
         if board.is_game_over():
             return Eval(depth=99, lines=[Line(terminal(board), [])], source="rules")
         return self.sf.top(board, lines)
+
+    def material(self, board: chess.Board) -> dict[str, int]:
+        """The material engine's value of every legal move of `board` (`material.move_values`), from the cache when
+        it has them."""
+        key = fen_key(board.fen())
+        values = self.cache.get_materials(key, material_mod.VERSION)
+        if values is None:
+            values = material_mod.move_values(board)
+            self.cache.put_materials(key, material_mod.VERSION, values)
+        return values
 
     def cached(self, board: chess.Board) -> Eval | None:
         """The position's search when it is in the cache already (never starts one)."""

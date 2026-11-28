@@ -1,6 +1,6 @@
 // Move-quality NAGs ($1–$6, and $8 singular move) and the accept/reject rules for answers.
 // The generator's meaning: !! the only good move and a sacrifice; □ ($8) the only good move;
-// !? a good sacrifice when another good move keeps more material; ! any other good move;
+// !? a good sacrifice when another move is good too; ! any other good move;
 // ?! / ? / ?? lose 5–10 %, 10–20 %, over 20 % of the expected score;
 // a move between a good one and ?! (about 1–5 %) has no NAG: normal play, not accepted by default.
 

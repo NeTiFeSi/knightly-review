@@ -53,6 +53,12 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Sacrifices are counted by a small material search, not along Stockfish's line.** After a move, the captures
+  and promotions on the board are played out (checks that may follow are not); a move that leaves 2 points of
+  material below the current balance and below the move that keeps the most is a sacrifice. So 1.e4 e5 2.Nf3 f6
+  3.Nxe5 is one, even though Qh5+ wins the material back. Its results are cached. `!?` now means a good
+  sacrifice while another move is good too, and each game's moves are graded from two engine lines instead of
+  three. The `sacrifice_plies` setting is gone.
 - **Settings in pages, one per stage:** Games, Engine, Annotating, Candidates, Puzzles and Notes in Anki, each
   saying what that stage does. New there: which time controls count, rated games only, the scan depth, where an
   inaccuracy starts, and how much a move must lose to become a puzzle.

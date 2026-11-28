@@ -11,11 +11,9 @@ Grading (NAGs) of the candidate moves at a puzzle position:
   accepted answer by default; played at a puzzle position it still makes the puzzle (it lost
   more than `cfg.select.min_loss`).
 - A **sacrifice** gives up material in the short term while an alternative
-  keeps more: `cfg.annotate.sacrifice_plies` plies down the engine's line (followed
-  further while captures or checks are still going on, or a recapture that was
-  available right after a capture is still owed past an in-between move), the side that moved has
-  at least `cfg.annotate.sacrifice_points` of material (1/3/3/5/9) less than it has now,
-  and at least that much less than the analysed alternative that keeps the most.
+  keeps more: once the captures after the move are over (material.py, not Stockfish), the side that moved
+  has at least `cfg.annotate.sacrifice_points` of material (1/3/3/5/9) less than it has now, and at least
+  that much less than the legal move that keeps the most.
 - In a **forced mate** (the best move mates by force), only moves that keep a
   forced mate count as good; a move that gives it up is ?! at best, even when
   the engine still calls the position won. How fast the mate is doesn't matter
@@ -25,7 +23,7 @@ Grading (NAGs) of the candidate moves at a puzzle position:
 |---|---|
 | !! ($3) | the only good move (with more than one legal move), and a sacrifice |
 | □  ($8) | the only good move, not a sacrifice (a "singular move") |
-| !? ($5) | a good move and a sacrifice, while another good move keeps more material |
+| !? ($5) | a good move and a sacrifice, while another move is good too |
 | !  ($1) | any other good move |
 | (none)  | loses more than a good move but less than `cfg.annotate.inaccuracy` (5) points |
 | ?! ($6) | loses `cfg.annotate.inaccuracy` to 10 points |
@@ -45,94 +43,13 @@ import chess
 from . import motifs as motifs_mod
 from .cache import fen_key
 from .config import Config
+from .material import material
 from .model import CardSpec, Choice, Game, Line, NoWdl
 
 NEUTRAL = 0  # no NAG
 GOOD, MISTAKE, BRILLIANT, BLUNDER, INTERESTING, DUBIOUS, SINGULAR = 1, 2, 3, 4, 5, 6, 8
 ACCEPTED = (BRILLIANT, SINGULAR, INTERESTING, GOOD)
 NAG_SYMBOL = {1: "!", 2: "?", 3: "!!", 4: "??", 5: "!?", 6: "?!", 8: "□"}
-
-VALUES = {chess.PAWN: 1, chess.KNIGHT: 3, chess.BISHOP: 3, chess.ROOK: 5, chess.QUEEN: 9}
-EXTRA_PLIES = 6  # how far past `sacrifice_plies` a line is followed to let captures and checks finish
-
-
-def material(board: chess.Board, color: chess.Color) -> int:
-    """Material balance (1/3/3/5/9) from `color`'s side."""
-    return sum(v * (len(board.pieces(pt, color)) - len(board.pieces(pt, not color))) for pt, v in VALUES.items())
-
-
-def _capture_gain(board: chess.Board, sq: chess.Square) -> int | None:
-    """Net material the side to move wins by capturing on `sq` with its cheapest piece, then
-    letting the exchange there run (either side may stop); None when it has no capture there."""
-    caps = [m for m in board.legal_moves if m.to_square == sq and board.is_capture(m)]
-    if not caps:
-        return None
-    m = min(caps, key=lambda c: VALUES.get(board.piece_type_at(c.from_square), 100))  # the king last
-    got = VALUES.get(board.piece_type_at(sq), 0)
-    board.push(m)
-    back = _capture_gain(board, sq)
-    board.pop()
-    return got - max(0, back or 0)
-
-
-def _recapture_owed(board: chess.Board, sq: chess.Square) -> bool:
-    """Right after a capture on `sq`: can the side to move recapture there without losing material?"""
-    gain = _capture_gain(board, sq)
-    return gain is not None and gain >= 0
-
-
-def _settled(
-    board: chess.Board, last: chess.Move, after_board_capture: bool, nxt: chess.Move | None, owed: bool = False
-) -> bool:
-    """No exchange or check in progress: counting material here doesn't cut a trade in half.
-
-    `owed`: a recapture that was available right after the last capture on its square hasn't
-    been played yet (an in-between move came first), so the trade isn't over.
-    """
-    if after_board_capture or owed or last.promotion or board.is_check():
-        return False
-    return nxt is None or not board.is_capture(nxt)
-
-
-def line_material(board: chess.Board, moves: list[str], plies: int, analyser=None) -> int:
-    """Material for the side to move in `board`, after playing `moves` (the candidate move first).
-
-    Counted after `plies` plies, or later while captures or checks are still going
-    on. When the line is too short, the engine continues it (if `analyser` is given).
-    """
-    color = board.turn
-    b = board.copy(stack=False)
-    seq = list(moves)
-    done = 0
-    last: chess.Move | None = None
-    captured = False
-    owed: tuple[chess.Square, chess.Piece | None] | None = None  # square and capturer of a trade still to be finished
-    while done < plies + EXTRA_PLIES and not b.is_game_over():
-        if (
-            done >= len(seq)
-            and analyser is not None
-            and (done < plies or (last and not _settled(b, last, captured, None, owed is not None)))
-        ):
-            ev = analyser.evaluate(b)
-            seq += ev.lines[0].moves if ev.lines else []
-        if done >= len(seq):
-            break
-        mv = chess.Move.from_uci(seq[done])
-        if mv not in b.legal_moves:
-            break
-        if done >= plies and last is not None and _settled(b, last, captured, mv, owed is not None):
-            break
-        captured = b.is_capture(mv)
-        if owed is not None and (captured and mv.to_square == owed[0]):
-            owed = None
-        b.push(mv)
-        last = mv
-        done += 1
-        if owed is not None and b.piece_at(owed[0]) != owed[1]:
-            owed = None  # the capturer left or was taken: nothing left to recapture
-        if captured and owed is None and _recapture_owed(b, mv.to_square):
-            owed = (mv.to_square, b.piece_at(mv.to_square))
-    return material(b, color)
 
 
 @dataclass
@@ -144,15 +61,18 @@ class Graded:
     mate: int | None = None  # forced mate in this many moves, from the mover's side (negative: getting mated)
 
 
-def grade(moves: list[Graded], legal_moves: int, cfg: Config, current: int = 0) -> list[Graded]:
+def grade(
+    moves: list[Graded], legal_moves: int, cfg: Config, current: int = 0, most: int | None = None
+) -> list[Graded]:
     """Set each move's NAG (see the module docstring).
 
     `moves` are the analysed lines of one position; `current` is the material balance
-    there now, from the side to move.
+    there now, from the side to move; `most` the material the legal move that keeps the most keeps
+    (default: the most of `moves`).
     """
     if not moves:
         return moves
-    most = max(m.material for m in moves)
+    most = max(m.material for m in moves) if most is None else most
     mating = any(m.mate is not None and m.mate > 0 for m in moves)
 
     def is_good(m: Graded) -> bool:
@@ -171,7 +91,7 @@ def grade(moves: list[Graded], legal_moves: int, cfg: Config, current: int = 0) 
         sacrifice = m.material <= min(current, most) - cfg.annotate.sacrifice_points
         if len(good) == 1 and legal_moves > 1:
             m.nag = BRILLIANT if sacrifice else SINGULAR
-        elif sacrifice and any(o.material > m.material for o in good if o is not m):
+        elif sacrifice and len(good) > 1:
             m.nag = INTERESTING
         else:
             m.nag = GOOD
@@ -189,7 +109,7 @@ def quick_nag(loss: float, inaccuracy: float) -> int:
     return MISTAKE if loss <= 20 else BLUNDER
 
 
-GAME_LINES = 3  # lines of a cheap grade: enough to tell an only good move (the second line is worse) apart
+GAME_LINES = 2  # lines of a cheap grade: enough to tell an only good move (the second line is worse) apart
 
 
 def game_nags(
@@ -222,20 +142,22 @@ def game_nags(
 
 
 def _graded(board: chess.Board, by_move: dict[str, Line], cfg: Config, analyser) -> list[Graded]:
-    """The moves of `by_move` graded against the best of them. `analyser`: continues lines too short to count
-    material along (None: the lines are taken as they are)."""
+    """The moves of `by_move` graded against the best of them. The material each keeps comes from the material
+    engine (material.py, through `analyser.material`, which caches it), which values every legal move, so a
+    sacrifice is told against all of them."""
     white = board.turn == chess.WHITE
     best = max(l.score.win_pct(white) for l in by_move.values())
+    kept = analyser.material(board)
     graded = [
         Graded(
             m,
             max(0.0, best - l.score.win_pct(white)),
-            line_material(board, l.moves, cfg.annotate.sacrifice_plies, analyser),
+            kept[m],
             mate=None if l.score.mate is None else (l.score.mate if white else -l.score.mate),
         )
         for m, l in by_move.items()
     ]
-    return grade(graded, board.legal_moves.count(), cfg, material(board, board.turn))
+    return grade(graded, board.legal_moves.count(), cfg, material(board, board.turn), max(kept.values()))
 
 
 def grade_position(board: chess.Board, analyser, cfg: Config) -> tuple[list[Graded], dict[str, Line]]:
@@ -249,16 +171,16 @@ def grade_position(board: chess.Board, analyser, cfg: Config) -> tuple[list[Grad
 
 def grade_cheap(board: chess.Board, move: str, analyser, cfg: Config) -> Graded | None:
     """The grade of `move` from a cheap look: the `GAME_LINES` best lines at the scan depth, and the line of
-    `move` itself when it is not among them. The best moves are exact, and every move not listed is worse than
-    the last listed, so it can tell an only good move (□, !!) and the good moves (!?) apart as the full search
-    does, except that a good move beyond the listed ones is not seen."""
+    `move` itself when it is not among them. Every move not listed is worse than the second line, so two lines
+    tell whether `move` is the only good move (□, !!) or one of several (!, !?) as the full search does; the
+    material each move keeps comes from the material engine, which looks at every legal move."""
     by_move = {l.moves[0]: l for l in analyser.top(board, GAME_LINES).lines if l.moves}
     if move not in by_move:
         _, lines = analyser.scan(board, [move])
         if move not in lines:
             return None
         by_move[move] = lines[move]
-    return next((g for g in _graded(board, by_move, cfg, None) if g.move == move), None)
+    return next((g for g in _graded(board, by_move, cfg, analyser) if g.move == move), None)
 
 
 def decided(board: chess.Board, by_move: dict[str, Line]) -> bool | None:

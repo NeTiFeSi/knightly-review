@@ -33,6 +33,12 @@ CREATE TABLE IF NOT EXISTS scans (
   updated INTEGER NOT NULL,
   PRIMARY KEY (fen_key, move)
 );
+CREATE TABLE IF NOT EXISTS materials (  -- the material engine's value of every legal move (material.py)
+  fen_key TEXT PRIMARY KEY,
+  version INTEGER NOT NULL,  -- material.VERSION it was computed with; another version is computed again
+  data TEXT NOT NULL,        -- {uci: material kept}
+  updated INTEGER NOT NULL
+);
 CREATE TABLE IF NOT EXISTS games (
   source TEXT NOT NULL,
   id TEXT NOT NULL,
@@ -117,6 +123,8 @@ class Cache(Protocol):
     def put_eval(self, key: str, effort: int, ev: Eval) -> None: ...
     def get_scan(self, key: str, names: Iterable[str], min_effort: int) -> dict[str, Eval]: ...
     def put_scan(self, key: str, effort: int, found: dict[str, Eval]) -> None: ...
+    def get_materials(self, key: str, version: int) -> dict[str, int] | None: ...
+    def put_materials(self, key: str, version: int, values: dict[str, int]) -> None: ...
     def put_games(self, games: Iterable[Game], user: str = "") -> int: ...
     def games(self, source: str, user: str, since_ts: int = 0) -> list[Game]: ...
     def games_from(self, source: str, since_ts: int = 0) -> list[Game]: ...
@@ -227,6 +235,20 @@ class SqliteCache:
                        WHERE excluded.effort >= scans.effort""",
                     (key, move, effort, json.dumps(ev.to_json()), int(time.time())),
                 )
+
+    # materials: the material engine's values (material.py), computed again when its version changes
+    def get_materials(self, key: str, version: int) -> dict[str, int] | None:
+        row = (
+            self._conn().execute("SELECT data FROM materials WHERE fen_key=? AND version=?", (key, version)).fetchone()
+        )
+        return json.loads(row[0]) if row else None
+
+    def put_materials(self, key: str, version: int, values: dict[str, int]) -> None:
+        with self._conn() as c:
+            c.execute(
+                "INSERT OR REPLACE INTO materials (fen_key, version, data, updated) VALUES (?,?,?,?)",
+                (key, version, json.dumps(values), int(time.time())),
+            )
 
     # games
     def put_games(self, games: Iterable[Game], user: str = "") -> int:

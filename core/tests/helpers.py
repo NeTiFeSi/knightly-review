@@ -8,6 +8,7 @@ from pathlib import Path
 
 import chess
 from knightly.cache import fen_key
+from knightly.material import move_values
 from knightly.model import Eval, Game, Line, Score
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -138,6 +139,9 @@ class FakeAnalyser:
             return Eval(ev.depth, ev.lines[:lines], "fake")
         flat = S(0, 0, 1000, 0)  # a dead draw: every move is as good as the next
         return Eval(10, [Line(flat, [m.uci()]) for m in list(board.legal_moves)[:lines]], "fake")
+
+    def material(self, board) -> dict[str, int]:
+        return move_values(board)
 
     def cached(self, board) -> Eval | None:
         key = fen_key(board.fen())

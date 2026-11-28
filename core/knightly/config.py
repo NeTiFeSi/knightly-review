@@ -112,7 +112,6 @@ class Annotate:
     good_move: float = 1.0  # a "good move" is at most this far below the best move
     inaccuracy: float = 5.0  # a move losing this much or more is an inaccuracy (?!); between "good" and this is normal play: no NAG, no puzzle
     sacrifice_points: int = 2  # material (1/3/3/5/9) given up against the alternative that keeps the most
-    sacrifice_plies: int = 4  # where along the engine's line material is counted (then captures/checks finish)
     # The supervisor's annotate stage: engine time per run, and whether to keep annotating at low priority
     # afterwards, while the app is open, for at most `keep_annotating_hours` (0 = until everything is annotated).
     annotate_minutes: float = 10

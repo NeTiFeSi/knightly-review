@@ -70,7 +70,7 @@ Every move on the back of a card has a grade, the standard chess annotation symb
 |---|---|---|
 | `!!` | brilliant | the only good move, and it sacrifices material |
 | `□` | only move | the only good move, and not a sacrifice |
-| `!?` | interesting | a good move that gives up material while another good move keeps more |
+| `!?` | interesting | a good move that gives up material, while another move is good too |
 | `!` | good | any other good move: within **Good move** (1 % by default) of the best |
 | `?!` | inaccuracy | not a good move; loses 5–10 % (the `inaccuracy` setting is where it starts) |
 | `?` | mistake | loses 10–20 % |
@@ -78,7 +78,7 @@ Every move on the back of a card has a grade, the standard chess annotation symb
 
 - By default, `!!`, `□`, `!` and `!?` are accepted as answers; `?!`, `?` and `??` fail the puzzle. A move that loses a little more than a good move (between **Good move** and `inaccuracy`: 1–5 % by default) gets no mark: normal play, never a puzzle of its own, and not accepted by default (the card says something better was available; turn on `acceptNeutral` to accept it). Change which ones count with `acceptNags` ([card/README.md](card/README.md#settings)).
 - When the best move mates by force, a good move is one that keeps a forced mate, however long. A move that gives the mate up is `?!` at best, even if the engine still calls the position won. Turn on `strictMate` to accept only the fastest mate.
-- A *sacrifice* is a move that, along the engine's line, ends at least 2 points of material (pawn 1, knight and bishop 3, rook 5, queen 9) below the line that keeps the most.
+- A *sacrifice* is a move that, once the captures after it are over, leaves at least 2 points of material (pawn 1, knight and bishop 3, rook 5, queen 9) below what you have now and below the move that keeps the most. A small built-in search counts it (captures and promotions only; checks that may follow are not followed), not Stockfish.
 - The numbers beside moves (`+2.4`, `#3`) are the engine's eval from White's point of view; `#3` is mate in 3.
 
 ## Settings

@@ -28,6 +28,7 @@ cache and outbox (see `daemon.py`). Only one of the two runs the stages at a tim
 | `engine/analyse.py` | Stockfish at fixed depths, always with WDL: a cheap scan (best move and the moves played, fewest lines) and the full search (one line per legal move, MultiPV = every move); both cached per position |
 | `pipeline.py` | The one way puzzles are made: ply by ply, every move of every position at a low depth, the biggest suspected mistakes promoted through 2–3 depth steps to the configured one, then confirmed (`select.build_card`) or ruled out; one note per mistake; similar positions and repeated moves update an existing note instead |
 | `stats.py`, `similar.py`, `puzzles.py` | How often each move was played at a position and ply; "very similar" positions (same side to move, ≤2 squares differ) and the comments they add; the puzzle records kept in the cache (id = position + ply) |
+| `material.py` | Material-only alpha-beta (captures, promotions, check evasions): the material each move keeps, for sacrifices |
 | `select.py` | Win-rate loss (engine WDL); whether a position is a puzzle (`build_card`) and its punishment (`build_punish`); good-move and sacrifice tests, NAGs |
 | `motifs.py`, `cook.py`, `cookutil.py` | Tactical motifs of a puzzle (Lichess puzzle themes: fork, pin, back rank mate, mate in N, …), tagged with lichess-puzzler's `cook.py` (ported, AGPL) from the best move and the engine's line |
 | `phases.py` | Opening, middlegame or endgame: a port of Lichess's game divider (scalachess `Divider`) |
