@@ -25,6 +25,7 @@ from typing import Self
 import chess
 import chess.engine
 
+from .. import locks
 from .. import material as material_mod
 from ..cache import Cache, fen_key
 from ..config import Config
@@ -98,8 +99,19 @@ class Engine:
         priority: int = CONFIRM,
     ) -> list:
         """`lines` lines (of the `root` moves only, when given), streaming progress to the tracker; stops at once
-        on cancel."""
-        with self.pool.acquire(priority, self.cancel) as proc:
+        on cancel. Holds the machine-wide Stockfish lock (locks.py) while it runs, waiting for another process of
+        the user that is searching."""
+
+        def waiting(holder: dict) -> None:
+            who = f"process {holder.get('pid', '?')} ({holder.get('cwd', '?')})"
+            log.info("waiting for Stockfish: %s is using it", who)
+            if self.tracker:
+                self.tracker.message(f"Waiting for Stockfish: {who} is using it", force=True)
+
+        with (
+            locks.hold(locks.STOCKFISH, self.cancel, on_wait=waiting),
+            self.pool.acquire(priority, self.cancel) as proc,
+        ):
             if self.tracker and not self._announced:
                 self._announced = True
                 self.tracker.engine(P_SF, name=self.pool.name, enabled=True)

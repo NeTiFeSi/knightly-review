@@ -17,6 +17,18 @@ node e2e/run.mjs stop
 node e2e/run.mjs deploy --target user                  # dry run of updating YOUR Anki; add --yes to apply
 ```
 
+**Several worktrees at once.** The test Anki and the test phone are shared by every worktree of the repository, so
+each command that drives one first takes (or renews) its lease for this worktree, and refuses while another worktree
+holds it: `anki-test` (60 min, given back by `stop`) and `ankidroid` (30 min, given back by `release --target
+android`). The leases live in the machine-wide lock folder (`$KNIGHTLY_LOCK_DIR`, else
+`$XDG_RUNTIME_DIR/knightly-review/locks`, else `~/.cache/knightly-review/locks`), next to the Stockfish lock of
+`core/knightly/locks.py`.
+
+```sh
+node e2e/run.mjs locks                                 # who holds the test Anki, the phone, Stockfish
+node e2e/run.mjs release --target android              # give the phone back when done
+```
+
 Screenshots go to `e2e/out/<target>/`. The exit code is 1 when a scenario fails. The answers for each card are computed with the card's own PGN and grading code (`oracle.ts`), so the scenarios work on any card in the sample deck.
 
 ## One-time setup

@@ -59,6 +59,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
   3.Nxe5 is one, even though Qh5+ wins the material back. Its results are cached. `!?` now means a good
   sacrifice while another move is good too, and each game's moves are graded from two engine lines instead of
   three. The `sacrifice_plies` setting is gone.
+- **One Stockfish search at a time on the computer.** Stockfish searches from other programs using Knightly Review
+  (another Anki profile, the command line) now wait for each other through a lock that the system frees if a
+  program crashes, instead of competing for the CPU. The progress shows who is using Stockfish.
 - **Settings in pages, one per stage:** Games, Engine, Annotating, Candidates, Puzzles and Notes in Anki, each
   saying what that stage does. New there: which time controls count, rated games only, the scan depth, where an
   inaccuracy starts, and how much a move must lose to become a puzzle.
