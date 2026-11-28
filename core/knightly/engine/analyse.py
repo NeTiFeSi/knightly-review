@@ -24,6 +24,7 @@ from typing import Self
 import chess
 import chess.engine
 
+from .. import locks
 from ..cache import Cache, fen_key
 from ..config import Config
 from ..http import Cancelled
@@ -101,8 +102,19 @@ class Engine:
         self, board: chess.Board, depth: int, lines: int, t0: float, root: list[chess.Move] | None = None
     ) -> list:
         """`lines` lines (of the `root` moves only, when given), streaming progress to the tracker; stops at once
-        on cancel."""
-        with self.proc().analysis(board, chess.engine.Limit(depth=depth), multipv=lines, root_moves=root) as a:
+        on cancel. Holds the machine-wide Stockfish lock (locks.py) while it runs, waiting for another process of
+        the user that is searching."""
+
+        def waiting(holder: dict) -> None:
+            who = f"process {holder.get('pid', '?')} ({holder.get('cwd', '?')})"
+            log.info("waiting for Stockfish: %s is using it", who)
+            if self.tracker:
+                self.tracker.message(f"Waiting for Stockfish: {who} is using it", force=True)
+
+        with (
+            locks.hold(locks.STOCKFISH, self.cancel, on_wait=waiting),
+            self.proc().analysis(board, chess.engine.Limit(depth=depth), multipv=lines, root_moves=root) as a,
+        ):
             for info in a:
                 if self.cancel is not None and self.cancel.is_set():
                     a.stop()
