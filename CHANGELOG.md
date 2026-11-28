@@ -34,6 +34,17 @@ and the project follows [Semantic Versioning](https://semver.org/).
   With **Compare them with you in the statistics** (**Other players** page, off by default), the other
   players' moves are annotated too, after all of yours, and the page compares their rates with yours, overall
   and by phase of the game; the PGN export grades their moves as well.
+- **Clock times:** games now keep how much time each player had left after each move (Lichess, Chess.com and
+  `[%clk]` in PGN files; games stored by earlier versions are downloaded once more for theirs). A puzzle
+  from a move played low on time (under 30 s, or a tenth of the starting time when that is less) is tagged
+  `knightly::clock::low`, Statistics compares your moves low on time with the others, and the PGN export
+  writes the clock (`[%clk]`, `TimeControl`).
+- **Missed mates are always puzzles:** a move that misses a forced mate in 3 or fewer (**Candidates** page;
+  `missed_mate_moves`, 0 = off) becomes a puzzle however little win rate it lost; in a won position a slower
+  win often loses almost none. A move that still mates, only slower, is no miss.
+- **Which answers count, for every device:** the **Puzzles** page sets the grades that count as a correct
+  answer, whether "no grade" moves count too, and whether only the fastest mate counts in a forced mate. They
+  are written into the card templates, so they sync; ⚙ on a card can still change them on one device.
 - **A companion process, `knightly daemon`,** to fetch games, annotate them and make puzzles while Anki is
   closed: `python -m knightly daemon --addon <your addons21 folder>/<Knightly Review's folder>`. It uses the
   add-on's settings (read again when they change), cache and Lichess login, and puts the notes it makes where

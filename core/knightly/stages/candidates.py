@@ -55,19 +55,25 @@ class Selector:
             out.append(u)
         return out
 
+    def _missed(self, u: Unit) -> set[str]:
+        return u.missed_mates(self.cfg.select.missed_mate_moves)
+
     def rank(self, units: list[Unit], ply: int) -> list[Unit]:
-        """The candidates among the scanned positions, biggest loss first."""
+        """The candidates among the scanned positions: missed mates (`select.missed_mate_moves`) first, then the
+        biggest loss first."""
         floor = self.floor(ply)
-        return sorted((u for u in units if u.loss() > floor), key=lambda u: -u.loss())
+        found = [(u, bool(self._missed(u))) for u in units]
+        return [
+            u
+            for u, m in sorted(
+                ((u, m) for u, m in found if m or u.loss() > floor), key=lambda x: (not x[1], -x[0].loss())
+            )
+        ]
 
     def tries(self, u: Unit, ply: int) -> list[tuple[str, float]]:
         """The moves of a candidate to try at full strength, worst first: at most CONFIRM_TRIES, all above the
-        floor."""
+        floor or missing a mate."""
         floor = self.floor(ply)
-        worst = sorted(u.losses().items(), key=lambda kv: -kv[1])[:CONFIRM_TRIES]
-        out = []
-        for move, loss in worst:
-            if loss <= floor:
-                break
-            out.append((move, loss))
-        return out
+        missed = self._missed(u)
+        worst = sorted(u.losses().items(), key=lambda kv: (kv[0] not in missed, -kv[1]))
+        return [(move, loss) for move, loss in worst if move in missed or loss > floor][:CONFIRM_TRIES]

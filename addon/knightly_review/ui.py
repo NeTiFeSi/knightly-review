@@ -43,7 +43,7 @@ from aqt.qt import (
 )
 from aqt.utils import askUser, showWarning, tooltip
 
-from . import settings
+from . import collection, settings
 from .runner import LABELS as LABELS_SHORT
 from .runner import updater
 from .vendor.knightly.cache import SqliteCache
@@ -640,6 +640,17 @@ class SettingsDialog(QDialog):
         self.opponent = QCheckBox("Also my opponents' mistakes (played from their side)")
         self.opponent.setChecked(bool(self.cfg.get("include_opponent", False)))
         f.addRow("", self.opponent)
+        self.missed_mate = QSpinBox()
+        self.missed_mate.setRange(0, 10)
+        self.missed_mate.setSpecialValueText("never")
+        self.missed_mate.setPrefix("mate in ")
+        self.missed_mate.setSuffix(" or fewer")
+        self.missed_mate.setValue(int(self.cfg.get("missed_mate_moves", 3)))
+        self.missed_mate.setToolTip(
+            "A missed mate is a puzzle however little win rate it lost: in a won position, a slower win often\n"
+            "loses almost none. A slower mate is no miss."
+        )
+        f.addRow("Always a puzzle when I miss a:", self.missed_mate)
 
     def _page_puzzles(self) -> None:
         f = self._page(
@@ -660,6 +671,71 @@ class SettingsDialog(QDialog):
             "Engine time for confirming puzzles and making their cards, each time it runs.",
         )
         f.addRow("Time per run:", self.minutes)
+        self._answers(f)
+
+    # The grades a card can accept, in the card's own order (card/src/settingsPanel.ts NAG_ORDER).
+    ANSWER_NAGS: ClassVar[tuple[tuple[int, str], ...]] = (
+        (3, "!! brilliant"),
+        (8, "□ only move"),
+        (1, "! good"),
+        (5, "!? interesting"),
+        (6, "?! dubious"),
+        (2, "? mistake"),
+        (4, "?? blunder"),
+    )
+
+    def _answers(self, f: QFormLayout) -> None:
+        """Which answers count, for every device: the card templates' settings (the card's ⚙ can still change
+        them on one device)."""
+        self.answers = collection.answer_settings(mw.col) if mw and mw.col else None
+        box = QGroupBox("Which answers count, on every device")
+        lay = QVBoxLayout(box)
+        grid = QGridLayout()
+        accept = set((self.answers or {}).get("acceptNags", [1, 3, 5, 8]))
+        self.accept_boxes: dict[int, QCheckBox] = {}
+        for i, (nag, label) in enumerate(self.ANSWER_NAGS):
+            cb = QCheckBox(label)
+            cb.setChecked(nag in accept)
+            self.accept_boxes[nag] = cb
+            grid.addWidget(cb, i // 4, i % 4)
+        lay.addWidget(QLabel("Moves graded:"))
+        lay.addLayout(grid)
+        self.accept_neutral = QCheckBox("Also moves a little worse than a good move, but no inaccuracy (no grade)")
+        self.accept_neutral.setChecked(bool((self.answers or {}).get("acceptNeutral", False)))
+        self.strict_mate = QCheckBox("In a forced mate, only the fastest mate")
+        self.strict_mate.setChecked(bool((self.answers or {}).get("strictMate", False)))
+        lay.addWidget(self.accept_neutral)
+        lay.addWidget(self.strict_mate)
+        note = QLabel(
+            "Saved into the card templates, so they sync to your other devices. ⚙ on a card can still change them "
+            "on one device."
+            if self.answers is not None
+            else "Available once Knightly Review's note type is in this profile."
+        )
+        note.setWordWrap(True)
+        note.setStyleSheet("color: gray")
+        lay.addWidget(note)
+        box.setEnabled(self.answers is not None)
+        f.addRow(box)
+
+    def _save_answers(self) -> bool:
+        """Write which answers count into the templates when they changed. False (and a warning) when no grade
+        is chosen."""
+        if self.answers is None or not (mw and mw.col):
+            return True
+        nags = [n for n, _ in self.ANSWER_NAGS if self.accept_boxes[n].isChecked()]
+        if not nags:
+            self._go("Puzzles")
+            showWarning("Choose at least one grade that counts as a correct answer.", parent=self)
+            return False
+        values = {
+            "acceptNags": nags,
+            "acceptNeutral": self.accept_neutral.isChecked(),
+            "strictMate": self.strict_mate.isChecked(),
+        }
+        if values != {k: self.answers.get(k) for k in values}:
+            collection.set_answer_settings(mw.col, values)
+        return True
 
     def _page_study(self) -> None:
         f = self._page(
@@ -800,6 +876,8 @@ class SettingsDialog(QDialog):
             self._go("Games")
             showWarning("Choose at least one time control.", parent=self)
             return
+        if not self._save_answers():
+            return
         keep = self.keep.isChecked()
         if (
             keep
@@ -842,6 +920,7 @@ class SettingsDialog(QDialog):
             keep_annotating_hours=round(self.keep_hours.value(), 1),
             export_annotations=self.export_annotations.isChecked(),
             include_opponent=self.opponent.isChecked(),
+            missed_mate_moves=self.missed_mate.value(),
             update_on_startup=self.on_start.isChecked(),
             update_every_hours=self.every.value(),
             threads=self.threads.value(),

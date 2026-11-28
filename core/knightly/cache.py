@@ -230,16 +230,24 @@ class SqliteCache:
 
     # games
     def put_games(self, games: Iterable[Game], user: str = "") -> int:
-        """Store new games (one already stored is left as it is). `user`: the account they were fetched for;
-        `games` finds each game by either player's name anyway."""
+        """Store new games (one already stored is left as it is, but gets the clock times it lacked). `user`: the
+        account they were fetched for; `games` finds each game by either player's name anyway. Returns how many
+        are new."""
         n = 0
         with self._conn() as c:
             for g in games:
+                data = json.dumps(g.to_json())
                 cur = c.execute(
                     "INSERT OR IGNORE INTO games (source, id, user, end_ts, data) VALUES (?,?,?,?,?)",
-                    (g.source, g.id, user.lower(), g.end_ts, json.dumps(g.to_json())),
+                    (g.source, g.id, user.lower(), g.end_ts, data),
                 )
                 n += cur.rowcount
+                if not cur.rowcount and g.clocks:
+                    c.execute(
+                        "UPDATE games SET data=? WHERE source=? AND id=?"
+                        " AND coalesce(json_array_length(json_extract(data, '$.clocks')), 0) = 0",
+                        (data, g.source, g.id),
+                    )
                 _index_players(c, g.source, g.id, g.white, g.black)
         return n
 

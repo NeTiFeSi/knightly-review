@@ -22,6 +22,7 @@ from typing import Any
 
 from . import export, openings, phases
 from .config import OTHER, Config
+from .model import LOW_TIME_SECONDS
 from .select import BLUNDER, DUBIOUS, MISTAKE
 from .stages import extract
 
@@ -63,6 +64,7 @@ class Stats:
     phases: dict[str, Tally] = field(default_factory=lambda: defaultdict(Tally))
     time_classes: dict[str, Tally] = field(default_factory=lambda: defaultdict(Tally))
     openings: dict[str, Tally] = field(default_factory=lambda: defaultdict(Tally))
+    clock: dict[str, Tally] = field(default_factory=lambda: defaultdict(Tally))  # "ok" / "low" on time (model.py)
     colors: dict[str, list[int]] = field(default_factory=lambda: {"white": [0, 0, 0], "black": [0, 0, 0]})
     notes: int | None = None  # puzzle notes in Anki (None: the add-on hasn't published them)
     waiting: int = 0  # candidates waiting for the build stage
@@ -83,6 +85,7 @@ class Stats:
             "phases": tallies(self.phases),
             "time_classes": tallies(self.time_classes),
             "openings": tallies(self.openings),
+            "clock": tallies(self.clock),
             "colors": self.colors,
             "notes": self.notes,
             "waiting": self.waiting,
@@ -115,6 +118,7 @@ def collect(cfg: Config, cache) -> Stats:
             t.points += result
         division = phases.divide(g.moves)
         seen_phases: set[str] = set()
+        seen_clock: set[str] = set()
         for ply, gr in export.grades_of(g, g.user_is_white, have, cfg.annotate.inaccuracy).items():
             if not gr.mine:
                 continue
@@ -124,6 +128,13 @@ def collect(cfg: Config, cache) -> Stats:
                 st.phases[ph].games += 1
             for t in (*groups, st.phases[ph]):
                 t.add(gr.nag)
+            low = g.low_on_time(ply)
+            if low is not None:
+                k = "low" if low else "ok"
+                if k not in seen_clock:
+                    seen_clock.add(k)
+                    st.clock[k].games += 1
+                st.clock[k].add(gr.nag)
     st.compare = cfg.study.compare_others and any(a.role == OTHER for a in cfg.extract.accounts)
     if st.compare:
         for g in extract.games_of(cfg, cache, role=OTHER, everything=True):  # seen from their side
@@ -374,6 +385,19 @@ def render(st: Stats, theme: str | None = None, generated: float | None = None) 
         _chart("By phase of the game", "Where in the game they happen.", phase_rows, "Phase"),
         _chart("By time control", "How the clock changes them.", tc_rows, "Time control"),
     ]
+    if any(t.moves for t in st.clock.values()):
+        clock_rows = [
+            (k, label, st.clock[k]) for k, label in (("ok", "Enough time"), ("low", "Low on time")) if k in st.clock
+        ]
+        sections.append(
+            _chart(
+                "Low on time",
+                f"Moves played with under {LOW_TIME_SECONDS:g} s left (or a tenth of the starting time, when that is"
+                " less), against the others: games with clock times only.",
+                clock_rows,
+                "Clock",
+            )
+        )
     if st.compare:
         sections.append(_compare(st))
     ops = sorted(((n, o) for n, o in st.openings.items() if o.games), key=lambda x: (-x[1].games, x[0]))[:OPENINGS]

@@ -11,7 +11,7 @@ from typing import Any
 from anki.collection import Collection, OpChanges
 from anki.consts import MODEL_CLOZE
 
-from .config_block import BLOCK_RE
+from .config_block import ANSWER_KEYS, BLOCK_RE, parse_block, rewrite, validate
 from .vendor.knightly import notes as kn
 from .vendor.knightly.model import NoteSpec
 
@@ -46,6 +46,40 @@ def _keep_config(fresh: str, current: str) -> str:
         return fresh
     block = kept.group(0).replace(OLD_DEFAULT_ACCEPT, NEW_DEFAULT_ACCEPT)
     return BLOCK_RE.sub(lambda _m: block, fresh)
+
+
+def answer_settings(col: Collection) -> dict[str, Any] | None:
+    """Which answers count, as the note type's templates say (config_block.ANSWER_KEYS); None without the note
+    type or its config block."""
+    nt = col.models.by_name(MODEL)
+    for tmpl in (nt or {}).get("tmpls", []):
+        for side in ("qfmt", "afmt"):
+            cfg = parse_block(tmpl[side])
+            if cfg is not None:
+                return {k: cfg[k] for k in ANSWER_KEYS if k in cfg}
+    return None
+
+
+def set_answer_settings(col: Collection, values: dict[str, Any]) -> int:
+    """Write which answers count into every config block of the note type, keeping its other settings. Returns
+    how many blocks changed (0 when nothing did, or a block is not valid)."""
+    nt = col.models.by_name(MODEL)
+    if not nt:
+        return 0
+    changed = 0
+    for tmpl in nt["tmpls"]:
+        for side in ("qfmt", "afmt"):
+            cfg = parse_block(tmpl[side])
+            if cfg is None:
+                continue
+            new = {**cfg, **{k: values[k] for k in ANSWER_KEYS if k in values}}
+            if new == cfg or validate(new):
+                continue
+            tmpl[side], n = rewrite(tmpl[side], new)
+            changed += n
+    if changed:
+        col.models.update_dict(nt)
+    return changed
 
 
 def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:

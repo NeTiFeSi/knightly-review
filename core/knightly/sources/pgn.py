@@ -87,6 +87,26 @@ def time_class(tc: str) -> str:
     return "classical"
 
 
+def time_control(tc: str) -> tuple[float, float]:
+    """A PGN TimeControl ("600+5") → (start, increment) in seconds; (0, 0) when none or by move ("1/86400")."""
+    base, _, inc = tc.strip().partition("+")
+    try:
+        return float(base), float(inc or 0)
+    except ValueError:
+        return 0.0, 0.0
+
+
+def clocks(pg: chess.pgn.Game) -> list[float]:
+    """The [%clk] of each mainline move (seconds left after it); empty unless every move has one."""
+    out = []
+    for node in pg.mainline():
+        c = node.clock()
+        if c is None:
+            return []
+        out.append(round(c, 1))
+    return out
+
+
 def parse_game(pg: chess.pgn.Game, fallback_ts: int = 0) -> Game | None:
     h = pg.headers
     if _header(h, "Variant").lower() not in ("", "standard", "chess") or "FEN" in h or pg.errors:
@@ -113,7 +133,13 @@ def parse_game(pg: chess.pgn.Game, fallback_ts: int = 0) -> Game | None:
         white_elo=_header(h, "WhiteElo"),
         black_elo=_header(h, "BlackElo"),
         event=event,
+        clocks=clocks(pg),
+        clock_start=time_control(h.get("TimeControl", ""))[0],
+        clock_increment=time_control(h.get("TimeControl", ""))[1],
     )
+
+
+CLOCKS_KEY = "pgn_clocks"  # set once the files were read again for their clocks (versions before 0.3 left them out)
 
 
 def _file_key(path: Path) -> str:
@@ -136,7 +162,7 @@ def fetch(
         except OSError:
             continue
         sig = [st.st_mtime_ns, st.st_size]
-        if cache.get(_file_key(path)) == sig:
+        if cache.get(_file_key(path)) == sig and cache.get(CLOCKS_KEY):
             continue
         if progress:
             progress(f"PGN: reading {path.name}…")
@@ -156,4 +182,5 @@ def fetch(
                     batch = []
         new += cache.put_games(batch)
         cache.set(_file_key(path), sig)
+    cache.set(CLOCKS_KEY, True)
     return new

@@ -26,6 +26,13 @@ Notes = dict[int, tuple[int, str]]  # ply → (NAG or 0, evaluation after the mo
 SITE_NAMES = {"lichess": "Lichess", "chesscom": "Chess.com", "pgn": "PGN"}
 
 
+def _clk(seconds: float) -> str:
+    s = max(0.0, seconds)
+    h, rest = divmod(s, 3600)
+    m, sec = divmod(rest, 60)
+    return f"{int(h)}:{int(m):02d}:{sec:04.1f}" if sec % 1 else f"{int(h)}:{int(m):02d}:{int(sec):02d}"
+
+
 def game_pgn(g: Game, notes: Notes | None = None) -> str:
     pg = chess.pgn.Game()
     h = pg.headers
@@ -39,6 +46,8 @@ def game_pgn(g: Game, notes: Notes | None = None) -> str:
         h["WhiteElo"] = g.white_elo
     if g.black_elo:
         h["BlackElo"] = g.black_elo
+    if g.clock_start:
+        h["TimeControl"] = f"{g.clock_start:g}+{g.clock_increment:g}"
     node: chess.pgn.GameNode = pg
     board = chess.Board()
     for uci in g.moves:
@@ -49,8 +58,10 @@ def game_pgn(g: Game, notes: Notes | None = None) -> str:
         nag, ev = (notes or {}).get(board.ply(), (0, ""))
         if nag:
             node.nags.add(nag)
-        if ev:
-            node.comment = f"[%eval {ev}]"
+        left = g.clocks[board.ply()] if board.ply() < len(g.clocks) else None
+        node.comment = " ".join(
+            c for c in (f"[%eval {ev}]" if ev else "", f"[%clk {_clk(left)}]" if left is not None else "") if c
+        )
         board.push(mv)
     return str(pg)
 

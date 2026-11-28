@@ -65,6 +65,9 @@ def parse_game(d: dict, user: str) -> Game | None:
         white_elo=str(players.get("white", {}).get("rating", "")),
         black_elo=str(players.get("black", {}).get("rating", "")),
         event=f"{'Rated' if d.get('rated') else 'Casual'} {speed} game",
+        clocks=[c / 100 for c in d.get("clocks") or []],  # centiseconds
+        clock_start=float((d.get("clock") or {}).get("initial", 0)),
+        clock_increment=float((d.get("clock") or {}).get("increment", 0)),
     )
 
 
@@ -87,6 +90,11 @@ def _refetched_key(user: str) -> str:
     """Set once the look-back was fetched again after the fix for games still being played during a fetch
     (earlier versions moved the cursor past them, so they were never stored)."""
     return f"refetched_ongoing:lichess:{user.lower()}"
+
+
+def _clocks_key(user: str) -> str:
+    """Set once the look-back was fetched again for the clock times (versions before 0.3 left them out)."""
+    return f"clocks:lichess:{user.lower()}"
 
 
 def _start_ms(history_days: int) -> int:
@@ -136,15 +144,18 @@ def fetch(
     cursor = int(cache.get(cursor_key, 0))
     filters = _filters(time_classes, rated_only)
     widened = sources.filters_widened(cache, "lichess", user, *filters)
-    if floor is None or start < int(floor) or not cursor or not cache.get(_refetched_key(user)) or widened:
+    again = not cache.get(_refetched_key(user)) or not cache.get(_clocks_key(user))
+    if floor is None or start < int(floor) or not cursor or again or widened:
         cursor = start
         cache.set(cursor_key, cursor)
         cache.set(floor_key, start)
         cache.set(_refetched_key(user), True)
+        cache.set(_clocks_key(user), True)
     sources.mark_filters(cache, "lichess", user, *filters)  # the cursor resumes from here
     params = {
         "since": cursor,
         "moves": "true",
+        "clocks": "true",
         "finished": "true",
         "ongoing": "true",
         "sort": "dateAsc",
@@ -221,7 +232,7 @@ def fetch(
             s,
             f"{API}/api/games/export/_ids",
             data=",".join(ids),
-            params={"moves": "true"},
+            params={"moves": "true", "clocks": "true"},
             headers={"Accept": "application/x-ndjson", "Content-Type": "text/plain"},
             stream=True,
             cancel=cancel,

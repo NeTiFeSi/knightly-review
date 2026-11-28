@@ -133,6 +133,9 @@ class Select:
 
     min_loss: float = 1.0  # a played move must lose more than this to become a puzzle (see `min_loss_at`)
     include_opponent: bool = False  # also make puzzles from the opponent's mistakes (after ours, at each ply)
+    # A missed mate in this many moves or fewer is always a puzzle, however little win rate it lost (in a won
+    # position, a slower win often loses almost none); 0 = off.
+    missed_mate_moves: int = 3
 
     def min_loss_at(self, ply: int) -> float:
         """How much win rate a move played at `ply` (half-moves already played) must lose to become a puzzle.

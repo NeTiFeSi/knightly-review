@@ -211,6 +211,8 @@ def _tags(entries: list[tuple[Game, CardSpec]]) -> list[str]:
         }
         if g.time_class:
             t.add(f"time::{g.time_class}")
+        if g.low_on_time(c.ply):
+            t.add("clock::low")  # played low on time (model.LOW_TIME_SECONDS)
         if c.played.nag in SEVERITY:
             t.add(f"severity::{SEVERITY[c.played.nag]}")
         t |= {f"motif::{m}" for m in c.motifs}

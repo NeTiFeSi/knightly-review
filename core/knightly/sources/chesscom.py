@@ -17,6 +17,7 @@ import chess.pgn
 
 from .. import http, sources
 from ..model import Game
+from .pgn import clocks, time_control
 
 API = "https://api.chess.com/pub"
 TIME_CLASS = {"daily": "correspondence"}
@@ -57,6 +58,9 @@ def parse_game(d: dict, user: str) -> Game | None:
         white_elo=str(d.get("white", {}).get("rating", "")),
         black_elo=str(d.get("black", {}).get("rating", "")),
         event=f"{'Rated' if d.get('rated') else 'Casual'} {tc} game",
+        clocks=clocks(pgn) if tc != "daily" else [],
+        clock_start=time_control(d.get("time_control", ""))[0],
+        clock_increment=time_control(d.get("time_control", ""))[1],
     )
 
 
@@ -96,6 +100,13 @@ def fetch(
         cache.set(done_key, [])
         for url in listed:
             cache.put_http(url, None, None)
+    if not cache.get(f"chesscom_clocks:{u}"):
+        # Versions before 0.3 kept no clock times: the months of the look-back once more, for theirs.
+        done = set()
+        cache.set(done_key, [])
+        for url in all_months:
+            cache.put_http(url, None, None)
+        cache.set(f"chesscom_clocks:{u}", True)
     sources.mark_filters(cache, "chesscom", user, time_classes, rated_only, CLASSES)  # `done` resumes from here
     cur = time.gmtime(now or time.time())
     current = (cur.tm_year, cur.tm_mon)

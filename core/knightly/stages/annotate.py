@@ -51,6 +51,17 @@ class Unit:
         """The loss of the worst move played here."""
         return max(self.losses().values(), default=0.0)
 
+    def missed_mates(self, moves: int) -> set[str]:
+        """The played moves that miss the scan's forced mate in `moves` moves or fewer (keeping no mate)."""
+        if self.scan is None or moves <= 0:
+            return set()
+        best, lines = self.scan
+        sign = 1 if self.board.turn == chess.WHITE else -1
+        mate = best.score.mate
+        if mate is None or not 0 < sign * mate <= moves:
+            return set()
+        return {m for m, line in lines.items() if not (line.score.mate is not None and sign * line.score.mate > 0)}
+
 
 def _line(line: Line) -> dict:
     return {"score": line.score.to_json(), "moves": line.moves}

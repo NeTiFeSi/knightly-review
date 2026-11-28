@@ -329,7 +329,8 @@ def build_card(
         return None
     g_played = next(g for g in graded if g.move == played)
     threshold = cfg.select.min_loss_at(ply) if min_loss is None else min_loss
-    if g_played.loss <= threshold or g_played.nag in ACCEPTED:
+    missed = missed_mate(graded, played, cfg.select.missed_mate_moves)
+    if (g_played.loss <= threshold and missed is None) or g_played.nag in ACCEPTED:
         return None
     played_choice, choices = _choices(graded, by_move, cfg, played)
     assert played_choice is not None
@@ -347,8 +348,11 @@ def build_card(
     )
     best_san = board.san(chess.Move.from_uci(choices[0].move))
     played_san = board.san(chess.Move.from_uci(played))
+    cost = f"missing a mate in {missed}" if missed is not None else f"losing {g_played.loss:.0f}% win rate"
     if opponent:
-        comment = f"{opponent} played {played_san} here, losing {g_played.loss:.0f}% win rate. {best_san} was best."
+        comment = f"{opponent} played {played_san} here, {cost}. {best_san} was best."
+    elif missed is not None:
+        comment = f"{played_san} misses a mate in {missed}. {best_san} was best."
     else:
         comment = f"{played_san} loses {g_played.loss:.0f}% win rate. {best_san} was best."
     return CardSpec(
@@ -362,6 +366,18 @@ def build_card(
         motifs=found,
         mate=choices[0].nag in ACCEPTED and _mates(graded, choices[0].move),
     )
+
+
+def missed_mate(graded: list[Graded], played: str, moves: int) -> int | None:
+    """The mate `played` missed: the fastest forced mate (in `moves` moves or fewer) when `played` keeps no forced
+    mate at all; None otherwise (a slower mate is no miss)."""
+    if moves <= 0:
+        return None
+    best = min((g.mate for g in graded if g.mate is not None and g.mate > 0), default=None)
+    p = next((g for g in graded if g.move == played), None)
+    if best is None or best > moves or p is None or (p.mate is not None and p.mate > 0):
+        return None
+    return best
 
 
 def _mates(graded: list[Graded], move: str) -> bool:

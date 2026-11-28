@@ -69,6 +69,20 @@ class CollectionTest(unittest.TestCase):
         media = pathlib.Path(self.col.media.dir()) / "_knightly.js"
         self.assertEqual(media.read_bytes(), b"// v2")
 
+    def test_answer_settings_are_read_and_written_in_every_block(self):
+        self.assertIsNone(self.kc.answer_settings(self.col))  # no note type yet
+        self.kc.ensure_installed(self.col, self.card_dir)
+        self.assertEqual(
+            self.kc.answer_settings(self.col), {"acceptNags": [1, 3, 5, 8], "acceptNeutral": False, "strictMate": False}
+        )
+        values = {"acceptNags": [3, 8, 1], "acceptNeutral": True, "strictMate": True}
+        self.assertEqual(self.kc.set_answer_settings(self.col, values), 2)  # front and back
+        self.assertEqual(self.kc.answer_settings(self.col), values)
+        t = self.col.models.by_name(self.kc.MODEL)["tmpls"][0]
+        self.assertIn("intro: 'lastMove'", t["afmt"])  # the other settings are kept
+        self.assertEqual(self.kc.set_answer_settings(self.col, values), 0)  # nothing changed
+        self.assertEqual(self.kc.set_answer_settings(self.col, {**values, "acceptNags": "x"}), 0)  # not valid
+
     def test_run_writer_adds_as_it_goes_and_merges_into_one_undo_step(self):
         self.kc.ensure_installed(self.col, self.card_dir)
         w = self.kc.RunWriter(self.col, "Chess::Knightly")
