@@ -5,6 +5,12 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+
+- **One Stockfish search at a time on the computer.** Stockfish searches from other programs using Knightly Review
+  (another Anki profile, the command line) now wait for each other through a lock that the system frees if a
+  program crashes, instead of competing for the CPU. The progress shows who is using Stockfish.
+
 ### Fixed
 
 - **Lichess games that were still being played during an update are no longer lost.** Each update moved past them,
