@@ -27,6 +27,7 @@
   "guess_cards": 5,
   "guess_line_moves": 3,
   "guess_from_ply": 8,
+  "compare_others": false,
   "include_opponent": false,
   "min_loss": 1.0,
   "good_move": 1.0,

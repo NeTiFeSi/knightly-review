@@ -8,10 +8,11 @@ import unittest
 
 import chess.pgn
 from helpers import FakeAnalyser, S, board_at, game_from, scholar_game
-from knightly import notes
+from knightly import dashboard, export, notes
 from knightly.cache import fen_key
 from knightly.config import Config
 from knightly.model import Eval, Line
+from knightly.stages import extract
 from knightly.supervisor import NOTE, Supervisor
 from test_core import CFG, seed
 from test_supervisor import context
@@ -111,3 +112,46 @@ class StudyTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class CompareTest(unittest.TestCase):
+    """study.compare_others: the other players' moves annotated (their own side code), and the dashboard's
+    comparison."""
+
+    def setUp(self):
+        StudyTest.setUp(self)
+
+    def annotate(self, **over):
+        cfg = Config.from_dict({**CFG, **ACCOUNTS, **over})
+        Supervisor(context(self.c, cfg, lambda *a: FakeAnalyser(table=TABLE))).run_stage("annotate")
+        return cfg
+
+    def test_off_by_default(self):
+        cfg = self.annotate()
+        self.assertEqual({side for _, _, side in self.c.annotations()}, {1})
+        self.assertFalse(dashboard.collect(cfg, self.c).compare)
+
+    def test_their_moves_after_yours(self):
+        cfg = self.annotate(compare_others=True)
+        have = self.c.annotations()
+        self.assertEqual({side for _, _, side in have}, {1, 2})
+        # a position both reach is annotated for each side apart: yours are never mixed with theirs
+        both = fen_key(board_at(THEIRS, 3).fen())
+        self.assertIn((both, 3, 1), have)
+        self.assertIn((both, 3, 2), have)
+        self.assertEqual(set(have[(both, 3, 2)][1]["lines"]), {"d7d6"})
+        st = dashboard.collect(cfg, self.c)
+        self.assertTrue(st.compare)
+        self.assertEqual((st.others["Master"].games, st.others["Master"].moves), (1, 4))
+        self.assertEqual(st.total.moves, 3)  # yours as before
+        page = dashboard.render(st)
+        self.assertIn("You and other players", page)
+        self.assertIn("<th>Master</th>", page)
+        # the export grades their moves too
+        (g,) = extract.games_of(cfg, self.c, role="other")
+        self.assertEqual(len(export.grades_of(g, False, have, 5.0, (2, None))), 4)
+
+    def test_waiting_for_their_annotations(self):
+        cfg = Config.from_dict({**CFG, **ACCOUNTS, "compare_others": True})
+        page = dashboard.render(dashboard.collect(cfg, self.c))
+        self.assertIn("Their moves are annotated after all of yours", page)

@@ -684,6 +684,13 @@ class SettingsDialog(QDialog):
         self.guess_from.setValue(int(self.cfg.get("guess_from_ply", 8)))
         self.guess_from.setToolTip("Half-moves played before the position: earlier positions are everyone's.")
         f.addRow("From half-move:", self.guess_from)
+        self.compare_others = QCheckBox("Compare them with you in the statistics")
+        self.compare_others.setToolTip(
+            "Annotate their moves too, once all of yours are (more engine time), so Statistics can show their "
+            "inaccuracies, mistakes and blunders beside yours."
+        )
+        self.compare_others.setChecked(bool(self.cfg.get("compare_others", False)))
+        f.addRow(self.compare_others)
 
     def _page_notes(self) -> None:
         f = self._page(
@@ -828,6 +835,7 @@ class SettingsDialog(QDialog):
             guess_cards=self.guess_cards.value(),
             guess_line_moves=self.guess_line.value(),
             guess_from_ply=self.guess_from.value(),
+            compare_others=self.compare_others.isChecked(),
             analysis_minutes=self.minutes.value(),
             annotate_minutes=self.annotate_minutes.value(),
             keep_annotating=keep,

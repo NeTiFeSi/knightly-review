@@ -54,7 +54,7 @@ CREATE INDEX IF NOT EXISTS game_players_name ON game_players (name, source);
 CREATE TABLE IF NOT EXISTS annotations (  -- stage 2: the scan of a position, from one side (stages/annotate.py)
   fen_key TEXT NOT NULL,
   ply INTEGER NOT NULL,
-  mine INTEGER NOT NULL,     -- 1: the user's moves, 0: the opponents'
+  mine INTEGER NOT NULL,     -- 1: the user's moves, 0: the opponents', 2: other players' (in their games)
   depth INTEGER NOT NULL,
   data TEXT NOT NULL,        -- {"best": line, "lines": {move: line}}
   updated INTEGER NOT NULL,
@@ -127,7 +127,7 @@ class Cache(Protocol):
     def get(self, key: str, default: Any = None) -> Any: ...
     def set(self, key: str, value: Any) -> None: ...
     def claim(self, key: str, owner: str, seconds: float) -> bool: ...
-    def annotations(self) -> dict[tuple[str, int, bool], tuple[int, dict]]: ...
+    def annotations(self) -> dict[tuple[str, int, int], tuple[int, dict]]: ...
     def put_annotation(self, fen_key: str, ply: int, mine: bool, depth: int, data: dict) -> None: ...
     def add_candidates(self, rows: Iterable[tuple[str, int, bool, float, list]]) -> int: ...
     def candidates(self, status: str = "pending") -> list[tuple[str, int, bool, float, list]]: ...
@@ -320,12 +320,13 @@ class SqliteCache:
             c.execute("DELETE FROM kv WHERE key=? AND json_extract(value, '$.owner')=?", (key, owner))
 
     # stage tables (see the stages)
-    def annotations(self) -> dict[tuple[str, int, bool], tuple[int, dict]]:
-        """Every annotated position: (fen key, ply, mine) → (scan depth, data)."""
+    def annotations(self) -> dict[tuple[str, int, int], tuple[int, dict]]:
+        """Every annotated position: (fen key, ply, side) → (scan depth, data). Side: 1 (or True) your moves, 0 (or
+        False) your opponents', 2 other players' (stages/annotate.THEIRS)."""
         rows = self._conn().execute("SELECT fen_key, ply, mine, depth, data FROM annotations").fetchall()
-        return {(k, ply, bool(mine)): (depth, json.loads(d)) for k, ply, mine, depth, d in rows}
+        return {(k, ply, mine): (depth, json.loads(d)) for k, ply, mine, depth, d in rows}
 
-    def put_annotation(self, fen_key: str, ply: int, mine: bool, depth: int, data: dict) -> None:
+    def put_annotation(self, fen_key: str, ply: int, mine: int, depth: int, data: dict) -> None:
         with self._conn() as c:
             c.execute(
                 "INSERT OR REPLACE INTO annotations (fen_key, ply, mine, depth, data, updated) VALUES (?,?,?,?,?,?)",

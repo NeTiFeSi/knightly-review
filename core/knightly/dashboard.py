@@ -6,6 +6,9 @@ line can write it too.
 
 The grades are those of the annotated PGN export (export.grades_of): ?!, ?, ?? from the win rate a move lost.
 Rates are per 100 of your annotated moves, so games that are only partly annotated count for what is.
+
+With `study.compare_others`, the other players' accounts are tallied the same way, from their own games (their
+moves, annotated after yours), for a section comparing them with you.
 """
 
 from __future__ import annotations
@@ -18,12 +21,13 @@ from dataclasses import dataclass, field
 from typing import Any
 
 from . import export, openings, phases
-from .config import Config
+from .config import OTHER, Config
 from .select import BLUNDER, DUBIOUS, MISTAKE
 from .stages import extract
 
 MONTHS = 24  # the months shown, the latest ones
 OPENINGS = 15  # the openings listed, the most played ones
+PLAYERS = 8  # the other players compared with you, the ones with the most annotated moves
 PHASES = (phases.OPENING, phases.MIDDLEGAME, phases.ENDGAME)
 TIME_CLASSES = ("ultraBullet", "bullet", "blitz", "rapid", "classical", "correspondence")
 
@@ -63,6 +67,9 @@ class Stats:
     notes: int | None = None  # puzzle notes in Anki (None: the add-on hasn't published them)
     waiting: int = 0  # candidates waiting for the build stage
     made: int = 0  # candidates that made a puzzle
+    compare: bool = False  # other players are compared with you (study.compare_others)
+    others: dict[str, Tally] = field(default_factory=lambda: defaultdict(Tally))  # player → their games
+    others_phases: dict[str, dict[str, Tally]] = field(default_factory=lambda: defaultdict(lambda: defaultdict(Tally)))
 
     def to_json(self) -> dict[str, Any]:
         def tallies(d: dict[str, Tally]) -> dict[str, Any]:
@@ -80,6 +87,8 @@ class Stats:
             "notes": self.notes,
             "waiting": self.waiting,
             "made": self.made,
+            "others": tallies(self.others),
+            "others_phases": {p: tallies(d) for p, d in self.others_phases.items()},
         }
 
 
@@ -114,6 +123,23 @@ def collect(cfg: Config, cache) -> Stats:
                 seen_phases.add(ph)
                 st.phases[ph].games += 1
             for t in (*groups, st.phases[ph]):
+                t.add(gr.nag)
+    st.compare = cfg.study.compare_others and any(a.role == OTHER for a in cfg.extract.accounts)
+    if st.compare:
+        for g in extract.games_of(cfg, cache, role=OTHER, everything=True):  # seen from their side
+            player = g.white if g.user_is_white else g.black
+            total = st.others[player]
+            total.games += 1
+            total.points += g.user_result()
+            division = phases.divide(g.moves)
+            seen_phases = set()
+            for ply, gr in export.grades_of(g, g.user_is_white, have, cfg.annotate.inaccuracy, (2, None)).items():
+                ph = phases.phase_at(division, ply)
+                t = st.others_phases[player][ph]
+                if ph not in seen_phases:
+                    seen_phases.add(ph)
+                    t.games += 1
+                total.add(gr.nag)
                 t.add(gr.nag)
     published = cache.published_notes()
     st.notes = None if published is None else sum(1 for k in published if not k.startswith("legacy:"))
@@ -191,7 +217,8 @@ def _bars(rows: list[tuple[str, str, Tally]], label_every: int = 1) -> str:
                 out.append(f'<rect class="g-{k}" x="{x0:.1f}" y="{y1:.1f}" width="{bar:.1f}" height="{hgt:.1f}"/>')
             base += v
         if i % label_every == 0 or i == len(rows) - 1:
-            out.append(f'<text class="tick" x="{cx:.1f}" y="{h - 8}" text-anchor="middle">{html.escape(label)}</text>')
+            short = label if len(label) <= 12 else label[:11] + "…"
+            out.append(f'<text class="tick" x="{cx:.1f}" y="{h - 8}" text-anchor="middle">{html.escape(short)}</text>')
         out.append(
             f'<rect class="hit" x="{cx - band / 2:.1f}" y="{top}" width="{band:.1f}" height="{plot_h}"'
             f' data-tip="{html.escape(_tip(label, t))}"/>'
@@ -220,6 +247,34 @@ def _chart(title: str, sub: str, rows: list[tuple[str, str, Tally]], first: str,
     return (
         f'<section><h2>{title}</h2><p class="sub">{sub}</p>{_bars(rows, label_every)}'
         f"{_table([(k, l, t) for k, l, t in rows if t.games], first)}</section>"
+    )
+
+
+def _compare(st: Stats) -> str:
+    """You beside the other players: the bars and table of the totals, and the ? + ?? rate by phase."""
+    title = "You and other players"
+    players = sorted((p for p, t in st.others.items() if t.moves), key=lambda p: (-st.others[p].moves, p))[:PLAYERS]
+    if not players:
+        waiting = "Their moves are annotated after all of yours: none yet." if st.others else "No games of theirs yet."
+        return f'<section><h2>{title}</h2><p class="sub">{waiting}</p></section>'
+    rows = [("you", "You", st.total)] + [(p, p, st.others[p]) for p in players]
+    sub = (
+        "Per 100 annotated moves: yours, and theirs in their own games (the accounts marked as other players'),"
+        " judged the same way."
+    )
+    errors = lambda t: f"{_per100(t, 'mistakes') + _per100(t, 'blunders'):.1f}" if t.moves else "–"
+    head = "".join(f"<th>{html.escape(p)}</th>" for _, p, _ in rows)
+    body = "".join(
+        f"<tr><td>{ph.capitalize()}</td><td>{errors(st.phases.get(ph, Tally()))}</td>"
+        + "".join(f"<td>{errors(st.others_phases.get(p, {}).get(ph, Tally()))}</td>" for p in players)
+        + "</tr>"
+        for ph in PHASES
+    )
+    return (
+        f'<section><h2>{title}</h2><p class="sub">{sub}</p>{_bars(rows)}{_table(rows, "Player")}'
+        "<p class='sub' style='margin-top:12px'>? and ?? per 100 annotated moves, by phase of the game:</p>"
+        f"<div class='scroll'><table><thead><tr><th>Phase</th>{head}</tr></thead><tbody>{body}</tbody></table></div>"
+        "</section>"
     )
 
 
@@ -319,6 +374,8 @@ def render(st: Stats, theme: str | None = None, generated: float | None = None) 
         _chart("By phase of the game", "Where in the game they happen.", phase_rows, "Phase"),
         _chart("By time control", "How the clock changes them.", tc_rows, "Time control"),
     ]
+    if st.compare:
+        sections.append(_compare(st))
     ops = sorted(((n, o) for n, o in st.openings.items() if o.games), key=lambda x: (-x[1].games, x[0]))[:OPENINGS]
     op_rows = "".join(
         f"<tr><td>{html.escape(n)}</td><td>{o.games}</td><td>{_score(o)}</td><td>{o.moves}</td>"

@@ -46,7 +46,7 @@ from .jobs import collection_state
 from .model import NoteSpec
 from .progress import Tracker
 from .stages import extract, study
-from .stages.annotate import Annotator, annotated, positions, scan_from_json, scan_to_json
+from .stages.annotate import THEIRS, Annotator, annotated, positions, scan_from_json, scan_to_json
 from .stages.budget import UNBOUNDED, Budget, Stop
 from .stages.build import Builder
 from .stages.candidates import Ledger, Selector
@@ -179,12 +179,20 @@ def run_annotate(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcom
     depth = cfg.annotate.scan_depth_used()
     have = cache.annotations()
     todo = [
-        (ply, u)
+        (ply, u, int(mine))
         for ply in sorted(by_ply)
         for mine in _sides(cfg)
         for u in positions(by_ply, ply, mine)
         if not annotated(have.get((u.pos.key, ply, mine)), u, depth)
     ]
+    if cfg.study.compare_others and any(a.role == OTHER for a in cfg.extract.accounts):
+        theirs = stats.collect(extract.games_of(cfg, cache, role=OTHER))  # after yours: seen from their side
+        todo += [
+            (ply, u, THEIRS)
+            for ply in sorted(theirs)
+            for u in positions(theirs, ply, True)
+            if not annotated(have.get((u.pos.key, ply, THEIRS)), u, depth)
+        ]
     if not todo:
         return Outcome(summary="every position is annotated")
     prio = BACKFILL if ctx.background else SCAN
@@ -194,10 +202,10 @@ def run_annotate(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcom
     with ctx.analyser(tracker, prio, prio) as an:
         annotator = Annotator(an, cfg, tracker)
         try:
-            for ply, u in todo:
+            for ply, u, code in todo:
                 budget.tick()
                 annotator.scan([u], ply, lambda: None)
-                cache.put_annotation(u.pos.key, ply, u.mine, depth, scan_to_json(u.scan))
+                cache.put_annotation(u.pos.key, ply, code, depth, scan_to_json(u.scan))
                 done += 1
         except Stop:
             pass
@@ -560,6 +568,8 @@ class Supervisor:
             self.trigger("manage")
         if old.fingerprint("annotate", "study") != cfg.fingerprint("annotate", "study"):
             self.trigger("study")
+        if cfg.study.compare_others and not old.study.compare_others:
+            self.trigger("annotate")  # their moves, for the statistics
 
     def hand_over(self) -> None:
         """Give the turn to the process asking for it: stop what runs now, and run it again once the turn is

@@ -5,6 +5,10 @@ Input: the games (stage 1) as positions by ply (`stats.collect`). Output: for ea
 which each played move's loss follows (how far its win rate falls below the best move's, engine WDL); and, for a
 game that gets a puzzle, the grade (NAG) of its other moves and its scores. Searches are saved in the cache, so
 another run, or another stage, gets them for free.
+
+With `study.compare_others`, the moves of other players (accounts marked "other") are annotated too, once all
+of yours are, stored under their own side code (`THEIRS`) so they never mix with yours: the statistics page
+compares them with you.
 """
 
 from __future__ import annotations
@@ -19,6 +23,9 @@ from ..config import Config
 from ..model import Game, Line, Score
 from ..progress import Tracker
 from ..select import game_nags
+
+# The side codes of the annotations table: your moves (also True), your opponents' (also False), other players'.
+MINE, OPPONENTS, THEIRS = 1, 0, 2
 
 
 @dataclass(eq=False)

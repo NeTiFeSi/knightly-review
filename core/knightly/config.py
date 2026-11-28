@@ -157,6 +157,8 @@ class Study:
     guess_cards: int = 5  # new guess-the-move cards per run; 0 = none
     guess_line_moves: int = 3  # their moves you play on one card (the first one and the ones after it)
     guess_from_ply: int = 8  # positions from this ply on (half-moves played): earlier ones are everyone's
+    # Annotate their moves too (after all of yours), for the comparisons on the statistics page.
+    compare_others: bool = False
 
 
 @dataclass
@@ -187,7 +189,7 @@ SCHEDULE = {
     ("annotate", "keep_annotating_hours"),
 }
 # What is written out, not how puzzles are made: left out of the fingerprints as well.
-OUTPUT = {("annotate", "export_annotations")}
+OUTPUT = {("annotate", "export_annotations"), ("study", "compare_others")}
 
 
 def _owner() -> dict[str, str]:

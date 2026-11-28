@@ -65,9 +65,12 @@ class Grade:
     score: Score  # the evaluation after the move
 
 
-def grades_of(g: Game, white: bool, have: dict, inaccuracy: float) -> dict[int, Grade]:
+def grades_of(
+    g: Game, white: bool, have: dict, inaccuracy: float, sides: tuple[int, int | None] = (1, 0)
+) -> dict[int, Grade]:
     """ply → grade of each move of `g` the annotate stage covered, the game followed for the player on White
-    (`white`) or Black. `have`: the annotate stage's table (`cache.annotations()`)."""
+    (`white`) or Black. `have`: the annotate stage's table (`cache.annotations()`). `sides`: the table's side codes
+    of the player's moves and of their opponent's (None: not annotated); (2, None) for another player's game."""
     out: dict[int, Grade] = {}
     board = chess.Board()
     for uci in g.moves:
@@ -75,7 +78,8 @@ def grades_of(g: Game, white: bool, have: dict, inaccuracy: float) -> dict[int, 
         if not board.is_legal(mv):
             break
         turn = board.turn == chess.WHITE
-        row = have.get((fen_key(board.fen()), board.ply(), turn == white))
+        code = sides[0] if turn == white else sides[1]
+        row = have.get((fen_key(board.fen()), board.ply(), code)) if code is not None else None
         line = row[1]["lines"].get(uci) if row else None
         if line is not None:
             score = Score.from_json(line["score"])
@@ -87,9 +91,11 @@ def grades_of(g: Game, white: bool, have: dict, inaccuracy: float) -> dict[int, 
     return out
 
 
-def annotations_of(g: Game, white: bool, have: dict, inaccuracy: float) -> Notes:
+def annotations_of(
+    g: Game, white: bool, have: dict, inaccuracy: float, sides: tuple[int, int | None] = (1, 0)
+) -> Notes:
     """The grade and evaluation of each move of `g` that the annotate stage covered (see `grades_of`)."""
-    return {ply: (gr.nag, gr.score.pgn()) for ply, gr in grades_of(g, white, have, inaccuracy).items()}
+    return {ply: (gr.nag, gr.score.pgn()) for ply, gr in grades_of(g, white, have, inaccuracy, sides).items()}
 
 
 def write(path: Path, games: Iterable[Game], notes: Callable[[Game], Notes | None] = lambda g: None) -> int:
@@ -133,9 +139,10 @@ def export_all(cache, cfg: Config, folder: str | Path) -> dict[str, int]:
 
     def notes(g: Game) -> Notes | None:
         s = side(g, ex) if have else None
-        if s is None or s[1] != ME:  # only your games are annotated
+        if s is None:
             return None
-        return annotations_of(g, s[0], have, cfg.annotate.inaccuracy)
+        sides = (1, 0) if s[1] == ME else (2, None)  # other players': their moves (study.compare_others)
+        return annotations_of(g, s[0], have, cfg.annotate.inaccuracy, sides)
 
     out: dict[str, int] = {}
     for a in ex.accounts:

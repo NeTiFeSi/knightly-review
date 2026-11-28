@@ -31,6 +31,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
   mistakes and blunders per 100 moves by month, by phase of the game and by time control; your most played
   openings with your score; results by colour; and how many puzzles are made and waiting. **Save as HTML…**
   keeps a copy to open in any browser (also `python -m knightly stats --addon <folder>`).
+  With **Compare them with you in the statistics** (**Other players** page, off by default), the other
+  players' moves are annotated too, after all of yours, and the page compares their rates with yours, overall
+  and by phase of the game; the PGN export grades their moves as well.
 - **A companion process, `knightly daemon`,** to fetch games, annotate them and make puzzles while Anki is
   closed: `python -m knightly daemon --addon <your addons21 folder>/<Knightly Review's folder>`. It uses the
   add-on's settings (read again when they change), cache and Lichess login, and puts the notes it makes where
