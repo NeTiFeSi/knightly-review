@@ -321,18 +321,19 @@ export class AndroidTarget {
 
   /**
    * Bring the test app back like a launcher tap: resume where it was. A clone has no `monkey --user`, and its
-   * launcher activity (IntentHandler) opens the deck list on top of the study screen. The new study screen is not
-   * an exported activity either, so `am start` cannot reorder it. What works is moving its whole task to the front
-   * (`am task lock` does that; stopping the lock right away leaves nothing pinned).
+   * launcher intent (MAIN/LAUNCHER on IntentHandler) opens the deck list on top of the study screen. The new study
+   * screen is not an exported activity either, so `am start` cannot target it.
+   *
+   * What works is the intent the study screen's task was started with (`startReview`: IntentHandler, no action or
+   * category) as NEW_TASK | RESET_TASK_IF_NEEDED: Android matches intents without their extras, finds that task and
+   * brings it to the front as it is, on either study screen.
+   *
+   * Not `am task lock` + `am task lock stop`: that is screen pinning, and unpinning locks the phone ("App unpinned")
+   * when the phone asks for its lock before unpinning.
    */
   launch() {
     if (!ANDROID.user) return this.shell(`monkey -p ${ANDROID.pkg} -c android.intent.category.LAUNCHER 1`);
-    const pkg = ANDROID.pkg.replace(/\./g, '\\.');
-    const task = new RegExp(`Task\\{\\w+ #(\\d+) type=standard A=\\d+:${pkg} U=${ANDROID.user} `).exec(this.shell('dumpsys activity activities'));
-    if (task) {
-      this.shell(`am task lock ${task[1]}`);
-      this.shell('am task lock stop');
-    } else this.shell(`am start ${this.userFlag()}-f 0x10200000 -a android.intent.action.MAIN -c android.intent.category.LAUNCHER -n ${ANDROID.pkg}/com.ichi2.anki.IntentHandler`);
+    this.shell(`am start ${this.userFlag()}-f 0x10200000 -n ${ANDROID.pkg}/com.ichi2.anki.IntentHandler`);
   }
 
   side(page) {
