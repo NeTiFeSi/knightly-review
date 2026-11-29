@@ -213,6 +213,13 @@ def run_annotate(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcom
     return out
 
 
+def _close_cache(cache) -> None:
+    """Close the calling thread's connection to `cache`, if it keeps one per thread (SqliteCache)."""
+    close = getattr(cache, "close", None)
+    if close is not None:
+        close()
+
+
 def _unannotated(g: Game, codes: tuple[int, int | None], have: dict) -> int:
     """How many positions of `g` the annotate stage still has to annotate."""
     board, n = chess.Board(), 0
@@ -629,6 +636,12 @@ class Supervisor:
         return any(s.running for s in self.state.values())
 
     def _loop(self, name: str) -> None:
+        try:
+            self._serve(name)
+        finally:
+            _close_cache(self.ctx.cache)  # this thread's connection: an open file can't be removed on Windows
+
+    def _serve(self, name: str) -> None:
         wake = self._wake[name]
         while not self._stopping.is_set():
             wake.wait()
@@ -649,6 +662,12 @@ class Supervisor:
                 self.trigger("annotate")  # keep annotating, at low priority
 
     def _timer(self) -> None:
+        try:
+            self._tick()
+        finally:
+            _close_cache(self.ctx.cache)
+
+    def _tick(self) -> None:
         last = self.clock()
         while not self._stopping.wait(self.tick):
             if self.turn is not None:
