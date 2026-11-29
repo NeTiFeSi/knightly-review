@@ -582,7 +582,7 @@ class SettingsDialog(QDialog):
         self.depth.setToolTip("Positions that may hold a puzzle are searched to this depth, every move scored.")
         f.addRow("Full search depth:", self.depth)
         self.good = self._percent(
-            self.cfg.get("good_move", 1.0),
+            self.cfg.get("good_move", 3.0),
             0.1,
             10,
             "A move this close to the engine's best (in win rate) counts as a correct answer.",
@@ -631,7 +631,7 @@ class SettingsDialog(QDialog):
             "Which mistakes are worth a puzzle: biggest first, ply by ply, once a whole ply is annotated.",
         )
         self.min_loss = self._percent(
-            self.cfg.get("min_loss", 1.0),
+            self.cfg.get("min_loss", 3.0),
             0.1,
             50,
             "A move you played must lose more than this much win rate, against the best move, to become a puzzle.",

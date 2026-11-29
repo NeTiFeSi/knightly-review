@@ -450,11 +450,11 @@ class SelectTest(unittest.TestCase):
     def test_bad_move_bands_and_threshold(self):
         nags = self.g([("best", 0, 0), ("a", 5, 0), ("b", 10, 0), ("c", 10.5, 0), ("d", 20, 0), ("e", 21, 0)])
         self.assertEqual([nags[k] for k in "abcde"], [DUBIOUS, DUBIOUS, MISTAKE, MISTAKE, BLUNDER])
-        self.assertEqual(self.g([("best", 0, 0), ("a", 0.9, 0)])["a"], GOOD)
-        self.assertEqual(self.g([("best", 0, 0), ("a", 1.5, 0)])["a"], NEUTRAL)
+        self.assertEqual(self.g([("best", 0, 0), ("a", 2.9, 0)])["a"], GOOD)  # good_move is 3 by default
+        self.assertEqual(self.g([("best", 0, 0), ("a", 3.5, 0)])["a"], NEUTRAL)
         self.assertEqual(self.g([("best", 0, 0), ("a", 4.9, 0)])["a"], NEUTRAL)
-        self.assertEqual(self.g([("best", 0, 0), ("a", 1.5, 0)], good_move=2.0)["a"], GOOD)
-        self.assertEqual(self.g([("best", 0, 0), ("a", 3, 0)], inaccuracy=2.0)["a"], DUBIOUS)
+        self.assertEqual(self.g([("best", 0, 0), ("a", 3.5, 0)], good_move=4.0)["a"], GOOD)
+        self.assertEqual(self.g([("best", 0, 0), ("a", 4, 0)], inaccuracy=3.5)["a"], DUBIOUS)
 
     def test_forced_mate_needs_a_mating_move(self):
         def g(moves, legal=20):
@@ -482,19 +482,19 @@ class SelectTest(unittest.TestCase):
         self.assertIn("loses 52% win rate", card.comment)
 
     def test_build_card_a_small_loss_still_makes_a_puzzle(self):
-        # The played move loses 2 %: not a good move (more than 1 % worse), so a puzzle; no NAG (normal play).
+        # The played move loses 4 %: not a good move (more than 3 % worse), so a puzzle; no NAG (normal play).
         table = {
             PUZZLE_FEN: Eval(
                 20,
                 [
                     Line(S(-30, 50, 850, 100), ["g7g6"]),
-                    Line(S(-25, 70, 850, 80), ["g8f6"]),
+                    Line(S(-25, 90, 850, 60), ["g8f6"]),
                     Line(S(500, 900, 100, 0), ["a7a6"]),
                 ],
             )
         }
         card = build_card(board_at(SCHOLAR_MOVES, 5), 5, "g8f6", FakeAnalyser(table=table), self.cfg)
-        self.assertEqual((card.played.nag, round(card.loss)), (NEUTRAL, 2))
+        self.assertEqual((card.played.nag, round(card.loss)), (NEUTRAL, 4))
 
     def test_build_card_a_good_move_is_no_puzzle(self):
         table = {PUZZLE_FEN: Eval(20, [Line(S(-30, 50, 850, 100), ["g7g6"]), Line(S(-29, 55, 850, 95), ["g8f6"])])}

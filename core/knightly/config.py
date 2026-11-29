@@ -109,7 +109,7 @@ class Annotate:
 
     sf_depth: int = 13
     scan_depth: int = 10
-    good_move: float = 1.0  # a "good move" is at most this far below the best move
+    good_move: float = 3.0  # a "good move" is at most this far below the best move (Stockfish tells 1 % apart badly)
     inaccuracy: float = 5.0  # a move losing this much or more is an inaccuracy (?!); between "good" and this is normal play: no NAG, no puzzle
     sacrifice_points: int = 2  # material (1/3/3/5/9) given up against the alternative that keeps the most
     # The supervisor's annotate stage: engine time per run, and whether to keep annotating at low priority
@@ -130,7 +130,7 @@ class Annotate:
 class Select:
     """Which annotated mistakes become puzzle candidates."""
 
-    min_loss: float = 1.0  # a played move must lose more than this to become a puzzle (see `min_loss_at`)
+    min_loss: float = 3.0  # a played move must lose more than this to become a puzzle (see `min_loss_at`)
     include_opponent: bool = False  # also make puzzles from the opponent's mistakes (after ours, at each ply)
     # A missed mate in this many moves or fewer is always a puzzle, however little win rate it lost (in a won
     # position, a slower win often loses almost none); 0 = off.

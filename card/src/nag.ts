@@ -2,7 +2,7 @@
 // The generator's meaning: !! the only good move and a sacrifice; □ ($8) the only good move;
 // !? a good sacrifice when another move is good too; ! any other good move;
 // ?! / ? / ?? lose 5–10 %, 10–20 %, over 20 % of the expected score;
-// a move between a good one and ?! (about 1–5 %) has no NAG: normal play, not accepted by default.
+// a move between a good one and ?! (about 3–5 % by default) has no NAG: normal play, not accepted by default.
 
 export interface NagInfo {
   glyph: string;

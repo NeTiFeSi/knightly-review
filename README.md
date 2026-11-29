@@ -71,12 +71,12 @@ Every move on the back of a card has a grade, the standard chess annotation symb
 | `!!` | brilliant | the only good move, and it sacrifices material |
 | `□` | only move | the only good move, and not a sacrifice |
 | `!?` | interesting | a good move that gives up material, while another move is good too |
-| `!` | good | any other good move: within **Good move** (1 % by default) of the best |
+| `!` | good | any other good move: within **Good move** (3 % by default) of the best |
 | `?!` | inaccuracy | not a good move; loses 5–10 % (the `inaccuracy` setting is where it starts) |
 | `?` | mistake | loses 10–20 % |
 | `??` | blunder | loses more than 20 % |
 
-- By default, `!!`, `□`, `!` and `!?` are accepted as answers; `?!`, `?` and `??` fail the puzzle. A move that loses a little more than a good move (between **Good move** and `inaccuracy`: 1–5 % by default) gets no mark: normal play, never a puzzle of its own, and not accepted by default (the card says something better was available; turn on `acceptNeutral` to accept it). Change which ones count with `acceptNags` ([card/README.md](card/README.md#settings)).
+- By default, `!!`, `□`, `!` and `!?` are accepted as answers; `?!`, `?` and `??` fail the puzzle. A move that loses a little more than a good move (between **Good move** and `inaccuracy`: 3–5 % by default) gets no mark: normal play, never a puzzle of its own, and not accepted by default (the card says something better was available; turn on `acceptNeutral` to accept it). Change which ones count with `acceptNags` ([card/README.md](card/README.md#settings)).
 - When the best move mates by force, a good move is one that keeps a forced mate, however long. A move that gives the mate up is `?!` at best, even if the engine still calls the position won. Turn on `strictMate` to accept only the fastest mate.
 - A *sacrifice* is a move that, once the captures after it are over, leaves at least 2 points of material (pawn 1, knight and bishop 3, rook 5, queen 9) below what you have now and below the move that keeps the most. A small built-in search counts it (captures and promotions only; checks that may follow are not followed), not Stockfish.
 - The numbers beside moves (`+2.4`, `#3`) are the engine's eval from White's point of view; `#3` is mate in 3.
@@ -99,9 +99,9 @@ There are two places for settings. **Tools → Knightly Review → Settings…**
 | After the update | stop | **Keep analysing** keeps analysing, ply by ply, in the background, so the next update adds puzzles right away. **Keep adding cards** goes on with no per-update limit. Both run the engine at full load (heat, fan, battery). |
 | Opponents' mistakes | off | Also make cards from your opponents' mistakes, played from their side. |
 | Update when Anki starts / every | on / 6 h | Automatic updates while Anki is open. |
-| Good move: within | 1 % | A move this close to the best (in win rate) counts as a correct answer. |
+| Good move: within | 3 % | A move this close to the best (in win rate) counts as a correct answer. |
 
-Not in the window, but in the add-on's config (**Tools → Add-ons → Knightly Review → Config**): `time_classes` (which time controls to fetch), `rated_only`, and `min_loss` (default 1 %: a move you played must lose more than this, in win rate, to become a puzzle). See [addon/knightly_review/config.md](addon/knightly_review/config.md) for every key.
+Not in the window, but in the add-on's config (**Tools → Add-ons → Knightly Review → Config**): `time_classes` (which time controls to fetch), `rated_only`, and `min_loss` (default 3 %: a move you played must lose more than this, in win rate, to become a puzzle). See [addon/knightly_review/config.md](addon/knightly_review/config.md) for every key.
 
 **How puzzles are made:** one way, ply by ply. For ply 0, 1, 2, … (half-moves played), your positions first and then, with *Opponents' mistakes*, your opponents' (each position once, however many games reached it). Every position first gets a cheap scan (depth 10, one line for the best move, and each move your games played from there searched on its own). Where a move you played looks like it loses more than half of `min_loss` win rate, the position is searched in full, to *Stockfish depth* with one line per legal move so every move has an exact score from the same search, biggest losses first; it becomes a puzzle if the move loses more than `min_loss` and is not a good move. The next ply starts when none is left.
 
@@ -155,7 +155,7 @@ card/      the interactive card (TypeScript), built into one media file
 
 - Games come from the Lichess API (incremental, one request at a time) and the Chess.com archive API (each finished month downloaded once; the current month re-checked with ETags).
 - Stockfish analyses in two steps, both to a fixed depth and always with win/draw/loss output (`UCI_ShowWDL`): a cheap scan of every position (the best move and the moves played, fewest lines possible), then a full search of the suspects with one line per legal move (MultiPV = every move: with one line Stockfish prunes the moves it thinks are worse and only bounds their scores). "Win rate" everywhere means the engine's expected score: wins + draws / 2. Evals are cached in a SQLite file, shared by threads and processes.
-- A move becomes a puzzle when it loses more than `min_loss` (1 %) of win rate against the best move. The engine's WDL treats a position about 2 pawns up or down as already decided, so mistakes there barely register: puzzles come from the moments where the result was still in play. Positions are taken ply by ply, the biggest mistakes first. The full search grades every candidate move (`!!`, `□`, `!?`, `!`, `?!`, `?`, `??`; see [card/README.md](card/README.md)) and gives the accepted alternatives on the back of the card.
+- A move becomes a puzzle when it loses more than `min_loss` (3 %) of win rate against the best move. The engine's WDL treats a position about 2 pawns up or down as already decided, so mistakes there barely register: puzzles come from the moments where the result was still in play. Positions are taken ply by ply, the biggest mistakes first. The full search grades every candidate move (`!!`, `□`, `!?`, `!`, `?!`, `?`, `??`; see [card/README.md](card/README.md)) and gives the accepted alternatives on the back of the card.
 - One note per position where you must find a move (at most two cards: the move, and punishing the mistake). Notes are tagged by phase, site, colour, time control, result, opening and how bad the mistake was (`knightly::…`). Optionally (off by default), your opponents' mistakes become cards too, played from their side.
 - The analysis follows the good moves of both sides, branch by branch, until the game is decided, drawn, a mate is in sight or the good moves stop being clearly better than the rest; every position of yours on the way where the choice matters becomes a note of its own. There is no engine on the card.
 
