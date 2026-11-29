@@ -106,6 +106,25 @@ export function clickText(page, selector, text) {
   );
 }
 
+/**
+ * Like clickText, but with a real mouse event from the browser (Input.dispatchMouseEvent). A script's el.click() is
+ * not a user gesture, and the clipboard refuses it (the copy buttons then say "Copy failed"); a person's tap is one.
+ */
+export async function clickTextTrusted(page, selector, text) {
+  const at = await page.evaluate(
+    (sel, t) => {
+      const el = [...document.querySelectorAll(sel)].find(e => e.textContent.trim() === t);
+      if (!el) throw new Error('no ' + sel + ' "' + t + '"');
+      el.scrollIntoView({ block: 'center' });
+      const r = el.getBoundingClientRect();
+      return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    },
+    selector,
+    text,
+  );
+  await page.mouse.click(at.x, at.y);
+}
+
 /** Tap or click the centre of `square` (e.g. 'e5') on the board. */
 export async function pressSquare(page, square, pointer) {
   const board = await page.$('cg-board');

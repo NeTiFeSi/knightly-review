@@ -8,6 +8,7 @@ from pathlib import Path
 
 import chess
 from knightly.cache import fen_key
+from knightly.material import move_values
 from knightly.model import Eval, Game, Line, Score
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -101,6 +102,7 @@ class FakeAnalyser:
         self.searched: list[str] = []
         self.scanned: list[str] = []
         self.topped: list[str] = []
+        self.annotated: list[str] = []
 
     def __enter__(self):
         return self
@@ -138,6 +140,21 @@ class FakeAnalyser:
             return Eval(ev.depth, ev.lines[:lines], "fake")
         flat = S(0, 0, 1000, 0)  # a dead draw: every move is as good as the next
         return Eval(10, [Line(flat, [m.uci()]) for m in list(board.legal_moves)[:lines]], "fake")
+
+    def annotate(self, board, moves=(), deeper=0) -> dict:
+        """The annotation's search, scripted: every line of the table (so a played move is always among them), or a
+        dead draw where every legal move is as good as the next."""
+        key = fen_key(board.fen())
+        self.annotated.append(key)
+        ev = self.table.get(key)
+        if ev and ev.lines:
+            lines = [Line(l.score, l.moves, ev.depth) for l in ev.lines]
+        else:
+            lines = [Line(S(0, 0, 1000, 0), [m.uci()], 10) for m in board.legal_moves]
+        return {"lines": lines, "depth": min(l.depth for l in lines), "nodes": 0, "why": "stable", "moves": {}}
+
+    def material(self, board) -> dict[str, int]:
+        return move_values(board)
 
     def cached(self, board) -> Eval | None:
         key = fen_key(board.fen())
@@ -255,12 +272,30 @@ class ScriptedAnalyser(FakeAnalyser):
                 e = after
             self.scores.update(positions_scored(g.moves, scores_with(script.get(g.id, {}), len(g.moves))))
 
+    def scan(self, board, moves):
+        """Like the real scan: a line for every move asked about. An unscripted move loses nothing: it gets the
+        best line's score."""
+        best, lines = super().scan(board, moves)
+        for m in moves:
+            lines.setdefault(m, best)
+        return best, lines
+
 
 class FakeAnalysis:
     """python-chess's streaming `analysis()` result, scripted: iterating yields `infos` one by one."""
 
     def __init__(self, infos, on_info=None):
-        self.infos, self.multipv, self.stopped, self.on_info = list(infos), list(infos), False, on_info
+        self.infos, self.stopped, self.on_info = list(infos), False, on_info
+        self.seen: list = []
+
+    @property
+    def multipv(self):
+        """As python-chess: the latest info of each line (`multipv` index, 1 when absent), by index, from the infos
+        streamed so far."""
+        latest: dict = {}
+        for i in self.seen:
+            latest[i.get("multipv", 1)] = i
+        return [latest[k] for k in sorted(latest)]
 
     def __enter__(self):
         return self
@@ -272,6 +307,7 @@ class FakeAnalysis:
         for i in self.infos:
             if self.on_info:
                 self.on_info(i)
+            self.seen.append(i)
             yield i
 
     def stop(self):

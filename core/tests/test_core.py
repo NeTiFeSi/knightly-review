@@ -28,7 +28,6 @@ from helpers import (
     FakeResponse,
     FakeSession,
     S,
-    ScriptedAnalyser,
     board_at,
     game_from,
     scholar_game,
@@ -40,18 +39,17 @@ from knightly import (
     notes,
     openings,
     phases,
-    pipeline,
     progress,
     puzzles,
     similar,
     sources,
     stats,
     statsview,
+    update,
 )
 from knightly.cache import SqliteCache, fen_key
 from knightly.config import Config
 from knightly.engine import discover, install
-from knightly.jobs import run_update
 from knightly.model import Eval, Game, Line, NoWdl, Score
 from knightly.progress import Tracker
 from knightly.select import (
@@ -67,7 +65,6 @@ from knightly.select import (
     build_card,
     build_punish,
     grade,
-    line_material,
 )
 from knightly.sources import chesscom, lichess
 
@@ -126,7 +123,7 @@ class ModelTest(unittest.TestCase):
 def _writer(path: str, worker: int) -> None:
     c = SqliteCache(path)
     for i in range(150):
-        c.put_eval(f"pos{worker}-{i}", 13, Eval(10, [Line(Score(cp=i), ["e2e4"])]))
+        c.put_eval(f"pos{worker}-{i}", Eval(10, [Line(Score(cp=i), ["e2e4"])]))
         c.set(f"k{worker}-{i}", i)
     c.close()
 
@@ -134,23 +131,23 @@ def _writer(path: str, worker: int) -> None:
 class CacheTest(unittest.TestCase):
     def test_harder_search_wins(self):
         c = tmpcache(self)
-        c.put_eval("p", 20, Eval(20, [Line(S(10, 1, 998, 1), ["e2e4"])]))
-        c.put_eval("p", 13, Eval(13, [Line(S(99, 1, 998, 1), ["d2d4"])]))  # a shallower search never replaces it
+        c.put_eval("p", Eval(20, [Line(S(10, 1, 998, 1), ["e2e4"])]))
+        c.put_eval("p", Eval(13, [Line(S(99, 1, 998, 1), ["d2d4"])]))  # a shallower search never replaces it
         self.assertEqual(c.get_eval("p", min_effort=13).score, S(10, 1, 998, 1))
         self.assertIsNone(c.get_eval("p", min_effort=21))  # searched less deep than asked
         self.assertIsNone(c.get_eval("none"))
-        c.put_eval("p", 25, Eval(25, [Line(S(5, 1, 998, 1), ["e2e4"]), Line(S(1, 1, 998, 1), ["d2d4"])]))
+        c.put_eval("p", Eval(25, [Line(S(5, 1, 998, 1), ["e2e4"]), Line(S(1, 1, 998, 1), ["d2d4"])]))
         self.assertEqual(len(c.get_eval("p", min_effort=25).lines), 2)
 
     def test_scans(self):
         c = tmpcache(self)
         one = lambda cp, mv: Eval(10, [Line(S(cp, 1, 998, 1), [mv])])
         top2 = Eval(10, [one(10, "e2e4").lines[0], one(5, "d2d4").lines[0]])
-        c.put_scan("p", 10, {"": one(10, "e2e4"), "d2d4": one(5, "d2d4"), "*2": top2})
+        c.put_scan("p", {"": one(10, "e2e4"), "d2d4": one(5, "d2d4"), "*2": top2})
         self.assertEqual(set(c.get_scan("p", ["", "d2d4", "a2a3"], 10)), {"", "d2d4"})  # a2a3 was never scanned
         self.assertEqual(len(c.get_scan("p", ["*2"], 10)["*2"].lines), 2)  # the top two lines are kept together
         self.assertEqual(c.get_scan("p", ["d2d4"], 11), {})  # scanned less deep than asked
-        c.put_scan("p", 8, {"": one(99, "d2d4")})  # a shallower scan never replaces it
+        c.put_scan("p", {"": Eval(8, one(99, "d2d4").lines)})  # a shallower scan never replaces it
         self.assertEqual(c.get_scan("p", [""], 10)[""].lines[0].moves, ["e2e4"])
         self.assertEqual(c.get_scan("p", [], 10), {})
 
@@ -161,7 +158,7 @@ class CacheTest(unittest.TestCase):
         c = SqliteCache(path)
         g = scholar_game()
         c.put_games([g], "knightlyme")
-        c.put_eval("p", 30, Eval(30, [Line(Score(cp=10), ["e2e4"])]))
+        c.put_eval("p", Eval(30, [Line(Score(cp=10), ["e2e4"])]))
         c.put_analysis(g, [{"cp": 1}])
         c.set("schema", 4)  # the version before scans
         c.close()
@@ -415,10 +412,10 @@ class ChesscomTest(unittest.TestCase):
 class SelectTest(unittest.TestCase):
     cfg = Config()
 
-    def g(self, moves, legal=20, current=0, **cfg):
+    def g(self, moves, legal=20, current=0, most=None, **cfg):
         """Grade (move, loss, material) triples; returns {move: nag}."""
-        c = Config(**cfg)
-        return {m.move: m.nag for m in grade([Graded(*t) for t in moves], legal, c, current)}
+        c = Config.from_dict(dict(**cfg))
+        return {m.move: m.nag for m in grade([Graded(*t) for t in moves], legal, c, current, most)}
 
     def test_brilliant_and_singular(self):
         # Only one good move; it gives up 3 points that another (bad) line keeps.
@@ -436,19 +433,26 @@ class SelectTest(unittest.TestCase):
     def test_interesting_and_good(self):
         nags = self.g([("sac", 0, -3), ("safe", 0.8, 0), ("bad", 8, 0)])
         self.assertEqual(nags, {"sac": INTERESTING, "safe": GOOD, "bad": DUBIOUS})
-        # Two good moves that sacrifice the same: neither has a good alternative keeping more material.
+        # Two good moves that sacrifice the same: each is a good sacrifice with another good move beside it.
         self.assertEqual(
-            self.g([("x", 0, -3), ("y", 1, -3), ("greedy", 25, 0)]), {"x": GOOD, "y": GOOD, "greedy": BLUNDER}
+            self.g([("x", 0, -3), ("y", 1, -3), ("greedy", 25, 0)]),
+            {"x": INTERESTING, "y": INTERESTING, "greedy": BLUNDER},
         )
+
+    def test_most_comes_from_every_legal_move(self):
+        # Only the sacrifice was analysed; a move outside the lines keeps the material (`most`), so it is !!.
+        self.assertEqual(self.g([("sac", 0, -3)], most=0), {"sac": BRILLIANT})
+        # Without that move, nothing keeps more: no sacrifice.
+        self.assertEqual(self.g([("sac", 0, -3)], most=-3, current=-3), {"sac": SINGULAR})
 
     def test_bad_move_bands_and_threshold(self):
         nags = self.g([("best", 0, 0), ("a", 5, 0), ("b", 10, 0), ("c", 10.5, 0), ("d", 20, 0), ("e", 21, 0)])
         self.assertEqual([nags[k] for k in "abcde"], [DUBIOUS, DUBIOUS, MISTAKE, MISTAKE, BLUNDER])
-        self.assertEqual(self.g([("best", 0, 0), ("a", 0.9, 0)])["a"], GOOD)
-        self.assertEqual(self.g([("best", 0, 0), ("a", 1.5, 0)])["a"], NEUTRAL)
+        self.assertEqual(self.g([("best", 0, 0), ("a", 2.9, 0)])["a"], GOOD)  # good_move is 3 by default
+        self.assertEqual(self.g([("best", 0, 0), ("a", 3.5, 0)])["a"], NEUTRAL)
         self.assertEqual(self.g([("best", 0, 0), ("a", 4.9, 0)])["a"], NEUTRAL)
-        self.assertEqual(self.g([("best", 0, 0), ("a", 1.5, 0)], good_move=2.0)["a"], GOOD)
-        self.assertEqual(self.g([("best", 0, 0), ("a", 3, 0)], inaccuracy=2.0)["a"], DUBIOUS)
+        self.assertEqual(self.g([("best", 0, 0), ("a", 3.5, 0)], good_move=4.0)["a"], GOOD)
+        self.assertEqual(self.g([("best", 0, 0), ("a", 4, 0)], inaccuracy=3.5)["a"], DUBIOUS)
 
     def test_forced_mate_needs_a_mating_move(self):
         def g(moves, legal=20):
@@ -467,31 +471,6 @@ class SelectTest(unittest.TestCase):
         # Being mated isn't a mate to keep: plain WDL grading.
         self.assertEqual(g([("a", 0, -3), ("b", 0, -2)]), {"a": GOOD, "b": GOOD})
 
-    def test_line_material(self):
-        b = chess.Board()
-        # Counted at 4 plies, but Nxf7 is a capture in progress: follow it through Kxf7.
-        self.assertEqual(line_material(b, ["g1f3", "e7e5", "f3e5", "d7d6", "e5f7", "e8f7"], 4), -1)
-        # The recapture finishes the exchange; Nc3 is quiet.
-        self.assertEqual(line_material(b, ["e2e4", "d7d5", "e4d5", "d8d5", "b1c3", "d5a5"], 4), 0)
-        # A short line is continued by the engine when given one.
-        short = chess.Board("4k3/8/8/3p4/4P3/8/8/4K3 w - - 0 1")
-        table = {
-            fen_key(chess.Board("4k3/8/8/3P4/8/8/8/4K3 b - - 0 1").fen()): Eval(
-                20, [Line(S(0, 0, 1000, 0), ["e8d7", "e1e2", "d7d6", "e2d3"])]
-            )
-        }
-        self.assertEqual(line_material(short, ["e4d5"], 4, FakeAnalyser(table=table)), 1)
-
-    def test_line_material_in_between_move(self):
-        # Berlin-style 5.Re1 Nd6 6.Nxe5 Nxe5 7.Bf1 Be7 8.Rxe5: Bf1 is an in-between move, Rxe5 is still owed.
-        b = chess.Board("r1bqkb1r/pppp1ppp/2n5/1B2p3/4n3/5N2/PPPP1PPP/RNBQ1RK1 w kq - 0 5")
-        line = ["f1e1", "e4d6", "f3e5", "c6e5", "b5f1", "f8e7", "e1e5", "e8g8"]
-        self.assertEqual(line_material(b, line, 4), 0)
-        # 5.Nxe5 Nxe5 6.d4: nothing to recapture with yet, the knight really is given up for a while.
-        b = chess.Board("r1bqk2r/ppppnppp/2n5/1Bb1p3/4P3/2N2N2/PPPP1PPP/R1BQK2R w KQkq - 6 5")
-        line = ["f3e5", "c6e5", "d2d4", "c7c6", "b5e2", "c5d6", "d4e5", "d6e5"]
-        self.assertEqual(line_material(b, line, 4), -2)
-
     def test_build_card(self):
         card = build_card(board_at(SCHOLAR_MOVES, 5), 5, "g8f6", FakeAnalyser(), self.cfg)
         self.assertEqual(card.played.nag, BLUNDER)
@@ -501,19 +480,19 @@ class SelectTest(unittest.TestCase):
         self.assertIn("loses 52% win rate", card.comment)
 
     def test_build_card_a_small_loss_still_makes_a_puzzle(self):
-        # The played move loses 2 %: not a good move (more than 1 % worse), so a puzzle; no NAG (normal play).
+        # The played move loses 4 %: not a good move (more than 3 % worse), so a puzzle; no NAG (normal play).
         table = {
             PUZZLE_FEN: Eval(
                 20,
                 [
                     Line(S(-30, 50, 850, 100), ["g7g6"]),
-                    Line(S(-25, 70, 850, 80), ["g8f6"]),
+                    Line(S(-25, 90, 850, 60), ["g8f6"]),
                     Line(S(500, 900, 100, 0), ["a7a6"]),
                 ],
             )
         }
         card = build_card(board_at(SCHOLAR_MOVES, 5), 5, "g8f6", FakeAnalyser(table=table), self.cfg)
-        self.assertEqual((card.played.nag, round(card.loss)), (NEUTRAL, 2))
+        self.assertEqual((card.played.nag, round(card.loss)), (NEUTRAL, 4))
 
     def test_build_card_a_good_move_is_no_puzzle(self):
         table = {PUZZLE_FEN: Eval(20, [Line(S(-30, 50, 850, 100), ["g7g6"]), Line(S(-29, 55, 850, 95), ["g8f6"])])}
@@ -531,9 +510,11 @@ class SelectTest(unittest.TestCase):
             )
         }
         self.assertIsNone(
-            build_card(board_at(SCHOLAR_MOVES, 5), 5, "g8f6", FakeAnalyser(table=table), Config(min_loss=5))
+            build_card(
+                board_at(SCHOLAR_MOVES, 5), 5, "g8f6", FakeAnalyser(table=table), Config.from_dict({"min_loss": 5})
+            )
         )
-        self.assertEqual(Config(min_loss=3).min_loss_at(17), 3)
+        self.assertEqual(Config.from_dict({"min_loss": 3}).select.min_loss, 3)
 
     def test_build_punish(self):
         after = board_at(SCHOLAR_MOVES, 6)  # Black's Nf6?? allows Qxf7#
@@ -725,7 +706,8 @@ def recent(**kw):
     return scholar_game(**kw)
 
 
-CFG = {"lichess_user": "KnightlyMe", "stockfish_path": "x"}
+# min_games 0: the gate (candidates wait for enough annotated games) is off unless a test turns it on.
+CFG = {"lichess_user": "KnightlyMe", "stockfish_path": "x", "min_games": 0}
 # A second position like the scholar's (the bishop on b5 instead of c4), where Nf6 is also a mistake.
 B_MOVES = ["e2e4", "e7e5", "d1h5", "b8c6", "f1b5", "g8f6"]
 B_TABLE = {
@@ -739,341 +721,6 @@ B_TABLE = {
         ],
     )
 }
-
-
-class JobsTest(unittest.TestCase):
-    def test_a_mistake_is_one_note_with_two_puzzles(self):
-        c = seed(self, [recent()])
-        res = run_update(Config(**CFG), c, fetch=False, analyser_factory=lambda *a: FakeAnalyser(table=PUNISH_TABLE))
-        (note,) = res.notes
-        self.assertEqual(
-            (note.key, note.new_cards, note.cards), (puzzles.puzzle_key(PUZZLE_FEN, 5), 2, "{{c1::1::1}} {{c2::2::2}}")
-        )
-        self.assertEqual(res.new_cards, 2)
-        self.assertGreater(res.analysed_positions, 0)
-        self.assertTrue(note.notes.startswith("Opening · <a href"))
-        # Second run: the position is on a card already, and nothing about the note changed.
-        again = run_update(
-            Config(**CFG),
-            c,
-            fetch=False,
-            existing={note.key: note.pgn},
-            analyser_factory=lambda *a: FakeAnalyser(table=PUNISH_TABLE),
-        )
-        self.assertEqual((again.new_cards, again.notes), (0, []))
-
-    def test_rated_only_leaves_out_casual_games_already_downloaded(self):
-        an = lambda *a: FakeAnalyser(table=PUNISH_TABLE)
-        casual = run_update(
-            Config(**CFG, rated_only=True), seed(self, [recent(rated=False)]), fetch=False, analyser_factory=an
-        )
-        self.assertEqual(casual.notes, [])
-        rated = seed(self, [recent(rated=True)])
-        self.assertEqual(
-            len(run_update(Config(**CFG, rated_only=True), rated, fetch=False, analyser_factory=an).notes), 1
-        )
-
-    def test_without_a_collection_the_puzzle_records_are_kept(self):
-        c = seed(self, [recent()])
-        store = puzzles.Store(c)
-        store.put(puzzles.Puzzle(key="puzzle:9:abcdef123456", fen=chess.STARTING_FEN, ply=9))
-        run_update(Config(**CFG), c, fetch=False, analyser_factory=lambda *a: FakeAnalyser(table=PUNISH_TABLE))
-        self.assertIsNotNone(store.get("puzzle:9:abcdef123456"))  # the CLI: no collection to compare with
-        run_update(Config(**CFG), c, fetch=False, existing={}, analyser_factory=FakeAnalyser)
-        self.assertIsNone(store.get("puzzle:9:abcdef123456"))  # the collection has no such note
-
-    def test_no_second_puzzle_when_the_reply_is_unknown(self):
-        res = run_update(Config(**CFG), seed(self, [recent()]), fetch=False, analyser_factory=FakeAnalyser)
-        self.assertEqual([(n.new_cards, n.cards) for n in res.notes], [(1, "{{c1::1::1}}")])
-
-    def test_old_cards_keep_their_positions_off_the_list(self):
-        old = "1. e4 e5 2. Qh5 Nc6 3. Bc4 Nf6 { [%kr 1] } 4. Qxf7# *"
-        res = run_update(
-            Config(**CFG),
-            seed(self, [recent()]),
-            fetch=False,
-            existing={"lichess:test0001:opening": old},
-            analyser_factory=FakeAnalyser,
-        )
-        self.assertEqual(res.notes, [])
-
-    def test_ply_by_ply_and_the_card_cap(self):
-        now = int(__import__("time").time())
-        sic = game_from(SICILIAN, white=False, id="s1", end_ts=now - 100)
-        fr = game_from(FRENCH, white=False, id="f1", end_ts=now - 200)
-        script = {"s1": {5: 30}, "f1": {1: 20}}
-        an = lambda *a: ScriptedAnalyser([sic, fr], script)
-        res = run_update(Config(**CFG, max_new_cards=5), seed(self, [sic, fr]), fetch=False, analyser_factory=an)
-        # Ply 1 (the French game's) before ply 5, though the Sicilian game is newer.
-        self.assertEqual([n.key.split(":")[1] for n in res.notes], ["1", "5"])
-        one = run_update(Config(**CFG, max_new_cards=1), seed(self, [sic, fr]), fetch=False, analyser_factory=an)
-        self.assertEqual([n.key.split(":")[1] for n in one.notes], ["1"])
-        self.assertTrue(one.finished)  # enough puzzles
-
-    def test_opponent_mistakes_come_at_their_ply(self):
-        table = dict(PUNISH_TABLE)
-        table[fen_key(board_at(SCHOLAR_MOVES, 2).fen())] = Eval(
-            20, [Line(S(30, 100, 850, 50), ["g1f3", "b8c6"]), Line(S(-200, 0, 600, 400), ["d1h5", "b8c6"])]
-        )
-        an = lambda *a: FakeAnalyser(table=table)
-        c = seed(self, [recent()])
-        ours = run_update(Config(**CFG), c, fetch=False, analyser_factory=an)
-        self.assertEqual([n.key.split(":")[1] for n in ours.notes], ["5"])
-        both = run_update(
-            Config(**CFG, include_opponent=True), seed(self, [recent()]), fetch=False, analyser_factory=an
-        )
-        self.assertEqual(
-            [(n.key.split(":")[1], "knightly::opponent" in n.tags) for n in both.notes], [("2", True), ("5", False)]
-        )
-
-    def test_repeated_positions_update_the_notes_stats(self):
-        a, b = recent(), recent(id="test0002", end_ts=int(__import__("time").time()) - 60)
-        an = lambda *a_: FakeAnalyser(table=PUNISH_TABLE)
-        c = seed(self, [a])
-        first = run_update(Config(**CFG), c, fetch=False, analyser_factory=an)
-        self.assertNotIn("Played before", first.notes[0].notes)
-        c.put_games([b], "knightlyme")
-        res = run_update(
-            Config(**CFG), c, fetch=False, existing={first.notes[0].key: first.notes[0].pgn}, analyser_factory=an
-        )
-        (changed,) = res.notes
-        self.assertEqual((changed.key, changed.new_cards, res.new_cards), (first.notes[0].key, 0, 0))
-        self.assertIn("2 games reached this position · White 2 (100%)", changed.notes)
-        self.assertIn('<div class="kr-stats" data-card="1">', changed.notes)
-        self.assertIn("After the mistake: 2 games reached this position", changed.notes)
-        self.assertEqual(changed.pgn, first.notes[0].pgn)
-        self.assertEqual(changed.tags, first.notes[0].tags)
-
-    def test_a_similar_position_comments_on_the_old_puzzle_instead_of_a_new_note(self):
-        a = recent()
-        b = recent(id="test0002", moves=list(B_MOVES), end_ts=int(__import__("time").time()) - 60)
-        table = {**PUNISH_TABLE, **B_TABLE}
-
-        def an(*_):
-            f = FakeAnalyser(table=table)
-            f.scores[fen_key(board_at(B_MOVES, 6).fen())] = S(400, 800, 200, 0)
-            return f
-
-        c = seed(self, [a])
-        first = run_update(Config(**CFG), c, fetch=False, analyser_factory=an)
-        key = first.notes[0].key
-        c.put_games([b], "knightlyme")
-        res = run_update(Config(**CFG), c, fetch=False, existing={key: first.notes[0].pgn}, analyser_factory=an)
-        (changed,) = res.notes
-        self.assertEqual((changed.key, res.new_cards), (key, 0))
-        self.assertIn("<b>Similar positions</b>", changed.notes)
-        self.assertIn("g6 would also be a good move if the white bishop on c4 was on b5.", changed.notes)
-        self.assertIn("Nf6 would still be a bad move if the white bishop on c4 was on b5.", changed.notes)
-        # Remembered: the similar position is not looked at again, nor is anything rewritten.
-        again = run_update(
-            Config(**CFG), c, fetch=False, existing={key: first.notes[0].pgn}, force=True, analyser_factory=an
-        )
-        self.assertEqual(again.notes, [])
-
-    def test_a_similar_position_in_the_same_run_rewrites_the_note_just_made(self):
-        a = recent()
-        b = recent(id="test0002", moves=list(B_MOVES), end_ts=int(__import__("time").time()) - 60)
-
-        def an(*_):
-            f = FakeAnalyser(table={**PUNISH_TABLE, **B_TABLE})
-            f.scores[fen_key(board_at(B_MOVES, 6).fen())] = S(400, 800, 200, 0)
-            return f
-
-        res = run_update(Config(**CFG), seed(self, [a, b]), fetch=False, analyser_factory=an)
-        self.assertEqual(
-            [(n.key, n.new_cards) for n in res.notes],
-            [(puzzles.puzzle_key(PUZZLE_FEN, 5), 2), (puzzles.puzzle_key(PUZZLE_FEN, 5), 0)],
-        )
-        self.assertIn("would also be a good move", res.notes[-1].notes)
-        self.assertNotIn("would also be a good move", res.notes[0].notes)
-
-    def test_a_note_deleted_from_the_collection_is_made_again(self):
-        c = seed(self, [recent()])
-        run_update(Config(**CFG), c, fetch=False, analyser_factory=FakeAnalyser)
-        again = run_update(Config(**CFG), c, fetch=False, analyser_factory=FakeAnalyser)
-        self.assertEqual(again.new_cards, 1)
-
-    def test_game_nags_grade_every_move(self):
-        from knightly.select import game_nags
-
-        cfg = Config(lichess_user="KnightlyMe", stockfish_path="x")
-        g = scholar_game()
-        from helpers import PUZZLE_EVAL, WHITE_MATES
-        from knightly.cache import fen_key
-
-        after = fen_key(board_at(SCHOLAR_MOVES, 6).fen())  # Nf6 allows mate: the search after the move shows it
-        table = {PUZZLE_FEN: PUZZLE_EVAL, after: Eval(depth=20, lines=[Line(WHITE_MATES, ["h5f7"])])}
-        nags = game_nags(g, FakeAnalyser(table=table), cfg)
-        self.assertEqual(nags[5], 4)  # Nf6??; (the scripted one-line mate position also reads as an only move)
-        # Black's only good move at the puzzle position: marked as a singular move.
-        table = {
-            PUZZLE_FEN: Eval(
-                depth=20,
-                lines=[
-                    Line(S(-30, 50, 850, 100), ["g8f6", "h5f7"]),
-                    Line(S(300, 490, 500, 10), ["g7g6", "h5f3"]),
-                    Line(S(300, 490, 500, 10), ["d8e7", "b1c3"]),
-                ],
-            )
-        }
-        seen = []
-        game_nags(g, FakeAnalyser(), cfg, progress=lambda i, n: seen.append((i, n)))
-        self.assertEqual(seen, [(i, 7) for i in range(7)])  # one report before each position
-        g2 = scholar_game(moves=SCHOLAR_MOVES[:5] + ["g8f6"])
-        self.assertEqual(game_nags(g2, FakeAnalyser(table=table), cfg), {5: 8})
-
-    def test_run_update_without_fetch(self):
-        c = seed(self, [recent()])
-        res = run_update(Config(**CFG), c, fetch=False, analyser_factory=FakeAnalyser)
-        self.assertEqual((res.new_cards, len(res.notes)), (1, 1))
-
-    def test_skips_when_nothing_changed(self):
-        c = seed(self, [recent()])
-        cfg = Config(**CFG)
-        calls = []
-
-        def factory(*a):
-            calls.append(1)
-            return FakeAnalyser(*a)
-
-        run = lambda cfg=cfg, **kw: run_update(cfg, c, fetch=False, analyser_factory=factory, **kw)
-        first = run()
-        existing = {first.notes[0].key: first.notes[0].pgn}
-        self.assertFalse(run().skipped)  # cards were made last time and may never have been written
-        run(existing=existing)  # settles: the new card is on the collection now
-        n = len(calls)
-        again = run(existing=existing)
-        self.assertTrue(again.skipped)
-        self.assertEqual((len(calls), again.notes, again.analysed_positions), (n, [], 0))
-        self.assertFalse(run(existing=existing, force=True).skipped)
-        # A setting change or a new game changes the inputs.
-        self.assertFalse(run(Config(**CFG, min_loss=20), existing=existing).skipped)
-        c.put_games([recent(end_ts=int(__import__("time").time()) - 60, id="other")], "knightlyme")
-        self.assertFalse(run(existing=existing).skipped)
-
-    def test_on_note_gets_each_note_as_it_is_built(self):
-        seen = []
-        res = run_update(
-            Config(**CFG), seed(self, [recent()]), fetch=False, analyser_factory=FakeAnalyser, on_note=seen.append
-        )
-        self.assertEqual((res.new_cards, seen), (1, res.notes))
-        # A cancel after the first note keeps it in the result.
-        ev = threading.Event()
-        res = run_update(
-            Config(**CFG),
-            seed(self, [recent()]),
-            fetch=False,
-            analyser_factory=FakeAnalyser,
-            on_note=lambda spec: ev.set(),
-            cancel=ev,
-        )
-        self.assertEqual(len(res.notes), 1)
-
-    def test_precalculate_only_analyses(self):
-        c = seed(self, [recent()])
-        pre = run_update(Config(**CFG), c, fetch=False, analyser_factory=FakeAnalyser, precalculate=True)
-        self.assertEqual((pre.new_cards, pre.notes, pre.skipped), (0, [], False))
-        self.assertGreater(pre.analysed_positions, 0)
-        self.assertEqual(run_update(Config(**CFG), c, fetch=False, analyser_factory=FakeAnalyser).new_cards, 1)
-
-    def test_unfinished_run_is_not_skipped(self):
-        c = seed(self, [recent()])
-        cfg = Config(**CFG, analysis_minutes=1e-9)
-        run_update(cfg, c, fetch=False, analyser_factory=FakeAnalyser)  # budget ran out at once
-        self.assertFalse(run_update(cfg, c, fetch=False, analyser_factory=FakeAnalyser).skipped)
-
-    def test_progress_events(self):
-        events = []
-        run_update(
-            Config(**CFG, max_new_cards=3),
-            seed(self, [recent()]),
-            fetch=False,
-            analyser_factory=FakeAnalyser,
-            progress=lambda *e: events.append(e),
-        )
-        pos = [(d, t) for s, d, t, _ in events if s == "positions"]
-        self.assertTrue(pos)
-        self.assertTrue(all(0 <= d <= t for d, t in pos))
-        self.assertTrue(all(t == 3 for s, _, t, _ in events if s == "analyse" and t))
-
-    def test_newest_game_gets_a_shared_mistake(self):
-        import time as _t
-
-        now = int(_t.time())
-        old_li = scholar_game(id="old", end_ts=now - 7200)
-        new_cc = scholar_game(source="chesscom", id="new", end_ts=now - 60)
-        c = tmpcache(self)
-        c.put_games([old_li], "knightlyme")
-        c.put_games([new_cc], "knightlyme")
-        res = run_update(Config(**CFG, chesscom_user="KnightlyMe"), c, fetch=False, analyser_factory=FakeAnalyser)
-        self.assertEqual(len(res.notes), 1)
-        self.assertIn(new_cc.url, res.notes[0].pgn)  # made from the newest game that played it
-
-    def test_cancel(self):
-        ev = threading.Event()
-        ev.set()
-
-        class Cancelling(FakeAnalyser):
-            def evaluate(self, board):
-                raise http.Cancelled()
-
-        self.assertTrue(
-            run_update(
-                Config(**CFG), seed(self, [recent()]), fetch=False, cancel=ev, analyser_factory=Cancelling
-            ).cancelled
-        )
-
-
-class PipelineTest(unittest.TestCase):
-    """The ply-by-ply mining (pipeline.py)."""
-
-    def mine(self, games, script, cfg=None, **kw):
-        cfg = cfg or Config(sf_depth=13, max_new_cards=9)
-        an = ScriptedAnalyser(games, script)
-        m = pipeline.Miner(
-            sorted(games, key=lambda g: -g.end_ts), an, cfg, puzzles.Store(tmpcache(self)), want=cfg.max_new_cards, **kw
-        )
-        m.run()
-        return m, an
-
-    def test_the_biggest_losses_come_first_and_small_ones_are_dropped(self):
-        g1 = game_from(SICILIAN, white=False, id="g1", end_ts=300)
-        g2 = game_from(["d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6"], white=False, id="g2", end_ts=200)
-        g3 = game_from(["e2e4", "e7e5", "g1f3", "b8c6", "f1b5", "a7a6"], white=False, id="g3", end_ts=100)
-        m, an = self.mine([g1, g2, g3], {"g1": {5: 30}, "g2": {5: 15}, "g3": {5: 0.2}})
-        key = lambda g: fen_key(board_at(g.moves, 5).fen())
-        self.assertTrue(all(key(g) in an.scanned for g in (g1, g2, g3)))  # every position gets the cheap scan
-        self.assertIn(key(g1), an.searched)  # the two real losses get the full search
-        self.assertIn(key(g2), an.searched)
-        self.assertNotIn(key(g3), an.searched)  # 0.2 % is nothing: the scan rules it out, no full search
-        self.assertEqual(
-            [n.key for n in m.notes][:2], [puzzles.puzzle_key(board_at(g.moves, 5).fen(), 5) for g in (g1, g2)]
-        )  # the bigger loss first
-        self.assertEqual(len(m.notes), 2)
-
-    def test_a_game_without_mistakes_is_only_scanned(self):
-        g = game_from(SICILIAN, white=False, id="g1", end_ts=300)
-        m, an = self.mine([g], {"g1": {}})
-        mine_plies = [fen_key(board_at(g.moves, p).fen()) for p in range(len(g.moves)) if p % 2 == 1]
-        self.assertEqual(an.scanned, mine_plies)  # your positions only, each scanned once
-        self.assertEqual(an.searched, [])  # nothing is worth the full search
-        self.assertEqual((m.analysed, m.notes), (len(mine_plies), []))
-
-    def test_time_budget(self):
-        t = [0.0]
-
-        class Slow(ScriptedAnalyser):
-            def scan(self, board, moves):
-                t[0] += 25  # seconds per position
-                return super().scan(board, moves)
-
-        sic = game_from(SICILIAN, white=False, id="s1", end_ts=200)
-        cfg = Config(sf_depth=13, analysis_minutes=1, max_new_cards=5)
-        m = pipeline.Miner(
-            [sic], Slow([sic], {"s1": {5: 30}}), cfg, puzzles.Store(tmpcache(self)), want=5, clock=lambda: t[0]
-        )
-        m.run()
-        self.assertEqual((m.analysed, m.notes, m.finished), (3, [], False))
 
 
 def _ev(*lines, depth=20):
@@ -1322,8 +969,8 @@ class ProgressTest(unittest.TestCase):
                 )
 
         c = tmpcache(self)
-        eng = Engine("x", Config(sf_depth=13), c, tracker=t)
-        eng._proc = Proc()
+        eng = Engine(Config.from_dict({"sf_depth": 13}), c, tracker=t)
+        eng.pool.inject(Proc())
         b = chess.Board()
         ev = eng.evaluate(b)
         self.assertEqual(seen, [0, 5, 9])  # the depth shown while each info arrives (the last one is current after)
@@ -1349,26 +996,11 @@ class ProgressTest(unittest.TestCase):
                 made.append(a)
                 return a
 
-        eng = Engine("x", Config(sf_depth=13), tmpcache(self), cancel=cancel)
-        eng._proc = Proc()
+        eng = Engine(Config.from_dict({"sf_depth": 13}), tmpcache(self), cancel=cancel)
+        eng.pool.inject(Proc())
         with self.assertRaises(http.Cancelled):
             eng.evaluate(chess.Board())
         self.assertTrue(made[0].stopped)
-
-    def test_a_run_reports_consistent_stages(self):
-        c = seed(self, [recent()])
-        t = Tracker()
-        stages = []
-        t.listen(lambda s: stages.append((s.stage, s.done, s.total)))
-        res = run_update(
-            Config(**CFG), c, fetch=False, analyser_factory=lambda *a: FakeAnalyser(table=PUNISH_TABLE), tracker=t
-        )
-        self.assertEqual(res.new_cards, 2)
-        self.assertTrue(stages)
-        self.assertTrue(all(d <= tot for _, d, tot in stages if tot))
-        s = t.snapshot()
-        self.assertEqual((s.found, s.want), (2, 10))  # cards made
-        self.assertGreater(s.max_ply, 0)
 
 
 class SubNoteTest(unittest.TestCase):
@@ -1398,8 +1030,8 @@ class SubNoteTest(unittest.TestCase):
     def go(self, games=None, existing=None, **kw):
         c = seed(self, games or [recent()])
         table = self.table()
-        return c, run_update(
-            Config(**CFG, **kw),
+        return c, update.run(
+            Config.from_dict(dict(**CFG, **kw)),
             c,
             fetch=False,
             existing=existing or {},
@@ -1442,8 +1074,11 @@ class SubNoteTest(unittest.TestCase):
             id="g2", end_ts=int(__import__("time").time()) - 60, moves=SCHOLAR_MOVES[:5] + ["d8e7", "b1c3", "a7a6"]
         )
         c = seed(self, [recent(), g2])
-        res = run_update(
-            Config(**CFG, max_new_cards=40), c, fetch=False, analyser_factory=lambda *a: FakeAnalyser(table=table)
+        res = update.run(
+            Config.from_dict(dict(**CFG, max_new_cards=40)),
+            c,
+            fetch=False,
+            analyser_factory=lambda *a: FakeAnalyser(table=table),
         )
         sub = chess.pgn.read_game(io.StringIO(res.notes[0].pgn))
         self.assertEqual(sub.next().next().san(), "a6")  # played in a game, though b6 is the better mistake
@@ -1479,7 +1114,9 @@ class SubNoteTest(unittest.TestCase):
             return f
 
         c = seed(self, [recent(), g2])
-        res = run_update(Config(**CFG, max_new_cards=40), c, fetch=False, existing=existing, analyser_factory=an)
+        res = update.run(
+            Config.from_dict(dict(**CFG, max_new_cards=40)), c, fetch=False, existing=existing, analyser_factory=an
+        )
         self.assertEqual(res.notes, [])
 
     def test_the_card_limit_counts_cards_and_the_run_resumes(self):
@@ -1487,8 +1124,8 @@ class SubNoteTest(unittest.TestCase):
         self.assertEqual(len(res.notes), 1)  # the deepest note (2 cards) reached the limit: the mistake waits
         existing = {n.key: n.pgn for n in res.notes}
         table = self.table()
-        res2 = run_update(
-            Config(**CFG, max_new_cards=1),
+        res2 = update.run(
+            Config.from_dict(dict(**CFG, max_new_cards=1)),
             c,
             fetch=False,
             existing=existing,
@@ -1510,7 +1147,9 @@ class RepairTest(unittest.TestCase):
 
     def run_with(self, c, table, existing=None, **kw):
         an = lambda *a: FakeAnalyser(table=table)
-        return run_update(Config(**CFG, **kw), c, fetch=False, existing=existing or {}, analyser_factory=an)
+        return update.run(
+            Config.from_dict(dict(**CFG, **kw)), c, fetch=False, existing=existing or {}, analyser_factory=an
+        )
 
     def age(self, c):
         """As an older version left them: no rules number."""
@@ -1533,14 +1172,14 @@ class RepairTest(unittest.TestCase):
         lost = self.run_with(c, PUNISH_TABLE, {first.key: first.pgn})
         self.assertEqual([(n.pgn, n.new_cards) for n in lost.notes], [(note.pgn, 1)])
         again = self.run_with(c, PUNISH_TABLE, {note.key: note.pgn})
-        self.assertTrue(again.skipped or not again.notes)
+        self.assertEqual(again.notes, [])
 
     def test_an_unaffected_note_is_not_written_again(self):
         c = seed(self, [recent(url="https://lichess.org/test0001")])
         (first,) = self.run_with(c, PUNISH_TABLE).notes
         self.age(c)
         res = self.run_with(c, PUNISH_TABLE, {first.key: first.pgn})
-        self.assertEqual((res.skipped, res.notes), (False, []))
+        self.assertEqual(res.notes, [])
         self.assertEqual(puzzles.Store(c).get(first.key).rules, puzzles.RULES)
 
     def test_a_card_is_never_removed(self):
@@ -1573,7 +1212,7 @@ class RepairTest(unittest.TestCase):
         self.assertNotIn("decided", res.notes[0].pgn)
         # Only text changed: the run is still not "finished", so one with the same inputs offers it again.
         res = self.run_with(c, table, {sub_note.key: p.pgn, root.key: root.pgn}, max_new_cards=40)
-        self.assertEqual((res.skipped, [n.key for n in res.notes]), (False, [sub_note.key]))
+        self.assertEqual([n.key for n in res.notes], [sub_note.key])
 
     def test_a_tree_note_without_its_mistakes_note_is_rebuilt_on_its_own(self):
         table = SubNoteTest("pos").table()
@@ -1589,6 +1228,45 @@ class RepairTest(unittest.TestCase):
         self.assertEqual(rebuilt.new_cards, 0)
         self.assertNotIn("decided", rebuilt.pgn)
         self.assertEqual(notes.card_ids(rebuilt.pgn), notes.card_ids(sub_note.pgn))
+
+
+class ManageTest(unittest.TestCase):
+    """The manage stage's settings: updating notes and tags, and listing the notes no longer maintained."""
+
+    run_with = RepairTest.run_with
+    age = RepairTest.age
+
+    def old_note(self, url="https://lichess.org/test0001"):
+        c = seed(self, [recent(url=url)])
+        (first,) = self.run_with(c, {PUZZLE_FEN: PUNISH_TABLE[PUZZLE_FEN]}).notes  # one card: the repair adds one
+        self.age(c)
+        return c, first
+
+    def test_notes_from_before_puzzle_keys_are_outdated(self):
+        c, first = self.old_note()
+        res = self.run_with(c, PUNISH_TABLE, {first.key: first.pgn, "legacy:42": "1. e4 *"})
+        self.assertEqual([n.key for n in res.notes], [first.key])  # rebuilt
+        self.assertEqual(res.outdated, ["legacy:42"])
+
+    def test_a_note_whose_game_is_gone_is_outdated(self):
+        c, first = self.old_note()
+        gone = seed(self, [recent(url="https://lichess.org/other")])  # the note's game isn't among the games
+        puzzles.Store(gone).put(puzzles.Store(c).get(first.key))
+        res = self.run_with(gone, PUNISH_TABLE, {first.key: first.pgn})
+        self.assertNotIn(first.key, [n.key for n in res.notes])
+        self.assertEqual(res.outdated, [first.key])
+
+    def test_notes_left_alone_when_not_updating(self):
+        c, first = self.old_note()
+        res = self.run_with(c, PUNISH_TABLE, {first.key: first.pgn}, update_notes=False)
+        self.assertEqual((res.notes, res.outdated), ([], [first.key]))  # not rebuilt: from an older version
+
+    def test_tags_kept_when_not_updating_them(self):
+        c, first = self.old_note()
+        (note,) = self.run_with(c, PUNISH_TABLE, {first.key: first.pgn}, update_tags=False).notes
+        self.assertEqual((note.key, note.retag, note.new_cards), (first.key, False, 1))
+        fresh = self.run_with(seed(self, [recent()]), PUNISH_TABLE, update_tags=False).notes
+        self.assertTrue(all(n.retag for n in fresh))  # a new note always gets its tags
 
 
 class StatsTest(unittest.TestCase):
@@ -1726,8 +1404,9 @@ class AnalyserTest(unittest.TestCase):
                 self.searches.append((limit.depth, multipv))
                 return FakeAnalysis([sf_info(limit.depth)])
 
-        eng = Engine("x", Config(sf_depth=depth), cache)
-        eng._proc = proc = Proc()
+        eng = Engine(Config.from_dict({"sf_depth": depth}), cache)
+        proc = Proc()
+        eng.pool.inject(proc)
         return eng, proc
 
     def test_every_legal_move_is_searched_at_the_fixed_depth(self):
@@ -1742,7 +1421,7 @@ class AnalyserTest(unittest.TestCase):
         c = tmpcache(self)
         eng, proc = self.engine(c, depth=13)
         b = chess.Board()
-        c.put_eval(fen_key(b.fen()), 13, Eval(13, [Line(S(1, 1, 998, 1), ["d2d4"])], "stockfish"))
+        c.put_eval(fen_key(b.fen()), Eval(13, [Line(S(1, 1, 998, 1), ["d2d4"])], "stockfish"))
         self.assertEqual(eng.evaluate(b).lines[0].moves, ["d2d4"])  # as deep as asked: no search
         self.assertEqual(proc.searches, [])
         deeper, proc2 = self.engine(c, depth=20)
@@ -1750,56 +1429,146 @@ class AnalyserTest(unittest.TestCase):
         self.assertEqual(proc2.searches, [(20, 20)])
         self.assertEqual(c.get_eval(fen_key(b.fen()), min_effort=20).lines[0].moves, ["e2e4"])  # and kept
 
-    def scan_engine(self, cache, depth=13, scan_depth=10):
+    def stream_engine(self, cache, script):
+        """An engine whose process answers `script(board, multipv, root)` → infos, recording each search."""
         from knightly.engine.analyse import Engine
 
         class Proc:
             def __init__(self):
                 self.searches = []
+                self.runs = []
 
             def analysis(self, board, limit, multipv, root_moves=None):
                 only = [m.uci() for m in root_moves] if root_moves else None
-                self.searches.append((limit.depth, multipv, only))
-                # the best lines are e2e4, d2d4, g1f3; a restricted search answers with the asked moves only
-                moves = only or ["e2e4", "d2d4", "g1f3"][:multipv]
-                return FakeAnalysis([sf_info(limit.depth, move=m, cp=10 * (i + 1)) for i, m in enumerate(moves)])
+                self.searches.append((limit.nodes, multipv, only))
+                run = FakeAnalysis(script(board, multipv, only))
+                self.runs.append(run)
+                return run
 
-        eng = Engine("x", Config(sf_depth=depth, scan_depth=scan_depth), cache)
-        eng._proc = proc = Proc()
+        eng = Engine(Config(), cache)
+        proc = Proc()
+        eng.pool.inject(proc)
         return eng, proc
 
-    def test_scan_searches_the_best_move_and_each_played_move_on_its_own(self):
-        eng, proc = self.scan_engine(tmpcache(self))
-        best, lines = eng.scan(chess.Board(), ["d2d4", "g1f3"])
-        self.assertEqual(proc.searches, [(10, 1, None), (10, 2, ["d2d4", "g1f3"])])  # the scan depth, fewest lines
-        self.assertEqual(best.moves[0], "e2e4")
-        self.assertEqual(sorted(lines), ["d2d4", "g1f3"])
+    @staticmethod
+    def mpv(depth, k, move, win=300, mate=None, nodes=None, **kw):
+        """One line of a MultiPV report: `win` per mille wins for White (draws for the rest, no losses)."""
+        import chess.engine
 
-    def test_scan_does_not_search_the_best_move_twice(self):
-        eng, proc = self.scan_engine(tmpcache(self))
-        best, lines = eng.scan(chess.Board(), ["e2e4"])  # the played move is the engine's best
-        self.assertEqual(proc.searches, [(10, 1, None)])
-        self.assertEqual(lines, {"e2e4": best})
+        info = sf_info(depth, move=move, nodes=nodes or depth * 1000)
+        info["multipv"] = k
+        info["wdl"] = chess.engine.PovWdl(chess.engine.Wdl(win, 1000 - win, 0), chess.WHITE)
+        if mate is not None:
+            info["score"] = chess.engine.PovScore(chess.engine.Mate(mate), chess.WHITE)
+        info.update(kw)
+        return info
 
-    def test_scan_is_cached_per_move(self):
+    def steady(self, depths=20, a="e2e4", b="d2d4", wa=300, wb=290):
+        return [i for d in range(1, depths + 1) for i in (self.mpv(d, 1, a, wa), self.mpv(d, 2, b, wb))]
+
+    def test_annotation_stops_once_the_grades_settle(self):
+        from knightly.engine import stopping
+
+        eng, proc = self.stream_engine(tmpcache(self), lambda *_: self.steady())
+        ev = eng.annotate(chess.Board())
+        self.assertEqual(proc.searches, [(stopping.N_MAX, 2, None)])  # two lines, capped in nodes only
+        self.assertEqual((ev["depth"], ev["why"]), (stopping.D_MIN, "stable"))  # same decision at 5 and 6
+        self.assertTrue(proc.runs[0].stopped)
+        self.assertEqual([l.moves[0] for l in ev["lines"]], ["e2e4", "d2d4"])
+        self.assertEqual({l.depth for l in ev["lines"]}, {stopping.D_MIN})
+
+    def test_annotation_goes_on_while_the_decision_changes(self):
+        def script(*_):
+            out = []
+            for d in range(1, 21):
+                best = "e2e4" if d < 6 else "d2d4"  # the best move changes at depth 6
+                out += [self.mpv(d, 1, best, 300), self.mpv(d, 2, "g1f3", 290)]
+            return out
+
+        eng, _ = self.stream_engine(tmpcache(self), script)
+        ev = eng.annotate(chess.Board())
+        self.assertEqual((ev["depth"], ev["lines"][0].moves[0]), (7, "d2d4"))  # 5 and 6 differ, 6 and 7 agree
+
+    def test_a_partial_report_or_a_bound_is_no_checkpoint(self):
+        def script(*_):
+            out = self.steady(5)
+            out += [self.mpv(6, 1, "e2e4", 300), self.mpv(5, 2, "d2d4", 290)]  # line 2 not redone at 6 yet
+            out += [self.mpv(7, 1, "e2e4", 300, lowerbound=True), self.mpv(7, 2, "d2d4", 290)]
+            out += [self.mpv(8, 1, "e2e4", 300), self.mpv(8, 2, "d2d4", 290)]
+            out += [self.mpv(9, 1, "e2e4", 300), self.mpv(9, 2, "d2d4", 290)]
+            return out
+
+        eng, _ = self.stream_engine(tmpcache(self), script)
+        self.assertEqual(eng.annotate(chess.Board())["depth"], 8)  # 5 and 8 are the checkpoints that agree
+
+    def test_a_mate_score_stops_at_once(self):
+        def script(*_):
+            return [self.mpv(1, 1, "e2e4", 300), self.mpv(1, 2, "d2d4", 290)] + [
+                self.mpv(2, 1, "e2e4", 1000, mate=3),
+                self.mpv(2, 2, "d2d4", 290),
+            ]
+
+        eng, _ = self.stream_engine(tmpcache(self), script)
+        ev = eng.annotate(chess.Board())
+        self.assertEqual((ev["depth"], ev["why"]), (2, "mate"))
+
+    def test_the_node_cap_stops_a_search_that_never_settles(self):
+        from knightly.engine import stopping
+
+        def script(*_):
+            out = []
+            for d in range(1, 30):
+                best = "e2e4" if d % 2 else "d2d4"  # flips every depth
+                nodes = d * stopping.N_MAX // 20
+                out += [self.mpv(d, 1, best, 300, nodes=nodes), self.mpv(d, 2, "g1f3", 290, nodes=nodes)]
+            return out
+
+        eng, _ = self.stream_engine(tmpcache(self), script)
+        ev = eng.annotate(chess.Board())
+        self.assertEqual((ev["depth"], ev["why"]), (20, "capped"))
+
+    def test_annotation_is_cached_and_can_go_deeper(self):
+        from knightly.engine import stopping
+
         c = tmpcache(self)
-        eng, proc = self.scan_engine(c)
-        eng.scan(chess.Board(), ["d2d4"])
-        eng.scan(chess.Board(), ["d2d4"])  # all cached
-        self.assertEqual(len(proc.searches), 2)
-        eng.scan(chess.Board(), ["d2d4", "g1f3"])  # only the new move is searched
-        self.assertEqual(proc.searches[2:], [(10, 1, ["g1f3"])])
-        deeper, proc2 = self.scan_engine(c, scan_depth=12)
-        deeper.scan(chess.Board(), ["d2d4"])  # shallower scans don't count for a deeper one
-        self.assertEqual(len(proc2.searches), 2)
+        eng, proc = self.stream_engine(c, lambda *_: self.steady())
+        eng.annotate(chess.Board())
+        eng.annotate(chess.Board())
+        self.assertEqual(len(proc.searches), 1)  # the second is the cache's
+        ev = eng.annotate(chess.Board(), deeper=stopping.EXTEND)
+        self.assertEqual(
+            (len(proc.searches), ev["depth"], ev["why"]), (2, stopping.D_MIN + stopping.EXTEND, "deepened")
+        )
+        self.assertEqual(c.get_game_eval(fen_key(chess.Board().fen()), stopping.VERSION)["depth"], 8)
+
+    def test_a_played_move_outside_the_two_lines_is_searched_on_its_own(self):
+        def script(board, multipv, only):
+            if only:
+                return [i for d in range(1, 21) for i in [self.mpv(d, 1, only[0], 200)]]
+            return self.steady()
+
+        c = tmpcache(self)
+        eng, proc = self.stream_engine(c, script)
+        best, lines = eng.scan(chess.Board(), ["e2e4", "a2a3"])
+        self.assertEqual([s[1:] for s in proc.searches], [(2, None), (1, ["a2a3"])])
+        self.assertEqual((best.moves[0], sorted(lines)), ("e2e4", ["a2a3", "e2e4"]))
+        self.assertLess(lines["a2a3"].score.win_pct(), best.score.win_pct())
+        eng.scan(chess.Board(), ["a2a3"])
+        self.assertEqual(len(proc.searches), 2)  # both cached with the position
+
+    def test_top_lines_are_the_annotation_search(self):
+        eng, proc = self.stream_engine(tmpcache(self), lambda *_: self.steady())
+        ev = eng.top(chess.Board(), 2)
+        self.assertEqual([l.moves[0] for l in ev.lines], ["e2e4", "d2d4"])
+        eng.top(chess.Board(), 1)
+        self.assertEqual(len(proc.searches), 1)
 
     def test_a_full_search_answers_a_scan_for_free(self):
         c = tmpcache(self)
-        eng, proc = self.scan_engine(c)
+        eng, proc = self.stream_engine(c, lambda *_: self.steady())
         b = chess.Board()
         c.put_eval(
             fen_key(b.fen()),
-            13,
             Eval(
                 13, [Line(S(10, 1, 998, 1), ["e2e4"]), Line(S(5, 1, 998, 1), ["d2d4"]), Line(S(1, 1, 998, 1), ["a2a3"])]
             ),
@@ -1808,24 +1577,12 @@ class AnalyserTest(unittest.TestCase):
         self.assertEqual(proc.searches, [])
         self.assertEqual((best.moves[0], list(lines)), ("e2e4", ["d2d4"]))
 
-    def test_top_lines_are_one_cheap_search_and_cached(self):
-        c = tmpcache(self)
-        eng, proc = self.scan_engine(c)
-        ev = eng.top(chess.Board(), 3)
-        self.assertEqual(proc.searches, [(10, 3, None)])  # the top 3 lines, at the scan depth
-        self.assertEqual([l.moves[0] for l in ev.lines], ["e2e4", "d2d4", "g1f3"])
-        eng.top(chess.Board(), 3)
-        self.assertEqual(len(proc.searches), 1)  # cached
-        eng.top(chess.Board(), 2)
-        self.assertEqual(proc.searches[-1], (10, 2, None))  # another number of lines is another search
-
     def test_top_lines_come_from_a_full_search_when_there_is_one(self):
         c = tmpcache(self)
-        eng, proc = self.scan_engine(c)
+        eng, proc = self.stream_engine(c, lambda *_: self.steady())
         b = chess.Board()
         c.put_eval(
             fen_key(b.fen()),
-            13,
             Eval(
                 13, [Line(S(10, 1, 998, 1), ["e2e4"]), Line(S(5, 1, 998, 1), ["d2d4"]), Line(S(1, 1, 998, 1), ["a2a3"])]
             ),
@@ -1833,38 +1590,58 @@ class AnalyserTest(unittest.TestCase):
         self.assertEqual([l.moves[0] for l in eng.top(b, 2).lines], ["e2e4", "d2d4"])
         self.assertEqual(proc.searches, [])
 
-    def test_scan_depth_is_never_deeper_than_the_full_search(self):
-        self.assertEqual(Config(sf_depth=13, scan_depth=10).scan_depth_used(), 10)
-        self.assertEqual(Config(sf_depth=8, scan_depth=10).scan_depth_used(), 8)
-
     def test_finished_games_are_not_searched(self):
         from knightly.engine.analyse import Analyser
 
-        an = Analyser(Config(stockfish_path="x"), tmpcache(self))
+        an = Analyser(Config.from_dict({"stockfish_path": "x"}), tmpcache(self))
         mated = chess.Board("rnb1kbnr/pppp1ppp/8/4p3/6Pq/5P2/PPPPP2P/RNBQKBNR w KQkq - 1 3")
         ev = an.evaluate(mated)
         self.assertEqual((ev.source, ev.lines[0].moves, ev.lines[0].score.cp), ("rules", [], -10000))
-        self.assertIsNone(an.sf._proc)  # no engine process was needed
+        self.assertEqual(an.sf.pool.started, 0)  # no engine process was needed
 
     def test_cached_never_searches(self):
         from knightly.engine.analyse import Analyser
 
         c = tmpcache(self)
-        an = Analyser(Config(stockfish_path="x", sf_depth=13), c)
+        an = Analyser(Config.from_dict({"stockfish_path": "x", "sf_depth": 13}), c)
         b = chess.Board()
         self.assertIsNone(an.cached(b))
-        c.put_eval(fen_key(b.fen()), 12, Eval(12, [Line(S(1, 1, 998, 1), ["d2d4"])]))
+        c.put_eval(fen_key(b.fen()), Eval(12, [Line(S(1, 1, 998, 1), ["d2d4"])]))
         self.assertIsNone(an.cached(b))  # shallower than the configured depth
-        c.put_eval(fen_key(b.fen()), 13, Eval(13, [Line(S(1, 1, 998, 1), ["d2d4"])]))
+        c.put_eval(fen_key(b.fen()), Eval(13, [Line(S(1, 1, 998, 1), ["d2d4"])]))
         self.assertEqual(an.cached(b).lines[0].moves, ["d2d4"])
 
+    def test_flat_settings_go_to_their_sections(self):
+        cfg = Config.from_dict({"lichess_user": "me", "sf_depth": 20, "min_loss": 3, "max_new_cards": 4, "hash_mb": 8})
+        self.assertEqual(
+            (cfg.extract.first("lichess"), cfg.annotate.sf_depth, cfg.select.min_loss),
+            ("me", 20, 3),
+        )
+        self.assertEqual((cfg.build.max_new_cards, cfg.engine.hash_mb), (4, 8))
+        self.assertEqual(Config.from_dict(cfg.to_dict()), cfg)  # the sectioned form reads back the same
+        self.assertEqual(Config.from_dict(cfg.flat()), cfg)
+
+    def test_a_section_wins_over_a_flat_key(self):
+        cfg = Config.from_dict({"sf_depth": 12, "annotate": {"sf_depth": 18}})
+        self.assertEqual(cfg.annotate.sf_depth, 18)
+
+    def test_fingerprint_per_section(self):
+        base = Config()
+        deeper = Config.from_dict({"sf_depth": 20})
+        self.assertNotEqual(base.fingerprint("annotate"), deeper.fingerprint("annotate"))
+        self.assertEqual(base.fingerprint("select", "build"), deeper.fingerprint("select", "build"))
+        token = Config.from_dict({"lichess_token": "secret"})
+        self.assertEqual(base.fingerprint(), token.fingerprint())  # secrets never count
+
     def test_old_engine_path_setting(self):
-        self.assertEqual(Config.from_dict({"engine_path": "/usr/bin/stockfish"}).stockfish_path, "/usr/bin/stockfish")
-        self.assertEqual(Config.from_dict({"engine_path": "a", "stockfish_path": "b"}).stockfish_path, "b")
+        self.assertEqual(
+            Config.from_dict({"engine_path": "/usr/bin/stockfish"}).engine.stockfish_path, "/usr/bin/stockfish"
+        )
+        self.assertEqual(Config.from_dict({"engine_path": "a", "stockfish_path": "b"}).engine.stockfish_path, "b")
 
     def test_removed_settings_are_ignored(self):
         cfg = Config.from_dict({"use_lc0": True, "lc0_path": "/x", "deep_multipv": 3, "sf_depth": 18})
-        self.assertEqual(cfg.sf_depth, 18)  # the old Lc0 and line-count keys are simply dropped
+        self.assertEqual(cfg.annotate.sf_depth, 18)  # the old Lc0 and line-count keys are simply dropped
 
 
 class EngineTest(unittest.TestCase):

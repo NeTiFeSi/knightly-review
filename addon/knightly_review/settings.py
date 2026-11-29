@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from typing import Any
 
-from .vendor.knightly.config import Config
+from .vendor.knightly.config import Config, upgrade
 
 ADDON_DIR = Path(__file__).resolve().parent
 USER_FILES = ADDON_DIR / "user_files"
@@ -27,17 +27,7 @@ def _manager():
 
 def load() -> dict[str, Any]:
     defaults = json.loads((ADDON_DIR / "config.json").read_text())
-    cfg = {**defaults, **(_manager().getConfig(ADDON) or {})}
-    if cfg.get("config_version", 1) < defaults.get("config_version", 1):
-        # Version 2: one way of making puzzles (ply by ply). The old grouping settings are gone, and
-        # `min_loss` means something else now (a move losing more than this is a puzzle).
-        cfg.pop("note_grouping", None)
-        cfg.pop("opening_min_loss", None)
-        cfg["min_loss"] = defaults["min_loss"]
-        cfg["config_version"] = defaults["config_version"]
-    if cfg.get("engine_path") and not cfg.get("stockfish_path"):  # settings from an early version
-        cfg["stockfish_path"] = cfg["engine_path"]
-    return cfg
+    return upgrade(_manager().getConfig(ADDON) or {}, defaults)
 
 
 def save(cfg: dict[str, Any]) -> None:
@@ -62,9 +52,9 @@ def save_secrets(data: dict[str, Any]) -> None:
 
 def core_config(cfg: dict[str, Any] | None = None) -> Config:
     c = Config.from_dict(cfg if cfg is not None else load())
-    c.lichess_token = secrets().get("lichess_token", "")
+    c.extract.lichess_token = secrets().get("lichess_token", "")
     return c
 
 
 def configured(cfg: dict[str, Any]) -> bool:
-    return bool((cfg.get("lichess_user") or cfg.get("chesscom_user")) and cfg.get("stockfish_path"))
+    return Config.from_dict(cfg).extract.has_games() and bool(cfg.get("stockfish_path"))

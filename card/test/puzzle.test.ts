@@ -80,6 +80,20 @@ describe('PuzzleRun', () => {
     expect(acceptedMoves(p.position, true, [1, 3, 5, 6]).map(n => n.san)).toEqual(['dxe5', 'Be6']);
   });
 
+  it('guess the move: only the game move counts when asked', () => {
+    const pgn = '[KRKind "guess"]\n[White "Master"]\n[Black "Rival"]\n\n1. e4! { [%kr 1] } (1. d4!) (1. c4!) 1... e5 2. Nf3! (2. Bc4!) *';
+    const p = findPuzzle(parseGames(pgn), 1)!;
+    expect(acceptedMoves(p.position, true, DEFAULT_ACCEPT).map(n => n.san)).toEqual(['e4', 'd4', 'c4']);
+    expect(acceptedMoves(p.position, true, DEFAULT_ACCEPT, false, true).map(n => n.san)).toEqual(['e4']);
+    const r = new PuzzleRun(p.position, DEFAULT_ACCEPT);
+    r.onlyLine = true;
+    expect(r.play(mv(r.cur, 'd2d4')).kind).toBe('failed');
+    const ok = new PuzzleRun(p.position, DEFAULT_ACCEPT);
+    ok.onlyLine = true;
+    expect(ok.play(mv(ok.cur, 'e2e4')).kind).toBe('continue');
+    expect(ok.accepted().map(n => n.san)).toEqual(['Nf3']); // later turns too
+  });
+
   it('respects a stricter accept list', () => {
     const r = run(3, [1, 3]);
     r.play(mv(r.cur, 'g7g6'));

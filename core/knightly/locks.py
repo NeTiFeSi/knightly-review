@@ -2,7 +2,8 @@
 
 Several copies of this code can run on one machine at once (worktrees of the repository with their own
 caches, the add-on, a script), and two Stockfish searches at the same time slow each other down and blur any
-measurement. This lock covers every process of the user.
+measurement. The cache's engine lease (engine/broker.py) only covers the processes sharing one cache; this lock
+covers every process of the user.
 
 The lock is a kernel file lock (`fcntl.flock`, or `msvcrt.locking` on Windows) on `<name>.lock` in the lock
 folder: `$KNIGHTLY_LOCK_DIR`, else `$XDG_RUNTIME_DIR/knightly-review/locks`, else
@@ -11,7 +12,7 @@ when its process ends, so a crashed holder never leaves it stuck. While held, `<
 it (`node card/e2e/run.mjs locks` lists it).
 
 Within one process the lock is shared: the first user takes it, the last one gives it back, so the threads of
-one process never wait for each other here.
+one process (which coordinate through the engine pool) never wait for each other here.
 """
 
 from __future__ import annotations

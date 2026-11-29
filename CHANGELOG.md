@@ -5,14 +5,110 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- **Candidates by spread, not by a fixed loss.** A move is a candidate when it loses more than the usual loss of its
+  game phase (opening, middlegame, endgame): the median plus `mad_k` median absolute deviations (1 by default) of the
+  losses of that phase, among the moves at or above the floor, in your games and your opponents'. `min_loss` (3 %) is
+  the floor. There is no ceiling. Mate positions are judged among themselves, and a missed mate is no longer a puzzle
+  by itself.
+- **Annotate first.** Puzzles wait until `min_games` (50, 100 recommended) of your games are annotated completely,
+  both sides. With
+  fewer, `small_base` asks what to do: wait, go on with your games (noisier), or add your opponents' recent games
+  (`supplement_per_opponent` each, most recent opponent first). Those games only judge the moves, never make
+  puzzles. Copies of a game (the same moves) count once.
+- **Several accounts, yours or other players'.** The settings now have a table of accounts: any number of Lichess
+  and Chess.com usernames, each marked as yours or as another player's (a master, a rival, someone to compare
+  with). Puzzles come from your games; other players' games are downloaded, exported, and become
+  guess-the-move cards (below). Your old Lichess and Chess.com usernames become accounts of yours.
+- **Games from PGN files.** Add PGN files, or folders of them, in the settings. Games where one of your names
+  plays become puzzles like your online games; a name listed as another player's is followed too.
+- **PGN export.** Choose an export folder to have every account's games written there as PGN after each update,
+  or use **Tools → Knightly Review → Export games…** once. Your games come annotated: each move the engine
+  looked at gets its grade (?!, ?, ??) and the evaluation after it, which Lichess and ChessBase draw as a graph
+  (Annotating page; on by default). The folder is written again as more moves are annotated.
+- **An optional email for Chess.com**, sent with its downloads, as Chess.com asks of programs using its API.
+- **Settings for the notes already in Anki:** keep them up to date (on by default; off leaves them as they are),
+  replace their `knightly::` tags when they are written again (on by default), and suspend the notes this
+  version can no longer keep up to date (off by default): notes from versions before puzzle keys, and notes made
+  under older rules whose game is no longer among your games. Suspending is part of the update's undo step.
+- **Guess the move, from other players' games.** For each account marked as another player's, positions you
+  also reach (any move order) where they played a good move you never played there become cards: you play
+  their move, then their next ones while they stay good. Any good move counts and the back says which one
+  they played; the card setting **only their move counts** makes it stricter. A few per run, the positions
+  you reach most first (**Other players** page). Tagged `knightly::guess` and `knightly::player::<name>`.
+- **Statistics:** **Tools → Knightly Review → Statistics** shows how the engine judged your moves: inaccuracies,
+  mistakes and blunders per 100 moves by month, by phase of the game and by time control; your most played
+  openings with your score; results by colour; and how many puzzles are made and waiting. **Save as HTML…**
+  keeps a copy to open in any browser (also `python -m knightly stats --addon <folder>`).
+  With **Compare them with you in the statistics** (**Other players** page, off by default), the other
+  players' moves are annotated too, after all of yours, and the page compares their rates with yours, overall
+  and by phase of the game; the PGN export grades their moves as well.
+- **Clock times:** games now keep how much time each player had left after each move (Lichess, Chess.com and
+  `[%clk]` in PGN files; games stored by earlier versions are downloaded once more for theirs). A puzzle
+  from a move played low on time (under 30 s, or a tenth of the starting time when that is less) is tagged
+  `knightly::clock::low`, Statistics compares your moves low on time with the others, and the PGN export
+  writes the clock (`[%clk]`, `TimeControl`).
+- **Missed mates are always puzzles:** a move that misses a forced mate in 3 or fewer (**Candidates** page;
+  `missed_mate_moves`, 0 = off) becomes a puzzle however little win rate it lost; in a won position a slower
+  win often loses almost none. A move that still mates, only slower, is no miss.
+- **Which answers count, for every device:** the **Puzzles** page sets the grades that count as a correct
+  answer, whether "no grade" moves count too, and whether only the fastest mate counts in a forced mate. They
+  are written into the card templates, so they sync; ⚙ on a card can still change them on one device.
+- **A companion process, `knightly daemon`,** to fetch games, annotate them and make puzzles while Anki is
+  closed: `python -m knightly daemon --addon <your addons21 folder>/<Knightly Review's folder>`. It uses the
+  add-on's settings (read again when they change), cache and Lichess login, and puts the notes it makes where
+  the add-on picks them up as Anki opens. When Anki opens, the daemon stops after its current search and
+  waits until Anki closes. Notes already in Anki are only changed or suspended by the add-on.
+
 ### Changed
 
+- **One update path.** `knightly update` runs the same stages as the add-on, in turn, until nothing is left (or its
+  time or card limit is reached), and prints the notes. The one-shot path that ran a single loop (`pipeline.py`,
+  `jobs.py`) is gone. The command's JSON loses `stats` and gains `finished`; `--small-base` (default `mine`) sets
+  what to do with too few annotated games.
+- **Sacrifices are counted by a small material search, not along Stockfish's line.** After a move, the captures
+  and promotions on the board are played out (checks that may follow are not); a move that leaves 2 points of
+  material below the current balance and below the move that keeps the most is a sacrifice. So 1.e4 e5 2.Nf3 f6
+  3.Nxe5 is one, even though Qh5+ wins the material back. Its results are cached. `!?` now means a good
+  sacrifice while another move is good too, and each game's moves are graded from two engine lines instead of
+  three. The `sacrifice_plies` setting is gone.
+- **Annotating stops on its own, game by game.** Each position is searched with its two best lines until the
+  grades they imply stop changing, instead of to a fixed depth: easy positions stop early, hard ones go deeper.
+  Against much longer searches it grades as well as a fixed depth 13 at about a tenth of the work, and a little
+  faster than the old scan. Games are annotated whole, newest first, your opponents' moves too; a move played
+  that isn't one of the two lines is valued by the position it leads to. The PGN export writes the depth of
+  each evaluation (`[%eval 0.35,14]`), and forced moves get the evaluation too. The **Scan depth** setting is gone.
+- **A good move is now within 3 % of the best, not 1 %, and a puzzle needs a loss of more than 3 %.** Stockfish
+  can't reliably tell moves 1 % apart: the same position searched twice often grades them differently. A
+  setting you already saved (**Good move**, `min_loss`) is kept.
 - **One Stockfish search at a time on the computer.** Stockfish searches from other programs using Knightly Review
   (another Anki profile, the command line) now wait for each other through a lock that the system frees if a
   program crashes, instead of competing for the CPU. The progress shows who is using Stockfish.
+- **Settings in pages, one per stage:** Games, Engine, Annotating, Candidates, Puzzles and Notes in Anki, each
+  saying what that stage does. New there: which time controls count, rated games only, the scan depth, where an
+  inaccuracy starts, and how much a move must lose to become a puzzle.
+- **The progress window shows each stage:** its progress or its last result, and a button to run it now; plus the
+  engine at work, and the log.
+- **The work runs in stages, each on its own.** Fetching games, annotating your moves, choosing puzzle candidates,
+  making cards and maintaining your notes each run on a thread of their own, as soon as the stage before them
+  has something new, sharing Stockfish (making cards comes before annotating). An update no longer has to finish
+  everything in one go: annotating carries on where it stopped, and each run of the card stage makes up to your
+  "new cards per update". New cards are written into Anki every few seconds, each batch one undo step.
+- **"Keep analysing after the update" is now "keep annotating in the background"**, at low priority. "Keep adding
+  cards with no limit" is gone: cards are made up to your limit each time the card stage runs. Your setting
+  carries over.
+- Changing Stockfish's threads or memory no longer makes the next update analyse everything again. The first
+  update after this version does analyse again once, mostly from the searches already saved.
+- Only one program runs Stockfish at a time on the same data: an update from the command line waits while Anki's
+  update is searching (and the other way round), instead of both loading the CPU at once.
 
 ### Fixed
 
+- **An update no longer hangs on one search.** Stockfish 19 can search one line of a fixed-depth search for hours
+  without a word (a search explosion, official-stockfish/Stockfish#7156), most often in decided positions with many
+  lines. Each full search now also stops after 10 minutes, and a search cut short is saved with the depth it reached,
+  so it is searched again later instead of standing for a full one.
 - **Lichess games that were still being played during an update are no longer lost.** Each update moved past them,
   so a game in progress at that moment (most often a correspondence game) never reached your cards once it ended.
   Updates now keep track of such games and add them once they end. The next update downloads your history window from Lichess once more to pick up

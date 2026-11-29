@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import html
 import io
 import re
@@ -13,7 +14,7 @@ import chess.pgn
 
 from . import openings, phases
 from .cache import fen_key
-from .config import Config
+from .config import Annotate
 from .engine.analyse import MATED
 from .model import CardSpec, Choice, Game, NoteSpec, Score
 from .puzzles import parse_key, puzzle_key
@@ -27,8 +28,26 @@ SEVERITY = {BLUNDER: "blunder", MISTAKE: "mistake", DUBIOUS: "inaccuracy"}
 RESULT = {1.0: "win", 0.5: "draw", 0.0: "loss"}
 
 
+GUESS_TAG = f"{NOTE_TAG}::guess::"
+_GUESS_TAG_RE = re.compile(re.escape(GUESS_TAG) + r"([a-z0-9-]+)-([0-9a-f]{12})$", re.IGNORECASE)
+_GUESS_KEY_RE = re.compile(r"guess:([a-z0-9-]+):([0-9a-f]{12})$")
+
+
+def guess_key(player: str, fen: str) -> str:
+    """Note key of a guess-the-move card: 'guess:<player>:<hash of the position>'."""
+    return f"guess:{openings.slug(player)}:{hashlib.sha1(fen_key(fen).encode()).hexdigest()[:12]}"
+
+
+def is_guess_key(key: str) -> bool:
+    return _GUESS_KEY_RE.match(key) is not None
+
+
 def note_key_tag(key: str) -> str:
-    """Anki tag that finds a note again: key puzzle:12:ab12cd34ef56 → knightly::puzzle::012-ab12cd34ef56."""
+    """Anki tag that finds a note again: key puzzle:12:ab12cd34ef56 → knightly::puzzle::012-ab12cd34ef56, and
+    guess:magnus-carlsen:ab12cd34ef56 → knightly::guess::magnus-carlsen-ab12cd34ef56."""
+    m = _GUESS_KEY_RE.match(key)
+    if m:
+        return f"{GUESS_TAG}{m[1]}-{m[2]}"
     parsed = parse_key(key)
     if parsed is None:
         raise ValueError(f"not a note key: {key}")
@@ -36,11 +55,14 @@ def note_key_tag(key: str) -> str:
 
 
 def key_from_tags(tags: list[str]) -> str | None:
-    """The note key that `note_key_tag` made, from a note's tags (None for a note that is not a puzzle note)."""
+    """The note key that `note_key_tag` made, from a note's tags (None for a note of an older version)."""
     for t in tags:
         m = _PUZZLE_TAG_RE.match(t)
         if m:
             return f"puzzle:{int(m[1])}:{m[2].lower()}"
+        m = _GUESS_TAG_RE.match(t)
+        if m:
+            return f"guess:{m[1].lower()}:{m[2].lower()}"
     return None
 
 
@@ -106,14 +128,16 @@ def _puzzle_pgn(
     game: Game,
     scores: list[Score | None],
     first: CardSpec,
-    inaccuracy: float = Config.inaccuracy,
+    inaccuracy: float = Annotate.inaccuracy,
     nags: dict[int, int] | None = None,
     lead: tuple[str, Choice] | None = None,
+    kind: str = "",
 ) -> str:
     """The game up to the mistake (every earlier move with its NAG: `nags`, ply → NAG, see select.game_nags,
     else ?!, ?, ?? from the loss shown by `scores`), then the mistake tagged `[%kr 1]` with the solution trees.
     `lead` = (FEN, move): instead of the game's moves, the note starts from that position and plays that move (the
-    opponent's reply that led to `first`'s position, for a note made from a position inside a tree)."""
+    opponent's reply that led to `first`'s position, for a note made from a position inside a tree). `kind`: the
+    `KRKind` header ("guess" for a guess-the-move card)."""
     pg = chess.pgn.Game()
     h = pg.headers
     h["Event"] = game.event or "?"
@@ -127,6 +151,8 @@ def _puzzle_pgn(
     if game.black_elo:
         h["BlackElo"] = game.black_elo
     del h["Round"]
+    if kind:
+        h["KRKind"] = kind  # the card tells a guess-the-move card by it
 
     if lead is not None:
         h["FEN"], h["SetUp"] = lead[0], "1"
@@ -185,6 +211,8 @@ def _tags(entries: list[tuple[Game, CardSpec]]) -> list[str]:
         }
         if g.time_class:
             t.add(f"time::{g.time_class}")
+        if g.low_on_time(c.ply):
+            t.add("clock::low")  # played low on time (model.LOW_TIME_SECONDS)
         if c.played.nag in SEVERITY:
             t.add(f"severity::{SEVERITY[c.played.nag]}")
         t |= {f"motif::{m}" for m in c.motifs}
@@ -218,7 +246,7 @@ def build_puzzle(
     first: CardSpec,
     second: CardSpec | None,
     notes: str,
-    inaccuracy: float = Config.inaccuracy,
+    inaccuracy: float = Annotate.inaccuracy,
     nags: dict[int, int] | None = None,
     lead: tuple[str, Choice] | None = None,
 ) -> NoteSpec:

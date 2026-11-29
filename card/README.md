@@ -47,7 +47,7 @@ that simulates AnkiMobile and AnkiWeb. Use the browser's device mode to check ph
   |---|---|
   | `!!` ($3) | the only good move, and a sacrifice |
   | `□` ($8, singular move) | the only good move, not a sacrifice |
-  | `!?` ($5) | a good move that sacrifices material while another good move keeps more |
+  | `!?` ($5) | a good move that sacrifices material, while another move is good too |
   | `!` ($1) | any other good move |
   | `?!` ($6) | not a good move; loses up to 10 % |
   | `?` ($2) | loses 10–20 % |
@@ -57,8 +57,9 @@ that simulates AnkiMobile and AnkiWeb. Use the browser's device mode to check ph
   however long: a move that gives the mate up is `?!` at best, even when the engine still calls the
   position won.
 
-  A *sacrifice* ends 4 plies down the engine's line (carried on through captures and checks) at least
-  2 points of material (1/3/3/5/9) below the alternative line that keeps the most material.
+  A *sacrifice* leaves, once the captures after it are over (a material-only search of captures and
+  promotions, without checks), at least 2 points of material (1/3/3/5/9) below the current balance and
+  below the legal move that keeps the most.
 - **Continuations:** the user plays every own move of the chosen line, and the opponent's replies are
   played automatically. At a later user turn, the line's next move is accepted unless its NAG rejects
   it, and so is any sibling variation with an accepted NAG. A legal move that is not in the PGN counts
@@ -113,6 +114,7 @@ Invalid values, unknown keys and a `KR_CONFIG` script that fails to run show a �
 | `autoReplyDelay` | `400` | ms before the opponent's reply. |
 | `showEval` / `evalOnPuzzleFront` | `true` / `false` | Eval bar and numbers; whether to show them at the puzzle position on the front. |
 | `acceptNeutral` | `false` | Also accept moves with no NAG (normal play: losing a little more than a good move, under an inaccuracy). |
+| `guessOnlyGameMove` | `false` | On guess-the-move cards (PGN header `[KRKind "guess"]`), only the move the player played counts, at every turn of the line. Off: any accepted move does, and the back says which one they played. |
 | `timed` | `false` | Timed puzzles: a clock runs on the front while you think (not during the opponent's reply), and the back shows the time taken. |
 | `timeLimit` | `30` | Timed: seconds for the whole puzzle (5–600). |
 | `timeAffects` | `'nothing'` | Timed: when time is up, `'nothing'` only shows the time, `'fail'` ends the attempt as failed and shows the answer, `'grade'` lets you finish but a solve over the limit is graded `gradeSlow` (with `afterAnswer: 'grade'`). |

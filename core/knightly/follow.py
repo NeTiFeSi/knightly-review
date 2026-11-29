@@ -53,7 +53,7 @@ def draw_reason(board: chess.Board) -> str:
 
 @dataclass
 class Decision:
-    """A position of the solver where the tree continues: a card of its own (see pipeline.py)."""
+    """A position of the solver where the tree continues: a card of its own (see stages/build.py)."""
 
     before_fen: str  # the position before the opponent's last move
     reply: Choice  # that move, as written in the tree
@@ -193,7 +193,7 @@ def follow_puzzle(
     positions are not analysed further). Returns the decision positions found (see `Decision`)."""
     ctx = _Ctx(
         an=an,
-        cfg=dataclasses.replace(cfg, good_move=FOLLOW_GOOD),
+        cfg=dataclasses.replace(cfg, annotate=dataclasses.replace(cfg.annotate, good_move=FOLLOW_GOOD)),
         solver=solver,
         mate=card.mate,
         seen=seen,

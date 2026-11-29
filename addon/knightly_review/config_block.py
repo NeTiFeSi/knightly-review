@@ -5,6 +5,7 @@ Pure Python (no aqt), so it can be tested outside Anki. Mirrors card/src/cardRef
 
 from __future__ import annotations
 
+import json
 import math
 import re
 from typing import Any
@@ -26,6 +27,7 @@ SCHEMA: dict[str, tuple] = {
     "gradeFailed": ("num", 1, 4, True),
     "hints": ("bool",),
     "acceptNeutral": ("bool",),
+    "guessOnlyGameMove": ("bool",),
     "timed": ("bool",),
     "timeLimit": ("num", 5, 600, True),
     "timeAffects": ("choice", ("nothing", "fail", "grade")),
@@ -81,6 +83,28 @@ def format_block(cfg: dict[str, Any]) -> str:
     """Same text as formatConfig() in card/src/cardRef.ts."""
     lines = [f"  {key}: {_js(cfg[key])}" for key in SCHEMA]
     return "window.KR_CONFIG = {\n" + ",\n".join(lines) + "\n};"
+
+
+def parse_block(template: str) -> dict[str, Any] | None:
+    """The settings in the first config block of `template` (the JS object literal format_block writes, or one
+    edited by hand: single quotes, a trailing comma), or None when there is none or it can't be read."""
+    m = BLOCK_RE.search(template or "")
+    if not m:
+        return None
+    body = m.group(0)
+    body = body[body.index("{") : body.rindex("}") + 1]
+    body = re.sub(r"'([^'\\]*)'", lambda q: json.dumps(q.group(1)), body)
+    body = re.sub(r"([{,]\s*)([A-Za-z_]\w*)\s*:", r'\1"\2":', body)
+    body = re.sub(r",\s*}", "}", body)
+    try:
+        out = json.loads(body)
+    except ValueError:
+        return None
+    return out if isinstance(out, dict) else None
+
+
+# The card settings the add-on's Puzzles page sets for every device (the card's ⚙ can still change them on one).
+ANSWER_KEYS = ("acceptNags", "acceptNeutral", "strictMate")
 
 
 def rewrite(template: str, cfg: dict[str, Any]) -> tuple[str, int]:

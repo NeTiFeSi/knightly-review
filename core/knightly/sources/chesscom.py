@@ -17,6 +17,7 @@ import chess.pgn
 
 from .. import http, sources
 from ..model import Game
+from .pgn import clocks, time_control
 
 API = "https://api.chess.com/pub"
 TIME_CLASS = {"daily": "correspondence"}
@@ -57,6 +58,9 @@ def parse_game(d: dict, user: str) -> Game | None:
         white_elo=str(d.get("white", {}).get("rating", "")),
         black_elo=str(d.get("black", {}).get("rating", "")),
         event=f"{'Rated' if d.get('rated') else 'Casual'} {tc} game",
+        clocks=clocks(pgn) if tc != "daily" else [],
+        clock_start=time_control(d.get("time_control", ""))[0],
+        clock_increment=time_control(d.get("time_control", ""))[1],
     )
 
 
@@ -96,6 +100,13 @@ def fetch(
         cache.set(done_key, [])
         for url in listed:
             cache.put_http(url, None, None)
+    if not cache.get(f"chesscom_clocks:{u}"):
+        # Versions before 0.3 kept no clock times: the months of the look-back once more, for theirs.
+        done = set()
+        cache.set(done_key, [])
+        for url in all_months:
+            cache.put_http(url, None, None)
+        cache.set(f"chesscom_clocks:{u}", True)
     sources.mark_filters(cache, "chesscom", user, time_classes, rated_only, CLASSES)  # `done` resumes from here
     cur = time.gmtime(now or time.time())
     current = (cur.tm_year, cur.tm_mon)
@@ -161,3 +172,43 @@ def needs_backfill(
     got = cache.get(_first_key(user))
     widened = sources.filters_widened(cache, "chesscom", user, time_classes, rated_only, CLASSES)
     return got is None or _first_month(history_days, now) < tuple(got) or widened
+
+
+def recent(
+    cache,
+    user: str,
+    limit: int,
+    *,
+    time_classes: list[str] | None = None,
+    rated_only: bool = False,
+    cancel: threading.Event | None = None,
+    progress: Callable[[str], None] | None = None,
+    session=None,
+) -> int:
+    """The user's most recent games, up to `limit`, into the cache: month by month from the newest, and within a
+    month from its newest game (another player's games, for the spread: no look-back, no cooldown). Returns how
+    many were stored."""
+    s = session or http.session()
+    r = http.get(s, f"{API}/player/{user.lower()}/games/archives", cancel=cancel)
+    if r.status_code == 404:
+        raise ValueError(f"Chess.com user {user!r} not found")
+    r.raise_for_status()
+    kept = 0
+    for url in reversed(r.json().get("archives", [])):
+        if cancel is not None and cancel.is_set():
+            raise http.Cancelled()
+        if progress:
+            progress(f"Chess.com: {url.rsplit('/', 2)[-2]}/{url.rsplit('/', 1)[-1]}…")
+        resp = http.get(s, url, cancel=cancel)
+        resp.raise_for_status()
+        games: list[Game] = []
+        for d in reversed(resp.json().get("games", [])):
+            g = parse_game(d, user)
+            if g and (not time_classes or g.time_class in time_classes) and (not rated_only or g.rated):
+                games.append(g)
+        games = games[: limit - kept]
+        cache.put_games(games, user)
+        kept += len(games)
+        if kept >= limit:
+            break
+    return kept
