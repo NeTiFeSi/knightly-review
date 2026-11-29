@@ -292,3 +292,62 @@ class GameNagsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class FullSearchFake(FakeAnalyser):
+    """The fake engine as the real one is for a scripted position: its full search lists every legal move (the
+    moves the script does not name are losing), and its probe keeps the partial lines it has (see engine/analyse.py)."""
+
+    def evaluate(self, board):
+        ev = super().evaluate(board)
+        if fen_key(board.fen()) not in self.table or board.is_game_over():
+            return ev
+        have = {l.moves[0] for l in ev.lines if l.moves}
+        extra = [Line(S(-800, 0, 0, 1000), [m.uci()]) for m in board.legal_moves if m.uci() not in have]
+        return Eval(ev.depth, list(ev.lines) + extra, ev.source)
+
+
+class EveryMoveReachesTheUserTest(unittest.TestCase):
+    """What the user gets: in every note the update makes, at each position the card asks the user about (a
+    position with replies written under it), every legal move of that position is written. A position the tree
+    stops at is a leaf, so the card never asks about it."""
+
+    def assert_complete(self, notes, test):
+        import io
+
+        import chess
+        import chess.pgn
+
+        self.checked = 0
+        for note in notes:
+            game = chess.pgn.read_game(io.StringIO(note.pgn))
+            stack = [game]
+            while stack:
+                node = stack.pop()
+                stack.extend(node.variations)
+                if "[%kr" not in node.comment or node.parent is None:
+                    continue
+                root = node.parent  # the card's position: its alternatives (every legal move of it) are the answers
+                solver = root.board().turn
+                self.checked += 1
+                legal = {m.uci() for m in root.board().legal_moves}
+                test.assertEqual({v.move.uci() for v in root.variations}, legal, root.board().fen())
+                for v in root.variations:
+                    self._check(root.board(), v, solver, test)
+        test.assertGreater(self.checked, 0)  # not vacuous: some asked-about position was checked
+
+    def _check(self, before, node, solver, test):
+        after = before.copy()
+        after.push(node.move)
+        if after.turn == solver and node.variations:  # the card asks the user about this position
+            self.checked += 1
+            legal = {m.uci() for m in after.legal_moves}
+            written = {v.move.uci() for v in node.variations}
+            test.assertEqual(written, legal, after.fen())
+        for v in node.variations:
+            self._check(after, v, solver, test)
+
+    def test_every_position_the_card_asks_about_has_every_legal_move(self):
+        res = run(seed(self, [recent()]), cfg(), FullSearchFake(table=PUNISH_TABLE))
+        self.assertGreater(len(res.notes), 0)
+        self.assert_complete(res.notes, self)
