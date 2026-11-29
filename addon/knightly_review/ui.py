@@ -625,8 +625,8 @@ class SettingsDialog(QDialog):
         f = self._page(
             "Candidates",
             "Which mistakes are worth a puzzle: a move is a candidate when it loses more than the other moves of its "
-            "ply usually do (mean plus k standard deviations), never less than the floor below. Positions where the "
-            "best line is a mate are judged apart, among themselves.",
+            "game phase usually do (median plus k median absolute deviations), never less than the floor below. "
+            "Positions where the best line is a mate are judged apart, among themselves.",
         )
         self.min_loss = self._percent(
             self.cfg.get("min_loss", 3.0),
@@ -657,14 +657,14 @@ class SettingsDialog(QDialog):
             "phase is measured on enough games (0 = no wait). 100 is a safer margin."
         )
         f.addRow("Annotated games before the first puzzles:", self.min_games)
-        self.small_base = self._combo(
-            [
-                ("ask", "Wait until I decide"),
-                ("mine", "Go on with my games (noisier)"),
-                ("supplement", "Add my opponents' recent games"),
-            ],
-            str(self.cfg.get("small_base", "ask")),
-        )
+        self.small_base = QComboBox()
+        for data, label in (
+            ("ask", "Wait until I decide"),
+            ("mine", "Go on with my games (noisier)"),
+            ("supplement", "Add my opponents' recent games"),
+        ):
+            self.small_base.addItem(label, data)
+        self.small_base.setCurrentIndex(max(0, self.small_base.findData(str(self.cfg.get("small_base", "ask")))))
         self.small_base.setToolTip(
             "What to do while there are fewer annotated games than the number above. The opponents' games only judge "
             "the moves: they never make puzzles."
