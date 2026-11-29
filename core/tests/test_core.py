@@ -123,7 +123,7 @@ class ModelTest(unittest.TestCase):
 def _writer(path: str, worker: int) -> None:
     c = SqliteCache(path)
     for i in range(150):
-        c.put_eval(f"pos{worker}-{i}", 13, Eval(10, [Line(Score(cp=i), ["e2e4"])]))
+        c.put_eval(f"pos{worker}-{i}", Eval(10, [Line(Score(cp=i), ["e2e4"])]))
         c.set(f"k{worker}-{i}", i)
     c.close()
 
@@ -131,23 +131,23 @@ def _writer(path: str, worker: int) -> None:
 class CacheTest(unittest.TestCase):
     def test_harder_search_wins(self):
         c = tmpcache(self)
-        c.put_eval("p", 20, Eval(20, [Line(S(10, 1, 998, 1), ["e2e4"])]))
-        c.put_eval("p", 13, Eval(13, [Line(S(99, 1, 998, 1), ["d2d4"])]))  # a shallower search never replaces it
+        c.put_eval("p", Eval(20, [Line(S(10, 1, 998, 1), ["e2e4"])]))
+        c.put_eval("p", Eval(13, [Line(S(99, 1, 998, 1), ["d2d4"])]))  # a shallower search never replaces it
         self.assertEqual(c.get_eval("p", min_effort=13).score, S(10, 1, 998, 1))
         self.assertIsNone(c.get_eval("p", min_effort=21))  # searched less deep than asked
         self.assertIsNone(c.get_eval("none"))
-        c.put_eval("p", 25, Eval(25, [Line(S(5, 1, 998, 1), ["e2e4"]), Line(S(1, 1, 998, 1), ["d2d4"])]))
+        c.put_eval("p", Eval(25, [Line(S(5, 1, 998, 1), ["e2e4"]), Line(S(1, 1, 998, 1), ["d2d4"])]))
         self.assertEqual(len(c.get_eval("p", min_effort=25).lines), 2)
 
     def test_scans(self):
         c = tmpcache(self)
         one = lambda cp, mv: Eval(10, [Line(S(cp, 1, 998, 1), [mv])])
         top2 = Eval(10, [one(10, "e2e4").lines[0], one(5, "d2d4").lines[0]])
-        c.put_scan("p", 10, {"": one(10, "e2e4"), "d2d4": one(5, "d2d4"), "*2": top2})
+        c.put_scan("p", {"": one(10, "e2e4"), "d2d4": one(5, "d2d4"), "*2": top2})
         self.assertEqual(set(c.get_scan("p", ["", "d2d4", "a2a3"], 10)), {"", "d2d4"})  # a2a3 was never scanned
         self.assertEqual(len(c.get_scan("p", ["*2"], 10)["*2"].lines), 2)  # the top two lines are kept together
         self.assertEqual(c.get_scan("p", ["d2d4"], 11), {})  # scanned less deep than asked
-        c.put_scan("p", 8, {"": one(99, "d2d4")})  # a shallower scan never replaces it
+        c.put_scan("p", {"": Eval(8, one(99, "d2d4").lines)})  # a shallower scan never replaces it
         self.assertEqual(c.get_scan("p", [""], 10)[""].lines[0].moves, ["e2e4"])
         self.assertEqual(c.get_scan("p", [], 10), {})
 
@@ -158,7 +158,7 @@ class CacheTest(unittest.TestCase):
         c = SqliteCache(path)
         g = scholar_game()
         c.put_games([g], "knightlyme")
-        c.put_eval("p", 30, Eval(30, [Line(Score(cp=10), ["e2e4"])]))
+        c.put_eval("p", Eval(30, [Line(Score(cp=10), ["e2e4"])]))
         c.put_analysis(g, [{"cp": 1}])
         c.set("schema", 4)  # the version before scans
         c.close()
@@ -1421,7 +1421,7 @@ class AnalyserTest(unittest.TestCase):
         c = tmpcache(self)
         eng, proc = self.engine(c, depth=13)
         b = chess.Board()
-        c.put_eval(fen_key(b.fen()), 13, Eval(13, [Line(S(1, 1, 998, 1), ["d2d4"])], "stockfish"))
+        c.put_eval(fen_key(b.fen()), Eval(13, [Line(S(1, 1, 998, 1), ["d2d4"])], "stockfish"))
         self.assertEqual(eng.evaluate(b).lines[0].moves, ["d2d4"])  # as deep as asked: no search
         self.assertEqual(proc.searches, [])
         deeper, proc2 = self.engine(c, depth=20)
@@ -1569,7 +1569,6 @@ class AnalyserTest(unittest.TestCase):
         b = chess.Board()
         c.put_eval(
             fen_key(b.fen()),
-            13,
             Eval(
                 13, [Line(S(10, 1, 998, 1), ["e2e4"]), Line(S(5, 1, 998, 1), ["d2d4"]), Line(S(1, 1, 998, 1), ["a2a3"])]
             ),
@@ -1584,7 +1583,6 @@ class AnalyserTest(unittest.TestCase):
         b = chess.Board()
         c.put_eval(
             fen_key(b.fen()),
-            13,
             Eval(
                 13, [Line(S(10, 1, 998, 1), ["e2e4"]), Line(S(5, 1, 998, 1), ["d2d4"]), Line(S(1, 1, 998, 1), ["a2a3"])]
             ),
@@ -1608,9 +1606,9 @@ class AnalyserTest(unittest.TestCase):
         an = Analyser(Config.from_dict({"stockfish_path": "x", "sf_depth": 13}), c)
         b = chess.Board()
         self.assertIsNone(an.cached(b))
-        c.put_eval(fen_key(b.fen()), 12, Eval(12, [Line(S(1, 1, 998, 1), ["d2d4"])]))
+        c.put_eval(fen_key(b.fen()), Eval(12, [Line(S(1, 1, 998, 1), ["d2d4"])]))
         self.assertIsNone(an.cached(b))  # shallower than the configured depth
-        c.put_eval(fen_key(b.fen()), 13, Eval(13, [Line(S(1, 1, 998, 1), ["d2d4"])]))
+        c.put_eval(fen_key(b.fen()), Eval(13, [Line(S(1, 1, 998, 1), ["d2d4"])]))
         self.assertEqual(an.cached(b).lines[0].moves, ["d2d4"])
 
     def test_flat_settings_go_to_their_sections(self):

@@ -43,6 +43,11 @@ log = logging.getLogger(__name__)
 __all__ = ["MATED", "Analyser", "Engine", "EngineError"]
 
 MATED = 10000  # |cp| used for a checkmated position (the side to move lost)
+# Wall-clock cap of a full search, on top of its depth. Stockfish 19 can loop for hours inside one MultiPV line of a
+# fixed-depth search (an extension chain to MAX_PLY, official-stockfish/Stockfish#7156), saying nothing; `movetime`
+# is checked inside the search, so it ends that. Normal full searches take a few minutes at most: this only catches
+# the stuck ones. A search cut by it keeps the depth it reached (see `Cache.put_eval`).
+FULL_SEARCH_SECONDS = 600
 
 
 def _score(info: chess.engine.InfoDict) -> Score:
@@ -127,7 +132,8 @@ class Engine:
             if self.tracker and not self._announced:
                 self._announced = True
                 self.tracker.engine(P_SF, name=self.pool.name, enabled=True)
-            with proc.analysis(board, chess.engine.Limit(depth=depth), multipv=lines, root_moves=root) as a:
+            limit = chess.engine.Limit(depth=depth, time=FULL_SEARCH_SECONDS)
+            with proc.analysis(board, limit, multipv=lines, root_moves=root) as a:
                 for info in a:
                     if self.cancel is not None and self.cancel.is_set():
                         a.stop()
@@ -165,9 +171,11 @@ class Engine:
         if self.tracker:
             self.tracker.search_end(P_SF, ms=max(1, round((time.monotonic() - t0) * 1000)))
         result = [Line(_score(i), [m.uci() for m in i.get("pv", [])]) for i in infos if "score" in i]
+        # The depth REACHED: the shallowest line (a search stopped early, e.g. by FULL_SEARCH_SECONDS, has lines
+        # one depth short). Never `depth`, the one asked for.
         ev = Eval(depth=int(min(i.get("depth", 0) for i in infos)), lines=result, source="stockfish")
         self.calls += 1
-        self.cache.put_eval(key, depth, ev)
+        self.cache.put_eval(key, ev)
         return ev
 
     # --- the annotation's search: MultiPV=2, streamed until the stopping rule says enough (stopping.py)
