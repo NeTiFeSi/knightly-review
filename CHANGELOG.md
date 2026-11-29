@@ -63,6 +63,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Faster solution trees.** A tree position gets the full search (every legal move) only where the solver's line
+  goes on, which becomes a card, or where the side to move may win whatever it plays. Every other position gets a
+  probe: the good moves and the first other one, a few lines at a time, stopped once the answers hold from depth 10,
+  never deeper than the full search. About 0.2 s a position instead of about 8 s, as accurate as the full search
+  repeated.
 - **One update path.** `knightly update` runs the same stages as the add-on, in turn, until nothing is left (or its
   time or card limit is reached), and prints the notes. The one-shot path that ran a single loop (`pipeline.py`,
   `jobs.py`) is gone. The command's JSON loses `stats` and gains `finished`; `--small-base` (default `mine`) sets

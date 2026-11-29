@@ -783,6 +783,31 @@ class FollowTest(unittest.TestCase):
         self.assertEqual([c.nag for c in e5.children], [GOOD, GOOD, DUBIOUS])
         self.assertEqual(c5.children, [])  # the gap to the best other move is under 5 %: the line ends
 
+    def test_the_full_search_runs_only_where_the_solvers_line_goes_on(self):
+        from knightly import follow
+
+        e4, e4e5, e4c5 = self.key("e2e4"), self.key("e2e4", "e7e5"), self.key("e2e4", "c7c5")
+        table = {
+            e4: _ev(("e7e5", score_for(48)), ("c7c5", score_for(48.5)), ("d7d6", score_for(51))),
+            e4e5: _ev(("g1f3", score_for(52)), ("b1c3", score_for(51.5)), ("f1c4", score_for(46))),  # gap 6: a card
+            e4c5: _ev(("g1f3", score_for(52)), ("d2d4", score_for(51.6)), ("c2c3", score_for(48.5))),  # gap 3.5
+        }
+        _, an = self.tree(table)
+        self.assertEqual(an.searched, [e4e5])  # the defender's replies and the ended line come from probes
+        self.assertLessEqual({e4, e4e5, e4c5}, set(an.probed))  # (and the positions below e5's moves: no lines)
+        dynamic = follow.DYNAMIC
+        follow.DYNAMIC = False
+        self.addCleanup(setattr, follow, "DYNAMIC", dynamic)
+        _, an = self.tree(table)
+        self.assertLessEqual({e4, e4e5, e4c5}, set(an.searched))
+        self.assertEqual(an.probed, [])
+
+    def test_a_side_that_may_win_whatever_it_plays_gets_the_full_search(self):
+        e4 = self.key("e2e4")
+        table = {e4: _ev(("e7e5", score_for(20)), ("c7c5", score_for(24)))}  # Black's best wins most games
+        _, an = self.tree(table)
+        self.assertEqual(an.searched, [e4])  # `decided` True needs every move
+
     def test_decided_games_end_with_a_comment(self):
         e4 = self.key("e2e4")
         table = {e4: _ev(("e7e5", score_for(20)), ("c7c5", score_for(24)))}  # Black wins most games after either move
