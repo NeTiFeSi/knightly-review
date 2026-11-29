@@ -146,6 +146,20 @@ class TablesTest(unittest.TestCase):
         self.assertEqual([n.key for n in self.sup.run_stage("build").notes], [note.key])
         self.assertEqual(self.sup.run_stage("select").summary.split(";")[0], "0 new candidates, up to ply 6")
 
+    def test_annotating_goes_game_by_game_newest_first(self):
+        old = recent(
+            id="old00001", url="https://lichess.org/old00001", end_ts=int(time.time()) - 7200, moves=SICILIAN[:4]
+        )
+        new = recent(
+            id="new00001", url="https://lichess.org/new00001", end_ts=int(time.time()) - 3600, moves=SICILIAN[:6]
+        )
+        c = seed(self, [old, new])
+        an = FakeAnalyser(table={})
+        Supervisor(context(c, Config.from_dict(CFG), lambda *a: an)).run_stage("annotate")
+        last_of_new = fen_key(board_at(SICILIAN, 5).fen())
+        self.assertEqual(an.annotated[0], last_of_new)  # the newest game, from its last position
+        self.assertEqual({side for _, _, side in c.annotations()}, {0, 1})  # both sides' moves
+
     def test_annotating_writes_the_grades_into_the_export(self):
         import io
         import tempfile
@@ -160,10 +174,10 @@ class TablesTest(unittest.TestCase):
         sup.run_stage("annotate")
         game = chess.pgn.read_game(io.StringIO((Path(d.name) / "lichess-KnightlyMe.pgn").read_text()))
         moves = list(game.mainline())
-        self.assertEqual([m.comment != "" for m in moves], [False, True] * 3 + [False])  # your moves (Black)
+        self.assertEqual([m.comment != "" for m in moves], [True] * 7)  # both sides' moves are annotated
         blunder = moves[5]  # 3...Nf6, missing the mate
         self.assertEqual((blunder.san(), blunder.nags), ("Nf6", {4}))  # ??
-        self.assertEqual(blunder.comment, "[%eval #1]")  # mate in one for White
+        self.assertEqual(blunder.comment, "[%eval #1,20]")  # mate in one for White, from a depth-20 search
         self.assertEqual(moves[1].nags, set())  # a fine move gets no grade
         # Off: the export has the bare moves.
         cfg.annotate.export_annotations = False

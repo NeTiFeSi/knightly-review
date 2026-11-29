@@ -102,6 +102,7 @@ class FakeAnalyser:
         self.searched: list[str] = []
         self.scanned: list[str] = []
         self.topped: list[str] = []
+        self.annotated: list[str] = []
 
     def __enter__(self):
         return self
@@ -139,6 +140,18 @@ class FakeAnalyser:
             return Eval(ev.depth, ev.lines[:lines], "fake")
         flat = S(0, 0, 1000, 0)  # a dead draw: every move is as good as the next
         return Eval(10, [Line(flat, [m.uci()]) for m in list(board.legal_moves)[:lines]], "fake")
+
+    def annotate(self, board, moves=(), deeper=0) -> dict:
+        """The annotation's search, scripted: every line of the table (so a played move is always among them), or a
+        dead draw where every legal move is as good as the next."""
+        key = fen_key(board.fen())
+        self.annotated.append(key)
+        ev = self.table.get(key)
+        if ev and ev.lines:
+            lines = [Line(l.score, l.moves, ev.depth) for l in ev.lines]
+        else:
+            lines = [Line(S(0, 0, 1000, 0), [m.uci()], 10) for m in board.legal_moves]
+        return {"lines": lines, "depth": min(l.depth for l in lines), "nodes": 0, "why": "stable", "moves": {}}
 
     def material(self, board) -> dict[str, int]:
         return move_values(board)

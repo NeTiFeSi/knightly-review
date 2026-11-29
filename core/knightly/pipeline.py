@@ -133,14 +133,12 @@ class Miner:
         if not units:
             return
         who = "your moves" if mine else "your opponents' moves"
-        depth = self.cfg.annotate.sf_depth
-        scan_depth = self.cfg.annotate.scan_depth_used()
-        step = f"Ply {ply}, {who}: scanning {len(units)} positions at depth {scan_depth} of {depth}"
+        step = f"Ply {ply}, {who}: searching {len(units)} positions"
         self.report.step = step
         self.tracker.plies(ply, max(self.by_ply, default=0))
         self.tracker.found(self.cards if self.make else self.found, self.budget.want if self.budget.capped else 0)
         self.tracker.budget(self.budget.minutes_left())
-        self.report.stage(step, len(units), "positions", f"depth {scan_depth}")
+        self.report.stage(step, len(units), "positions", "until the grades settle")
         self.annotator.scan(units, ply, self.budget.tick)
         for u in self.selector.rank(units, ply):
             self.budget.tick()

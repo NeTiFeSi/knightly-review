@@ -2,7 +2,8 @@
 
 With `annotate.export_annotations`, each move the annotate stage covered gets its grade (?!, ?, ?? from how much
 win rate it lost; the good grades need every move searched, so only puzzle cards have them) and the evaluation
-after it, `[%eval 0.35]` or `[%eval #-3]` from White's side, as Lichess and ChessBase read it."""
+after it, `[%eval 0.35,14]` or `[%eval #-3,14]` from White's side with the depth of the search it comes from, as
+Lichess and ChessBase read it."""
 
 from __future__ import annotations
 
@@ -74,14 +75,17 @@ class Grade:
     loss: float  # win rate lost against the best move (points)
     nag: int  # ?!, ?, ?? (0: none; the good grades need the full search)
     score: Score  # the evaluation after the move
+    depth: int | None = None  # the depth of the search it comes from
 
 
 def grades_of(
-    g: Game, white: bool, have: dict, inaccuracy: float, sides: tuple[int, int | None] = (1, 0)
+    g: Game, white: bool, have: dict, inaccuracy: float, sides: tuple[int, int | None] = (1, 0), forced: bool = False
 ) -> dict[int, Grade]:
     """ply → grade of each move of `g` the annotate stage covered, the game followed for the player on White
     (`white`) or Black. `have`: the annotate stage's table (`cache.annotations()`). `sides`: the table's side codes
-    of the player's moves and of their opponent's (None: not annotated); (2, None) for another player's game."""
+    of the player's moves and of their opponent's (None: not annotated); (2, None) for another player's game.
+    `forced`: also the moves that were the only legal move (never annotated): no grade, and the evaluation of the
+    position they lead to."""
     out: dict[int, Grade] = {}
     board = chess.Board()
     for uci in g.moves:
@@ -97,7 +101,15 @@ def grades_of(
             best = Score.from_json(row[1]["best"]["score"])
             loss = max(0.0, best.win_pct(turn) - score.win_pct(turn))
             nag = quick_nag(loss, inaccuracy)
-            out[board.ply()] = Grade(turn == white, loss, 0 if nag == NEUTRAL else nag, score)
+            out[board.ply()] = Grade(turn == white, loss, 0 if nag == NEUTRAL else nag, score, line.get("depth"))
+        elif forced and board.legal_moves.count() == 1:  # a forced move: the evaluation after it is the next position's
+            after = board.copy(stack=False)
+            after.push(mv)
+            nxt_code = sides[0] if (not turn) == white else sides[1]
+            nxt = have.get((fen_key(after.fen()), board.ply() + 1, nxt_code)) if nxt_code is not None else None
+            if nxt is not None:
+                b = nxt[1]["best"]
+                out[board.ply()] = Grade(turn == white, 0.0, 0, Score.from_json(b["score"]), b.get("depth"))
         board.push(mv)
     return out
 
@@ -106,7 +118,10 @@ def annotations_of(
     g: Game, white: bool, have: dict, inaccuracy: float, sides: tuple[int, int | None] = (1, 0)
 ) -> Notes:
     """The grade and evaluation of each move of `g` that the annotate stage covered (see `grades_of`)."""
-    return {ply: (gr.nag, gr.score.pgn()) for ply, gr in grades_of(g, white, have, inaccuracy, sides).items()}
+    return {
+        ply: (gr.nag, gr.score.pgn() + (f",{gr.depth}" if gr.depth else ""))
+        for ply, gr in grades_of(g, white, have, inaccuracy, sides, forced=True).items()
+    }
 
 
 def write(path: Path, games: Iterable[Game], notes: Callable[[Game], Notes | None] = lambda g: None) -> int:

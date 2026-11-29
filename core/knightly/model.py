@@ -116,6 +116,17 @@ class Score:
 class Line:
     score: Score
     moves: list[str]  # UCI principal variation
+    depth: int | None = None  # the depth the line was searched to, when known (the `[%eval x,depth]` of a PGN)
+
+    def to_json(self) -> dict[str, Any]:
+        d: dict[str, Any] = {"score": self.score.to_json(), "moves": self.moves}
+        if self.depth is not None:
+            d["depth"] = self.depth
+        return d
+
+    @classmethod
+    def from_json(cls, d: dict[str, Any]) -> Line:
+        return cls(Score.from_json(d["score"]), list(d["moves"]), d.get("depth"))
 
 
 @dataclass
@@ -132,7 +143,7 @@ class Eval:
         return {
             "depth": self.depth,
             "source": self.source,
-            "lines": [{"score": l.score.to_json(), "moves": l.moves} for l in self.lines],
+            "lines": [l.to_json() for l in self.lines],
         }
 
     @classmethod
@@ -140,7 +151,7 @@ class Eval:
         return cls(
             depth=d["depth"],
             source=d.get("source", "engine"),
-            lines=[Line(Score.from_json(l["score"]), list(l["moves"])) for l in d["lines"]],
+            lines=[Line.from_json(l) for l in d["lines"]],
         )
 
 

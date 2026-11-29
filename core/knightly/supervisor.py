@@ -8,8 +8,8 @@ changed, alongside the others:
 
 - extract runs at start (`update_on_startup`), every `update_every_hours`, and by hand; when it ends, manage and
   annotate run;
-- annotate scans, ply by ply, every position of your games (and your opponents', with `include_opponent`) that
-  has no annotation yet, for `annotate_minutes` per run; with `keep_annotating` it goes on at low priority
+- annotate searches, game by game (newest first, each from its last position back), every position of your
+  games, your moves and your opponents', that has no annotation yet, for `annotate_minutes` per run; with `keep_annotating` it goes on at low priority
   until everything is annotated or `keep_annotating_hours` are up. Whenever it annotated something, select runs;
 - select turns each fully annotated ply into candidates; when there are candidates, build runs;
 - build makes up to `max_new_cards` cards per run, from the candidates in order, in `analysis_minutes`;
@@ -37,16 +37,18 @@ import traceback
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
+import chess
+
 from . import export, http, notes, puzzles, stats
-from .cache import Cache
+from .cache import Cache, fen_key
 from .config import OTHER, Config
 from .engine.analyse import Analyser
 from .engine.broker import BACKFILL, BUILD, CONFIRM, PROCESS, SCAN, Pool
 from .jobs import collection_state
-from .model import NoteSpec
+from .model import Game, NoteSpec
 from .progress import Tracker
 from .stages import extract, study
-from .stages.annotate import THEIRS, Annotator, annotated, positions, scan_from_json, scan_to_json
+from .stages.annotate import MINE, OPPONENTS, THEIRS, Annotator, annotate_game, annotated, positions, scan_from_json
 from .stages.budget import UNBOUNDED, Budget, Stop
 from .stages.build import Builder
 from .stages.candidates import Ledger, Selector
@@ -175,41 +177,32 @@ def run_extract(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome
 
 def run_annotate(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome:
     cfg, cache = ctx.cfg, ctx.cache
-    _, by_ply = _games(ctx)
-    depth = cfg.annotate.scan_depth_used()
-    have = cache.annotations()
-    todo = [
-        (ply, u, int(mine))
-        for ply in sorted(by_ply)
-        for mine in _sides(cfg)
-        for u in positions(by_ply, ply, mine)
-        if not annotated(have.get((u.pos.key, ply, mine)), u, depth)
-    ]
+    games, _ = _games(ctx)  # newest first; both sides' moves of each
+    work: list[tuple[Game, tuple[int, int | None]]] = [(g, (MINE, OPPONENTS)) for g in games]
     if cfg.study.compare_others and any(a.role == OTHER for a in cfg.extract.accounts):
-        theirs = stats.collect(extract.games_of(cfg, cache, role=OTHER))  # after yours: seen from their side
-        todo += [
-            (ply, u, THEIRS)
-            for ply in sorted(theirs)
-            for u in positions(theirs, ply, True)
-            if not annotated(have.get((u.pos.key, ply, THEIRS)), u, depth)
-        ]
+        # after yours, other players' moves in their own games (seen from their side, their moves only)
+        work += [(g, (THEIRS, None)) for g in extract.games_of(cfg, cache, role=OTHER)]
+    have = cache.annotations()
+    todo = sum(_unannotated(g, codes, have) for g, codes in work)
     if not todo:
         return Outcome(summary="every position is annotated")
     prio = BACKFILL if ctx.background else SCAN
     budget = Budget(cfg.annotate.annotate_minutes, UNBOUNDED)
-    tracker.stage("analyse", f"Annotating {len(todo)} positions at depth {depth}", total=len(todo), unit="positions")
+    tracker.stage("analyse", f"Annotating {todo} positions, newest game first", total=todo, unit="positions")
     done = 0
+
+    def tick() -> None:
+        budget.tick()
+        tracker.advance()
+
     with ctx.analyser(tracker, prio, prio) as an:
-        annotator = Annotator(an, cfg, tracker)
         try:
-            for ply, u, code in todo:
-                budget.tick()
-                annotator.scan([u], ply, lambda: None)
-                cache.put_annotation(u.pos.key, ply, code, depth, scan_to_json(u.scan))
-                done += 1
+            for g, codes in work:
+                tracker.position(f"{g.white} – {g.black}")
+                done += annotate_game(an, cfg, g, codes, have, cache.put_annotation, tick)
         except Stop:
             pass
-    left = len(todo) - done
+    left = todo - done
     out = Outcome(done > 0, left > 0, f"{done} positions annotated" + (f", {left} to go" if left else ""))
     if done and cfg.extract.export_dir and cfg.annotate.export_annotations:  # the export, with the new grades
         try:
@@ -218,6 +211,18 @@ def run_annotate(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcom
             log.exception("exporting the games failed")
             out.warnings.append(f"PGN export: {e}")
     return out
+
+
+def _unannotated(g: Game, codes: tuple[int, int | None], have: dict) -> int:
+    """How many positions of `g` the annotate stage still has to annotate."""
+    board, n = chess.Board(), 0
+    user = chess.WHITE if g.user_is_white else chess.BLACK
+    for ply, u in enumerate(g.moves):
+        code = codes[0] if board.turn == user else codes[1]
+        if code is not None and board.legal_moves.count() > 1:
+            n += not annotated(have.get((fen_key(board.fen()), ply, code)), {u})
+        board.push_uci(u)
+    return n
 
 
 def _units_by_key(by_ply, ply: int, mine: bool):
@@ -236,7 +241,6 @@ def run_select(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome:
     _store, known, claimed = collection_state(cache, existing, prune=False)
     selector = Selector(cfg, Ledger.of(known, claimed))
     _, by_ply = _games(ctx)
-    depth = cfg.annotate.scan_depth_used()
     have = cache.annotations()
     rows = []
     complete = -1
@@ -244,7 +248,7 @@ def run_select(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome:
         ready = True
         for mine in _sides(cfg):
             units = selector.open(positions(by_ply, ply, mine), ply)
-            if not all(annotated(have.get((u.pos.key, ply, mine)), u, depth) for u in units):
+            if not all(annotated(have.get((u.pos.key, ply, mine)), u) for u in units):
                 ready = False
                 break
             for u in units:

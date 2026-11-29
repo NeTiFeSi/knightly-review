@@ -128,13 +128,13 @@ class CompareTest(unittest.TestCase):
 
     def test_off_by_default(self):
         cfg = self.annotate()
-        self.assertEqual({side for _, _, side in self.c.annotations()}, {1})
+        self.assertEqual({side for _, _, side in self.c.annotations()}, {0, 1})  # your moves and your opponents'
         self.assertFalse(dashboard.collect(cfg, self.c).compare)
 
     def test_their_moves_after_yours(self):
         cfg = self.annotate(compare_others=True)
         have = self.c.annotations()
-        self.assertEqual({side for _, _, side in have}, {1, 2})
+        self.assertEqual({side for _, _, side in have}, {0, 1, 2})
         # a position both reach is annotated for each side apart: yours are never mixed with theirs
         both = fen_key(board_at(THEIRS, 3).fen())
         self.assertIn((both, 3, 1), have)

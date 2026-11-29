@@ -1,17 +1,19 @@
 """Position evaluation with Stockfish, always with win/draw/loss (UCI_ShowWDL).
 
-Two kinds of search, each to a fixed depth:
+Two kinds of search:
 
 - the **full search** (`evaluate`, depth `cfg.annotate.sf_depth`): one line per legal move (MultiPV = the number of legal
   moves). With a single line, Stockfish prunes the moves it thinks are worse and only bounds their scores;
   searching them all gives each move an exact score from the same search, so the loss of a move against the best
   one is comparable.
-- the **scan** (`scan`, depth `cfg.annotate.scan_depth_used()`): a cheap first look with the fewest lines that can
-  measure a loss: one line for the best move, and each move the games played searched on its own (Stockfish's
-  `searchmoves`), so its score is exact too. It tells which positions are worth a full search.
+- the **annotation's search** (`annotate`): the two best lines (MultiPV=2), streamed and stopped by the rule of
+  stopping.py once the grades it implies stop changing, so each position gets the depth it needs. A move played
+  that isn't one of the two lines gets its line from a search over the played moves alone (`lines_of`,
+  Stockfish's `searchmoves`, the same rule), unless the caller takes it from the position after the move.
+  `scan` and `top` answer from it.
 
-Results are cached by position and count when they were searched at least as deep as asked; a cached full search
-answers a scan for free. A search that the cache can't answer borrows a process from the shared pool
+Full searches are cached by position and depth, the annotation's searches by position and `stopping.VERSION`; a
+cached full search answers `scan` and `top` for free. A search that the cache can't answer borrows a process from the shared pool
 (broker.py), by priority: full searches as `CONFIRM`, scans as `SCAN`, unless the caller says otherwise.
 """
 
@@ -33,6 +35,7 @@ from ..http import Cancelled
 from ..model import Eval, Line, NoWdl, Score
 from ..progress import STOCKFISH as P_SF
 from ..progress import Tracker
+from . import stopping
 from .broker import CONFIRM, SCAN, EngineError, Lease, Pool
 
 log = logging.getLogger(__name__)
@@ -51,6 +54,15 @@ def _score(info: chess.engine.InfoDict) -> Score:
     if pov.is_mate():
         return Score(mate=pov.mate(), wdl=wdl)
     return Score(cp=pov.score(), wdl=wdl)
+
+
+def _game_eval(data: dict) -> dict:
+    """A cached annotation search with its lines as `Line`s."""
+    return {
+        **data,
+        "lines": [Line.from_json(l) for l in data["lines"]],
+        "moves": {m: Line.from_json(l) for m, l in data.get("moves", {}).items()},
+    }
 
 
 def terminal(board: chess.Board) -> Score:
@@ -158,65 +170,138 @@ class Engine:
         self.cache.put_eval(key, depth, ev)
         return ev
 
-    def scan(self, board: chess.Board, moves: list[str]) -> tuple[Line, dict[str, Line]]:
-        """The cheap look at `board`: (the best line, the line of each of `moves`) at `cfg.annotate.scan_depth_used()`.
+    # --- the annotation's search: MultiPV=2, streamed until the stopping rule says enough (stopping.py)
+    def _stream(self, board: chess.Board, lines: int, stopper, root: list[chess.Move] | None = None) -> tuple:
+        """Search `board` with `lines` lines (of the `root` moves only, when given), checking `stopper` at each
+        completed depth. Returns (the last checkpoint, nodes used); the checkpoint is None if no depth completed."""
+        n = min(lines, len(root) if root else board.legal_moves.count())
+        if self.tracker:
+            self.tracker.search_start(P_SF, board.fen(), board.ply(), n, stopping.D_MIN)
+        t0 = time.monotonic()
+        last: stopping.Checkpoint | None = None
+        nodes = 0
 
-        One search with one line finds the best move; the other moves are searched together with only those as
-        root moves (one line each). Whatever the cache has already (a full search counts) is not searched again."""
+        def waiting(holder: dict) -> None:
+            if self.tracker:
+                who = f"process {holder.get('pid', '?')} ({holder.get('cwd', '?')})"
+                self.tracker.message(f"Waiting for Stockfish: {who} is using it", force=True)
+
+        try:
+            with (
+                locks.hold(locks.STOCKFISH, self.cancel, on_wait=waiting),
+                self.pool.acquire(self.scan_priority, self.cancel) as proc,
+                proc.analysis(board, chess.engine.Limit(nodes=stopping.N_MAX), multipv=n, root_moves=root) as a,
+            ):
+                cur: dict[int, dict] = {}
+                for info in a:
+                    if self.cancel is not None and self.cancel.is_set():
+                        a.stop()
+                        raise Cancelled()
+                    nodes = int(info.get("nodes", nodes))
+                    if self.tracker and "depth" in info:
+                        self.tracker.search_progress(
+                            P_SF,
+                            depth=int(info.get("depth", 0)),
+                            nodes=nodes,
+                            nps=int(info.get("nps", 0)),
+                            ms=round(info.get("time", time.monotonic() - t0) * 1000),
+                        )
+                    if "score" not in info or not info.get("pv") or info.get("lowerbound") or info.get("upperbound"):
+                        continue
+                    k = int(info.get("multipv", 1))
+                    cur[k] = info
+                    if k != n or len(cur) < n or len({int(cur[i]["depth"]) for i in range(1, n + 1)}) != 1:
+                        continue
+                    d = int(info["depth"])
+                    cp = stopping.Checkpoint(
+                        d, nodes, [Line(_score(cur[i]), [m.uci() for m in cur[i]["pv"]], d) for i in range(1, n + 1)]
+                    )
+                    last = cp
+                    if stopper.done(cp):
+                        a.stop()
+                        break
+                else:
+                    stopper.why = stopper.why or "capped"  # the engine reached N_MAX by itself
+        finally:
+            if self.tracker:
+                self.tracker.search_end(P_SF, ms=max(1, round((time.monotonic() - t0) * 1000)))
+        self.calls += 1
+        return last, nodes
+
+    def _stopper(self, board: chess.Board, moves=(), best: Line | None = None) -> stopping.Stopper:
+        return stopping.Stopper(
+            board.turn == chess.WHITE,
+            self.cfg.annotate.good_move,
+            stopping.thresholds(self.cfg),
+            set(moves),
+            best,
+        )
+
+    def annotate(self, board: chess.Board, moves=(), deeper: int = 0) -> dict:
+        """The annotation's search of `board`: {"lines": the 2 best (Line), "depth", "nodes", "why", "moves"} (cached by
+        position under `stopping.VERSION`). `moves`: the moves played there, whose loss class is part of the
+        decision. `deeper`: search again `deeper` depths past the cached one (a loss near a threshold)."""
         key = fen_key(board.fen())
-        full = self.cache.get_eval(key, min_effort=self.cfg.annotate.sf_depth)
+        data = self.cache.get_game_eval(key, stopping.VERSION)
+        if data is not None and not deeper:
+            if self.tracker:
+                self.tracker.search_end(P_SF, cached=True)
+            return _game_eval(data)
+        if data is not None:
+            stopper = stopping.Until(int(data["depth"]) + deeper)
+        else:
+            stopper = self._stopper(board, moves)
+        cp, nodes = self._stream(board, 2, stopper)
+        if cp is None:
+            raise EngineError("Stockfish finished no depth")
+        data = {
+            **(data or {}),
+            "lines": [l.to_json() for l in cp.lines],
+            "depth": cp.depth,
+            "nodes": nodes,
+            "why": stopper.why or "capped",
+        }
+        self.cache.put_game_eval(key, stopping.VERSION, data)
+        return _game_eval(data)
+
+    def lines_of(self, board: chess.Board, moves: list[str]) -> dict[str, Line]:
+        """The line of each of `moves`: from the position's two best lines, else from a search over those moves
+        alone (`searchmoves`), stopped by the same rule against the best line (cached with the position)."""
+        ev = self.annotate(board, moves)
+        by = {l.moves[0]: l for l in ev["lines"] if l.moves}
+        by.update(ev["moves"])
+        need = [m for m in dict.fromkeys(moves) if m not in by]
+        if need:
+            stopper = self._stopper(board, need, best=ev["lines"][0])
+            cp, _ = self._stream(board, len(need), stopper, [chess.Move.from_uci(m) for m in need])
+            if cp is not None:
+                key = fen_key(board.fen())
+                data = self.cache.get_game_eval(key, stopping.VERSION) or {}
+                found = {l.moves[0]: l for l in cp.lines if l.moves}
+                data["moves"] = {**data.get("moves", {}), **{m: l.to_json() for m, l in found.items()}}
+                self.cache.put_game_eval(key, stopping.VERSION, data)
+                by.update(found)
+        return {m: by[m] for m in moves if m in by}
+
+    def scan(self, board: chess.Board, moves: list[str]) -> tuple[Line, dict[str, Line]]:
+        """(the best line, the line of each of `moves`): from a full search when the cache has one, else from the
+        annotation's search (`annotate`, `lines_of`)."""
+        full = self.cache.get_eval(fen_key(board.fen()), min_effort=self.cfg.annotate.sf_depth)
         if full and full.lines:
             by = {l.moves[0]: l for l in full.lines if l.moves}
             return full.lines[0], {m: by[m] for m in moves if m in by}
-        depth = self.cfg.annotate.scan_depth_used()
-        have = {m: ev.lines[0] for m, ev in self.cache.get_scan(key, ["", *moves], depth).items() if ev.lines}
-        saved: dict[str, Eval] = {}
-        if "" not in have:
-            best = self._scan_search(board, depth, 1, None)[0]
-            have[""] = best
-            saved[""] = Eval(depth, [best], "stockfish")
-        best = have[""]
-        best_move = best.moves[0] if best.moves else ""
-        need = [m for m in dict.fromkeys(moves) if m != best_move and m not in have]
-        if need:
-            for line in self._scan_search(board, depth, len(need), need):
-                if line.moves:
-                    have[line.moves[0]] = line
-                    saved[line.moves[0]] = Eval(depth, [line], "stockfish")
-        if saved:
-            self.cache.put_scan(key, depth, saved)
-        return best, {m: (best if m == best_move else have[m]) for m in moves if m == best_move or m in have}
+        best = self.annotate(board, moves)["lines"][0]
+        return best, self.lines_of(board, moves)
 
     def top(self, board: chess.Board, lines: int) -> Eval:
-        """The `lines` best lines of `board`, best first, at the scan depth (cached; a full search answers it)."""
-        key = fen_key(board.fen())
+        """The `lines` (at most 2) best lines of `board`, best first: from a full search when the cache has one, else
+        from the annotation's search."""
         n = min(lines, board.legal_moves.count())
-        full = self.cache.get_eval(key, min_effort=self.cfg.annotate.sf_depth)
+        full = self.cache.get_eval(fen_key(board.fen()), min_effort=self.cfg.annotate.sf_depth)
         if full and full.lines:
             return Eval(full.depth, full.lines[:n], full.source)
-        depth, name = self.cfg.annotate.scan_depth_used(), f"*{n}"
-        have = self.cache.get_scan(key, [name], depth)
-        if name in have:
-            return have[name]
-        ev = Eval(depth, self._scan_search(board, depth, n, None), "stockfish")
-        self.cache.put_scan(key, depth, {name: ev})
-        return ev
-
-    def _scan_search(self, board: chess.Board, depth: int, lines: int, only: list[str] | None) -> list[Line]:
-        if self.tracker:
-            self.tracker.search_start(P_SF, board.fen(), board.ply(), lines, depth)
-        t0 = time.monotonic()
-        try:
-            root = [chess.Move.from_uci(m) for m in only] if only else None
-            infos = self._search(board, depth, lines, t0, root, priority=self.scan_priority)
-        except BaseException:
-            if self.tracker:
-                self.tracker.search_end(P_SF, ms=round((time.monotonic() - t0) * 1000))
-            raise
-        if self.tracker:
-            self.tracker.search_end(P_SF, ms=max(1, round((time.monotonic() - t0) * 1000)))
-        self.calls += 1
-        return [Line(_score(i), [m.uci() for m in i.get("pv", [])]) for i in infos if "score" in i]
+        ev = self.annotate(board)
+        return Eval(ev["depth"], ev["lines"][:n], "stockfish")
 
     def close(self) -> None:
         if self.own_pool:
@@ -280,8 +365,15 @@ class Analyser:
             return line, {}
         return self.sf.scan(board, moves)
 
+    def annotate(self, board: chess.Board, moves=(), deeper: int = 0) -> dict:
+        """The annotation's search (see `Engine.annotate`); a finished game has one empty line."""
+        self._check()
+        if board.is_game_over():
+            return {"lines": [Line(terminal(board), [], 0)], "depth": 0, "nodes": 0, "why": "over", "moves": {}}
+        return self.sf.annotate(board, moves, deeper)
+
     def top(self, board: chess.Board, lines: int) -> Eval:
-        """The `lines` best lines at the scan depth (see `Engine.top`); a finished game has one empty line."""
+        """The `lines` (at most 2) best lines (see `Engine.top`); a finished game has one empty line."""
         self._check()
         if board.is_game_over():
             return Eval(depth=99, lines=[Line(terminal(board), [])], source="rules")

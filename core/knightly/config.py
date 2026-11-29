@@ -100,15 +100,14 @@ class Engine:
 class Annotate:
     """How moves are searched and judged.
 
-    Two kinds of search, both at a fixed depth:
-    - the scan (`scan_depth`): a cheap first look at each position with the fewest lines that can measure a
-      loss: the best move (one line) and the moves the games played, each searched on its own;
+    Two kinds of search:
+    - the annotation's search: the two best lines of each position of a game, stopped once the grades they imply
+      stop changing (engine/stopping.py: no setting, the rule is calibrated);
     - the full search (`sf_depth`): one line per legal move (MultiPV = every move), so each move has an exact
-      score from the same search. Only the positions the scan flags get it.
+      score from the same search. Only the puzzle candidates get it.
     All percentages are points of the engine's expected score (WDL: wins + draws / 2)."""
 
     sf_depth: int = 13
-    scan_depth: int = 10
     good_move: float = 3.0  # a "good move" is at most this far below the best move (Stockfish tells 1 % apart badly)
     inaccuracy: float = 5.0  # a move losing this much or more is an inaccuracy (?!); between "good" and this is normal play: no NAG, no puzzle
     sacrifice_points: int = 2  # material (1/3/3/5/9) given up against the alternative that keeps the most
@@ -120,10 +119,6 @@ class Annotate:
     # The PGN export (`extract.export_dir`, and Tools → Export games…): each annotated move gets its grade (?!, ?,
     # ??) and the evaluation after it (`[%eval]`). The export is written again whenever more moves are annotated.
     export_annotations: bool = True
-
-    def scan_depth_used(self) -> int:
-        """The scan's depth: `scan_depth`, but never deeper than the full search."""
-        return max(1, min(self.scan_depth, self.sf_depth))
 
 
 @dataclass

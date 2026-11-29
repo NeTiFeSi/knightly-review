@@ -568,14 +568,10 @@ class SettingsDialog(QDialog):
     def _page_annotate(self) -> None:
         f = self._page(
             "Annotating",
-            "How good each move of your games was: a cheap look at every position, ply by ply, then a full "
-            "search (every move scored) of the positions that may hold a puzzle.",
+            "How good each move of your games was: every position of your games, newest game first, searched "
+            "until the grades stop changing; then a full search (every move scored) of the positions that may "
+            "hold a puzzle.",
         )
-        self.scan_depth = QSpinBox()
-        self.scan_depth.setRange(4, 60)
-        self.scan_depth.setValue(int(self.cfg.get("scan_depth", 10)))
-        self.scan_depth.setToolTip("The cheap look at every position. Never deeper than the full search.")
-        f.addRow("Scan depth:", self.scan_depth)
         self.depth = QSpinBox()
         self.depth.setRange(8, 60)
         self.depth.setValue(int(self.cfg.get("sf_depth", 13)))
@@ -902,7 +898,6 @@ class SettingsDialog(QDialog):
             history_days=0 if self.all_time.isChecked() else self.days.value(),
             time_classes=classes,
             rated_only=self.rated_only.isChecked(),
-            scan_depth=min(self.scan_depth.value(), self.depth.value()),
             inaccuracy=round(self.inaccuracy.value(), 2),
             min_loss=round(self.min_loss.value(), 2),
             stockfish_path=self.engine_path,

@@ -1835,53 +1835,143 @@ class AnalyserTest(unittest.TestCase):
         self.assertEqual(proc2.searches, [(20, 20)])
         self.assertEqual(c.get_eval(fen_key(b.fen()), min_effort=20).lines[0].moves, ["e2e4"])  # and kept
 
-    def scan_engine(self, cache, depth=13, scan_depth=10):
+    def stream_engine(self, cache, script):
+        """An engine whose process answers `script(board, multipv, root)` → infos, recording each search."""
         from knightly.engine.analyse import Engine
 
         class Proc:
             def __init__(self):
                 self.searches = []
+                self.runs = []
 
             def analysis(self, board, limit, multipv, root_moves=None):
                 only = [m.uci() for m in root_moves] if root_moves else None
-                self.searches.append((limit.depth, multipv, only))
-                # the best lines are e2e4, d2d4, g1f3; a restricted search answers with the asked moves only
-                moves = only or ["e2e4", "d2d4", "g1f3"][:multipv]
-                return FakeAnalysis([sf_info(limit.depth, move=m, cp=10 * (i + 1)) for i, m in enumerate(moves)])
+                self.searches.append((limit.nodes, multipv, only))
+                run = FakeAnalysis(script(board, multipv, only))
+                self.runs.append(run)
+                return run
 
-        eng = Engine(Config.from_dict({"sf_depth": depth, "scan_depth": scan_depth}), cache)
+        eng = Engine(Config(), cache)
         proc = Proc()
         eng.pool.inject(proc)
         return eng, proc
 
-    def test_scan_searches_the_best_move_and_each_played_move_on_its_own(self):
-        eng, proc = self.scan_engine(tmpcache(self))
-        best, lines = eng.scan(chess.Board(), ["d2d4", "g1f3"])
-        self.assertEqual(proc.searches, [(10, 1, None), (10, 2, ["d2d4", "g1f3"])])  # the scan depth, fewest lines
-        self.assertEqual(best.moves[0], "e2e4")
-        self.assertEqual(sorted(lines), ["d2d4", "g1f3"])
+    @staticmethod
+    def mpv(depth, k, move, win=300, mate=None, nodes=None, **kw):
+        """One line of a MultiPV report: `win` per mille wins for White (draws for the rest, no losses)."""
+        import chess.engine
 
-    def test_scan_does_not_search_the_best_move_twice(self):
-        eng, proc = self.scan_engine(tmpcache(self))
-        best, lines = eng.scan(chess.Board(), ["e2e4"])  # the played move is the engine's best
-        self.assertEqual(proc.searches, [(10, 1, None)])
-        self.assertEqual(lines, {"e2e4": best})
+        info = sf_info(depth, move=move, nodes=nodes or depth * 1000)
+        info["multipv"] = k
+        info["wdl"] = chess.engine.PovWdl(chess.engine.Wdl(win, 1000 - win, 0), chess.WHITE)
+        if mate is not None:
+            info["score"] = chess.engine.PovScore(chess.engine.Mate(mate), chess.WHITE)
+        info.update(kw)
+        return info
 
-    def test_scan_is_cached_per_move(self):
+    def steady(self, depths=20, a="e2e4", b="d2d4", wa=300, wb=290):
+        return [i for d in range(1, depths + 1) for i in (self.mpv(d, 1, a, wa), self.mpv(d, 2, b, wb))]
+
+    def test_annotation_stops_once_the_grades_settle(self):
+        from knightly.engine import stopping
+
+        eng, proc = self.stream_engine(tmpcache(self), lambda *_: self.steady())
+        ev = eng.annotate(chess.Board())
+        self.assertEqual(proc.searches, [(stopping.N_MAX, 2, None)])  # two lines, capped in nodes only
+        self.assertEqual((ev["depth"], ev["why"]), (stopping.D_MIN, "stable"))  # same decision at 5 and 6
+        self.assertTrue(proc.runs[0].stopped)
+        self.assertEqual([l.moves[0] for l in ev["lines"]], ["e2e4", "d2d4"])
+        self.assertEqual({l.depth for l in ev["lines"]}, {stopping.D_MIN})
+
+    def test_annotation_goes_on_while_the_decision_changes(self):
+        def script(*_):
+            out = []
+            for d in range(1, 21):
+                best = "e2e4" if d < 6 else "d2d4"  # the best move changes at depth 6
+                out += [self.mpv(d, 1, best, 300), self.mpv(d, 2, "g1f3", 290)]
+            return out
+
+        eng, _ = self.stream_engine(tmpcache(self), script)
+        ev = eng.annotate(chess.Board())
+        self.assertEqual((ev["depth"], ev["lines"][0].moves[0]), (7, "d2d4"))  # 5 and 6 differ, 6 and 7 agree
+
+    def test_a_partial_report_or_a_bound_is_no_checkpoint(self):
+        def script(*_):
+            out = self.steady(5)
+            out += [self.mpv(6, 1, "e2e4", 300), self.mpv(5, 2, "d2d4", 290)]  # line 2 not redone at 6 yet
+            out += [self.mpv(7, 1, "e2e4", 300, lowerbound=True), self.mpv(7, 2, "d2d4", 290)]
+            out += [self.mpv(8, 1, "e2e4", 300), self.mpv(8, 2, "d2d4", 290)]
+            out += [self.mpv(9, 1, "e2e4", 300), self.mpv(9, 2, "d2d4", 290)]
+            return out
+
+        eng, _ = self.stream_engine(tmpcache(self), script)
+        self.assertEqual(eng.annotate(chess.Board())["depth"], 8)  # 5 and 8 are the checkpoints that agree
+
+    def test_a_mate_score_stops_at_once(self):
+        def script(*_):
+            return [self.mpv(1, 1, "e2e4", 300), self.mpv(1, 2, "d2d4", 290)] + [
+                self.mpv(2, 1, "e2e4", 1000, mate=3),
+                self.mpv(2, 2, "d2d4", 290),
+            ]
+
+        eng, _ = self.stream_engine(tmpcache(self), script)
+        ev = eng.annotate(chess.Board())
+        self.assertEqual((ev["depth"], ev["why"]), (2, "mate"))
+
+    def test_the_node_cap_stops_a_search_that_never_settles(self):
+        from knightly.engine import stopping
+
+        def script(*_):
+            out = []
+            for d in range(1, 30):
+                best = "e2e4" if d % 2 else "d2d4"  # flips every depth
+                nodes = d * stopping.N_MAX // 20
+                out += [self.mpv(d, 1, best, 300, nodes=nodes), self.mpv(d, 2, "g1f3", 290, nodes=nodes)]
+            return out
+
+        eng, _ = self.stream_engine(tmpcache(self), script)
+        ev = eng.annotate(chess.Board())
+        self.assertEqual((ev["depth"], ev["why"]), (20, "capped"))
+
+    def test_annotation_is_cached_and_can_go_deeper(self):
+        from knightly.engine import stopping
+
         c = tmpcache(self)
-        eng, proc = self.scan_engine(c)
-        eng.scan(chess.Board(), ["d2d4"])
-        eng.scan(chess.Board(), ["d2d4"])  # all cached
-        self.assertEqual(len(proc.searches), 2)
-        eng.scan(chess.Board(), ["d2d4", "g1f3"])  # only the new move is searched
-        self.assertEqual(proc.searches[2:], [(10, 1, ["g1f3"])])
-        deeper, proc2 = self.scan_engine(c, scan_depth=12)
-        deeper.scan(chess.Board(), ["d2d4"])  # shallower scans don't count for a deeper one
-        self.assertEqual(len(proc2.searches), 2)
+        eng, proc = self.stream_engine(c, lambda *_: self.steady())
+        eng.annotate(chess.Board())
+        eng.annotate(chess.Board())
+        self.assertEqual(len(proc.searches), 1)  # the second is the cache's
+        ev = eng.annotate(chess.Board(), deeper=stopping.EXTEND)
+        self.assertEqual(
+            (len(proc.searches), ev["depth"], ev["why"]), (2, stopping.D_MIN + stopping.EXTEND, "deepened")
+        )
+        self.assertEqual(c.get_game_eval(fen_key(chess.Board().fen()), stopping.VERSION)["depth"], 8)
+
+    def test_a_played_move_outside_the_two_lines_is_searched_on_its_own(self):
+        def script(board, multipv, only):
+            if only:
+                return [i for d in range(1, 21) for i in [self.mpv(d, 1, only[0], 200)]]
+            return self.steady()
+
+        c = tmpcache(self)
+        eng, proc = self.stream_engine(c, script)
+        best, lines = eng.scan(chess.Board(), ["e2e4", "a2a3"])
+        self.assertEqual([s[1:] for s in proc.searches], [(2, None), (1, ["a2a3"])])
+        self.assertEqual((best.moves[0], sorted(lines)), ("e2e4", ["a2a3", "e2e4"]))
+        self.assertLess(lines["a2a3"].score.win_pct(), best.score.win_pct())
+        eng.scan(chess.Board(), ["a2a3"])
+        self.assertEqual(len(proc.searches), 2)  # both cached with the position
+
+    def test_top_lines_are_the_annotation_search(self):
+        eng, proc = self.stream_engine(tmpcache(self), lambda *_: self.steady())
+        ev = eng.top(chess.Board(), 2)
+        self.assertEqual([l.moves[0] for l in ev.lines], ["e2e4", "d2d4"])
+        eng.top(chess.Board(), 1)
+        self.assertEqual(len(proc.searches), 1)
 
     def test_a_full_search_answers_a_scan_for_free(self):
         c = tmpcache(self)
-        eng, proc = self.scan_engine(c)
+        eng, proc = self.stream_engine(c, lambda *_: self.steady())
         b = chess.Board()
         c.put_eval(
             fen_key(b.fen()),
@@ -1894,20 +1984,9 @@ class AnalyserTest(unittest.TestCase):
         self.assertEqual(proc.searches, [])
         self.assertEqual((best.moves[0], list(lines)), ("e2e4", ["d2d4"]))
 
-    def test_top_lines_are_one_cheap_search_and_cached(self):
-        c = tmpcache(self)
-        eng, proc = self.scan_engine(c)
-        ev = eng.top(chess.Board(), 3)
-        self.assertEqual(proc.searches, [(10, 3, None)])  # the top 3 lines, at the scan depth
-        self.assertEqual([l.moves[0] for l in ev.lines], ["e2e4", "d2d4", "g1f3"])
-        eng.top(chess.Board(), 3)
-        self.assertEqual(len(proc.searches), 1)  # cached
-        eng.top(chess.Board(), 2)
-        self.assertEqual(proc.searches[-1], (10, 2, None))  # another number of lines is another search
-
     def test_top_lines_come_from_a_full_search_when_there_is_one(self):
         c = tmpcache(self)
-        eng, proc = self.scan_engine(c)
+        eng, proc = self.stream_engine(c, lambda *_: self.steady())
         b = chess.Board()
         c.put_eval(
             fen_key(b.fen()),
@@ -1918,10 +1997,6 @@ class AnalyserTest(unittest.TestCase):
         )
         self.assertEqual([l.moves[0] for l in eng.top(b, 2).lines], ["e2e4", "d2d4"])
         self.assertEqual(proc.searches, [])
-
-    def test_scan_depth_is_never_deeper_than_the_full_search(self):
-        self.assertEqual(Config.from_dict({"sf_depth": 13, "scan_depth": 10}).annotate.scan_depth_used(), 10)
-        self.assertEqual(Config.from_dict({"sf_depth": 8, "scan_depth": 10}).annotate.scan_depth_used(), 8)
 
     def test_finished_games_are_not_searched(self):
         from knightly.engine.analyse import Analyser

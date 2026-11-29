@@ -25,7 +25,8 @@ cache and outbox (see `daemon.py`). Only one of the two runs the stages at a tim
 | `sources/lichess_login.py` | "Log in with Lichess" (OAuth PKCE, loopback redirect) |
 | `cache.py` | SQLite (WAL) cache: games, evals, HTTP validators, cursors. Safe across threads and processes |
 | `engine/discover.py`, `engine/install.py` | Find Stockfish (no other engine is supported); package-manager commands; official Stockfish download |
-| `engine/analyse.py` | Stockfish at fixed depths, always with WDL: a cheap scan (best move and the moves played, fewest lines) and the full search (one line per legal move, MultiPV = every move); both cached per position |
+| `engine/analyse.py` | Stockfish, always with WDL: the annotation's search (MultiPV = 2, streamed until `engine/stopping.py` says the grades settled) and the full search (one line per legal move, MultiPV = every move, fixed depth); both cached per position |
+| `engine/stopping.py` | The annotation's stopping rule: stable decision over two depths from depth 6, a mate at once, 4M nodes at most; calibrated against 32M-node searches |
 | `pipeline.py` | The one way puzzles are made: ply by ply, every move of every position at a low depth, the biggest suspected mistakes promoted through 2–3 depth steps to the configured one, then confirmed (`select.build_card`) or ruled out; one note per mistake; similar positions and repeated moves update an existing note instead |
 | `stats.py`, `similar.py`, `puzzles.py` | How often each move was played at a position and ply; "very similar" positions (same side to move, ≤2 squares differ) and the comments they add; the puzzle records kept in the cache (id = position + ply) |
 | `material.py` | Material-only alpha-beta (captures, promotions, check evasions): the material each move keeps, for sacrifices |

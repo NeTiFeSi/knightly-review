@@ -59,6 +59,12 @@ and the project follows [Semantic Versioning](https://semver.org/).
   3.Nxe5 is one, even though Qh5+ wins the material back. Its results are cached. `!?` now means a good
   sacrifice while another move is good too, and each game's moves are graded from two engine lines instead of
   three. The `sacrifice_plies` setting is gone.
+- **Annotating stops on its own, game by game.** Each position is searched with its two best lines until the
+  grades they imply stop changing, instead of to a fixed depth: easy positions stop early, hard ones go deeper.
+  Against much longer searches it grades as well as a fixed depth 13 at about a tenth of the work, and a little
+  faster than the old scan. Games are annotated whole, newest first, your opponents' moves too; a move played
+  that isn't one of the two lines is valued by the position it leads to. The PGN export writes the depth of
+  each evaluation (`[%eval 0.35,14]`), and forced moves get the evaluation too. The **Scan depth** setting is gone.
 - **A good move is now within 3 % of the best, not 1 %, and a puzzle needs a loss of more than 3 %.** Stockfish
   can't reliably tell moves 1 % apart: the same position searched twice often grades them differently. A
   setting you already saved (**Good move**, `min_loss`) is kept.

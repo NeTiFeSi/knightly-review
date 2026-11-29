@@ -1,10 +1,15 @@
 """Stage 2, annotate: how good each move the games played was.
 
-Input: the games (stage 1) as positions by ply (`stats.collect`). Output: for each position, the cheap scan
-(`Analyser.scan`, at `cfg.annotate.scan_depth`): the best line and the line of each move the games played, from
-which each played move's loss follows (how far its win rate falls below the best move's, engine WDL); and, for a
-game that gets a puzzle, the grade (NAG) of its other moves and its scores. Searches are saved in the cache, so
-another run, or another stage, gets them for free.
+Input: the games (stage 1), newest first. Each game is annotated whole, both sides' moves, from its last position
+back to its first (`annotate_game`). Each position gets the annotation's search (`Analyser.annotate`: its two best
+lines, stopped by the rule of engine/stopping.py). The move played there gets its line from that search when it is
+one of the two lines, else from the position it leads to (that position's best line is the move's value), which
+was searched just before; when the loss that gives sits near a grade threshold, both searches go a little deeper.
+A position with a single legal move is not searched: it takes the value of the position after it.
+
+Output, per position and side (`annotations` table): the best line and the line of each move played there, from
+which each played move's loss follows (how far its win rate falls below the best move's, engine WDL). The
+searches are cached, so another run, another game reaching the same position, or another stage gets them for free.
 
 With `study.compare_others`, the moves of other players (accounts marked "other") are annotated too, once all
 of yours are, stored under their own side code (`THEIRS`) so they never mix with yours: the statistics page
@@ -19,7 +24,10 @@ from dataclasses import dataclass
 import chess
 
 from .. import stats
+from ..cache import fen_key
 from ..config import Config
+from ..engine import stopping
+from ..engine.analyse import terminal
 from ..model import Game, Line, Score
 from ..progress import Tracker
 from ..select import game_nags
@@ -64,26 +72,100 @@ class Unit:
 
 
 def _line(line: Line) -> dict:
-    return {"score": line.score.to_json(), "moves": line.moves}
+    return line.to_json()
 
 
 def _unline(d: dict) -> Line:
-    return Line(Score.from_json(d["score"]), list(d["moves"]))
-
-
-def scan_to_json(scan: tuple[Line, dict[str, Line]]) -> dict:
-    best, lines = scan
-    return {"best": _line(best), "lines": {m: _line(l) for m, l in lines.items()}}
+    return Line.from_json(d)
 
 
 def scan_from_json(d: dict) -> tuple[Line, dict[str, Line]]:
     return _unline(d["best"]), {m: _unline(l) for m, l in d["lines"].items()}
 
 
-def annotated(row: tuple[int, dict] | None, u: Unit, depth: int) -> bool:
-    """A saved annotation (depth, data) answers `u`: deep enough, and it has a line for every move played there
-    (new games may have played others since)."""
-    return row is not None and row[0] >= depth and set(u.played) <= set(row[1]["lines"])
+def annotated(row: tuple[int, dict] | None, u: Unit | set[str]) -> bool:
+    """A saved annotation (depth, data) answers `u` (a position, or the moves played there): made under the current
+    stopping rule, and it has a line for every move played there (new games may have played others since)."""
+    moves = set(u.played) if isinstance(u, Unit) else u
+    return row is not None and row[1].get("criterion") == stopping.VERSION and moves <= set(row[1]["lines"])
+
+
+def annotate_game(
+    an,
+    cfg: Config,
+    game: Game,
+    codes: tuple[int, int | None],
+    have: dict,
+    put: Callable[[str, int, int, int, dict], None],
+    tick: Callable[[], None] = lambda: None,
+) -> int:
+    """Annotate the moves of `game` the cache has no annotation for yet: last position first. `codes`: the side
+    codes of the moves of the player the game is followed for, and of their opponent (None: not annotated).
+    `have`: the annotations so far (updated as rows are written); `put(key, ply, code, depth, data)` writes one.
+    `tick` before each position annotated. Returns how many positions were annotated."""
+    boards = [chess.Board()]
+    for u in game.moves:
+        b = boards[-1].copy(stack=False)
+        b.push_uci(u)
+        boards.append(b)
+    user = chess.WHITE if game.user_is_white else chess.BLACK
+    cfg_thresholds = stopping.thresholds(cfg)
+    value: dict[int, Line] = {}  # ply → the value of the position reached there (its best line), White's view
+
+    def value_at(ply: int) -> Line:
+        """The value of the position at `ply`: the game's end, its search, or (a single legal move) the next's."""
+        if ply not in value:
+            b = boards[ply]
+            if b.is_game_over():
+                value[ply] = Line(terminal(b), [], 0)
+            elif b.legal_moves.count() == 1 and ply < len(game.moves):
+                value[ply] = value_at(ply + 1)
+            else:
+                value[ply] = an.annotate(b)["lines"][0]
+        return value[ply]
+
+    done = 0
+    for ply in reversed(range(len(game.moves))):
+        board, u = boards[ply], game.moves[ply]
+        code = codes[0] if board.turn == user else codes[1]
+        if code is None or board.legal_moves.count() < 2:
+            continue
+        key = fen_key(board.fen())
+        row = have.get((key, ply, code))
+        if annotated(row, {u}):
+            continue
+        tick()
+        white = board.turn == chess.WHITE
+        ev = an.annotate(board, [u])
+        by = {l.moves[0]: l for l in ev["lines"] if l.moves}
+        line = by.get(u)
+        if line is None:
+            after = value_at(ply + 1)
+            loss = max(0.0, ev["lines"][0].score.win_pct(white) - after.score.win_pct(white))
+            nxt = boards[ply + 1]
+            if (
+                stopping.near_threshold(loss, cfg_thresholds)
+                and ev["why"] == "stable"  # neither searched deeper already (by another game), capped, nor a mate
+                and not nxt.is_game_over()
+                and nxt.legal_moves.count() > 1
+                and an.annotate(nxt)["why"] == "stable"
+            ):  # the grade hangs on two searches: take both a little further
+                ev = an.annotate(board, [u], deeper=stopping.EXTEND)
+                value[ply + 1] = after = an.annotate(nxt, deeper=stopping.EXTEND)["lines"][0]
+                by = {l.moves[0]: l for l in ev["lines"] if l.moves}
+            line = by.get(u) or Line(after.score, [u, *after.moves], after.depth)
+        old = row[1] if row is not None and row[1].get("criterion") == stopping.VERSION else {"lines": {}}
+        best = ev["lines"][0]
+        data = {
+            "criterion": stopping.VERSION,
+            "best": _line(best),
+            "lines": {**old["lines"], u: _line(line)},
+        }
+        depth = min((l.depth or 0) for l in ev["lines"])
+        put(key, ply, code, depth, data)
+        have[(key, ply, code)] = (depth, data)
+        done += 1
+    return done
 
 
 def positions(by_ply: dict[int, dict[str, stats.Pos]], ply: int, mine: bool) -> list[Unit]:
