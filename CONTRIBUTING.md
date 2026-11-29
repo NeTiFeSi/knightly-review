@@ -43,6 +43,11 @@ python addon/build.py --dev                           # bundles core and python-
 Changes to the card or the add-on's windows also need a try in real Anki: `card/e2e/README.md` describes an isolated
 test profile and an AnkiDroid runner. **Never test in your own Anki profile.**
 
+Working in several worktrees at once: the test Anki, the test phone and Stockfish are shared by all of them. The e2e
+runner takes a lease on the first two for its worktree (`node card/e2e/run.mjs locks` lists them), and every
+Stockfish search holds a machine-wide lock (`core/knightly/locks.py`); a script of yours that runs Stockfish should
+hold it too (`with locks.hold(locks.STOCKFISH): ...`).
+
 ## Guidelines
 
 - Write plain, typed Python for 3.11+ and fix lint findings instead of silencing them; there are no `noqa` comments.

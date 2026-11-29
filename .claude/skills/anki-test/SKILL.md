@@ -21,6 +21,12 @@ Scenarios are listed by `node e2e/run.mjs list`. Each one checks the card the wa
 - **Never use port 8765.** That's the user's own AnkiConnect. Never call `sync` on any profile.
 - Only one Anki desktop can run at a time. `start` refuses while the user's Anki is open. Pass `--close-user-anki` only when the user has said Anki may be closed or restarted (they have, for this project), and tell them you did it.
 - On the phone, act only on the `Knightly Review (sample)` deck. The runner opens that deck by its id (saved in `card/e2e/.state.json`, first found by name in the test app's collection, copied over adb) and only drives a page that has the Knightly card. It needs no AnkiDroid JS API.
+- **Other worktrees may be testing too.** The test Anki and the test phone each have a lease for one worktree at a
+  time. Every runner command takes or renews it, and refuses with "… is in use by <worktree>" while another
+  worktree holds it. Then wait, or tell the user; never delete the lease file or start another Anki. Check with
+  `node e2e/run.mjs locks`. The `rsync` into the test base also touches the test Anki: run
+  `node e2e/run.mjs status --target desktop` first, so you hold the lease. When done, `stop` gives the desktop
+  back, and `node e2e/run.mjs release --target android` gives the phone back.
 - `auto-grade` answers **Again**, so the sample cards stay in learning and the deck never runs out. Don't change that to real grades.
 
 ## Steps
@@ -44,7 +50,8 @@ All commands run from `card/`.
    - `node e2e/run.mjs --target android --device <ip:port>`.
 4. **Pick scenarios** with `--only name1,name2`.
 5. **Report** the PASS/FAIL table, and look at the screenshots in `card/e2e/out/<target>/` (`<scenario>-<step>.png`, plus `-failure.png`) before calling something fixed. A FAIL is a wrong result; an ERROR is a broken step (timeout, missing element). Read the note in either case.
-6. **When done:** `node e2e/run.mjs stop` if you started the desktop test Anki. Tell the user their own Anki can be reopened.
+6. **When done:** `node e2e/run.mjs stop` if you started the desktop test Anki (it also gives its lease back), and
+   `node e2e/run.mjs release --target android` if you used the phone. Tell the user their own Anki can be reopened.
 
 ## Troubleshooting
 

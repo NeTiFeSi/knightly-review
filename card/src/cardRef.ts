@@ -33,6 +33,8 @@ export interface Config {
   hints: boolean;
   /** Also accept moves that lose a little more than a good move but are no inaccuracy (no NAG). */
   acceptNeutral: boolean;
+  /** Guess-the-move cards (another player's game, PGN header KRKind "guess"): only the move they played counts. */
+  guessOnlyGameMove: boolean;
   /** Timed puzzles: a clock runs while you think. */
   timed: boolean;
   /** Seconds for the whole puzzle. */
@@ -61,6 +63,7 @@ export const DEFAULT_CONFIG: Config = {
   gradeFailed: 1,
   hints: true,
   acceptNeutral: false,
+  guessOnlyGameMove: false,
   timed: false,
   timeLimit: 30,
   timeAffects: 'nothing',

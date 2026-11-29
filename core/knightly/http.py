@@ -20,9 +20,11 @@ class RateLimited(Exception):
     """The site asked us to slow down and retries ran out."""
 
 
-def session(token: str = "") -> requests.Session:
+def session(token: str = "", contact: str = "") -> requests.Session:
+    """`contact`: an email address added to the User-Agent, so the site can reach whoever runs this
+    (Chess.com's API asks for one)."""
     s = requests.Session()
-    s.headers["User-Agent"] = USER_AGENT
+    s.headers["User-Agent"] = f"{USER_AGENT} contact: {contact}" if contact else USER_AGENT
     if token:
         s.headers["Authorization"] = f"Bearer {token}"
     return s
@@ -46,9 +48,36 @@ def get(
     **kw: Any,
 ) -> requests.Response:
     """GET that waits `wait_429` seconds (or Retry-After) on HTTP 429, then retries."""
+    return _request(s.get, url, cancel=cancel, retries=retries, wait_429=wait_429, on_wait=on_wait, **kw)
+
+
+def post(
+    s: requests.Session,
+    url: str,
+    *,
+    cancel: threading.Event | None = None,
+    retries: int = 2,
+    wait_429: float = 60.0,
+    on_wait: Callable[[float], None] | None = None,
+    **kw: Any,
+) -> requests.Response:
+    """POST, waiting on HTTP 429 like `get`."""
+    return _request(s.post, url, cancel=cancel, retries=retries, wait_429=wait_429, on_wait=on_wait, **kw)
+
+
+def _request(
+    send: Callable[..., requests.Response],
+    url: str,
+    *,
+    cancel: threading.Event | None,
+    retries: int,
+    wait_429: float,
+    on_wait: Callable[[float], None] | None,
+    **kw: Any,
+) -> requests.Response:
     kw.setdefault("timeout", 30)
     for attempt in range(retries + 1):
-        r = s.get(url, **kw)
+        r = send(url, **kw)
         if r.status_code != 429:
             return r
         r.close()

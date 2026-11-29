@@ -10,21 +10,37 @@
 //   node e2e/run.mjs status [--target ...]         is everything reachable? what card is on screen?
 //   node e2e/run.mjs reset --target desktop        make every sample card new again
 //   node e2e/run.mjs list                          list scenarios
+//   node e2e/run.mjs locks                         who holds the test Anki, the test phone, Stockfish
+//   node e2e/run.mjs release [--target ...]        give back this worktree's lease (stop releases desktop)
+//
+// Every command that drives the test Anki or the test phone takes (or renews) that resource's lease for this
+// worktree first, and refuses while another worktree holds it (lib/locks.mjs).
 import * as card from './lib/card.mjs';
 import { Fail, outDir, parseArgs, SAMPLE_DECK } from './lib/common.mjs';
 import { AndroidTarget } from './lib/android.mjs';
 import { deploy } from './lib/deploy.mjs';
 import { DESKTOP, DesktopTarget } from './lib/desktop.mjs';
+import * as locks from './lib/locks.mjs';
 import { oracle } from './lib/oracle.mjs';
 import { scenarios } from './scenarios.mjs';
 
 const args = parseArgs(process.argv.slice(2));
 const cmd = args._[0] || 'test';
 
-function targets() {
+const LEASE = { desktop: 'anki-test', android: 'ankidroid' };
+
+/** Take (or renew) the lease of `target` (desktop | android) for this worktree. */
+function hold(target) {
+  locks.acquire(LEASE[target], { command: [cmd, ...process.argv.slice(3)].join(' ') });
+}
+
+function targetNames() {
   const which = args.target || 'desktop';
-  const list = which === 'both' ? ['desktop', 'android'] : [which];
-  return list.map(n => {
+  return which === 'both' ? ['desktop', 'android'] : [which];
+}
+
+function targets() {
+  return targetNames().map(n => {
     if (n === 'desktop') return new DesktopTarget();
     if (n === 'android') return new AndroidTarget(args.device);
     throw new Error('unknown target ' + n + ' (desktop | android | both)');
@@ -99,17 +115,34 @@ async function main() {
     for (const s of scenarios) console.log(`${s.name.padEnd(18)} ${(s.targets || ['desktop', 'android']).join('+').padEnd(16)} ${s.about}`);
     return 0;
   }
+  if (cmd === 'locks') {
+    const all = locks.list();
+    if (!all.length) console.log('nothing is locked (' + locks.lockDir() + ')');
+    for (const l of all) {
+      const until = l.expires ? ', until ' + new Date(l.expires).toLocaleTimeString() : '';
+      console.log(`${l.name.padEnd(10)} ${l.state.padEnd(8)} ${l.owner || l.cwd || ''} (pid ${l.pid}${until}) ${l.command || ''}`);
+    }
+    return 0;
+  }
+  if (cmd === 'release') {
+    for (const n of targetNames()) console.log(n + ':', locks.release(LEASE[n]));
+    return 0;
+  }
   if (cmd === 'start') {
+    hold('desktop');
     console.log('desktop test Anki:', await new DesktopTarget().start({ closeUserAnki: !!args['close-user-anki'] }));
     return 0;
   }
   if (cmd === 'stop') {
+    hold('desktop');
     console.log('desktop test Anki:', await new DesktopTarget().stop());
+    console.log('lease:', locks.release(LEASE.desktop));
     return 0;
   }
   if (cmd === 'deploy') {
     const target = args.target || 'desktop';
     if (target === 'android') {
+      hold('android');
       console.log(await new AndroidTarget(args.device).deploy());
       return 0;
     }
@@ -124,6 +157,7 @@ async function main() {
       }
       return 0;
     }
+    hold('desktop');
     const t = new DesktopTarget();
     await t.assertSafe();
     const changes = await deploy(DESKTOP.port, { apply: true });
@@ -132,10 +166,12 @@ async function main() {
   }
   if (cmd === 'import') {
     if ((args.target || 'android') !== 'android') throw new Error('import only does the Android test app; import the .apkg by hand on desktop');
+    hold('android');
     console.log(await new AndroidTarget(args.device).importApkg());
     return 0;
   }
   if (cmd === 'reset') {
+    hold('desktop');
     const t = new DesktopTarget();
     await t.assertSafe();
     const ids = await t.ac('findCards', { query: `deck:"${SAMPLE_DECK}"` });
@@ -146,6 +182,7 @@ async function main() {
   if (cmd === 'status') {
     for (const t of targets()) {
       try {
+        hold(t.name);
         await t.assertSafe();
         const page = await t.openDeck();
         const s = await card.waitMounted(page);
@@ -159,6 +196,7 @@ async function main() {
     return 0;
   }
   if (cmd !== 'test') throw new Error('unknown command ' + cmd);
+  targetNames().forEach(hold); // before any scenario, so a busy resource stops the run at once
 
   const all = [];
   for (const t of targets()) {

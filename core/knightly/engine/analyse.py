@@ -1,12 +1,20 @@
-"""Position evaluation with Stockfish (required) and Lc0 (optional), always with WDL.
+"""Position evaluation with Stockfish, always with win/draw/loss (UCI_ShowWDL).
 
-- Stockfish is searched to a fixed depth (`cfg.sf_depth`). Both engines must report
-  win/draw/loss (UCI_ShowWDL).
-- With Lc0 on, Lc0 runs after Stockfish, for as long as Stockfish took on that
-  position (stored with Stockfish's cached result). The answer comes from Lc0, except
-  in mate positions (either engine's best line is a mate), where Stockfish's is used.
-- Results are cached per engine and position; a cached result counts when it was
-  searched at least as hard (Stockfish: depth; Lc0: milliseconds).
+Two kinds of search:
+
+- the **full search** (`evaluate`, depth `cfg.annotate.sf_depth`): one line per legal move (MultiPV = the number of legal
+  moves). With a single line, Stockfish prunes the moves it thinks are worse and only bounds their scores;
+  searching them all gives each move an exact score from the same search, so the loss of a move against the best
+  one is comparable.
+- the **annotation's search** (`annotate`): the two best lines (MultiPV=2), streamed and stopped by the rule of
+  stopping.py once the grades it implies stop changing, so each position gets the depth it needs. A move played
+  that isn't one of the two lines gets its line from a search over the played moves alone (`lines_of`,
+  Stockfish's `searchmoves`, the same rule), unless the caller takes it from the position after the move.
+  `scan` and `top` answer from it.
+
+Full searches are cached by position and depth, the annotation's searches by position and `stopping.VERSION`; a
+cached full search answers `scan` and `top` for free. A search that the cache can't answer borrows a process from the shared pool
+(broker.py), by priority: full searches as `CONFIRM`, scans as `SCAN`, unless the caller says otherwise.
 """
 
 from __future__ import annotations
@@ -14,29 +22,32 @@ from __future__ import annotations
 import logging
 import threading
 import time
-from collections.abc import Iterable
 from typing import Self
 
 import chess
 import chess.engine
 
+from .. import locks
+from .. import material as material_mod
 from ..cache import Cache, fen_key
 from ..config import Config
 from ..http import Cancelled
 from ..model import Eval, Line, NoWdl, Score
-from ..progress import LC0 as P_LC0
 from ..progress import STOCKFISH as P_SF
 from ..progress import Tracker
-from .discover import LC0, STOCKFISH, kind_of, popen_kwargs
+from . import stopping
+from .broker import CONFIRM, SCAN, EngineError, Lease, Pool
 
 log = logging.getLogger(__name__)
 
-WDL_OPTION = "UCI_ShowWDL"
+__all__ = ["MATED", "Analyser", "Engine", "EngineError"]
+
 MATED = 10000  # |cp| used for a checkmated position (the side to move lost)
-
-
-class EngineError(RuntimeError):
-    pass
+# Wall-clock cap of a full search, on top of its depth. Stockfish 19 can loop for hours inside one MultiPV line of a
+# fixed-depth search (an extension chain to MAX_PLY, official-stockfish/Stockfish#7156), saying nothing; `movetime`
+# is checked inside the search, so it ends that. Normal full searches take a few minutes at most: this only catches
+# the stuck ones. A search cut by it keeps the depth it reached (see `Cache.put_eval`).
+FULL_SEARCH_SECONDS = 600
 
 
 def _score(info: chess.engine.InfoDict) -> Score:
@@ -50,6 +61,15 @@ def _score(info: chess.engine.InfoDict) -> Score:
     return Score(cp=pov.score(), wdl=wdl)
 
 
+def _game_eval(data: dict) -> dict:
+    """A cached annotation search with its lines as `Line`s."""
+    return {
+        **data,
+        "lines": [Line.from_json(l) for l in data["lines"]],
+        "moves": {m: Line.from_json(l) for m, l in data.get("moves", {}).items()},
+    }
+
+
 def terminal(board: chess.Board) -> Score:
     if board.is_checkmate():
         white_lost = board.turn == chess.WHITE
@@ -57,156 +77,272 @@ def terminal(board: chess.Board) -> Score:
     return Score(cp=0, wdl=(0, 1000, 0))
 
 
-def is_mate(ev: Eval | None) -> bool:
-    return bool(ev and ev.lines and ev.lines[0].score.mate is not None)
-
-
 class Engine:
-    """One engine process of a known kind, with its own search limit and cache entries."""
+    """Stockfish searches for one client, through the cache and the shared pool of processes."""
 
     def __init__(
         self,
-        kind: str,
-        path: str,
         cfg: Config,
         cache: Cache,
         tracker: Tracker | None = None,
         cancel: threading.Event | None = None,
+        *,
+        pool: Pool | None = None,
+        priority: int = CONFIRM,
+        scan_priority: int = SCAN,
     ):
-        self.kind, self.path, self.cfg, self.cache = kind, path, cfg, cache
-        self._proc: chess.engine.SimpleEngine | None = None
-        self.name = ""
+        """`pool`: the shared processes; None = a pool of one, for this client alone (closed with it), holding
+        the cache's engine lease while it runs."""
+        self.cfg, self.cache = cfg, cache
+        self.own_pool = pool is None
+        self.pool = pool if pool is not None else Pool(cfg, lease=Lease(cache))
+        self.priority, self.scan_priority = priority, scan_priority
         self.calls = 0
         self.tracker = tracker  # told about every search (progress.py)
         self.cancel = cancel  # a search in progress stops when this is set
+        self._announced = False
 
-    def limit(self, depth: int | None = None, ms: int | None = None) -> tuple[chess.engine.Limit, int]:
-        """The search limit and the cache effort it stands for: Stockfish by depth (`cfg.sf_depth`
-        unless `depth`), Lc0 by time (`ms`, required)."""
-        if self.kind == STOCKFISH:
-            d = depth or self.cfg.sf_depth
-            return chess.engine.Limit(depth=d), d
-        if not ms:
-            raise ValueError("Lc0 needs a time limit")
-        return chess.engine.Limit(time=ms / 1000), ms
-
-    def proc(self) -> chess.engine.SimpleEngine:
-        if self._proc is None:
-            label = "Stockfish" if self.kind == STOCKFISH else "Lc0"
-            if not self.path:
-                raise EngineError(f"no {label} configured")
-            eng = chess.engine.SimpleEngine.popen_uci(self.path, **popen_kwargs())
-            name = eng.id.get("name", "")
-            if kind_of(name) != self.kind:
-                eng.quit()
-                raise EngineError(f"{self.path} is {name or 'not a known engine'}, not {label}")
-            if WDL_OPTION not in eng.options:
-                eng.quit()
-                raise EngineError(f"{name} doesn't report win/draw/loss ({WDL_OPTION}); please update it")
-            conf: dict = {WDL_OPTION: True}
-            if self.kind == STOCKFISH:
-                conf["Threads"] = self.cfg.engine_threads()
-                conf["Hash"] = self.cfg.hash_mb
-            elif self.cfg.lc0_weights:
-                conf["WeightsFile"] = self.cfg.lc0_weights
-            eng.configure({k: v for k, v in conf.items() if k in eng.options})
-            self._proc, self.name = eng, name
-            if self.tracker:
-                self.tracker.engine(P_SF if self.kind == STOCKFISH else P_LC0, name=name, enabled=True)
-        return self._proc
+    @property
+    def name(self) -> str:
+        return self.pool.name
 
     def _search(
-        self, board: chess.Board, limit: chess.engine.Limit, multipv: int, root: list[chess.Move] | None, t0: float
-    ) -> list:
-        """The engine's best line(s), streaming its progress to the tracker; stops at once on cancel."""
-        kind = P_SF if self.kind == STOCKFISH else P_LC0
-        with self.proc().analysis(board, limit, multipv=multipv, root_moves=root) as a:
-            for info in a:
-                if self.cancel is not None and self.cancel.is_set():
-                    a.stop()
-                    raise Cancelled()
-                if self.tracker and "depth" in info:
-                    self.tracker.search_progress(
-                        kind,
-                        depth=int(info.get("depth", 0)),
-                        nodes=int(info.get("nodes", 0)),
-                        nps=int(info.get("nps", 0)),
-                        ms=round(info.get("time", time.monotonic() - t0) * 1000),
-                    )
-            return [dict(i) for i in a.multipv]
-
-    def evaluate(
         self,
         board: chess.Board,
-        multipv: int,
-        moves: list[str] | None = None,
-        depth: int | None = None,
-        ms: int | None = None,
-        timed: bool = False,
-    ) -> Eval:
-        """With `moves`, only those root moves are searched (not cached). `depth` (Stockfish)
-        searches to that depth instead of the configured one; `ms` is Lc0's time. `timed`: a
-        cached result must know how long it took (`Eval.ms`), or the search is run again."""
+        depth: int,
+        lines: int,
+        t0: float,
+        root: list[chess.Move] | None = None,
+        priority: int = CONFIRM,
+    ) -> list:
+        """`lines` lines (of the `root` moves only, when given), streaming progress to the tracker; stops at once
+        on cancel. Holds the machine-wide Stockfish lock (locks.py) while it runs, waiting for another process of
+        the user that is searching."""
+
+        def waiting(holder: dict) -> None:
+            who = f"process {holder.get('pid', '?')} ({holder.get('cwd', '?')})"
+            log.info("waiting for Stockfish: %s is using it", who)
+            if self.tracker:
+                self.tracker.message(f"Waiting for Stockfish: {who} is using it", force=True)
+
+        with (
+            locks.hold(locks.STOCKFISH, self.cancel, on_wait=waiting),
+            self.pool.acquire(priority, self.cancel) as proc,
+        ):
+            if self.tracker and not self._announced:
+                self._announced = True
+                self.tracker.engine(P_SF, name=self.pool.name, enabled=True)
+            limit = chess.engine.Limit(depth=depth, time=FULL_SEARCH_SECONDS)
+            with proc.analysis(board, limit, multipv=lines, root_moves=root) as a:
+                for info in a:
+                    if self.cancel is not None and self.cancel.is_set():
+                        a.stop()
+                        raise Cancelled()
+                    if self.tracker and "depth" in info:
+                        self.tracker.search_progress(
+                            P_SF,
+                            depth=int(info.get("depth", 0)),
+                            nodes=int(info.get("nodes", 0)),
+                            nps=int(info.get("nps", 0)),
+                            ms=round(info.get("time", time.monotonic() - t0) * 1000),
+                        )
+                return [dict(i) for i in a.multipv]
+
+    def evaluate(self, board: chess.Board) -> Eval:
+        """`board` searched to `cfg.annotate.sf_depth` with one line per legal move, best first (from the cache when the
+        position was searched that deep already)."""
         key = fen_key(board.fen())
-        limit, effort = self.limit(depth, ms)
-        kind = P_SF if self.kind == STOCKFISH else P_LC0
-        if not moves:
-            ev = self.cache.get_eval(key, self.kind, multipv=multipv, min_effort=effort)
-            if ev and (ev.ms or not timed):
-                if self.tracker:
-                    self.tracker.search_end(kind, cached=True)
-                return ev
-        root = [chess.Move.from_uci(m) for m in moves] if moves else None
+        depth = self.cfg.annotate.sf_depth
+        ev = self.cache.get_eval(key, min_effort=depth)
+        if ev:
+            if self.tracker:
+                self.tracker.search_end(P_SF, cached=True)
+            return ev
+        lines = board.legal_moves.count()
         if self.tracker:
-            self.tracker.search_start(kind, board.fen(), board.ply(), multipv, effort)
+            self.tracker.search_start(P_SF, board.fen(), board.ply(), lines, depth)
         t0 = time.monotonic()
         try:
-            infos = self._search(board, limit, multipv, root, t0)
+            infos = self._search(board, depth, lines, t0, priority=self.priority)
         except BaseException:
             if self.tracker:
-                self.tracker.search_end(kind, ms=round((time.monotonic() - t0) * 1000))
+                self.tracker.search_end(P_SF, ms=round((time.monotonic() - t0) * 1000))
             raise
-        took = max(1, round((time.monotonic() - t0) * 1000))
         if self.tracker:
-            self.tracker.search_end(kind, ms=took)
-        lines = [Line(_score(i), [m.uci() for m in i.get("pv", [])]) for i in infos if "score" in i]
-        ev = Eval(depth=int(min(i.get("depth", 0) for i in infos)), lines=lines, source=self.kind, ms=took)
+            self.tracker.search_end(P_SF, ms=max(1, round((time.monotonic() - t0) * 1000)))
+        result = [Line(_score(i), [m.uci() for m in i.get("pv", [])]) for i in infos if "score" in i]
+        # The depth REACHED: the shallowest line (a search stopped early, e.g. by FULL_SEARCH_SECONDS, has lines
+        # one depth short). Never `depth`, the one asked for.
+        ev = Eval(depth=int(min(i.get("depth", 0) for i in infos)), lines=result, source="stockfish")
         self.calls += 1
-        if not moves:
-            self.cache.put_eval(key, self.kind, effort, ev)
+        self.cache.put_eval(key, ev)
         return ev
 
+    # --- the annotation's search: MultiPV=2, streamed until the stopping rule says enough (stopping.py)
+    def _stream(self, board: chess.Board, lines: int, stopper, root: list[chess.Move] | None = None) -> tuple:
+        """Search `board` with `lines` lines (of the `root` moves only, when given), checking `stopper` at each
+        completed depth. Returns (the last checkpoint, nodes used); the checkpoint is None if no depth completed."""
+        n = min(lines, len(root) if root else board.legal_moves.count())
+        if self.tracker:
+            self.tracker.search_start(P_SF, board.fen(), board.ply(), n, stopping.D_MIN)
+        t0 = time.monotonic()
+        last: stopping.Checkpoint | None = None
+        nodes = 0
+
+        def waiting(holder: dict) -> None:
+            if self.tracker:
+                who = f"process {holder.get('pid', '?')} ({holder.get('cwd', '?')})"
+                self.tracker.message(f"Waiting for Stockfish: {who} is using it", force=True)
+
+        try:
+            with (
+                locks.hold(locks.STOCKFISH, self.cancel, on_wait=waiting),
+                self.pool.acquire(self.scan_priority, self.cancel) as proc,
+                proc.analysis(board, chess.engine.Limit(nodes=stopping.N_MAX), multipv=n, root_moves=root) as a,
+            ):
+                cur: dict[int, dict] = {}
+                for info in a:
+                    if self.cancel is not None and self.cancel.is_set():
+                        a.stop()
+                        raise Cancelled()
+                    nodes = int(info.get("nodes", nodes))
+                    if self.tracker and "depth" in info:
+                        self.tracker.search_progress(
+                            P_SF,
+                            depth=int(info.get("depth", 0)),
+                            nodes=nodes,
+                            nps=int(info.get("nps", 0)),
+                            ms=round(info.get("time", time.monotonic() - t0) * 1000),
+                        )
+                    if "score" not in info or not info.get("pv") or info.get("lowerbound") or info.get("upperbound"):
+                        continue
+                    k = int(info.get("multipv", 1))
+                    cur[k] = info
+                    if k != n or len(cur) < n or len({int(cur[i]["depth"]) for i in range(1, n + 1)}) != 1:
+                        continue
+                    d = int(info["depth"])
+                    cp = stopping.Checkpoint(
+                        d, nodes, [Line(_score(cur[i]), [m.uci() for m in cur[i]["pv"]], d) for i in range(1, n + 1)]
+                    )
+                    last = cp
+                    if stopper.done(cp):
+                        a.stop()
+                        break
+                else:
+                    stopper.why = stopper.why or "capped"  # the engine reached N_MAX by itself
+        finally:
+            if self.tracker:
+                self.tracker.search_end(P_SF, ms=max(1, round((time.monotonic() - t0) * 1000)))
+        self.calls += 1
+        return last, nodes
+
+    def _stopper(self, board: chess.Board, moves=(), best: Line | None = None) -> stopping.Stopper:
+        return stopping.Stopper(
+            board.turn == chess.WHITE,
+            self.cfg.annotate.good_move,
+            stopping.thresholds(self.cfg),
+            set(moves),
+            best,
+        )
+
+    def annotate(self, board: chess.Board, moves=(), deeper: int = 0) -> dict:
+        """The annotation's search of `board`: {"lines": the 2 best (Line), "depth", "nodes", "why", "moves"} (cached by
+        position under `stopping.VERSION`). `moves`: the moves played there, whose loss class is part of the
+        decision. `deeper`: search again `deeper` depths past the cached one (a loss near a threshold)."""
+        key = fen_key(board.fen())
+        data = self.cache.get_game_eval(key, stopping.VERSION)
+        if data is not None and not deeper:
+            if self.tracker:
+                self.tracker.search_end(P_SF, cached=True)
+            return _game_eval(data)
+        if data is not None:
+            stopper = stopping.Until(int(data["depth"]) + deeper)
+        else:
+            stopper = self._stopper(board, moves)
+        cp, nodes = self._stream(board, 2, stopper)
+        if cp is None:
+            raise EngineError("Stockfish finished no depth")
+        data = {
+            **(data or {}),
+            "lines": [l.to_json() for l in cp.lines],
+            "depth": cp.depth,
+            "nodes": nodes,
+            "why": stopper.why or "capped",
+        }
+        self.cache.put_game_eval(key, stopping.VERSION, data)
+        return _game_eval(data)
+
+    def lines_of(self, board: chess.Board, moves: list[str]) -> dict[str, Line]:
+        """The line of each of `moves`: from the position's two best lines, else from a search over those moves
+        alone (`searchmoves`), stopped by the same rule against the best line (cached with the position)."""
+        ev = self.annotate(board, moves)
+        by = {l.moves[0]: l for l in ev["lines"] if l.moves}
+        by.update(ev["moves"])
+        need = [m for m in dict.fromkeys(moves) if m not in by]
+        if need:
+            stopper = self._stopper(board, need, best=ev["lines"][0])
+            cp, _ = self._stream(board, len(need), stopper, [chess.Move.from_uci(m) for m in need])
+            if cp is not None:
+                key = fen_key(board.fen())
+                data = self.cache.get_game_eval(key, stopping.VERSION) or {}
+                found = {l.moves[0]: l for l in cp.lines if l.moves}
+                data["moves"] = {**data.get("moves", {}), **{m: l.to_json() for m, l in found.items()}}
+                self.cache.put_game_eval(key, stopping.VERSION, data)
+                by.update(found)
+        return {m: by[m] for m in moves if m in by}
+
+    def scan(self, board: chess.Board, moves: list[str]) -> tuple[Line, dict[str, Line]]:
+        """(the best line, the line of each of `moves`): from a full search when the cache has one, else from the
+        annotation's search (`annotate`, `lines_of`)."""
+        full = self.cache.get_eval(fen_key(board.fen()), min_effort=self.cfg.annotate.sf_depth)
+        if full and full.lines:
+            by = {l.moves[0]: l for l in full.lines if l.moves}
+            return full.lines[0], {m: by[m] for m in moves if m in by}
+        best = self.annotate(board, moves)["lines"][0]
+        return best, self.lines_of(board, moves)
+
+    def top(self, board: chess.Board, lines: int) -> Eval:
+        """The `lines` (at most 2) best lines of `board`, best first: from a full search when the cache has one, else
+        from the annotation's search."""
+        n = min(lines, board.legal_moves.count())
+        full = self.cache.get_eval(fen_key(board.fen()), min_effort=self.cfg.annotate.sf_depth)
+        if full and full.lines:
+            return Eval(full.depth, full.lines[:n], full.source)
+        ev = self.annotate(board)
+        return Eval(ev["depth"], ev["lines"][:n], "stockfish")
+
     def close(self) -> None:
-        if self._proc is not None:
-            try:
-                self._proc.quit()
-            except Exception:
-                log.debug("engine did not quit cleanly", exc_info=True)
-            self._proc = None
+        if self.own_pool:
+            self.pool.close()
 
 
 class Analyser:
-    """Stockfish, plus Lc0 when enabled. Not thread-safe: use one per worker thread."""
+    """The engine, as the stages use it. Not thread-safe: use one per worker thread."""
 
     def __init__(
-        self, cfg: Config, cache: Cache, cancel: threading.Event | None = None, tracker: Tracker | None = None
+        self,
+        cfg: Config,
+        cache: Cache,
+        cancel: threading.Event | None = None,
+        tracker: Tracker | None = None,
+        *,
+        pool: Pool | None = None,
+        priority: int = CONFIRM,
+        scan_priority: int = SCAN,
     ):
+        """`pool`: the shared Stockfish processes (None: one of its own); `priority`/`scan_priority`: how urgent
+        this client's full searches and scans are against the other clients of the pool."""
         self.cfg = cfg
+        self.cache = cache
         self.cancel = cancel or threading.Event()
         self.tracker = tracker
-        self.sf = Engine(STOCKFISH, cfg.stockfish_path, cfg, cache, tracker, self.cancel)
-        self.lc0 = Engine(LC0, cfg.lc0_path, cfg, cache, tracker, self.cancel) if cfg.use_lc0 and cfg.lc0_path else None
+        self.sf = Engine(cfg, cache, tracker, self.cancel, pool=pool, priority=priority, scan_priority=scan_priority)
         if tracker:
             tracker.engine(P_SF, enabled=True)
-            tracker.engine(P_LC0, enabled=self.lc0 is not None)
-        self.picked = {STOCKFISH: 0, LC0: 0}
 
     @property
     def stats(self) -> dict:
-        s = {"stockfish_runs": self.sf.calls, "used_stockfish": self.picked[STOCKFISH]}
-        if self.lc0:
-            s.update(lc0_runs=self.lc0.calls, used_lc0=self.picked[LC0])
-        return s
+        return {"stockfish_runs": self.sf.calls}
 
     def __enter__(self) -> Self:
         return self
@@ -216,57 +352,51 @@ class Analyser:
 
     def close(self) -> None:
         self.sf.close()
-        if self.lc0:
-            self.lc0.close()
 
     def _check(self) -> None:
         if self.cancel.is_set():
             raise Cancelled()
 
-    def evaluate(
-        self,
-        board: chess.Board,
-        *,
-        multipv: int = 1,
-        ply: int = 99,
-        moves: list[str] | None = None,
-        sf_only: bool = False,
-    ) -> Eval:
-        """Eval of `board` with up to `multipv` lines (fewer if there are fewer legal moves).
-
-        With `moves`, only those root moves are searched. `sf_only`: Stockfish alone, even with Lc0 on
-        (mate puzzles: Stockfish is the authority on mates).
-        """
+    def evaluate(self, board: chess.Board) -> Eval:
+        """Every legal move of `board` with its score and line, best first. A finished game has one empty line."""
         self._check()
         if board.is_game_over():
             return Eval(depth=99, lines=[Line(terminal(board), [])], source="rules")
-        n = min(multipv, len(moves) if moves else board.legal_moves.count())
-        if self.lc0 is None or sf_only:
-            ev = self.sf.evaluate(board, n, moves)
-            self.picked[STOCKFISH] += 1
-            return ev
-        sf = self.sf.evaluate(board, n, moves, timed=True)
-        self._check()
-        lc = self.lc0.evaluate(board, n, moves, ms=sf.ms)  # as long as Stockfish took
-        if is_mate(sf) or is_mate(lc):  # Stockfish is the authority on mates
-            self.picked[STOCKFISH] += 1
-            return sf
-        self.picked[LC0] += 1
-        return lc
+        return self.sf.evaluate(board)
 
-    def score(self, board: chess.Board, depth: int) -> tuple[Score, int]:
-        """Stockfish alone, one line, at `depth` (or a deeper cached result): the score
-        (White's view, with WDL) and the depth it was searched to. Not for finished games."""
+    def scan(self, board: chess.Board, moves: list[str]) -> tuple[Line, dict[str, Line]]:
+        """The cheap first look: (the best line, the line of each of `moves`), see `Engine.scan`. A finished game
+        has nothing to compare: its one empty line, and no move."""
         self._check()
-        ev = self.sf.evaluate(board, 1, depth=depth)
-        if not ev.lines:
-            return terminal(board), depth
-        return ev.lines[0].score, max(depth, ev.depth)
+        if board.is_game_over():
+            line = Line(terminal(board), [])
+            return line, {}
+        return self.sf.scan(board, moves)
 
-    def known(self, keys: Iterable[str]) -> dict[str, tuple[int, Score]]:
-        """Deepest cached Stockfish score of each position: fen key → (depth, score)."""
-        out = {}
-        for k, (effort, ev) in self.sf.cache.best_evals(list(keys), STOCKFISH).items():
-            if ev.lines:
-                out[k] = (effort, ev.lines[0].score)
-        return out
+    def annotate(self, board: chess.Board, moves=(), deeper: int = 0) -> dict:
+        """The annotation's search (see `Engine.annotate`); a finished game has one empty line."""
+        self._check()
+        if board.is_game_over():
+            return {"lines": [Line(terminal(board), [], 0)], "depth": 0, "nodes": 0, "why": "over", "moves": {}}
+        return self.sf.annotate(board, moves, deeper)
+
+    def top(self, board: chess.Board, lines: int) -> Eval:
+        """The `lines` (at most 2) best lines (see `Engine.top`); a finished game has one empty line."""
+        self._check()
+        if board.is_game_over():
+            return Eval(depth=99, lines=[Line(terminal(board), [])], source="rules")
+        return self.sf.top(board, lines)
+
+    def material(self, board: chess.Board) -> dict[str, int]:
+        """The material engine's value of every legal move of `board` (`material.move_values`), from the cache when
+        it has them."""
+        key = fen_key(board.fen())
+        values = self.cache.get_materials(key, material_mod.VERSION)
+        if values is None:
+            values = material_mod.move_values(board)
+            self.cache.put_materials(key, material_mod.VERSION, values)
+        return values
+
+    def cached(self, board: chess.Board) -> Eval | None:
+        """The position's search when it is in the cache already (never starts one)."""
+        return self.cache.get_eval(fen_key(board.fen()), min_effort=self.cfg.annotate.sf_depth)

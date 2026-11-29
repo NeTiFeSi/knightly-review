@@ -10,7 +10,7 @@ import threading
 from pathlib import Path
 
 from .cache import SqliteCache
-from .config import Config
+from .config import Account, Config
 from .progress import Tracker, describe
 
 
@@ -75,19 +75,34 @@ def main(argv: list[str] | None = None) -> int:
     sub = ap.add_subparsers(dest="cmd", required=True)
 
     up = sub.add_parser("update", help="fetch, analyse and write note specs as JSON")
-    up.add_argument("--lichess", default="")
-    up.add_argument("--chesscom", default="")
+    up.add_argument("--lichess", action="append", default=[], help="your Lichess username (repeatable)")
+    up.add_argument("--chesscom", action="append", default=[], help="your Chess.com username (repeatable)")
+    up.add_argument("--pgn", action="append", default=[], help="a PGN file or folder to read games from (repeatable)")
+    up.add_argument("--export", default="", help="folder to write every account's games to as PGN")
     up.add_argument("--stockfish", default="", help="Stockfish path (default: the first one found)")
-    up.add_argument("--lc0", default="", help="also analyse with this Lc0, after Stockfish, for as long as it took")
-    up.add_argument("--depth", type=int, help="Stockfish depth (default 13)")
+    up.add_argument("--depth", type=int, help="Stockfish depth, every move searched (default 13)")
     up.add_argument("--cache", default=default_cache())
     up.add_argument("--config", help="JSON file with Config fields")
     up.add_argument("--minutes", type=float, help="engine time for this run; 0 = until enough cards are found")
     up.add_argument("--max-cards", type=int)
     up.add_argument("--days", type=int, help="look back this many days; 0 = all time")
+    up.add_argument(
+        "--small-base",
+        choices=("ask", "mine", "supplement"),
+        default="mine",
+        help="with fewer annotated games than min_games: mine (default: go on with yours), supplement (add your "
+        "opponents' recent games) or ask (no puzzles: there is nobody to ask here)",
+    )
     up.add_argument("--out", default="-", help="output JSON file ('-' = stdout)")
 
-    eng = sub.add_parser("engines", help="list the supported engines (Stockfish, Lc0) found on this computer")
+    dm = sub.add_parser("daemon", help="fetch, annotate and make puzzles in the background, for the Anki add-on to add")
+    dm.add_argument("--addon", required=True, help="the Knightly Review add-on's folder in Anki's addons21")
+
+    stp = sub.add_parser("stats", help="write the statistics of your games as an HTML page")
+    stp.add_argument("--addon", required=True, help="the Knightly Review add-on's folder in Anki's addons21")
+    stp.add_argument("--out", default="knightly-statistics.html")
+
+    eng = sub.add_parser("engines", help="list the Stockfish builds found on this computer")
     eng.add_argument("--dir", help="extra folder with downloaded engines")
 
     inst = sub.add_parser("install-options", help="how to install Stockfish on this OS")
@@ -97,11 +112,40 @@ def main(argv: list[str] | None = None) -> int:
 
     args = ap.parse_args(argv)
 
+    if args.cmd == "daemon":
+        import signal
+
+        from . import daemon
+
+        stop = threading.Event()
+        if hasattr(signal, "SIGTERM"):
+            signal.signal(signal.SIGTERM, lambda *_: stop.set())
+        try:
+            return daemon.run(args.addon, stop)
+        except ValueError as e:
+            print(e, file=sys.stderr)
+            return 2
+    if args.cmd == "stats":
+        from . import daemon as daemon_mod
+        from .dashboard import collect, render
+
+        try:
+            addon = daemon_mod.AddonFolder(args.addon)
+        except ValueError as e:
+            print(e, file=sys.stderr)
+            return 2
+        cache = SqliteCache(addon.cache_path)
+        try:
+            Path(args.out).write_text(render(collect(addon.config(), cache)), encoding="utf-8")
+        finally:
+            cache.close()
+        print(args.out)
+        return 0
     if args.cmd == "engines":
         from .engine.discover import discover
 
         for e in discover(args.dir):
-            print(f"{e.kind}\t{e.name}\t{e.found_in}\t{e.path}")
+            print(f"{e.name}\t{e.found_in}\t{e.path}")
         return 0
     if args.cmd == "install-options":
         from .engine.install import package_options
@@ -115,45 +159,51 @@ def main(argv: list[str] | None = None) -> int:
         print(download_stockfish(args.dir, progress=lambda d, t: print(f"\r{d}/{t} bytes", end="", file=sys.stderr)))
         return 0
 
+    from . import update
     from .engine.discover import discover
-    from .jobs import run_update
 
     cfg = Config.from_dict(json.loads(Path(args.config).read_text()) if args.config else {})
-    cfg.lichess_user = args.lichess or cfg.lichess_user
-    cfg.chesscom_user = args.chesscom or cfg.chesscom_user
+    cfg.extract.accounts += [Account("lichess", n) for n in args.lichess] + [
+        Account("chesscom", n) for n in args.chesscom
+    ]
+    cfg.extract.__post_init__()  # drop duplicates
+    cfg.extract.pgn_paths += args.pgn
+    cfg.extract.export_dir = args.export or cfg.extract.export_dir
     if args.minutes is not None:
-        cfg.analysis_minutes = args.minutes
+        cfg.build.analysis_minutes = args.minutes
     if args.max_cards is not None:
-        cfg.max_new_cards = args.max_cards
+        cfg.build.max_new_cards = args.max_cards
     if args.days is not None:
-        cfg.history_days = args.days
+        cfg.extract.history_days = args.days
+    cfg.select.small_base = args.small_base
     if args.depth is not None:
-        cfg.sf_depth = args.depth
-    cfg.stockfish_path = args.stockfish or cfg.stockfish_path
-    if not cfg.stockfish_path:
-        found = discover(kind="stockfish")
+        cfg.annotate.sf_depth = args.depth
+    cfg.engine.stockfish_path = args.stockfish or cfg.engine.stockfish_path
+    if not cfg.engine.stockfish_path:
+        found = discover()
         if not found:
             print("Stockfish not found; pass --stockfish", file=sys.stderr)
             return 2
-        cfg.stockfish_path = found[0].path
-    if args.lc0:
-        cfg.use_lc0, cfg.lc0_path = True, args.lc0
-    if not (cfg.lichess_user or cfg.chesscom_user):
-        print("pass --lichess and/or --chesscom", file=sys.stderr)
+        cfg.engine.stockfish_path = found[0].path
+    if not cfg.extract.has_games():
+        print("pass --lichess, --chesscom or --pgn", file=sys.stderr)
         return 2
 
     def progress(stage: str, done: int, total: int, msg: str) -> None:
         if stage != "positions":  # one per position: too chatty for a terminal
             print(f"[{stage}] {msg}", file=sys.stderr)
 
-    tracker = Tracker()
-    view = _Bars(tracker) if sys.stderr.isatty() else None
+    view = _Bars(Tracker()) if sys.stderr.isatty() else None
     if view:
         progress = lambda *a: None
-    if view:
         view.start()
     try:
-        res = run_update(cfg, SqliteCache(args.cache), progress=progress, force=True, tracker=tracker)
+        res = update.run(
+            cfg,
+            SqliteCache(args.cache),
+            progress=progress,
+            on_tracker=(lambda t: setattr(view, "tracker", t)) if view else None,
+        )
     finally:
         if view:
             view.stop()
@@ -162,8 +212,8 @@ def main(argv: list[str] | None = None) -> int:
         "analysed_positions": res.analysed_positions,
         "new_cards": res.new_cards,
         "cancelled": res.cancelled,
+        "finished": res.finished,
         "warnings": res.warnings,
-        "stats": res.stats,
         "notes": [n.to_json() for n in res.notes],
     }
     text = json.dumps(out, indent=2)

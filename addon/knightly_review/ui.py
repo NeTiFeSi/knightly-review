@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
+import logging
 import threading
+import time
 from typing import ClassVar
 
 from aqt import mw
 from aqt.qt import (
+    QAbstractItemView,
     QApplication,
     QCheckBox,
     QComboBox,
@@ -20,13 +23,19 @@ from aqt.qt import (
     QGridLayout,
     QGroupBox,
     QHBoxLayout,
+    QHeaderView,
     QLabel,
     QLineEdit,
+    QListWidget,
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
+    QScrollArea,
     QSpinBox,
+    QStackedWidget,
     Qt,
+    QTableWidget,
+    QTableWidgetItem,
     QTimer,
     QUrl,
     QVBoxLayout,
@@ -34,12 +43,17 @@ from aqt.qt import (
 )
 from aqt.utils import askUser, showWarning, tooltip
 
-from . import settings
+from . import collection, settings
+from .runner import LABELS as LABELS_SHORT
 from .runner import updater
+from .vendor.knightly.cache import SqliteCache
 from .vendor.knightly.engine import discover as kd
 from .vendor.knightly.engine import install as ki
+from .vendor.knightly.export import export_all
 from .vendor.knightly.sources import lichess as kl
 from .vendor.knightly.sources.lichess_login import LoginFlow
+
+log = logging.getLogger(__name__)
 
 
 def _bg(work, done, fail=None) -> None:
@@ -48,7 +62,8 @@ def _bg(work, done, fail=None) -> None:
     def run():
         try:
             r = work()
-        except Exception as e:  # noqa: BLE001
+        except Exception as e:
+            log.exception("background task failed")
             err = e  # `e` is unbound once the except block ends; the callback runs later
             mw.taskman.run_on_main(lambda: (fail or (lambda x: showWarning(str(x))))(err))
             return
@@ -60,33 +75,23 @@ def _bg(work, done, fail=None) -> None:
 # ---------------------------------------------------------------- engine dialog
 
 
-LABEL = {kd.STOCKFISH: "Stockfish", kd.LC0: "Lc0"}
-
-
 class EngineDialog(QDialog):
-    """Find Stockfish or Lc0, or help install it. `self.path` is the choice after accept()."""
+    """Find Stockfish, or help install it. `self.path` is the choice after accept()."""
 
-    def __init__(self, parent: QWidget, current: str = "", kind: str = kd.STOCKFISH):
+    def __init__(self, parent: QWidget, current: str = ""):
         super().__init__(parent)
-        self.kind = kind
-        name = LABEL[kind]
-        self.setWindowTitle(f"Knightly Review – {name}")
+        self.setWindowTitle("Knightly Review – Stockfish")
         self.path = current
         self.cancel = threading.Event()
         lay = QVBoxLayout(self)
-        intro = QLabel(
-            "Knightly Review analyses your games with Stockfish on this computer."
-            if kind == kd.STOCKFISH
-            else "Lc0 is optional. When it's on, it analyses alongside Stockfish and its judgement is used, "
-            "except in mate positions. It is much faster with a graphics card (GPU)."
-        )
+        intro = QLabel("Knightly Review analyses your games with Stockfish on this computer.")
         intro.setWordWrap(True)
         lay.addWidget(intro)
 
         self.found = QComboBox()
         self.status = QLabel("Looking…")
         self.status.setWordWrap(True)
-        found_box = QGroupBox(f"{name} found on this computer")
+        found_box = QGroupBox("Stockfish found on this computer")
         fl = QVBoxLayout(found_box)
         fl.addWidget(self.found)
         fl.addWidget(self.status)
@@ -100,19 +105,6 @@ class EngineDialog(QDialog):
         row.addStretch()
         fl.addLayout(row)
         lay.addWidget(found_box)
-        if kind == kd.LC0:
-            get = QLabel(
-                "Don't have it? Download Lc0 (it includes a network) from "
-                '<a href="https://lczero.org/play/download/">lczero.org</a>, then press “Check again” '
-                "or choose the file."
-            )
-            get.setWordWrap(True)
-            get.setOpenExternalLinks(True)
-            lay.addWidget(get)
-            self.dl = None
-            self._buttons(lay)
-            return
-
         get_box = QGroupBox("Don't have it? Get Stockfish")
         gl = QVBoxLayout(get_box)
         self.options = ki.package_options()
@@ -168,26 +160,25 @@ class EngineDialog(QDialog):
             for e in found:
                 self.found.addItem(f"{e.name}  ({e.found_in}: {e.path})", e.path)
             if not found:
-                self.status.setText(f"Not found. Install {LABEL[self.kind]}, or choose its file.")
+                self.status.setText("Not found. Install Stockfish, or choose its file.")
                 return
             self.status.setText(f"{len(found)} found.")
             idx = next((i for i, e in enumerate(found) if e.path == current), 0)
             self.found.setCurrentIndex(idx)
             self.path = found[idx].path
 
-        _bg(lambda: kd.discover(str(settings.ENGINES_DIR), self.path or None, kind=self.kind), done)
+        _bg(lambda: kd.discover(str(settings.ENGINES_DIR), self.path or None), done)
 
     def browse(self) -> None:
-        name = LABEL[self.kind]
-        path, _ = QFileDialog.getOpenFileName(self, f"Choose the {name} program")
+        path, _ = QFileDialog.getOpenFileName(self, "Choose the Stockfish program")
         if not path:
             return
         d = kd.probe_details(path)
         if not d:
             showWarning("That file doesn't answer as a UCI chess engine.", parent=self)
             return
-        if kd.kind_of(d[0]) != self.kind:
-            showWarning(f"That is {d[0]}, not {name}. Knightly Review supports Stockfish and Lc0 only.", parent=self)
+        if not kd.is_stockfish(d[0]):
+            showWarning(f"That is {d[0]}, not Stockfish. Knightly Review supports Stockfish only.", parent=self)
             return
         if not d[1]:
             showWarning(
@@ -247,6 +238,137 @@ class EngineDialog(QDialog):
 # ---------------------------------------------------------------- settings dialog
 
 
+TIME_CLASSES = [
+    ("ultraBullet", "UltraBullet"),
+    ("bullet", "Bullet"),
+    ("blitz", "Blitz"),
+    ("rapid", "Rapid"),
+    ("classical", "Classical"),
+    ("correspondence", "Correspondence / daily"),
+]
+
+
+class AccountsTable(QWidget):
+    """The accounts whose games are collected: site, name, and whether they are yours or another player's."""
+
+    SOURCES: ClassVar = [("lichess", "Lichess"), ("chesscom", "Chess.com"), ("pgn", "Name in PGN files")]
+    ROLES: ClassVar = [("me", "Mine"), ("other", "Another player")]
+
+    def __init__(self, accounts: list[dict]):
+        super().__init__()
+        lay = QVBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.table = QTableWidget(0, 3)
+        self.table.setHorizontalHeaderLabels(["Site", "Username", "Whose games"])
+        header = self.table.horizontalHeader()
+        header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
+        header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
+        header.setSectionResizeMode(2, QHeaderView.ResizeMode.ResizeToContents)
+        self.table.verticalHeader().setVisible(False)
+        self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
+        self.table.setToolTip(
+            "Puzzles are made from your games. Other players' games (masters, rivals, players to compare\n"
+            "with) are downloaded and exported too. A name in PGN files is matched against the White and\n"
+            "Black headers, as the files write it (for example “Carlsen, Magnus”)."
+        )
+        self.table.setMinimumHeight(110)
+        lay.addWidget(self.table)
+        row = QHBoxLayout()
+        add = QPushButton("Add")
+        add.clicked.connect(lambda: self.add_row())
+        remove = QPushButton("Remove")
+        remove.clicked.connect(self.remove_selected)
+        row.addWidget(add)
+        row.addWidget(remove)
+        row.addStretch()
+        lay.addLayout(row)
+        for a in accounts:
+            self.add_row(a.get("source", "lichess"), a.get("name", ""), a.get("role", "me"))
+        if not accounts:
+            self.add_row("lichess")
+            self.add_row("chesscom")
+
+    def _combo(self, items, value: str) -> QComboBox:
+        c = QComboBox()
+        for data, label in items:
+            c.addItem(label, data)
+        c.setCurrentIndex(max(0, c.findData(value)))
+        return c
+
+    def add_row(self, source: str = "lichess", name: str = "", role: str = "me") -> None:
+        r = self.table.rowCount()
+        self.table.insertRow(r)
+        self.table.setCellWidget(r, 0, self._combo(self.SOURCES, source))
+        self.table.setItem(r, 1, QTableWidgetItem(name))
+        self.table.setCellWidget(r, 2, self._combo(self.ROLES, role))
+
+    def remove_selected(self) -> None:
+        for r in sorted({i.row() for i in self.table.selectedIndexes()}, reverse=True):
+            self.table.removeRow(r)
+
+    def accounts(self) -> list[dict]:
+        out = []
+        for r in range(self.table.rowCount()):
+            item = self.table.item(r, 1)
+            name = item.text().strip() if item else ""
+            if name:
+                out.append(
+                    {
+                        "source": self.table.cellWidget(r, 0).currentData(),
+                        "name": name,
+                        "role": self.table.cellWidget(r, 2).currentData(),
+                    }
+                )
+        return out
+
+    def add_if_missing(self, source: str, name: str) -> None:
+        """After a Lichess login: the account becomes yours, in an empty row of that site or a new one."""
+        if not name or any(a["source"] == source and a["name"].lower() == name.lower() for a in self.accounts()):
+            return
+        for r in range(self.table.rowCount()):
+            item = self.table.item(r, 1)
+            if self.table.cellWidget(r, 0).currentData() == source and not (item and item.text().strip()):
+                self.table.setItem(r, 1, QTableWidgetItem(name))
+                return
+        self.add_row(source, name)
+
+
+class PathList(QWidget):
+    """PGN files and folders (searched for *.pgn) to read games from."""
+
+    def __init__(self, paths: list[str]):
+        super().__init__()
+        lay = QHBoxLayout(self)
+        lay.setContentsMargins(0, 0, 0, 0)
+        self.list = QListWidget()
+        self.list.addItems(paths)
+        self.list.setMaximumHeight(70)
+        lay.addWidget(self.list, 1)
+        col = QVBoxLayout()
+        for label, fn in (("Add file…", self.add_file), ("Add folder…", self.add_folder), ("Remove", self.remove)):
+            b = QPushButton(label)
+            b.clicked.connect(fn)
+            col.addWidget(b)
+        col.addStretch()
+        lay.addLayout(col)
+
+    def add_file(self) -> None:
+        files, _ = QFileDialog.getOpenFileNames(self, "PGN files", "", "PGN (*.pgn *.PGN);;All files (*)")
+        self.list.addItems([f for f in files if f not in self.paths()])
+
+    def add_folder(self) -> None:
+        d = QFileDialog.getExistingDirectory(self, "A folder with PGN files")
+        if d and d not in self.paths():
+            self.list.addItem(d)
+
+    def remove(self) -> None:
+        for item in self.list.selectedItems():
+            self.list.takeItem(self.list.row(item))
+
+    def paths(self) -> list[str]:
+        return [self.list.item(i).text() for i in range(self.list.count())]
+
+
 class SettingsDialog(QDialog):
     def __init__(self, parent: QWidget, first_run: bool = False):
         super().__init__(parent)
@@ -256,27 +378,106 @@ class SettingsDialog(QDialog):
         lay = QVBoxLayout(self)
         if first_run:
             hello = QLabel(
-                "<b>Welcome to Knightly Review.</b> Enter your usernames and check that Stockfish was found. "
-                "New cards will be made from your recent games, and kept up to date in the background."
+                "<b>Welcome to Knightly Review.</b> Add your accounts on the Games page and check that Stockfish "
+                "was found on the Engine page. New cards will be made from your recent games, and kept up to "
+                "date in the background."
             )
             hello.setWordWrap(True)
             lay.addWidget(hello)
+        body = QHBoxLayout()
+        self.page_list = QListWidget()
+        self.page_list.setMaximumWidth(150)
+        self.pages = QStackedWidget()
+        self.page_list.currentRowChanged.connect(self.pages.setCurrentIndex)
+        body.addWidget(self.page_list)
+        body.addWidget(self.pages, 1)
+        lay.addLayout(body, 1)
+        self._page_games()
+        self._page_engine()
+        self._page_annotate()
+        self._page_candidates()
+        self._page_puzzles()
+        self._page_study()
+        self._page_notes()
+        self.page_list.setCurrentRow(0)
 
-        acc = QGroupBox("Your games")
-        af = QFormLayout(acc)
-        self.lichess = QLineEdit(self.cfg.get("lichess_user", ""))
-        self.lichess.setPlaceholderText("Lichess username (optional)")
+        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
+        bb.accepted.connect(self.save)
+        bb.rejected.connect(self.reject)
+        lay.addWidget(bb)
+        self.resize(860, 600)
+        self.engine_path = self.cfg.get("stockfish_path") or self.cfg.get("engine_path", "")
+        self._show_engine()
+        self._show_login()
+        if not self.engine_path:
+            # Pick a found Stockfish silently if there is one.
+            _bg(lambda: kd.discover(str(settings.ENGINES_DIR)), self._auto_engines, lambda e: None)
+
+    # --- pages: one per stage, plus the engine they share
+    def _page(self, name: str, about: str) -> QFormLayout:
+        """A page of the dialog: its title, what the stage does, and a form for its settings."""
+        self.page_list.addItem(name)
+        inner = QWidget()
+        col = QVBoxLayout(inner)
+        title = QLabel(f"<h3>{name}</h3>")
+        text = QLabel(about)
+        text.setWordWrap(True)
+        text.setStyleSheet("color: gray")
+        col.addWidget(title)
+        col.addWidget(text)
+        form = QFormLayout()
+        col.addLayout(form)
+        col.addStretch()
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarPolicy.ScrollBarAlwaysOff)
+        scroll.setWidget(inner)
+        self.pages.addWidget(scroll)
+        return form
+
+    def _go(self, name: str) -> None:
+        for i in range(self.page_list.count()):
+            if self.page_list.item(i).text() == name:
+                self.page_list.setCurrentRow(i)
+
+    @staticmethod
+    def _minutes(value: float, none: str, tip: str) -> QSpinBox:
+        w = QSpinBox()
+        w.setRange(0, 24 * 60)
+        w.setSuffix(" min")
+        w.setSpecialValueText(none)
+        w.setValue(int(value))
+        w.setToolTip(tip)
+        return w
+
+    @staticmethod
+    def _percent(value: float, low: float, high: float, tip: str) -> QDoubleSpinBox:
+        w = QDoubleSpinBox()
+        w.setRange(low, high)
+        w.setSingleStep(0.5)
+        w.setSuffix(" %")
+        w.setValue(float(value))
+        w.setToolTip(tip)
+        return w
+
+    def _page_games(self) -> None:
+        f = self._page(
+            "Games",
+            "Whose games are collected and when. Puzzles are made from your games; other players' games "
+            "(masters, rivals, players to compare with) are downloaded and exported too.",
+        )
+        self.accounts = AccountsTable(self.cfg.get("accounts", []))
+        f.addRow(self.accounts)
         self.login_btn = QPushButton()
         self.login_status = QLabel()
+        self.login_status.setWordWrap(True)
         self.login_btn.clicked.connect(self.toggle_login)
         lrow = QHBoxLayout()
-        lrow.addWidget(self.lichess)
+        lrow.addWidget(self.login_status, 1)
         lrow.addWidget(self.login_btn)
-        af.addRow("Lichess:", lrow)
-        af.addRow("", self.login_status)
-        self.chesscom = QLineEdit(self.cfg.get("chesscom_user", ""))
-        self.chesscom.setPlaceholderText("Chess.com username (optional)")
-        af.addRow("Chess.com:", self.chesscom)
+        f.addRow("Lichess login:", lrow)
+        self.pgn = PathList(self.cfg.get("pgn_paths", []))
+        f.addRow("PGN files:", self.pgn)
         days = int(self.cfg.get("history_days", 90))
         self.days = QSpinBox()
         self.days.setRange(1, 36500)
@@ -294,11 +495,55 @@ class SettingsDialog(QDialog):
         drow.addWidget(self.days)
         drow.addWidget(self.all_time)
         drow.addStretch()
-        af.addRow("Look back:", drow)
-        lay.addWidget(acc)
+        f.addRow("Look back:", drow)
+        chosen = set(self.cfg.get("time_classes") or [])
+        self.time_classes: dict[str, QCheckBox] = {}
+        tgrid = QGridLayout()
+        for i, (tc, label) in enumerate(TIME_CLASSES):
+            box = QCheckBox(label)
+            box.setChecked(not chosen or tc in chosen)
+            self.time_classes[tc] = box
+            tgrid.addWidget(box, i // 3, i % 3)
+        f.addRow("Time controls:", tgrid)
+        self.rated_only = QCheckBox("Rated games only")
+        self.rated_only.setChecked(bool(self.cfg.get("rated_only", False)))
+        f.addRow("", self.rated_only)
+        self.on_start = QCheckBox("When Anki starts")
+        self.on_start.setChecked(bool(self.cfg.get("update_on_startup", True)))
+        self.every = QSpinBox()
+        self.every.setRange(0, 168)
+        self.every.setSuffix(" h")
+        self.every.setPrefix("and every ")
+        self.every.setSpecialValueText("and when you ask (Update now)")
+        self.every.setValue(int(self.cfg.get("update_every_hours", 6)))
+        srow = QHBoxLayout()
+        srow.addWidget(self.on_start)
+        srow.addWidget(self.every)
+        srow.addStretch()
+        f.addRow("Fetch new games:", srow)
+        self.export_dir = QLineEdit(self.cfg.get("export_dir", ""))
+        self.export_dir.setPlaceholderText("off")
+        self.export_dir.setToolTip("After new games arrive, every account's games are written here as PGN files.")
+        browse = QPushButton("Choose…")
+        browse.clicked.connect(self.pick_export_dir)
+        erow = QHBoxLayout()
+        erow.addWidget(self.export_dir, 1)
+        erow.addWidget(browse)
+        f.addRow("Export games to:", erow)
+        self.contact = QLineEdit(self.cfg.get("contact_email", ""))
+        self.contact.setPlaceholderText("optional")
+        self.contact.setToolTip(
+            "Chess.com asks programs that use its API for a way to contact whoever runs them.\n"
+            "If you enter an email address, it is sent to Chess.com with each download, and nowhere else."
+        )
+        f.addRow("Email for Chess.com:", self.contact)
 
-        sf = QGroupBox("Stockfish (required)")
-        sff = QFormLayout(sf)
+    def _page_engine(self) -> None:
+        f = self._page(
+            "Engine",
+            "Stockfish, shared by every stage: making cards comes first, annotating waits. It is stopped when "
+            "idle for a minute.",
+        )
         self.engine = QLabel()
         self.engine.setWordWrap(True)
         change = QPushButton("Change…")
@@ -306,127 +551,273 @@ class SettingsDialog(QDialog):
         row = QHBoxLayout()
         row.addWidget(self.engine, 1)
         row.addWidget(change)
-        sff.addRow(row)
-        self.depth = QSpinBox()
-        self.depth.setRange(8, 60)
-        self.depth.setValue(int(self.cfg.get("sf_depth", 13)))
-        self.depth.setToolTip("Every position is searched to this depth. Higher is slower.")
-        drow = QHBoxLayout()
-        drow.addWidget(self.depth)
-        hint = QLabel("20+ recommended if your computer can take it")
-        hint.setStyleSheet("color: gray")
-        drow.addWidget(hint, 1)
-        sff.addRow("Depth:", drow)
+        f.addRow("Stockfish:", row)
         self.threads = QSpinBox()
         self.threads.setRange(0, 256)
         self.threads.setSpecialValueText("half the CPU cores")
         self.threads.setValue(int(self.cfg.get("threads", 0)))
-        sff.addRow("Threads:", self.threads)
+        f.addRow("Threads:", self.threads)
         self.hash = QSpinBox()
         self.hash.setRange(16, 65536)
         self.hash.setSingleStep(64)
         self.hash.setSuffix(" MB")
         self.hash.setValue(int(self.cfg.get("hash_mb", 64)))
         self.hash.setToolTip("Memory for Stockfish's hash table. More helps deeper searches.")
-        sff.addRow("Hash (RAM):", self.hash)
-        lay.addWidget(sf)
+        f.addRow("Hash (RAM):", self.hash)
 
-        lc = QGroupBox("Lc0 (optional, best with a graphics card)")
-        lcf = QFormLayout(lc)
-        self.use_lc0 = QCheckBox("Also analyse with Lc0; its judgement is used except in mate positions")
-        self.use_lc0.setChecked(bool(self.cfg.get("use_lc0", False)))
-        lcf.addRow(self.use_lc0)
-        self.lc0_label = QLabel()
-        self.lc0_label.setWordWrap(True)
-        lc0_change = QPushButton("Change…")
-        lc0_change.clicked.connect(self.pick_lc0)
-        lrow2 = QHBoxLayout()
-        lrow2.addWidget(self.lc0_label, 1)
-        lrow2.addWidget(lc0_change)
-        lcf.addRow(lrow2)
-        lc0_note = QLabel("Runs after Stockfish on each position, for as long as Stockfish took.")
-        lc0_note.setWordWrap(True)
-        lc0_note.setStyleSheet("color: gray")
-        lcf.addRow(lc0_note)
-        lay.addWidget(lc)
-
-        work = QGroupBox("Cards and updates")
-        wf = QFormLayout(work)
-        self.deck = QLineEdit(self.cfg.get("deck", "Knightly Review"))
-        wf.addRow("Deck:", self.deck)
-        self.max_cards = QSpinBox()
-        self.max_cards.setRange(1, 200)
-        self.max_cards.setValue(int(self.cfg.get("max_new_cards", 10)))
-        wf.addRow("New cards per update:", self.max_cards)
-        self.minutes = QSpinBox()
-        self.minutes.setRange(0, 24 * 60)
-        self.minutes.setSuffix(" min")
-        self.minutes.setSpecialValueText("until the cards are found")
-        self.minutes.setValue(int(self.cfg.get("analysis_minutes", 10)))
-        self.minutes.setToolTip("Engine time one update may spend. Analysis carries on in the next update.")
-        wf.addRow("Analysis per update:", self.minutes)
-        self.keep = QComboBox()
-        self.keep.addItem("Stop when the update is done", "off")
-        self.keep.addItem("Keep analysing, to have cards ready for later updates", "precalculate")
-        self.keep.addItem("Keep adding cards, with no limit per update", "unlimited")
-        self.keep.setCurrentIndex(max(0, self.keep.findData(self.cfg.get("keep_running", "off"))))
-        self.keep.setToolTip(
-            "After an update has made its cards. Stop it with Cancel in the progress window or by closing the profile."
+    def _page_annotate(self) -> None:
+        f = self._page(
+            "Annotating",
+            "How good each move of your games was: every position of your games, newest game first, searched "
+            "until the grades stop changing; then a full search (every move scored) of the positions that may "
+            "hold a puzzle.",
         )
-        wf.addRow("After the update:", self.keep)
+        self.depth = QSpinBox()
+        self.depth.setRange(8, 60)
+        self.depth.setValue(int(self.cfg.get("sf_depth", 13)))
+        self.depth.setToolTip("Positions that may hold a puzzle are searched to this depth, every move scored.")
+        f.addRow("Full search depth:", self.depth)
+        self.good = self._percent(
+            self.cfg.get("good_move", 3.0),
+            0.1,
+            10,
+            "A move this close to the engine's best (in win rate) counts as a correct answer.",
+        )
+        f.addRow("Good move: within", self.good)
+        self.inaccuracy = self._percent(
+            self.cfg.get("inaccuracy", 5.0),
+            1,
+            50,
+            "A move losing this much win rate or more is an inaccuracy (?!). Between a good move and this is\n"
+            "normal play: no mark.",
+        )
+        f.addRow("Inaccuracy from:", self.inaccuracy)
+        self.annotate_minutes = self._minutes(
+            self.cfg.get("annotate_minutes", 10),
+            "until every position is annotated",
+            "Engine time for each run, after new games arrive. It carries on where it stopped.",
+        )
+        f.addRow("Time per run:", self.annotate_minutes)
+        self.keep = QCheckBox("Keep annotating in the background, at low priority, while Anki is open")
+        self.keep.setChecked(bool(self.cfg.get("keep_annotating", False)))
+        self.keep.setToolTip(
+            "Cards are still made only up to “New cards per run”; annotating ahead makes them come faster.\n"
+            "Stop it with Cancel in the progress window or by closing the profile."
+        )
+        f.addRow("", self.keep)
         self.keep_hours = QDoubleSpinBox()
         self.keep_hours.setRange(0, 72)
         self.keep_hours.setDecimals(1)
         self.keep_hours.setSuffix(" h")
-        self.keep_hours.setSpecialValueText("until stopped or everything is analysed")
-        self.keep_hours.setValue(float(self.cfg.get("keep_running_hours", 0)))
-        wf.addRow("For at most:", self.keep_hours)
-        self.opponent = QCheckBox("Also make cards from my opponents' mistakes (played from their side)")
+        self.keep_hours.setSpecialValueText("until stopped or everything is annotated")
+        self.keep_hours.setValue(float(self.cfg.get("keep_annotating_hours", 0)))
+        f.addRow("For at most:", self.keep_hours)
+        self.export_annotations = QCheckBox("Add the grades and evaluations to the exported games")
+        self.export_annotations.setChecked(bool(self.cfg.get("export_annotations", True)))
+        self.export_annotations.setToolTip(
+            "In the PGN export (Games page, and Tools → Export games…), each annotated move gets its grade\n"
+            "(?!, ?, ??) and the evaluation after it ([%eval]), which Lichess and ChessBase show as a graph.\n"
+            "The export folder is written again as more moves are annotated."
+        )
+        f.addRow("", self.export_annotations)
+
+    def _page_candidates(self) -> None:
+        f = self._page(
+            "Candidates",
+            "Which mistakes are worth a puzzle: a move is a candidate when it loses more than the other moves of its "
+            "game phase usually do (median plus k median absolute deviations), never less than the floor below. "
+            "Positions where the best line is a mate are judged apart, among themselves.",
+        )
+        self.min_loss = self._percent(
+            self.cfg.get("min_loss", 3.0),
+            0.1,
+            50,
+            "The floor: a move you played must lose more than this much win rate, against the best move, to become "
+            "a puzzle, however ordinary its ply.",
+        )
+        f.addRow("A puzzle loses more than (floor):", self.min_loss)
+        self.mad_k = QDoubleSpinBox()
+        self.mad_k.setRange(0.0, 4.0)
+        self.mad_k.setSingleStep(0.1)
+        self.mad_k.setDecimals(1)
+        self.mad_k.setValue(float(self.cfg.get("mad_k", 1.0)))
+        self.mad_k.setToolTip(
+            "How far above the usual loss of its game phase a move must be: the median plus this many median "
+            "absolute deviations (MAD). Higher means fewer puzzles. There is no ceiling."
+        )
+        f.addRow("Median absolute deviations above the median (k):", self.mad_k)
+        self.opponent = QCheckBox("Also my opponents' mistakes (played from their side)")
         self.opponent.setChecked(bool(self.cfg.get("include_opponent", False)))
-        wf.addRow("", self.opponent)
-        self.on_start = QCheckBox("Update when Anki starts")
-        self.on_start.setChecked(bool(self.cfg.get("update_on_startup", True)))
-        wf.addRow("", self.on_start)
-        self.every = QSpinBox()
-        self.every.setRange(0, 168)
-        self.every.setSuffix(" h")
-        self.every.setSpecialValueText("never")
-        self.every.setValue(int(self.cfg.get("update_every_hours", 6)))
-        wf.addRow("Also update every:", self.every)
-        lay.addWidget(work)
+        f.addRow("", self.opponent)
+        self.min_games = QSpinBox()
+        self.min_games.setRange(0, 100000)
+        self.min_games.setValue(int(self.cfg.get("min_games", 50)))
+        self.min_games.setToolTip(
+            "Puzzles wait until this many of your games are annotated completely, so the usual loss of each game "
+            "phase is measured on enough games (0 = no wait). 100 is a safer margin."
+        )
+        f.addRow("Annotated games before the first puzzles:", self.min_games)
+        self.small_base = QComboBox()
+        for data, label in (
+            ("ask", "Wait until I decide"),
+            ("mine", "Go on with my games (noisier)"),
+            ("supplement", "Add my opponents' recent games"),
+        ):
+            self.small_base.addItem(label, data)
+        self.small_base.setCurrentIndex(max(0, self.small_base.findData(str(self.cfg.get("small_base", "ask")))))
+        self.small_base.setToolTip(
+            "What to do while there are fewer annotated games than the number above. The opponents' games only judge "
+            "the moves: they never make puzzles."
+        )
+        f.addRow("With too few games:", self.small_base)
+        self.supplement_per = QSpinBox()
+        self.supplement_per.setRange(1, 500)
+        self.supplement_per.setValue(int(self.cfg.get("supplement_per_opponent", 20)))
+        self.supplement_per.setToolTip("Recent games fetched per opponent, most recent opponent first.")
+        f.addRow("Games per opponent:", self.supplement_per)
 
-        cpu = QGroupBox("Judging moves")
-        cf = QFormLayout(cpu)
-        self.good = QDoubleSpinBox()
-        self.good.setRange(0.1, 10)
-        self.good.setSingleStep(0.5)
-        self.good.setSuffix(" %")
-        self.good.setValue(float(self.cfg.get("good_move", 1.0)))
-        self.good.setToolTip("A move this close to the engine's best (in win rate) counts as a correct answer.")
-        cf.addRow("Good move: within", self.good)
-        lay.addWidget(cpu)
+    def _page_puzzles(self) -> None:
+        f = self._page(
+            "Puzzles",
+            "Each candidate gets the full search and, when it holds up, a note: the position before the "
+            "mistake and the punishment after it, plus a note for each later position where the choice "
+            "matters. It runs whenever there are candidates.",
+        )
+        self.deck = QLineEdit(self.cfg.get("deck", "Knightly Review"))
+        f.addRow("Deck:", self.deck)
+        self.max_cards = QSpinBox()
+        self.max_cards.setRange(1, 200)
+        self.max_cards.setValue(int(self.cfg.get("max_new_cards", 10)))
+        f.addRow("New cards per run:", self.max_cards)
+        self.minutes = self._minutes(
+            self.cfg.get("analysis_minutes", 10),
+            "until the cards are found",
+            "Engine time for confirming puzzles and making their cards, each time it runs.",
+        )
+        f.addRow("Time per run:", self.minutes)
+        self._answers(f)
 
-        bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
-        bb.accepted.connect(self.save)
-        bb.rejected.connect(self.reject)
-        lay.addWidget(bb)
-        self.engine_path = self.cfg.get("stockfish_path") or self.cfg.get("engine_path", "")
-        self.lc0_path = self.cfg.get("lc0_path", "")
-        self._show_engine()
-        self._show_lc0()
-        self._show_login()
-        if not self.engine_path or not self.lc0_path:
-            # Pick found engines silently if there are some.
-            _bg(lambda: kd.discover(str(settings.ENGINES_DIR)), self._auto_engines, lambda e: None)
+    # The grades a card can accept, in the card's own order (card/src/settingsPanel.ts NAG_ORDER).
+    ANSWER_NAGS: ClassVar[tuple[tuple[int, str], ...]] = (
+        (3, "!! brilliant"),
+        (8, "□ only move"),
+        (1, "! good"),
+        (5, "!? interesting"),
+        (6, "?! dubious"),
+        (2, "? mistake"),
+        (4, "?? blunder"),
+    )
+
+    def _answers(self, f: QFormLayout) -> None:
+        """Which answers count, for every device: the card templates' settings (the card's ⚙ can still change
+        them on one device)."""
+        self.answers = collection.answer_settings(mw.col) if mw and mw.col else None
+        box = QGroupBox("Which answers count, on every device")
+        lay = QVBoxLayout(box)
+        grid = QGridLayout()
+        accept = set((self.answers or {}).get("acceptNags", [1, 3, 5, 8]))
+        self.accept_boxes: dict[int, QCheckBox] = {}
+        for i, (nag, label) in enumerate(self.ANSWER_NAGS):
+            cb = QCheckBox(label)
+            cb.setChecked(nag in accept)
+            self.accept_boxes[nag] = cb
+            grid.addWidget(cb, i // 4, i % 4)
+        lay.addWidget(QLabel("Moves graded:"))
+        lay.addLayout(grid)
+        self.accept_neutral = QCheckBox("Also moves a little worse than a good move, but no inaccuracy (no grade)")
+        self.accept_neutral.setChecked(bool((self.answers or {}).get("acceptNeutral", False)))
+        self.strict_mate = QCheckBox("In a forced mate, only the fastest mate")
+        self.strict_mate.setChecked(bool((self.answers or {}).get("strictMate", False)))
+        lay.addWidget(self.accept_neutral)
+        lay.addWidget(self.strict_mate)
+        note = QLabel(
+            "Saved into the card templates, so they sync to your other devices. ⚙ on a card can still change them "
+            "on one device."
+            if self.answers is not None
+            else "Available once Knightly Review's note type is in this profile."
+        )
+        note.setWordWrap(True)
+        note.setStyleSheet("color: gray")
+        lay.addWidget(note)
+        box.setEnabled(self.answers is not None)
+        f.addRow(box)
+
+    def _save_answers(self) -> bool:
+        """Write which answers count into the templates when they changed. False (and a warning) when no grade
+        is chosen."""
+        if self.answers is None or not (mw and mw.col):
+            return True
+        nags = [n for n, _ in self.ANSWER_NAGS if self.accept_boxes[n].isChecked()]
+        if not nags:
+            self._go("Puzzles")
+            showWarning("Choose at least one grade that counts as a correct answer.", parent=self)
+            return False
+        values = {
+            "acceptNags": nags,
+            "acceptNeutral": self.accept_neutral.isChecked(),
+            "strictMate": self.strict_mate.isChecked(),
+        }
+        if values != {k: self.answers.get(k) for k in values}:
+            collection.set_answer_settings(mw.col, values)
+        return True
+
+    def _page_study(self) -> None:
+        f = self._page(
+            "Other players",
+            "Guess-the-move cards from the games of the accounts marked as another player's (Games page): a "
+            "position you also reach, where they played a good move you never played there. You play their "
+            "move, then their next ones while those stay good. Any good move counts; the back says which one "
+            "they played (on a card, ⚙ → “only their move counts” changes that).",
+        )
+        self.guess_cards = QSpinBox()
+        self.guess_cards.setRange(0, 100)
+        self.guess_cards.setSpecialValueText("none")
+        self.guess_cards.setValue(int(self.cfg.get("guess_cards", 5)))
+        f.addRow("New cards per run:", self.guess_cards)
+        self.guess_line = QSpinBox()
+        self.guess_line.setRange(1, 6)
+        self.guess_line.setValue(int(self.cfg.get("guess_line_moves", 3)))
+        self.guess_line.setToolTip("Their moves you play on one card: the first, and the ones after it.")
+        f.addRow("Their moves per card:", self.guess_line)
+        self.guess_from = QSpinBox()
+        self.guess_from.setRange(0, 60)
+        self.guess_from.setValue(int(self.cfg.get("guess_from_ply", 8)))
+        self.guess_from.setToolTip("Half-moves played before the position: earlier positions are everyone's.")
+        f.addRow("From half-move:", self.guess_from)
+        self.compare_others = QCheckBox("Compare them with you in the statistics")
+        self.compare_others.setToolTip(
+            "Annotate their moves too, once all of yours are (more engine time), so Statistics can show their "
+            "inaccuracies, mistakes and blunders beside yours."
+        )
+        self.compare_others.setChecked(bool(self.cfg.get("compare_others", False)))
+        f.addRow(self.compare_others)
+
+    def _page_notes(self) -> None:
+        f = self._page(
+            "Notes in Anki",
+            "What happens to the Knightly notes already in your collection. Rescheduling is left to you "
+            "(Anki's own tools).",
+        )
+        self.update_notes = QCheckBox(
+            "Keep them up to date (rebuild notes from older versions, refresh the Notes field)"
+        )
+        self.update_notes.setChecked(bool(self.cfg.get("update_notes", True)))
+        self.update_tags = QCheckBox("Replace their knightly:: tags when they are written again")
+        self.update_tags.setChecked(bool(self.cfg.get("update_tags", True)))
+        self.suspend_outdated = QCheckBox("Suspend notes from older versions that can no longer be kept up to date")
+        self.suspend_outdated.setChecked(bool(self.cfg.get("suspend_outdated", False)))
+        self.suspend_outdated.setToolTip(
+            "Notes made by versions before puzzle keys, and notes made under older rules whose game is no\n"
+            "longer among your games. Unsuspend one in the browser to keep it; Undo reverts the write."
+        )
+        for w in (self.update_notes, self.update_tags, self.suspend_outdated):
+            f.addRow(w)
 
     def _auto_engines(self, found) -> None:
         for e in found:
-            if e.kind == kd.STOCKFISH and not self.engine_path:
+            if not self.engine_path:
                 self.engine_path = e.path
                 self._show_engine(e.name)
-            if e.kind == kd.LC0 and not self.lc0_path:
-                self.lc0_path = e.path
-                self._show_lc0(e.name)
 
     def _show_engine(self, name: str = "") -> None:
         if self.engine_path:
@@ -434,23 +825,16 @@ class SettingsDialog(QDialog):
         else:
             self.engine.setText("<b>Not found.</b> Press “Change…” to find or install Stockfish.")
 
-    def _show_lc0(self, name: str = "") -> None:
-        self.lc0_label.setText(f"{name or 'Lc0'}: {self.lc0_path}" if self.lc0_path else "Not found.")
-        self.use_lc0.setEnabled(bool(self.lc0_path))
-        if not self.lc0_path:
-            self.use_lc0.setChecked(False)
-
     def pick_engine(self) -> None:
-        d = EngineDialog(self, self.engine_path, kd.STOCKFISH)
+        d = EngineDialog(self, self.engine_path)
         if d.exec() and d.path:
             self.engine_path = d.path
             self._show_engine()
 
-    def pick_lc0(self) -> None:
-        d = EngineDialog(self, self.lc0_path, kd.LC0)
-        if d.exec() and d.path:
-            self.lc0_path = d.path
-            self._show_lc0()
+    def pick_export_dir(self) -> None:
+        d = QFileDialog.getExistingDirectory(self, "Export games to", self.export_dir.text())
+        if d:
+            self.export_dir.setText(d)
 
     # Lichess login
     def _show_login(self) -> None:
@@ -490,8 +874,7 @@ class SettingsDialog(QDialog):
             sec = settings.secrets()
             sec.update(lichess_token=token, lichess_login=name)
             settings.save_secrets(sec)
-            if not self.lichess.text().strip():
-                self.lichess.setText(name)
+            self.accounts.add_if_missing("lichess", name)
             self.login_btn.setEnabled(True)
             self._show_login()
 
@@ -503,46 +886,74 @@ class SettingsDialog(QDialog):
         _bg(work, done, fail)
 
     def save(self) -> None:
-        if not (self.lichess.text().strip() or self.chesscom.text().strip()):
-            showWarning("Enter a Lichess or Chess.com username.", parent=self)
+        accounts = self.accounts.accounts()
+        if not (any(a["source"] != "pgn" for a in accounts) or self.pgn.paths()):
+            self._go("Games")
+            showWarning("Add a Lichess or Chess.com account, or a PGN file.", parent=self)
             return
         if not self.engine_path:
-            showWarning("Choose Stockfish first (press “Change…” in the Stockfish box).", parent=self)
+            self._go("Engine")
+            showWarning("Choose Stockfish first (press “Change…” on the Engine page).", parent=self)
             return
-        keep = self.keep.currentData() or "off"
+        classes = [tc for tc, box in self.time_classes.items() if box.isChecked()]
+        if not classes:
+            self._go("Games")
+            showWarning("Choose at least one time control.", parent=self)
+            return
+        if not self._save_answers():
+            return
+        keep = self.keep.isChecked()
         if (
-            keep != "off"
-            and self.cfg.get("keep_running", "off") == "off"
+            keep
+            and not self.cfg.get("keep_annotating", False)
             and not askUser(
-                "Keeping the analysis running uses the CPU (and the GPU with Lc0) at full load, for as long as "
-                "you chose.\n\n• Laptops: the battery drains fast.\n• Heat, fan noise, and possible thermal "
-                "throttling.\n• Other programs get slower; lower “Threads” to leave room.\n\n"
+                "Annotating in the background uses the CPU, at low priority, for as long as "
+                "you chose.\n\n• Laptops: the battery drains faster.\n• Heat and fan noise.\n"
+                "• Lower “Threads” to leave room for other programs.\n\n"
                 "It stops with Cancel in the progress "
                 "window or when you close the profile.\n\nTurn it on?",
                 parent=self,
             )
         ):
             return
-        self.cfg.pop("engine_path", None)  # replaced by stockfish_path
+        for old in ("engine_path", "use_lc0", "lc0_path", "keep_running", "keep_running_hours"):  # no longer used
+            self.cfg.pop(old, None)
         self.cfg.update(
-            lichess_user=self.lichess.text().strip(),
-            chesscom_user=self.chesscom.text().strip(),
+            accounts=accounts,
+            pgn_paths=self.pgn.paths(),
+            export_dir=self.export_dir.text().strip(),
+            contact_email=self.contact.text().strip(),
             history_days=0 if self.all_time.isChecked() else self.days.value(),
+            time_classes=classes,
+            rated_only=self.rated_only.isChecked(),
+            inaccuracy=round(self.inaccuracy.value(), 2),
+            min_loss=round(self.min_loss.value(), 2),
             stockfish_path=self.engine_path,
             sf_depth=self.depth.value(),
             hash_mb=self.hash.value(),
-            use_lc0=self.use_lc0.isChecked() and bool(self.lc0_path),
-            lc0_path=self.lc0_path,
             deck=self.deck.text().strip() or "Knightly Review",
             max_new_cards=self.max_cards.value(),
+            guess_cards=self.guess_cards.value(),
+            guess_line_moves=self.guess_line.value(),
+            guess_from_ply=self.guess_from.value(),
+            compare_others=self.compare_others.isChecked(),
             analysis_minutes=self.minutes.value(),
-            keep_running=keep,
-            keep_running_hours=round(self.keep_hours.value(), 1),
+            annotate_minutes=self.annotate_minutes.value(),
+            keep_annotating=keep,
+            keep_annotating_hours=round(self.keep_hours.value(), 1),
+            export_annotations=self.export_annotations.isChecked(),
             include_opponent=self.opponent.isChecked(),
+            mad_k=round(self.mad_k.value(), 2),
+            min_games=self.min_games.value(),
+            small_base=self.small_base.currentData(),
+            supplement_per_opponent=self.supplement_per.value(),
             update_on_startup=self.on_start.isChecked(),
             update_every_hours=self.every.value(),
             threads=self.threads.value(),
             good_move=round(self.good.value(), 2),
+            update_notes=self.update_notes.isChecked(),
+            update_tags=self.update_tags.isChecked(),
+            suspend_outdated=self.suspend_outdated.isChecked(),
             setup_done=True,
         )
         settings.save(self.cfg)
@@ -568,18 +979,20 @@ class SettingsDialog(QDialog):
 
 
 class ProgressWindow(QDialog):
-    """Current step, two bars (puzzles found, and the current analysis step), and a log of the whole run."""
+    """One row per stage (its progress and its last result), the engine at work, and a log of everything."""
 
-    STAGES: ClassVar[dict[str, str]] = {
-        "fetch": "Downloading",
-        "analyse": "Puzzles",
-        "cards": "Cards",
-        "start": "Starting",
-    }
+    ORDER: ClassVar[tuple[str, ...]] = (
+        "build",
+        "study",
+        "manage",
+        "annotate",
+        "select",
+        "extract",
+    )  # whose engine to show
 
     def __init__(self, parent: QWidget):
         super().__init__(parent)
-        self.setWindowTitle("Knightly Review – update")
+        self.setWindowTitle("Knightly Review – progress")
         self.setWindowFlag(Qt.WindowType.WindowContextHelpButtonHint, False)
         lay = QVBoxLayout(self)
         self.label = QLabel()
@@ -591,103 +1004,120 @@ class ProgressWindow(QDialog):
 
         grid = QGridLayout()
         grid.setColumnStretch(1, 1)
-        self.stage_name = QLabel()
-        self.bar = QProgressBar()
-        self.bar.setTextVisible(True)
-        self.step_label = QLabel("Step")
-        self.step_bar = QProgressBar()
-        self.step_bar.setTextVisible(True)
-        self.step_bar.setFormat("%p %")
-        self.step_info = QLabel()
-        self.step_info.setStyleSheet("color: gray")
-        grid.addWidget(self.stage_name, 0, 0)
-        grid.addWidget(self.bar, 0, 1)
-        grid.addWidget(self.step_label, 1, 0)
-        grid.addWidget(self.step_bar, 1, 1)
-        grid.addWidget(self.step_info, 2, 1)
-        # One row per engine (Lc0's only when it is enabled): live depth or time of the search in progress.
-        self.engine_rows: dict[str, tuple[QLabel, QProgressBar, QLabel]] = {}
-        for i, kind in enumerate(("stockfish", "lc0")):
-            name, bar, info = QLabel(), QProgressBar(), QLabel()
-            bar.setRange(0, 1000)
-            bar.setTextVisible(False)
+        self.rows: dict[str, tuple[QProgressBar, QLabel]] = {}
+        for i, (name, label, _state) in enumerate(updater.stages()):
+            bar, info = QProgressBar(), QLabel()
+            bar.setTextVisible(True)
             info.setStyleSheet("color: gray")
-            self.engine_rows[kind] = (name, bar, info)
-            grid.addWidget(name, 3 + 2 * i, 0)
-            grid.addWidget(bar, 3 + 2 * i, 1)
-            grid.addWidget(info, 4 + 2 * i, 1)
+            info.setWordWrap(True)
+            run = QPushButton("Run")
+            run.setToolTip(f"Run “{label}” now (and the stages after it, when it has something new).")
+            run.clicked.connect(lambda _=False, n=name: updater.run(n))
+            grid.addWidget(QLabel(label), 2 * i, 0)
+            grid.addWidget(bar, 2 * i, 1)
+            grid.addWidget(run, 2 * i, 2)
+            grid.addWidget(info, 2 * i + 1, 1, 1, 2)
+            self.rows[name] = (bar, info)
+        # The engine's row: live depth of the search in progress.
+        n = 2 * len(self.rows)
+        self.engine_name, self.engine_bar, self.engine_info = QLabel(), QProgressBar(), QLabel()
+        self.engine_bar.setRange(0, 1000)
+        self.engine_bar.setTextVisible(False)
+        self.engine_info.setStyleSheet("color: gray")
+        grid.addWidget(self.engine_name, n, 0)
+        grid.addWidget(self.engine_bar, n, 1, 1, 2)
+        grid.addWidget(self.engine_info, n + 1, 1, 1, 2)
         self.position_info = QLabel()
         self.position_info.setStyleSheet("color: gray")
-        grid.addWidget(self.position_info, 7, 1)
+        grid.addWidget(self.position_info, n + 2, 1, 1, 2)
         lay.addLayout(grid)
 
         self.log = QPlainTextEdit()
         self.log.setReadOnly(True)
         self.log.setMaximumBlockCount(1000)
         self.log.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
-        self.log.setPlaceholderText("Each step of an update is logged here.")
+        self.log.setPlaceholderText("What each stage does is logged here.")
         lay.addWidget(self.log, 1)
         self._seq = 0
 
         row = QHBoxLayout()
-        self.cancel_btn = QPushButton("Cancel update")
+        update = QPushButton("Update now")
+        update.setToolTip("Fetch new games, then every stage after it.")
+        update.clicked.connect(lambda: updater.start(manual=True))
+        self.cancel_btn = QPushButton("Cancel")
+        self.cancel_btn.setToolTip("Stop what the stages are doing now (and keeping on annotating).")
         self.cancel_btn.clicked.connect(lambda: updater.stop())
         hide = QPushButton("Hide (keeps running)")
         hide.clicked.connect(self.hide)
+        row.addWidget(update)
         row.addWidget(self.cancel_btn)
         row.addStretch()
         row.addWidget(hide)
         lay.addLayout(row)
-        self.resize(560, 380)
+        self.resize(620, 560)
         updater.listeners.append(self.update_progress)
         self.update_progress(*updater.last)
-        self._timer = QTimer(self)  # the numbers come from the run's tracker, a few times a second
+        self._timer = QTimer(self)  # the numbers come from the stages' trackers, a few times a second
         self._timer.timeout.connect(self._poll)
         self._timer.start(200)
         self._poll()
 
     def update_progress(self, stage: str, done: int, total: int, msg: str) -> None:
         self.label.setText(msg)
-        self.stage_name.setText(self.STAGES.get(stage, "Update"))
-        if total:
-            self.bar.setRange(0, total)
-            self.bar.setValue(done)
-            self.bar.setFormat({"analyse": "%v / %m found"}.get(stage, "%v / %m"))
-        elif stage in ("done", "error", "idle"):
-            self.bar.setRange(0, 1)
-            self.bar.setValue(1 if stage == "done" else 0)
-            self.bar.setFormat({"done": "Done", "error": "Failed"}.get(stage, ""))
-        else:
-            self.bar.setRange(0, 0)  # busy
-        self.cancel_btn.setEnabled(updater.keeping or (updater.running and stage not in ("done", "error")))
         self._update_log()
 
     def _poll(self) -> None:
-        """Step, engines and position, from the run's tracker (see core/knightly/progress.py)."""
+        """Each stage's bar and line, and the engine of the most urgent stage at work."""
         if not self.isVisible():
             return
         from .vendor.knightly.progress import describe
 
-        d = describe(updater.tracker.snapshot())
-        show = d["stage_ratio"] is not None
-        for w in (self.step_label, self.step_bar):
-            w.setVisible(show)
-        if show:
-            self.step_bar.setRange(0, 1000)
-            self.step_bar.setValue(int(1000 * d["stage_ratio"]))
-            self.step_label.setText(d["step"] or "Step")
-        self.step_info.setText(" · ".join(x for x in (d["stage"], d["ply"], d["budget"], d["elapsed"]) if x))
-        for kind, (name, bar, info) in self.engine_rows.items():
-            e = d["engines"].get(kind)
-            for w in (name, bar, info):
-                w.setVisible(bool(e))
-            if not e:
+        shown = None
+        for name, _label, st in updater.stages():
+            bar, info = self.rows[name]
+            if st is None:
+                bar.setRange(0, 1)
+                bar.setValue(0)
+                bar.setFormat("not started")
+                info.setText("")
                 continue
-            name.setText(e["label"])
-            bar.setValue(int(1000 * (e["ratio"] or 0)))
-            info.setText(f"{e['detail']} · {e['counts']}")
-        self.position_info.setText(d["position"])
-        self.position_info.setVisible(bool(d["position"]))
+            d = describe(st.tracker.snapshot())
+            if st.running:
+                if d["stage_ratio"] is None:
+                    bar.setRange(0, 0)  # busy
+                else:
+                    bar.setRange(0, 1000)
+                    bar.setValue(int(1000 * d["stage_ratio"]))
+                    bar.setFormat("%p %")
+                info.setText(" · ".join(x for x in (d["message"], d["stage"], d["budget"]) if x))
+                if shown is None or self.ORDER.index(name) < self.ORDER.index(shown[0]):
+                    shown = (name, d)
+            else:
+                bar.setRange(0, 1)
+                if st.error:
+                    bar.setValue(0)
+                    bar.setFormat("cancelled" if st.error == "cancelled" else "failed")
+                    info.setText("" if st.error == "cancelled" else st.error)
+                elif st.last is not None:
+                    bar.setValue(1)
+                    when = updater.finished.get(name)
+                    bar.setFormat(f"done {time.strftime('%H:%M', time.localtime(when))}" if when else "done")
+                    info.setText(st.last.summary)
+                else:
+                    bar.setValue(0)
+                    bar.setFormat("waiting")
+                    info.setText("")
+        e = shown[1]["engines"].get("stockfish") if shown else None
+        for w in (self.engine_name, self.engine_bar, self.engine_info):
+            w.setVisible(bool(e))
+        if e:
+            self.engine_name.setText(e["label"])
+            self.engine_bar.setValue(int(1000 * (e["ratio"] or 0)))
+            self.engine_info.setText(f"{LABELS_SHORT.get(shown[0], shown[0])}: {e['detail']} · {e['counts']}")
+        position = shown[1]["position"] if shown else ""
+        self.position_info.setText(position)
+        self.position_info.setVisible(bool(position))
+        self.cancel_btn.setEnabled(updater.running or updater.keeping)
 
     def _update_log(self) -> None:
         new = updater.history_since(self._seq)
@@ -722,15 +1152,46 @@ def start_update() -> None:
         show_progress()
 
 
+def export_games() -> None:
+    """Every account's stored games, written as PGN to a folder the user picks."""
+    cfg = settings.core_config()
+    if not cfg.extract.accounts and not cfg.extract.pgn_paths:
+        showWarning("Add an account or a PGN file in the settings first.")
+        return
+    folder = QFileDialog.getExistingDirectory(mw, "Export games to", cfg.extract.export_dir)
+    if not folder:
+        return
+
+    def work() -> dict[str, int]:
+        cache = SqliteCache(settings.CACHE_PATH)
+        try:
+            return export_all(cache, cfg, folder)
+        finally:
+            cache.close()
+
+    def done(files: dict[str, int]) -> None:
+        tooltip(f"Exported {sum(files.values())} games to {len(files)} PGN files.", period=4000)
+
+    _bg(work, done, lambda e: showWarning(f"Exporting the games failed: {e}"))
+
+
 def open_settings(first_run: bool = False) -> None:
     SettingsDialog(mw, first_run=first_run).exec()
+
+
+def _show_stats() -> None:
+    from .stats_window import show_stats
+
+    show_stats()
 
 
 def setup_menu() -> None:
     menu = mw.form.menuTools.addMenu("Knightly Review")
     for label, fn in (
         ("Update now", start_update),
-        ("Show update progress", show_progress),
+        ("Show progress", show_progress),
+        ("Statistics", _show_stats),
+        ("Export games…", export_games),
         ("Settings…", open_settings),
     ):
         a = menu.addAction(label)

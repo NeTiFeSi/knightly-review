@@ -15,11 +15,13 @@ from collections.abc import Callable
 
 import chess.pgn
 
-from .. import http
+from .. import http, sources
 from ..model import Game
+from .pgn import clocks, time_control
 
 API = "https://api.chess.com/pub"
 TIME_CLASS = {"daily": "correspondence"}
+CLASSES = {"bullet", "blitz", "rapid", "correspondence"}  # Chess.com's time classes, as `parse_game` names them
 
 
 def parse_game(d: dict, user: str) -> Game | None:
@@ -56,6 +58,9 @@ def parse_game(d: dict, user: str) -> Game | None:
         white_elo=str(d.get("white", {}).get("rating", "")),
         black_elo=str(d.get("black", {}).get("rating", "")),
         event=f"{'Rated' if d.get('rated') else 'Casual'} {tc} game",
+        clocks=clocks(pgn) if tc != "daily" else [],
+        clock_start=time_control(d.get("time_control", ""))[0],
+        clock_increment=time_control(d.get("time_control", ""))[1],
     )
 
 
@@ -86,9 +91,26 @@ def fetch(
     done_key = f"chesscom_done:{u}"
     # Before the look-back was recorded, the oldest month was stored only in part: redo all once.
     done = set(cache.get(done_key, [])) if cache.get(_first_key(u)) is not None else set()
+    listed = r.json().get("archives", [])
+    all_months = [a for a in listed if _month(a) >= first]
+    if sources.filters_widened(cache, "chesscom", user, time_classes, rated_only, CLASSES):
+        # Games the old filters left out: every month again, without the validators (they'd answer 304). Also
+        # the months before the look-back, in case it grows later.
+        done = set()
+        cache.set(done_key, [])
+        for url in listed:
+            cache.put_http(url, None, None)
+    if not cache.get(f"chesscom_clocks:{u}"):
+        # Versions before 0.3 kept no clock times: the months of the look-back once more, for theirs.
+        done = set()
+        cache.set(done_key, [])
+        for url in all_months:
+            cache.put_http(url, None, None)
+        cache.set(f"chesscom_clocks:{u}", True)
+    sources.mark_filters(cache, "chesscom", user, time_classes, rated_only, CLASSES)  # `done` resumes from here
     cur = time.gmtime(now or time.time())
     current = (cur.tm_year, cur.tm_mon)
-    archives = [a for a in r.json().get("archives", []) if _month(a) >= first and a not in done]
+    archives = [a for a in all_months if a not in done]
     new = 0
     for url in archives:
         if cancel is not None and cancel.is_set():
@@ -137,7 +159,56 @@ def _first_key(user: str) -> str:
     return f"chesscom_first:{user.lower()}"
 
 
-def needs_backfill(cache, user: str, history_days: int, now: float | None = None) -> bool:
-    """True when the look-back now reaches further back than any fetch so far."""
+def needs_backfill(
+    cache,
+    user: str,
+    history_days: int,
+    time_classes: list[str] | None = None,
+    rated_only: bool = False,
+    now: float | None = None,
+) -> bool:
+    """True when the look-back now reaches further back than any fetch so far, or the filters now let through
+    games the last download left out."""
     got = cache.get(_first_key(user))
-    return got is None or _first_month(history_days, now) < tuple(got)
+    widened = sources.filters_widened(cache, "chesscom", user, time_classes, rated_only, CLASSES)
+    return got is None or _first_month(history_days, now) < tuple(got) or widened
+
+
+def recent(
+    cache,
+    user: str,
+    limit: int,
+    *,
+    time_classes: list[str] | None = None,
+    rated_only: bool = False,
+    cancel: threading.Event | None = None,
+    progress: Callable[[str], None] | None = None,
+    session=None,
+) -> int:
+    """The user's most recent games, up to `limit`, into the cache: month by month from the newest, and within a
+    month from its newest game (another player's games, for the spread: no look-back, no cooldown). Returns how
+    many were stored."""
+    s = session or http.session()
+    r = http.get(s, f"{API}/player/{user.lower()}/games/archives", cancel=cancel)
+    if r.status_code == 404:
+        raise ValueError(f"Chess.com user {user!r} not found")
+    r.raise_for_status()
+    kept = 0
+    for url in reversed(r.json().get("archives", [])):
+        if cancel is not None and cancel.is_set():
+            raise http.Cancelled()
+        if progress:
+            progress(f"Chess.com: {url.rsplit('/', 2)[-2]}/{url.rsplit('/', 1)[-1]}…")
+        resp = http.get(s, url, cancel=cancel)
+        resp.raise_for_status()
+        games: list[Game] = []
+        for d in reversed(resp.json().get("games", [])):
+            g = parse_game(d, user)
+            if g and (not time_classes or g.time_class in time_classes) and (not rated_only or g.rated):
+                games.append(g)
+        games = games[: limit - kept]
+        cache.put_games(games, user)
+        kept += len(games)
+        if kept >= limit:
+            break
+    return kept
