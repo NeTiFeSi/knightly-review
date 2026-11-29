@@ -111,6 +111,9 @@ class Annotate:
     good_move: float = 3.0  # a "good move" is at most this far below the best move (Stockfish tells 1 % apart badly)
     inaccuracy: float = 5.0  # a move losing this much or more is an inaccuracy (?!); between "good" and this is normal play: no NAG, no puzzle
     sacrifice_points: int = 2  # material (1/3/3/5/9) given up against the alternative that keeps the most
+    # Longest a solution tree goes on, in plies from its puzzle (0 = no limit beyond the built-in safety cap, 80).
+    # A quick check can set it low; a normal run leaves it at 0.
+    tree_max_plies: int = 0
     # The supervisor's annotate stage: engine time per run, and whether to keep annotating at low priority
     # afterwards, while the app is open, for at most `keep_annotating_hours` (0 = until everything is annotated).
     annotate_minutes: float = 10
