@@ -11,8 +11,12 @@ Two kinds of search:
   that isn't one of the two lines gets its line from a search over the played moves alone (`lines_of`,
   Stockfish's `searchmoves`, the same rule), unless the caller takes it from the position after the move.
   `scan` and `top` answer from it.
+- a solution tree's **probe** (`probe`): the best lines down to the first one that is not a good move, a few
+  lines at a time, stopped by `stopping.TreeStopper` and never deeper than the full search. The tree
+  (follow.py) runs the full search only where it needs every move graded.
 
-Full searches are cached by position and depth, the annotation's searches by position and `stopping.VERSION`; a
+Full searches are cached by position and depth, the annotation's searches by position and `stopping.VERSION`
+(probes: `stopping.TREE_VERSION`); a
 cached full search answers `scan` and `top` for free. A search that the cache can't answer borrows a process from the shared pool
 (broker.py), by priority: full searches as `CONFIRM`, scans as `SCAN`, unless the caller says otherwise.
 """
@@ -48,6 +52,8 @@ MATED = 10000  # |cp| used for a checkmated position (the side to move lost)
 # is checked inside the search, so it ends that. Normal full searches take a few minutes at most: this only catches
 # the stuck ones. A search cut by it keeps the depth it reached (see `Cache.put_eval`).
 FULL_SEARCH_SECONDS = 600
+PROBE_LINES = 4  # lines of each search of a solution tree's probe (`Engine.probe`)
+win_pct = stopping.win_pct
 
 
 def _score(info: chess.engine.InfoDict) -> Score:
@@ -179,9 +185,18 @@ class Engine:
         return ev
 
     # --- the annotation's search: MultiPV=2, streamed until the stopping rule says enough (stopping.py)
-    def _stream(self, board: chess.Board, lines: int, stopper, root: list[chess.Move] | None = None) -> tuple:
+    def _stream(
+        self,
+        board: chess.Board,
+        lines: int,
+        stopper,
+        root: list[chess.Move] | None = None,
+        limit: chess.engine.Limit | None = None,
+        priority: int | None = None,
+    ) -> tuple:
         """Search `board` with `lines` lines (of the `root` moves only, when given), checking `stopper` at each
-        completed depth. Returns (the last checkpoint, nodes used); the checkpoint is None if no depth completed."""
+        completed depth, within `limit` (default: `stopping.N_MAX` nodes). Returns (the last checkpoint, nodes
+        used); the checkpoint is None if no depth completed. `priority`: in the pool (default: a scan's)."""
         n = min(lines, len(root) if root else board.legal_moves.count())
         if self.tracker:
             self.tracker.search_start(P_SF, board.fen(), board.ply(), n, stopping.D_MIN)
@@ -197,8 +212,10 @@ class Engine:
         try:
             with (
                 locks.hold(locks.STOCKFISH, self.cancel, on_wait=waiting),
-                self.pool.acquire(self.scan_priority, self.cancel) as proc,
-                proc.analysis(board, chess.engine.Limit(nodes=stopping.N_MAX), multipv=n, root_moves=root) as a,
+                self.pool.acquire(self.scan_priority if priority is None else priority, self.cancel) as proc,
+                proc.analysis(
+                    board, limit or chess.engine.Limit(nodes=stopping.N_MAX), multipv=n, root_moves=root
+                ) as a,
             ):
                 cur: dict[int, dict] = {}
                 for info in a:
@@ -290,6 +307,54 @@ class Engine:
                 self.cache.put_game_eval(key, stopping.VERSION, data)
                 by.update(found)
         return {m: by[m] for m in moves if m in by}
+
+    # --- a solution tree's probe: the good moves and the first other one, no more (follow.py)
+    def probe(self, board: chess.Board, good: float, gap: float | None = None) -> Eval:
+        """The best lines of `board`, best first, down to the first move that is not a good one (a loss over
+        `good`), or every legal move when they are all good. A cached full search answers it for free.
+
+        The search runs `PROBE_LINES` lines at a time: when all of them are good moves, the next search takes the
+        moves not seen yet (`searchmoves`), against the best line found. Each search stops by
+        `stopping.TreeStopper` (`gap`: the solver's GAP, which it tells apart), and never goes deeper than the full
+        search (`sf_depth`). Cached by position under `stopping.TREE_VERSION` and the `good`/`gap` asked."""
+        key = fen_key(board.fen())
+        depth = self.cfg.annotate.sf_depth
+        full = self.cache.get_eval(key, min_effort=depth)
+        if full and full.lines:
+            if self.tracker:
+                self.tracker.search_end(P_SF, cached=True)
+            return full
+        ask = {"good": good, "gap": gap, "depth": depth}
+        data = self.cache.get_tree_eval(key, stopping.TREE_VERSION)
+        if data is not None and data.get("ask") == ask:
+            if self.tracker:
+                self.tracker.search_end(P_SF, cached=True)
+            return Eval.from_json(data)
+        white = board.turn == chess.WHITE
+        limit = chess.engine.Limit(depth=depth, nodes=stopping.N_MAX, time=FULL_SEARCH_SECONDS)
+        lines: list[Line] = []
+        left = list(board.legal_moves)
+        nodes = 0
+        while left:
+            best = lines[0] if lines else None
+            stopper = stopping.TreeStopper(white, good, gap, best)
+            n = min(PROBE_LINES, len(left))
+            cp, used = self._stream(board, n, stopper, left if best else None, limit, self.priority)
+            nodes += used
+            if cp is None:
+                raise EngineError("Stockfish finished no depth")
+            lines += cp.lines
+            seen = {l.moves[0] for l in cp.lines}
+            left = [m for m in left if m.uci() not in seen]
+            top = win_pct(lines[0], white)
+            if best is None and cp.lines[0].score.mate is not None:
+                break  # a forced mate ends the tree's line: nothing else is needed
+            if any(top - win_pct(l, white) > good + 1e-9 for l in cp.lines):
+                break  # the first move that is not a good one: enough
+        lines.sort(key=lambda l: -win_pct(l, white))
+        ev = Eval(depth=min(l.depth or 0 for l in lines), lines=lines, source="probe")
+        self.cache.put_tree_eval(key, stopping.TREE_VERSION, {**ev.to_json(), "ask": ask, "nodes": nodes})
+        return ev
 
     def scan(self, board: chess.Board, moves: list[str]) -> tuple[Line, dict[str, Line]]:
         """(the best line, the line of each of `moves`): from a full search when the cache has one, else from the
@@ -386,6 +451,14 @@ class Analyser:
         if board.is_game_over():
             return Eval(depth=99, lines=[Line(terminal(board), [])], source="rules")
         return self.sf.top(board, lines)
+
+    def probe(self, board: chess.Board, good: float, gap: float | None = None) -> Eval:
+        """The good moves of `board` and the first other one (see `Engine.probe`); a finished game has one empty
+        line."""
+        self._check()
+        if board.is_game_over():
+            return Eval(depth=99, lines=[Line(terminal(board), [])], source="rules")
+        return self.sf.probe(board, good, gap)
 
     def material(self, board: chess.Board) -> dict[str, int]:
         """The material engine's value of every legal move of `board` (`material.move_values`), from the cache when

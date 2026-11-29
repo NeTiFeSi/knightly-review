@@ -103,6 +103,7 @@ class FakeAnalyser:
         self.scanned: list[str] = []
         self.topped: list[str] = []
         self.annotated: list[str] = []
+        self.probed: list[str] = []
 
     def __enter__(self):
         return self
@@ -121,6 +122,20 @@ class FakeAnalyser:
             lost = (0, 0, 1000) if board.turn else (1000, 0, 0)
             return Eval(99, [Line(Score(cp=-10000 if board.turn else 10000, wdl=lost), [])], "fake")
         return Eval(10, [Line(S(0, 0, 1000, 0), [])], "fake")
+
+    def probe(self, board, good, gap=None) -> Eval:
+        """A solution tree's probe, scripted: the table's lines, best first, down to the first one more than `good`
+        below the best (all of them when every one is good)."""
+        key = fen_key(board.fen())
+        self.probed.append(key)
+        ev = self.table.get(key)
+        if not ev or not ev.lines or not ev.lines[0].moves:
+            return Eval(ev.depth if ev else 10, list(ev.lines) if ev else [Line(S(0, 0, 1000, 0), [])], "probe")
+        white = board.turn == chess.WHITE
+        lines = sorted(ev.lines, key=lambda l: -l.score.win_pct(white))
+        top = lines[0].score.win_pct(white)
+        cut = next((i for i, l in enumerate(lines) if top - l.score.win_pct(white) > good), len(lines) - 1)
+        return Eval(ev.depth, lines[: cut + 1], "probe")
 
     def scan(self, board, moves):
         key = fen_key(board.fen())

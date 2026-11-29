@@ -1,8 +1,10 @@
 """The solution tree of a puzzle: the good moves of both sides, followed until a stop.
 
 From a puzzle's answers (`CardSpec.alternatives` accepted as good, and for the punishment puzzle also
-its main move), each line is followed position by position, every position analysed in full
-(`select.grade_position`):
+its main move), each line is followed position by position. A position gets the full search
+(`select.grade_position`, every legal move) only where the tree needs every move graded: where the solver's
+line goes on (it becomes a card), or where the side to move may win whatever it plays. Everywhere else a
+probe (`analyser.probe`: the good moves and the first other one) answers the rules below (`_look`):
 
 - **Good moves** are the ones within `FOLLOW_GOOD` (1 %, fixed, not the user's `good_move`) of the best.
   A mate puzzle keeps the shortest mate for the solver and the longest resistance for the defender.
@@ -29,13 +31,14 @@ import chess
 
 from .cache import fen_key
 from .config import Config
-from .model import CardSpec, Choice
+from .model import CardSpec, Choice, Line
 from .progress import Tracker
-from .select import ACCEPTED, Graded, _choices, decided, decided_text, grade_position
+from .select import ACCEPTED, Graded, _choices, _graded, decided, decided_text, grade_position
 
 FOLLOW_GOOD = 1.0  # a move this close to the best (win-rate points) is followed; fixed on purpose
 GAP = 5.0  # the solver's line goes on when the best move outside the good ones loses at least this much
 SAFETY_PLIES = 80  # a line never goes on longer than this (it would take a pathological position)
+DYNAMIC = True  # probe first, full search only where needed (`_look`); False: a full search everywhere
 
 
 def draw_reason(board: chess.Board) -> str:
@@ -96,6 +99,42 @@ def _good_set(graded: list[Graded]) -> tuple[list[Graded], str]:
     return [g for g in graded if g.loss <= FOLLOW_GOOD], "plain"
 
 
+def _wins_most(board: chess.Board, line: Line) -> bool:
+    """Whether the side to move wins more than half of the games after `line` (WDL)."""
+    w, d, l = line.score.wdl or (0, 1, 0)
+    return 2 * (w if board.turn == chess.WHITE else l) > w + d + l
+
+
+def _look(board: chess.Board, ctx: _Ctx, solver_to_move: bool) -> tuple[list[Graded], dict[str, Line]] | None:
+    """The graded moves of `board` and their lines, from the cheapest search that answers what `_expand` asks.
+
+    With `DYNAMIC` (and not in a mate puzzle), a probe first (`analyser.probe`: the good moves and the first other
+    one). It is enough for a forced mate, for a lost game (`decided` False: the best move loses), for the
+    defender's good replies, and for the solver's line ending (a close move under `GAP`, or every move good).
+    The full search of every legal move runs only where the solver's line goes on (a decision: a card grades
+    all its moves) or where the side to move may win whatever it plays (`decided` True needs every move).
+    None: the solver's line ends, from the probe alone."""
+    if not DYNAMIC or ctx.mate:
+        return grade_position(board, ctx.an, ctx.cfg)
+    ev = ctx.an.probe(board, FOLLOW_GOOD, GAP if solver_to_move else None)
+    if not ev.lines or not ev.lines[0].moves:
+        return [], {}  # a finished game: no move to grade
+    if ev.source != "probe":
+        return grade_position(board, ctx.an, ctx.cfg)  # a full search is cached already
+    best = ev.lines[0]
+    if best.score.mate is None and _wins_most(board, best):
+        return grade_position(board, ctx.an, ctx.cfg)
+    by_move = {l.moves[0]: l for l in ev.lines if l.moves}
+    graded = _graded(board, by_move, ctx.cfg, ctx.an)
+    if not solver_to_move or best.score.mate is not None or decided(board, by_move) is not None:
+        return graded, by_move
+    good, _ = _good_set(graded)
+    rest = [g for g in graded if g not in good]
+    if not rest or min(g.loss for g in rest) < GAP:
+        return None
+    return grade_position(board, ctx.an, ctx.cfg)
+
+
 def _expand(board: chess.Board, ch: Choice, ctx: _Ctx, before_fen: str = "") -> None:
     """`board` is the position after `ch.move` (played from `before_fen`): write what follows, or why the line
     ends."""
@@ -116,9 +155,13 @@ def _expand(board: chess.Board, ch: Choice, ctx: _Ctx, before_fen: str = "") -> 
         ctx.nodes += 1
         tr.plan(1)
         tr.message(f"Solution tree: {ctx.nodes} positions so far", step=f"ply {board.ply()}", force=False)
-    graded, by_move = grade_position(board, ctx.an, ctx.cfg)
+    solver_to_move = board.turn == ctx.solver
+    looked = _look(board, ctx, solver_to_move)
     if tr:
         tr.advance()
+    if looked is None:
+        return  # the probe alone shows that the solver's line ends here
+    graded, by_move = looked
     if not graded:
         return
     best_mate = next(iter(by_move.values())).score.mate if by_move else None
@@ -131,7 +174,6 @@ def _expand(board: chess.Board, ch: Choice, ctx: _Ctx, before_fen: str = "") -> 
             ch.comment = _join(ch.comment, decided_text(board, verdict))
             return
     good, kind = _good_set(graded)
-    solver_to_move = board.turn == ctx.solver
     if solver_to_move:
         rest = [g for g in graded if g not in good]
         if kind == "mated":
