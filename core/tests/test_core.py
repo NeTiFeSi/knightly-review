@@ -843,6 +843,37 @@ class FollowTest(unittest.TestCase):
         card, _ = self.tree(table, mate=True)
         self.assertEqual(card.alternatives[0].children[0].children, [])
 
+    def test_a_solver_position_the_card_asks_about_has_every_legal_move(self):
+        """Regression: a probe that stops early at a solver's position must not leave a position the card asks about
+        with some of its legal moves. The note keeps one reply below each alternative (`trimmed(c, 1)`, build.py),
+        so that position is a leaf and the card ends there as solved. On this branch the stop writes no move at all
+        (`_look` returns None), so there is nothing partial to expose; this test only holds while that stays so."""
+        from knightly.follow import trimmed
+
+        e4, e4e5 = self.key("e2e4"), self.key("e2e4", "e7e5")
+        table = {
+            e4: _ev(("e7e5", score_for(48)), ("c7c5", score_for(48.5))),
+            e4e5: _ev(
+                ("g1f3", score_for(52)), ("b1c3", score_for(51.8)), ("f1c4", score_for(51.6)), ("d2d4", score_for(51.5))
+            ),  # the solver's line ends here (gap under 5 %): the probe's moves are not written on this branch
+        }
+        card, _ = self.tree(table)
+        e5 = next(c for c in card.alternatives[0].children if c.move == "e7e5")
+        self.assertLess(len(e5.children), 29)  # sanity: the untrimmed stop writes fewer than the 29 legal moves
+
+        def check(node, board, solver):
+            after = board.copy()
+            after.push(chess.Move.from_uci(node.move))
+            if after.turn == solver and node.children:  # the card asks the user about this position
+                legal = {m.uci() for m in after.legal_moves}
+                self.assertEqual({c.move for c in node.children}, legal, after.fen())
+            for c in node.children:
+                check(c, after, solver)
+
+        board = chess.Board()
+        for alt in (trimmed(c, 1) for c in card.alternatives):
+            check(alt, board, chess.WHITE)
+
     def test_a_transposition_is_written_once(self):
         a = self.key("e2e4", "e7e5", "d2d4")
         table = {
