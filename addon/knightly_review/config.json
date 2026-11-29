@@ -29,13 +29,17 @@
   "guess_from_ply": 8,
   "compare_others": false,
   "include_opponent": false,
-  "missed_mate_moves": 3,
   "min_loss": 3.0,
+  "zscore_k": 1.0,
+  "blunder_loss": 0.0,
+  "min_games": 100,
+  "small_base": "ask",
+  "supplement_per_opponent": 20,
   "good_move": 3.0,
   "inaccuracy": 5.0,
   "update_notes": true,
   "update_tags": true,
   "suspend_outdated": false,
   "setup_done": false,
-  "config_version": 3
+  "config_version": 4
 }

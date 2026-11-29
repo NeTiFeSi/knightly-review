@@ -7,11 +7,10 @@ import time
 import unittest
 
 from helpers import SICILIAN, FakeAnalyser, S, ScriptedAnalyser, board_at, game_from
-from knightly import export
+from knightly import export, update
 from knightly.cache import fen_key
 from knightly.config import Config
 from knightly.engine.broker import Pool
-from knightly.jobs import run_update
 from knightly.model import NoteSpec
 from knightly.supervisor import NEXT, NOTE, STAGES, SUSPEND, Context, Outcome, Supervisor
 from test_core import B_MOVES, B_TABLE, CFG, PUNISH_TABLE, SubNoteTest, recent, seed
@@ -41,7 +40,7 @@ class SameNotesTest(unittest.TestCase):
 
     def compare(self, games, factory, **cfg):
         config = Config.from_dict({**CFG, "analysis_minutes": 0, "max_new_cards": 1000, **cfg})
-        want = run_update(config, seed(self, games), fetch=False, existing={}, analyser_factory=factory).notes
+        want = update.run(config, seed(self, games), fetch=False, existing={}, analyser_factory=factory).notes
         c = seed(self, games)
         sup = Supervisor(context(c, config, factory))
         for name in ("manage", "annotate", "select", "build"):  # no extract: the games are there already
@@ -184,6 +183,17 @@ class TablesTest(unittest.TestCase):
         export.export_all(self.c, cfg, d.name)
         game = chess.pgn.read_game(io.StringIO((Path(d.name) / "lichess-KnightlyMe.pgn").read_text()))
         self.assertTrue(all(not m.comment and not m.nags for m in game.mainline()))
+
+    def test_the_gate_waits_for_enough_annotated_games(self):
+        cfg = Config.from_dict({**CFG, "analysis_minutes": 0, "max_new_cards": 1000, "min_games": 100})
+        sup = Supervisor(context(self.c, cfg, lambda *a: FakeAnalyser(table=PUNISH_TABLE)))
+        sup.run_stage("annotate")
+        waiting = sup.run_stage("select")
+        self.assertIn("1 of 100 games annotated", waiting.summary)
+        self.assertEqual(self.c.candidates(), [])
+        cfg.select.small_base = "mine"  # the user chose to go on with the games there are
+        self.assertTrue(sup.run_stage("select").progressed)
+        self.assertEqual(len(self.c.candidates()), 1)
 
     def test_no_collection_no_candidates_or_notes(self):
         self.sup.run_stage("annotate")

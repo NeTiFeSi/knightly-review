@@ -27,7 +27,7 @@ cache and outbox (see `daemon.py`). Only one of the two runs the stages at a tim
 | `engine/discover.py`, `engine/install.py` | Find Stockfish (no other engine is supported); package-manager commands; official Stockfish download |
 | `engine/analyse.py` | Stockfish, always with WDL: the annotation's search (MultiPV = 2, streamed until `engine/stopping.py` says the grades settled) and the full search (one line per legal move, MultiPV = every move, fixed depth); both cached per position |
 | `engine/stopping.py` | The annotation's stopping rule: stable decision over two depths from depth 6, a mate at once, 4M nodes at most; calibrated against 32M-node searches |
-| `pipeline.py` | The one way puzzles are made: ply by ply, every move of every position at a low depth, the biggest suspected mistakes promoted through 2–3 depth steps to the configured one, then confirmed (`select.build_card`) or ruled out; one note per mistake; similar positions and repeated moves update an existing note instead |
+| `thresholds.py`, `spread.py` | How much a move must lose to be a candidate: the mean loss of its ply plus `zscore_k` standard deviations, never under the floor (mate positions judged among themselves); the spread is measured on the annotated games of the base (`min_games`, copies counted once) |
 | `stats.py`, `similar.py`, `puzzles.py` | How often each move was played at a position and ply; "very similar" positions (same side to move, ≤2 squares differ) and the comments they add; the puzzle records kept in the cache (id = position + ply) |
 | `material.py` | Material-only alpha-beta (captures, promotions, check evasions): the material each move keeps, for sacrifices |
 | `select.py` | Win-rate loss (engine WDL); whether a position is a puzzle (`build_card`) and its punishment (`build_punish`); good-move and sacrifice tests, NAGs |
@@ -39,8 +39,8 @@ cache and outbox (see `daemon.py`). Only one of the two runs the stages at a tim
 | `supervisor.py`, `stages/` | The stages (extract, annotate, select, build, manage), one thread each, chained through the cache's tables; `Turn`: which process runs them |
 | `export.py`, `dashboard.py` | Your games as PGN, with the annotate stage's grades and evaluations; the statistics page (inline SVG) |
 | `daemon.py` | `knightly daemon`: the stages but manage in a process of their own, on the add-on's folder |
-| `jobs.py` | `run_update()`: the single entry point the add-on calls (pauses while `gate` is cleared) |
-| `follow.py` | The solution tree under a puzzle's answers: both sides' good moves followed until a stop (decided, drawn, a Stockfish mate, a small gap, game over), and the decision positions found on the way; each becomes a note (`pipeline.py`, deepest first) |
+| `update.py` | `knightly update`: the stages in turn until nothing is left (or the time or the cards run out); the puzzle records stand in for a collection; the notes come back as specs |
+| `follow.py` | The solution tree under a puzzle's answers: both sides' good moves followed until a stop (decided, drawn, a Stockfish mate, a small gap, game over), and the decision positions found on the way; each becomes a note (`stages/build.py`, deepest first) |
 
 `data/openings.tsv` is Lichess's [chess-openings](https://github.com/lichess-org/chess-openings) table (CC0), stored as the position each named line reaches (FEN without move counters), so transpositions are recognised.
 

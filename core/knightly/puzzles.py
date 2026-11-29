@@ -22,7 +22,7 @@ from .select import ACCEPTED
 KEY_PREFIX = "puzzle:"
 INDEX = "puzzle-index"
 # Raised when a change to the analysis rules can make notes already written wrong: the next update rebuilds them
-# (pipeline.Miner.repair). 1: a game is decided only when every move is a likely win or loss.
+# (stages/manage.py, the repair). 1: a game is decided only when every move is a likely win or loss.
 RULES = 1
 
 

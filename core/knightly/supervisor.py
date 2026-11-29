@@ -39,12 +39,11 @@ from dataclasses import dataclass, field
 
 import chess
 
-from . import export, http, notes, puzzles, stats
+from . import export, http, notes, puzzles, spread, stats
 from .cache import Cache, fen_key
 from .config import OTHER, Config
 from .engine.analyse import Analyser
 from .engine.broker import BACKFILL, BUILD, CONFIRM, PROCESS, SCAN, Pool
-from .jobs import collection_state
 from .model import Game, NoteSpec
 from .progress import Tracker
 from .stages import extract, study
@@ -118,6 +117,8 @@ class Outcome:
     summary: str = ""
     notes: list[NoteSpec] = field(default_factory=list)  # build, manage: the notes put in the outbox
     warnings: list[str] = field(default_factory=list)
+    new_games: int = 0  # extract: the games that were new
+    outdated: list[str] = field(default_factory=list)  # manage: notes this version can no longer maintain
 
 
 @dataclass
@@ -154,6 +155,29 @@ class Context:
         return notes, got is not None
 
 
+def collection_state(
+    cache: Cache, existing: dict[str, str], prune: bool = True
+) -> tuple[puzzles.Store, list[puzzles.Puzzle], set[str]]:
+    """What is on cards already, from the collection's notes (note key → PGN): the puzzle records, the puzzles of
+    this pipeline (found again by id: position and ply), and the position of every card (never made twice; cards
+    from older versions count too). `prune`: puzzle records whose note is gone from the collection are dropped,
+    so the puzzle may be made again (off when there is no collection to compare with)."""
+    store = puzzles.Store(cache)
+    known: list[puzzles.Puzzle] = []
+    claimed: set[str] = set()
+    for key, pgn in existing.items():
+        claimed |= set(notes.card_ids(pgn))
+        if puzzles.parse_key(key):
+            p = store.get(key) or puzzles.from_pgn(key, pgn)
+            if p is not None:
+                known.append(p)
+    if prune:
+        for key in store:
+            if key not in existing:
+                store.delete(key)
+    return store, known, claimed
+
+
 def _sides(cfg: Config) -> tuple[bool, ...]:
     return (True, False) if cfg.select.include_opponent else (True,)
 
@@ -172,12 +196,13 @@ def run_extract(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome
         ctx.cfg, ctx.cache, force=manual, cancel=ctx.cancel, message=lambda m: tracker.message(m, force=True)
     )
     n = got.new_games
-    return Outcome(True, summary=f"{n} new game{'s' if n != 1 else ''}", warnings=got.warnings)
+    return Outcome(True, summary=f"{n} new game{'s' if n != 1 else ''}", warnings=got.warnings, new_games=n)
 
 
 def run_annotate(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome:
     cfg, cache = ctx.cfg, ctx.cache
-    games, _ = _games(ctx)  # newest first; both sides' moves of each
+    # the spread's games (yours; with small_base "supplement" the opponents' too), newest first, both sides' moves
+    games = spread.distinct(sorted(extract.base_games(cfg, cache), key=lambda g: -g.end_ts))
     work: list[tuple[Game, tuple[int, int | None]]] = [(g, (MINE, OPPONENTS)) for g in games]
     if cfg.study.compare_others and any(a.role == OTHER for a in cfg.extract.accounts):
         # after yours, other players' moves in their own games (seen from their side, their moves only)
@@ -238,10 +263,16 @@ def run_select(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome:
     existing, have_collection = ctx.snapshot()
     if not have_collection:  # what is on cards is unknown: no candidate can be told apart from them
         return Outcome(summary="no collection")
+    _, by_ply = _games(ctx)  # the candidates: from your games only
+    base = spread.assess(cfg, cache, extract.base_games(cfg, cache))
+    if base.complete < cfg.select.min_games and cfg.select.small_base != "mine":
+        # Too few games annotated completely to judge the moves against their spread: wait for more
+        return Outcome(summary=f"{base.complete} of {cfg.select.min_games} games annotated: no new candidates yet")
+    spread.save(cache, base.thresholds)
+    cache.clear_pending_candidates()  # judged again against the spread as it is now
     _store, known, claimed = collection_state(cache, existing, prune=False)
-    selector = Selector(cfg, Ledger.of(known, claimed))
-    _, by_ply = _games(ctx)
-    have = cache.annotations()
+    selector = Selector(cfg, Ledger.of(known, claimed), base.thresholds)
+    have = base.have
     rows = []
     complete = -1
     for ply in sorted(by_ply):
@@ -299,6 +330,7 @@ def run_build(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome:
                 tracker,
                 existing=existing,
                 on_note=on_note,
+                thresholds=spread.load(cache),
             )
             report.stage("Making puzzles", len(pending), "candidates", f"depth {cfg.annotate.sf_depth}, every move")
             units: dict[tuple[int, bool], dict] = {}
@@ -359,6 +391,7 @@ def run_manage(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome:
                 tracker,
                 existing=existing,
                 on_note=on_note,
+                thresholds=spread.load(cache),
             )
             manager = Manager(builder, cfg, budget, report, tracker, extract.stored_urls(cfg, cache))
             finished = True
@@ -372,6 +405,7 @@ def run_manage(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome:
         if finished and not out.notes and not builder.unconfirmed:
             cache.set("manage_last", fp)
         out.progressed, out.more = bool(out.notes), not finished
+        out.outdated = outdated
         out.summary = f"{len(out.notes)} notes updated, {len(outdated)} out of date"
         return out
 

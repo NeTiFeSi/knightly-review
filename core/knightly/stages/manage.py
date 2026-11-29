@@ -113,7 +113,9 @@ class Manager:
         board = chess.Board(p.fen)
         mine = (board.turn == chess.WHITE) == game.user_is_white
         opponent = "" if mine else ((game.black if game.user_is_white else game.white) or "Your opponent")
-        card = build_card(board.copy(stack=False), p.ply, p.played, self.an, self.cfg, opponent)
+        card = build_card(
+            board.copy(stack=False), p.ply, p.played, self.an, self.cfg, opponent, thresholds=self.b.thresholds
+        )
         if card is not None:
             self.b.grow(p.fen, game, card)
 

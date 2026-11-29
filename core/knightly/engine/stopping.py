@@ -123,4 +123,4 @@ class Until:
 def thresholds(cfg) -> list[float]:
     """The losses where a grade changes: a good move, an inaccuracy, a mistake, a blunder, and a puzzle."""
     a = cfg.annotate
-    return sorted({a.good_move, a.inaccuracy, 10.0, 20.0, cfg.select.min_loss_at(0)})
+    return sorted({a.good_move, a.inaccuracy, 10.0, 20.0, cfg.select.min_loss})

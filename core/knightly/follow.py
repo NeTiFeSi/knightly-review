@@ -53,7 +53,7 @@ def draw_reason(board: chess.Board) -> str:
 
 @dataclass
 class Decision:
-    """A position of the solver where the tree continues: a card of its own (see pipeline.py)."""
+    """A position of the solver where the tree continues: a card of its own (see stages/build.py)."""
 
     before_fen: str  # the position before the opponent's last move
     reply: Choice  # that move, as written in the tree

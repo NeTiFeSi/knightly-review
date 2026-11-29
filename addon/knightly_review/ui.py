@@ -624,29 +624,66 @@ class SettingsDialog(QDialog):
     def _page_candidates(self) -> None:
         f = self._page(
             "Candidates",
-            "Which mistakes are worth a puzzle: biggest first, ply by ply, once a whole ply is annotated.",
+            "Which mistakes are worth a puzzle: a move is a candidate when it loses more than the other moves of its "
+            "ply usually do (mean plus k standard deviations), never less than the floor below. Positions where the "
+            "best line is a mate are judged apart, among themselves.",
         )
         self.min_loss = self._percent(
             self.cfg.get("min_loss", 3.0),
             0.1,
             50,
-            "A move you played must lose more than this much win rate, against the best move, to become a puzzle.",
+            "The floor: a move you played must lose more than this much win rate, against the best move, to become "
+            "a puzzle, however ordinary its ply.",
         )
-        f.addRow("A puzzle loses more than:", self.min_loss)
+        f.addRow("A puzzle loses more than (floor):", self.min_loss)
+        self.zscore_k = QDoubleSpinBox()
+        self.zscore_k.setRange(0.0, 4.0)
+        self.zscore_k.setSingleStep(0.1)
+        self.zscore_k.setDecimals(1)
+        self.zscore_k.setValue(float(self.cfg.get("zscore_k", 1.0)))
+        self.zscore_k.setToolTip(
+            "How far above the usual loss of its ply a move must be: the mean plus this many standard deviations. "
+            "Higher means fewer puzzles."
+        )
+        f.addRow("Standard deviations above the mean (k):", self.zscore_k)
+        self.blunder = self._percent(
+            self.cfg.get("blunder_loss", 0.0),
+            0,
+            100,
+            "A loss at or above this is always a candidate, however ordinary its ply (0 = off): blunders stay in "
+            "even where the mistakes are big on average.",
+        )
+        self.blunder.setSpecialValueText("off")
+        f.addRow("A blunder always counts from:", self.blunder)
         self.opponent = QCheckBox("Also my opponents' mistakes (played from their side)")
         self.opponent.setChecked(bool(self.cfg.get("include_opponent", False)))
         f.addRow("", self.opponent)
-        self.missed_mate = QSpinBox()
-        self.missed_mate.setRange(0, 10)
-        self.missed_mate.setSpecialValueText("never")
-        self.missed_mate.setPrefix("mate in ")
-        self.missed_mate.setSuffix(" or fewer")
-        self.missed_mate.setValue(int(self.cfg.get("missed_mate_moves", 3)))
-        self.missed_mate.setToolTip(
-            "A missed mate is a puzzle however little win rate it lost: in a won position, a slower win often\n"
-            "loses almost none. A slower mate is no miss."
+        self.min_games = QSpinBox()
+        self.min_games.setRange(0, 100000)
+        self.min_games.setValue(int(self.cfg.get("min_games", 100)))
+        self.min_games.setToolTip(
+            "Puzzles wait until this many of your games are annotated completely, so the usual loss of each ply is "
+            "measured on enough games (0 = no wait)."
         )
-        f.addRow("Always a puzzle when I miss a:", self.missed_mate)
+        f.addRow("Annotated games before the first puzzles:", self.min_games)
+        self.small_base = self._combo(
+            [
+                ("ask", "Wait until I decide"),
+                ("mine", "Go on with my games (noisier)"),
+                ("supplement", "Add my opponents' recent games"),
+            ],
+            str(self.cfg.get("small_base", "ask")),
+        )
+        self.small_base.setToolTip(
+            "What to do while there are fewer annotated games than the number above. The opponents' games only judge "
+            "the moves: they never make puzzles."
+        )
+        f.addRow("With too few games:", self.small_base)
+        self.supplement_per = QSpinBox()
+        self.supplement_per.setRange(1, 500)
+        self.supplement_per.setValue(int(self.cfg.get("supplement_per_opponent", 20)))
+        self.supplement_per.setToolTip("Recent games fetched per opponent, most recent opponent first.")
+        f.addRow("Games per opponent:", self.supplement_per)
 
     def _page_puzzles(self) -> None:
         f = self._page(
@@ -915,7 +952,11 @@ class SettingsDialog(QDialog):
             keep_annotating_hours=round(self.keep_hours.value(), 1),
             export_annotations=self.export_annotations.isChecked(),
             include_opponent=self.opponent.isChecked(),
-            missed_mate_moves=self.missed_mate.value(),
+            zscore_k=round(self.zscore_k.value(), 2),
+            blunder_loss=round(self.blunder.value(), 2),
+            min_games=self.min_games.value(),
+            small_base=self.small_base.currentData(),
+            supplement_per_opponent=self.supplement_per.value(),
             update_on_startup=self.on_start.isChecked(),
             update_every_hours=self.every.value(),
             threads=self.threads.value(),

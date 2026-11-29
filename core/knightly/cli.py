@@ -86,6 +86,13 @@ def main(argv: list[str] | None = None) -> int:
     up.add_argument("--minutes", type=float, help="engine time for this run; 0 = until enough cards are found")
     up.add_argument("--max-cards", type=int)
     up.add_argument("--days", type=int, help="look back this many days; 0 = all time")
+    up.add_argument(
+        "--small-base",
+        choices=("ask", "mine", "supplement"),
+        default="mine",
+        help="with fewer annotated games than min_games: mine (default: go on with yours), supplement (add your "
+        "opponents' recent games) or ask (no puzzles: there is nobody to ask here)",
+    )
     up.add_argument("--out", default="-", help="output JSON file ('-' = stdout)")
 
     dm = sub.add_parser("daemon", help="fetch, annotate and make puzzles in the background, for the Anki add-on to add")
@@ -152,8 +159,8 @@ def main(argv: list[str] | None = None) -> int:
         print(download_stockfish(args.dir, progress=lambda d, t: print(f"\r{d}/{t} bytes", end="", file=sys.stderr)))
         return 0
 
+    from . import update
     from .engine.discover import discover
-    from .jobs import run_update
 
     cfg = Config.from_dict(json.loads(Path(args.config).read_text()) if args.config else {})
     cfg.extract.accounts += [Account("lichess", n) for n in args.lichess] + [
@@ -168,6 +175,7 @@ def main(argv: list[str] | None = None) -> int:
         cfg.build.max_new_cards = args.max_cards
     if args.days is not None:
         cfg.extract.history_days = args.days
+    cfg.select.small_base = args.small_base
     if args.depth is not None:
         cfg.annotate.sf_depth = args.depth
     cfg.engine.stockfish_path = args.stockfish or cfg.engine.stockfish_path
@@ -185,14 +193,17 @@ def main(argv: list[str] | None = None) -> int:
         if stage != "positions":  # one per position: too chatty for a terminal
             print(f"[{stage}] {msg}", file=sys.stderr)
 
-    tracker = Tracker()
-    view = _Bars(tracker) if sys.stderr.isatty() else None
+    view = _Bars(Tracker()) if sys.stderr.isatty() else None
     if view:
         progress = lambda *a: None
-    if view:
         view.start()
     try:
-        res = run_update(cfg, SqliteCache(args.cache), progress=progress, force=True, tracker=tracker)
+        res = update.run(
+            cfg,
+            SqliteCache(args.cache),
+            progress=progress,
+            on_tracker=(lambda t: setattr(view, "tracker", t)) if view else None,
+        )
     finally:
         if view:
             view.stop()
@@ -201,8 +212,8 @@ def main(argv: list[str] | None = None) -> int:
         "analysed_positions": res.analysed_positions,
         "new_cards": res.new_cards,
         "cancelled": res.cancelled,
+        "finished": res.finished,
         "warnings": res.warnings,
-        "stats": res.stats,
         "notes": [n.to_json() for n in res.notes],
     }
     text = json.dumps(out, indent=2)
