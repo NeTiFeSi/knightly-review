@@ -1,4 +1,4 @@
-"""Data shared by the pipeline stages. Everything is JSON-friendly so it can cross a process boundary."""
+"""Data shared by the stages. Everything is JSON-friendly so it can cross a process boundary."""
 
 from __future__ import annotations
 

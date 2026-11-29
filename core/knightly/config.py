@@ -125,17 +125,20 @@ class Annotate:
 class Select:
     """Which annotated mistakes become puzzle candidates."""
 
-    min_loss: float = 3.0  # a played move must lose more than this to become a puzzle (see `min_loss_at`)
-    include_opponent: bool = False  # also make puzzles from the opponent's mistakes (after ours, at each ply)
-    # A missed mate in this many moves or fewer is always a puzzle, however little win rate it lost (in a won
-    # position, a slower win often loses almost none); 0 = off.
-    missed_mate_moves: int = 3
-
-    def min_loss_at(self, ply: int) -> float:
-        """How much win rate a move played at `ply` (half-moves already played) must lose to become a puzzle.
-
-        One value for every ply for now; this is where per-ply bands (1 % up to ply 10, 5 % up to 30…) go."""
-        return self.min_loss
+    # The floor: a played move must lose more than this (win rate, points) to become a puzzle, whatever the spread.
+    min_loss: float = 3.0  # the floor: 3 % by default (set by the other branch)
+    include_opponent: bool = False  # also make candidates from the opponent's mistakes (after ours, at each ply)
+    # Above the median of its game phase by this many MADs (`median + mad_k·MAD`, the raw median absolute deviation
+    # of the losses of that phase), a move is a candidate. No ceiling: anything above the threshold is one.
+    mad_k: float = 1.0
+    # Candidates wait until this many of your games are annotated completely (every position they need, both sides).
+    # 50 is the default; 100 is a safer margin (see the spread's stability by game phase).
+    min_games: int = 50
+    # With fewer games than that: "ask" (wait until the user decides), "mine" (go on with yours, noisier), or
+    # "supplement" (add the recent games of your opponents, most recent opponent first, `supplement_per_opponent`
+    # each, until there are enough: they judge the moves, they never make candidates).
+    small_base: str = "ask"
+    supplement_per_opponent: int = 20
 
 
 @dataclass
@@ -187,6 +190,8 @@ SCHEDULE = {
 }
 # What is written out, not how puzzles are made: left out of the fingerprints as well.
 OUTPUT = {("annotate", "export_annotations"), ("study", "compare_others")}
+# When candidates wait, not what they are: the gate reads them on every run, so changing them keeps the candidates.
+GATE = {("select", "min_games"), ("select", "small_base"), ("select", "supplement_per_opponent")}
 
 
 def _owner() -> dict[str, str]:
@@ -239,7 +244,7 @@ class Config:
     def fingerprint(self, *sections: str) -> str:
         """Hash of the given sections' settings (all of them when none is named), secrets and schedules left out."""
         names = sections or tuple(SECTIONS)
-        skip = SECRETS | SCHEDULE | OUTPUT
+        skip = SECRETS | SCHEDULE | OUTPUT | GATE
         d = {
             name: {k: v for k, v in dataclasses.asdict(getattr(self, name)).items() if (name, k) not in skip}
             for name in names
@@ -257,6 +262,15 @@ def upgrade(stored: dict[str, Any], defaults: dict[str, Any]) -> dict[str, Any]:
         cfg.pop("note_grouping", None)
         cfg.pop("opening_min_loss", None)
         cfg["min_loss"] = defaults.get("min_loss", Select.min_loss)
+    if cfg.get("config_version", 1) < 5:
+        # Version 5: the spread is median + mad_k·MAD by game phase, with no ceiling. The old mean + zscore_k·std
+        # by ply and blunder_loss are gone; the new defaults come from config.json.
+        cfg.pop("zscore_k", None)
+        cfg.pop("blunder_loss", None)
+    if cfg.get("config_version", 1) < 4:
+        # Version 4: a missed mate is no longer a puzzle by itself; mate positions are judged in their own group
+        # (`thresholds.py`), and the spread's settings are new (`mad_k`, `min_games`…, from the defaults).
+        cfg.pop("missed_mate_moves", None)
     if not cfg.get("accounts"):
         # Version 3: accounts (several per site, yours or other players') instead of one username per site.
         # Checked by the old keys, not the version: a config that never stored its version gets the default's.

@@ -309,7 +309,7 @@ class Engine:
 
 
 class Analyser:
-    """The engine, as the pipeline uses it. Not thread-safe: use one per worker thread."""
+    """The engine, as the stages use it. Not thread-safe: use one per worker thread."""
 
     def __init__(
         self,

@@ -32,6 +32,7 @@ from ..model import CardSpec, Game, NoteSpec
 from ..progress import Tracker
 from ..puzzles import RULES, Puzzle, Store, puzzle_id
 from ..select import ACCEPTED, build_card, build_punish, grade_position
+from ..thresholds import Thresholds
 from .annotate import Annotator, Unit
 from .budget import Budget, Stop
 from .candidates import Ledger
@@ -59,10 +60,13 @@ class Builder:
         existing: dict[str, str] | None = None,
         make: bool = True,
         on_note: Callable[[NoteSpec], None] | None = None,
+        thresholds: Thresholds | None = None,
     ):
         """`games` newest first. `existing`: note key → PGN of the collection's notes. `make=False`
-        (pre-calculating): confirm candidates and warm the cache, make and change no notes."""
+        (pre-calculating): confirm candidates and warm the cache, make and change no notes. `thresholds`: how much
+        a move must lose to be a puzzle (None: `select.min_loss`)."""
         self.games = games
+        self.thresholds = thresholds
         self.an, self.cfg, self.store, self.ledger = analyser, cfg, store, ledger
         self.annotator, self.budget, self.report, self.tracker = annotator, budget, report, tracker
         self.existing = dict(existing or {})
@@ -92,7 +96,16 @@ class Builder:
             st = u.played[move]
             game = (st.mine_game if u.mine else st.opp_game) or self.games[0]
             game_opponent = "" if u.mine else ((game.black if game.user_is_white else game.white) or "Your opponent")
-            card = build_card(u.board.copy(stack=False), ply, move, self.an, self.cfg, game_opponent)
+            card = build_card(
+                u.board.copy(stack=False),
+                ply,
+                move,
+                self.an,
+                self.cfg,
+                game_opponent,
+                thresholds=self.thresholds,
+                phase=u.pos.phase,
+            )
             self.tracker.advance()
             if card is None:
                 continue

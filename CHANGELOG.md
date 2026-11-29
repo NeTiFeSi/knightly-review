@@ -7,6 +7,16 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Candidates by spread, not by a fixed loss.** A move is a candidate when it loses more than the usual loss of its
+  game phase (opening, middlegame, endgame): the median plus `mad_k` median absolute deviations (1 by default) of the
+  losses of that phase, among the moves at or above the floor, in your games and your opponents'. `min_loss` (3 %) is
+  the floor. There is no ceiling. Mate positions are judged among themselves, and a missed mate is no longer a puzzle
+  by itself.
+- **Annotate first.** Puzzles wait until `min_games` (50, 100 recommended) of your games are annotated completely,
+  both sides. With
+  fewer, `small_base` asks what to do: wait, go on with your games (noisier), or add your opponents' recent games
+  (`supplement_per_opponent` each, most recent opponent first). Those games only judge the moves, never make
+  puzzles. Copies of a game (the same moves) count once.
 - **Several accounts, yours or other players'.** The settings now have a table of accounts: any number of Lichess
   and Chess.com usernames, each marked as yours or as another player's (a master, a rival, someone to compare
   with). Puzzles come from your games; other players' games are downloaded, exported, and become
@@ -53,6 +63,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **One update path.** `knightly update` runs the same stages as the add-on, in turn, until nothing is left (or its
+  time or card limit is reached), and prints the notes. The one-shot path that ran a single loop (`pipeline.py`,
+  `jobs.py`) is gone. The command's JSON loses `stats` and gains `finished`; `--small-base` (default `mine`) sets
+  what to do with too few annotated games.
 - **Sacrifices are counted by a small material search, not along Stockfish's line.** After a move, the captures
   and promotions on the board are played out (checks that may follow are not); a move that leaves 2 points of
   material below the current balance and below the move that keeps the most is a sacrifice. So 1.e4 e5 2.Nf3 f6

@@ -272,6 +272,14 @@ class ScriptedAnalyser(FakeAnalyser):
                 e = after
             self.scores.update(positions_scored(g.moves, scores_with(script.get(g.id, {}), len(g.moves))))
 
+    def scan(self, board, moves):
+        """Like the real scan: a line for every move asked about. An unscripted move loses nothing: it gets the
+        best line's score."""
+        best, lines = super().scan(board, moves)
+        for m in moves:
+            lines.setdefault(m, best)
+        return best, lines
+
 
 class FakeAnalysis:
     """python-chess's streaming `analysis()` result, scripted: iterating yields `infos` one by one."""
