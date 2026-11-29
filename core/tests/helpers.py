@@ -285,7 +285,17 @@ class FakeAnalysis:
     """python-chess's streaming `analysis()` result, scripted: iterating yields `infos` one by one."""
 
     def __init__(self, infos, on_info=None):
-        self.infos, self.multipv, self.stopped, self.on_info = list(infos), list(infos), False, on_info
+        self.infos, self.stopped, self.on_info = list(infos), False, on_info
+        self.seen: list = []
+
+    @property
+    def multipv(self):
+        """As python-chess: the latest info of each line (`multipv` index, 1 when absent), by index, from the infos
+        streamed so far."""
+        latest: dict = {}
+        for i in self.seen:
+            latest[i.get("multipv", 1)] = i
+        return [latest[k] for k in sorted(latest)]
 
     def __enter__(self):
         return self
@@ -297,6 +307,7 @@ class FakeAnalysis:
         for i in self.infos:
             if self.on_info:
                 self.on_info(i)
+            self.seen.append(i)
             yield i
 
     def stop(self):

@@ -126,9 +126,9 @@ def _index_players(c: sqlite3.Connection, source: str, gid: str, white: str, bla
 
 class Cache(Protocol):
     def get_eval(self, key: str, min_effort: int = 0) -> Eval | None: ...
-    def put_eval(self, key: str, effort: int, ev: Eval) -> None: ...
+    def put_eval(self, key: str, ev: Eval) -> None: ...
     def get_scan(self, key: str, names: Iterable[str], min_effort: int) -> dict[str, Eval]: ...
-    def put_scan(self, key: str, effort: int, found: dict[str, Eval]) -> None: ...
+    def put_scan(self, key: str, found: dict[str, Eval]) -> None: ...
     def get_game_eval(self, key: str, version: int) -> dict | None: ...
     def put_game_eval(self, key: str, version: int, data: dict) -> None: ...
     def get_materials(self, key: str, version: int) -> dict[str, int] | None: ...
@@ -211,7 +211,11 @@ class SqliteCache:
         row = self._conn().execute("SELECT data FROM evals WHERE fen_key=? AND effort>=?", (key, min_effort)).fetchone()
         return Eval.from_json(json.loads(row[0])) if row else None
 
-    def put_eval(self, key: str, effort: int, ev: Eval) -> None:
+    def put_eval(self, key: str, ev: Eval) -> None:
+        """Save the position's search under the depth it REACHED (`ev.depth`, the shallowest of its lines), never
+        the depth asked for: a search cut short (time cap, stop) must not answer a later request for the full depth.
+        There is deliberately no way to pass another depth."""
+        effort = ev.depth
         with self._conn() as c:
             c.execute(
                 """INSERT INTO evals (fen_key, effort, data, updated) VALUES (?,?,?,?)
@@ -234,9 +238,11 @@ class SqliteCache:
         )
         return {m: Eval.from_json(json.loads(d)) for m, d in rows}
 
-    def put_scan(self, key: str, effort: int, found: dict[str, Eval]) -> None:
+    def put_scan(self, key: str, found: dict[str, Eval]) -> None:
+        """Save each scan under the depth it reached (its `ev.depth`), as `put_eval`."""
         with self._conn() as c:
             for move, ev in found.items():
+                effort = ev.depth
                 c.execute(
                     """INSERT INTO scans (fen_key, move, effort, data, updated) VALUES (?,?,?,?,?)
                        ON CONFLICT (fen_key, move) DO UPDATE SET

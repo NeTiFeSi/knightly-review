@@ -105,6 +105,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **An update no longer hangs on one search.** Stockfish 19 can search one line of a fixed-depth search for hours
+  without a word (a search explosion, official-stockfish/Stockfish#7156), most often in decided positions with many
+  lines. Each full search now also stops after 10 minutes, and a search cut short is saved with the depth it reached,
+  so it is searched again later instead of standing for a full one.
 - **Lichess games that were still being played during an update are no longer lost.** Each update moved past them,
   so a game in progress at that moment (most often a correspondence game) never reached your cards once it ended.
   Updates now keep track of such games and add them once they end. The next update downloads your history window from Lichess once more to pick up
