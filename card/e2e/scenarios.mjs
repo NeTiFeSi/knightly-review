@@ -147,7 +147,7 @@ export const scenarios = [
       expect(chesscom[1].startsWith('https://www.chess.com/analysis') && chesscom[1].includes(encodeURIComponent(m.fen)), 'chess.com link: ' + chesscom[1]);
       expect(lichess[1] === 'https://lichess.org/analysis/' + m.fen.replace(/ /g, '_'), 'lichess link: ' + lichess[1]);
       await ctx.shot('menu');
-      await card.clickText(page, '.kr-export-item', 'Copy FEN');
+      await card.clickTextTrusted(page, '.kr-export-item', 'Copy FEN'); // a real tap: the clipboard needs a gesture
       await card.waitStatus(page, /./);
       await until(() => page.evaluate(() => /Copied/.test(document.querySelector('.kr-export-item:last-child')?.textContent || '')), 'copy feedback ("Copied", not "Copy failed")', 3000);
     },
