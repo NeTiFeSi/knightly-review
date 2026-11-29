@@ -97,7 +97,14 @@ class Builder:
             game = (st.mine_game if u.mine else st.opp_game) or self.games[0]
             game_opponent = "" if u.mine else ((game.black if game.user_is_white else game.white) or "Your opponent")
             card = build_card(
-                u.board.copy(stack=False), ply, move, self.an, self.cfg, game_opponent, thresholds=self.thresholds
+                u.board.copy(stack=False),
+                ply,
+                move,
+                self.an,
+                self.cfg,
+                game_opponent,
+                thresholds=self.thresholds,
+                phase=u.pos.phase,
             )
             self.tracker.advance()
             if card is None:

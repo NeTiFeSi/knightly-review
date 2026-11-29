@@ -22,6 +22,7 @@ import chess
 import chess.pgn
 
 from .. import notes as notes_mod
+from .. import phases
 from ..cache import fen_key
 from ..config import Config
 from ..follow import follow_puzzle
@@ -113,8 +114,16 @@ class Manager:
         board = chess.Board(p.fen)
         mine = (board.turn == chess.WHITE) == game.user_is_white
         opponent = "" if mine else ((game.black if game.user_is_white else game.white) or "Your opponent")
+        phase = phases.phase_at(phases.divide(game.moves), p.ply)  # the phase of the note's position in its game
         card = build_card(
-            board.copy(stack=False), p.ply, p.played, self.an, self.cfg, opponent, thresholds=self.b.thresholds
+            board.copy(stack=False),
+            p.ply,
+            p.played,
+            self.an,
+            self.cfg,
+            opponent,
+            thresholds=self.b.thresholds,
+            phase=phase,
         )
         if card is not None:
             self.b.grow(p.fen, game, card)

@@ -45,7 +45,7 @@ from .cache import fen_key
 from .config import Config
 from .material import material
 from .model import CardSpec, Choice, Game, Line, NoWdl
-from .thresholds import Thresholds
+from .thresholds import MATE, Thresholds
 
 NEUTRAL = 0  # no NAG
 GOOD, MISTAKE, BRILLIANT, BLUNDER, INTERESTING, DUBIOUS, SINGULAR = 1, 2, 3, 4, 5, 6, 8
@@ -234,6 +234,7 @@ def build_card(
     min_loss: float | None = None,
     tag_motifs: bool = True,
     thresholds: Thresholds | None = None,
+    phase: str = "",
 ) -> CardSpec | None:
     """Deep-analyse the puzzle position and grade its candidate moves.
 
@@ -256,7 +257,7 @@ def build_card(
         threshold = min_loss
     elif thresholds is not None:
         best = max(by_move.values(), key=lambda line: line.score.win_pct(board.turn == chess.WHITE))
-        threshold = thresholds.at(ply, mate=best.score.mate is not None)  # a mate position has its own group
+        threshold = thresholds.at(MATE if best.score.mate is not None else phase)  # mate positions have their own group
     else:
         threshold = cfg.select.min_loss
     if g_played.loss <= threshold or g_played.nag in ACCEPTED:

@@ -12,7 +12,7 @@ from dataclasses import dataclass, field
 
 from ..config import Config
 from ..puzzles import Puzzle, puzzle_id
-from ..thresholds import Thresholds
+from ..thresholds import MATE, Thresholds
 from .annotate import Unit
 
 CONFIRM_TRIES = 3  # worst moves of a position tried at full strength before giving up on it
@@ -40,11 +40,11 @@ class Selector:
     def __init__(self, cfg: Config, ledger: Ledger, thresholds: Thresholds | None = None):
         self.cfg, self.ledger = cfg, ledger
         # Without a spread yet, the floor alone (`select.min_loss`) judges every move.
-        self.thresholds = thresholds or Thresholds(floor=cfg.select.min_loss, ceiling=None)
+        self.thresholds = thresholds or Thresholds(floor=cfg.select.min_loss)
 
     def threshold(self, u: Unit, ply: int) -> float:
         """What a move of this position must lose to be a puzzle (the mate group for a mate position)."""
-        return self.thresholds.at(ply, mate=u.is_mate())
+        return self.thresholds.at(MATE if u.is_mate() else u.pos.phase)  # the phase of the position, or the mate group
 
     def floor(self, u: Unit, ply: int) -> float:
         """The scan is shallow: it only rules out the clearly fine moves, so it asks half the threshold."""

@@ -25,7 +25,7 @@ class SpreadTest(unittest.TestCase):
 
     def test_the_thresholds_are_saved_and_read_back(self):
         cache = FakeCache()
-        t = compute([(4, float(i), False) for i in range(12)], k=1.0, floor=1.0, tail_from=60)
+        t = compute([("middlegame", float(i)) for i in range(12)], k=1.0, floor=1.0)
         spread.save(cache, t)
         back = spread.load(cache)
         self.assertEqual(back, t)

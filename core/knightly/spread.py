@@ -16,7 +16,7 @@ from .cache import fen_key
 from .config import Config
 from .model import Game
 from .stages.annotate import annotated, positions, scan_from_json
-from .thresholds import Thresholds, compute, median_length
+from .thresholds import MATE, Thresholds, compute
 
 # The side codes of the annotations (`stages/annotate`): 1 your moves, 0 your opponents'.
 MINE, OPPONENTS = 1, 0
@@ -72,20 +72,22 @@ def complete_games(games: list[Game], by_ply: dict[int, dict[str, stats.Pos]], h
     return done
 
 
-def samples(by_ply: dict[int, dict[str, stats.Pos]], have: dict) -> list[tuple[int, float, bool]]:
-    """(ply, loss, is_mate) for every annotated move, once per game that played it, both sides."""
-    out: list[tuple[int, float, bool]] = []
+def samples(by_ply: dict[int, dict[str, stats.Pos]], have: dict, floor: float) -> list[tuple[str, float]]:
+    """(group, loss) for every annotated move at or above the floor, once per game that played it, both sides.
+    The group is the position's game phase, or MATE for a forced-mate position. Moves under the floor can never be
+    a puzzle, so they are not part of the spread."""
+    out: list[tuple[str, float]] = []
     for ply, u, code in _units(by_ply):
         row = have.get((u.pos.key, ply, code))
         if not annotated(row, u):
             continue
         u.scan = scan_from_json(row[1])
         losses = u.losses()
-        mate = u.is_mate()
+        group = MATE if u.is_mate() else u.pos.phase
         for move, st in u.played.items():
             n = st.mine if code == MINE else st.opp
-            if move in losses and n:
-                out.extend([(ply, losses[move], mate)] * n)
+            if move in losses and losses[move] >= floor and n:
+                out.extend([(group, losses[move])] * n)
     return out
 
 
@@ -95,13 +97,7 @@ def assess(cfg: Config, cache, games: list[Game]) -> Spread:
     by_ply = stats.collect(base)
     have = cache.annotations()
     select = cfg.select
-    thresholds = compute(
-        samples(by_ply, have),
-        k=select.zscore_k,
-        floor=select.min_loss,
-        ceiling=select.blunder_loss,
-        tail_from=median_length(len(g.moves) for g in base),
-    )
+    thresholds = compute(samples(by_ply, have, select.min_loss), k=select.mad_k, floor=select.min_loss)
     complete = complete_games(base, by_ply, have)
     return Spread(thresholds=thresholds, complete=complete, games=len(base), have=have)
 

@@ -128,12 +128,12 @@ class Select:
     # The floor: a played move must lose more than this (win rate, points) to become a puzzle, whatever the spread.
     min_loss: float = 3.0  # the floor: 3 % by default (set by the other branch)
     include_opponent: bool = False  # also make candidates from the opponent's mistakes (after ours, at each ply)
-    # Above the mean of its ply by this many standard deviations (`mean + zscore_k·std`), a move is a candidate.
-    zscore_k: float = 1.0
-    # A loss at or above this is a candidate whatever the spread of its ply; 0 = off.
-    blunder_loss: float = 0.0
+    # Above the median of its game phase by this many MADs (`median + mad_k·MAD`, the raw median absolute deviation
+    # of the losses of that phase), a move is a candidate. No ceiling: anything above the threshold is one.
+    mad_k: float = 1.0
     # Candidates wait until this many of your games are annotated completely (every position they need, both sides).
-    min_games: int = 100
+    # 50 is the default; 100 is a safer margin (see the spread's stability by game phase).
+    min_games: int = 50
     # With fewer games than that: "ask" (wait until the user decides), "mine" (go on with yours, noisier), or
     # "supplement" (add the recent games of your opponents, most recent opponent first, `supplement_per_opponent`
     # each, until there are enough: they judge the moves, they never make candidates).
@@ -262,9 +262,14 @@ def upgrade(stored: dict[str, Any], defaults: dict[str, Any]) -> dict[str, Any]:
         cfg.pop("note_grouping", None)
         cfg.pop("opening_min_loss", None)
         cfg["min_loss"] = defaults.get("min_loss", Select.min_loss)
+    if cfg.get("config_version", 1) < 5:
+        # Version 5: the spread is median + mad_k·MAD by game phase, with no ceiling. The old mean + zscore_k·std
+        # by ply and blunder_loss are gone; the new defaults come from config.json.
+        cfg.pop("zscore_k", None)
+        cfg.pop("blunder_loss", None)
     if cfg.get("config_version", 1) < 4:
         # Version 4: a missed mate is no longer a puzzle by itself; mate positions are judged in their own group
-        # (`thresholds.py`), and the spread's settings are new (`zscore_k`, `min_games`…, from the defaults).
+        # (`thresholds.py`), and the spread's settings are new (`mad_k`, `min_games`…, from the defaults).
         cfg.pop("missed_mate_moves", None)
     if not cfg.get("accounts"):
         # Version 3: accounts (several per site, yours or other players') instead of one username per site.

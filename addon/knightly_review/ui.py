@@ -636,34 +636,25 @@ class SettingsDialog(QDialog):
             "a puzzle, however ordinary its ply.",
         )
         f.addRow("A puzzle loses more than (floor):", self.min_loss)
-        self.zscore_k = QDoubleSpinBox()
-        self.zscore_k.setRange(0.0, 4.0)
-        self.zscore_k.setSingleStep(0.1)
-        self.zscore_k.setDecimals(1)
-        self.zscore_k.setValue(float(self.cfg.get("zscore_k", 1.0)))
-        self.zscore_k.setToolTip(
-            "How far above the usual loss of its ply a move must be: the mean plus this many standard deviations. "
-            "Higher means fewer puzzles."
+        self.mad_k = QDoubleSpinBox()
+        self.mad_k.setRange(0.0, 4.0)
+        self.mad_k.setSingleStep(0.1)
+        self.mad_k.setDecimals(1)
+        self.mad_k.setValue(float(self.cfg.get("mad_k", 1.0)))
+        self.mad_k.setToolTip(
+            "How far above the usual loss of its game phase a move must be: the median plus this many median "
+            "absolute deviations (MAD). Higher means fewer puzzles. There is no ceiling."
         )
-        f.addRow("Standard deviations above the mean (k):", self.zscore_k)
-        self.blunder = self._percent(
-            self.cfg.get("blunder_loss", 0.0),
-            0,
-            100,
-            "A loss at or above this is always a candidate, however ordinary its ply (0 = off): blunders stay in "
-            "even where the mistakes are big on average.",
-        )
-        self.blunder.setSpecialValueText("off")
-        f.addRow("A blunder always counts from:", self.blunder)
+        f.addRow("Median absolute deviations above the median (k):", self.mad_k)
         self.opponent = QCheckBox("Also my opponents' mistakes (played from their side)")
         self.opponent.setChecked(bool(self.cfg.get("include_opponent", False)))
         f.addRow("", self.opponent)
         self.min_games = QSpinBox()
         self.min_games.setRange(0, 100000)
-        self.min_games.setValue(int(self.cfg.get("min_games", 100)))
+        self.min_games.setValue(int(self.cfg.get("min_games", 50)))
         self.min_games.setToolTip(
-            "Puzzles wait until this many of your games are annotated completely, so the usual loss of each ply is "
-            "measured on enough games (0 = no wait)."
+            "Puzzles wait until this many of your games are annotated completely, so the usual loss of each game "
+            "phase is measured on enough games (0 = no wait). 100 is a safer margin."
         )
         f.addRow("Annotated games before the first puzzles:", self.min_games)
         self.small_base = self._combo(
@@ -952,8 +943,7 @@ class SettingsDialog(QDialog):
             keep_annotating_hours=round(self.keep_hours.value(), 1),
             export_annotations=self.export_annotations.isChecked(),
             include_opponent=self.opponent.isChecked(),
-            zscore_k=round(self.zscore_k.value(), 2),
-            blunder_loss=round(self.blunder.value(), 2),
+            mad_k=round(self.mad_k.value(), 2),
             min_games=self.min_games.value(),
             small_base=self.small_base.currentData(),
             supplement_per_opponent=self.supplement_per.value(),

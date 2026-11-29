@@ -9,6 +9,7 @@ import unittest
 import chess
 from helpers import FakeAnalyser, S
 from knightly import stats
+from knightly import thresholds as th
 from knightly.cache import fen_key
 from knightly.config import Config
 from knightly.model import Eval, Line, Score
@@ -30,8 +31,8 @@ def cfg(**over) -> Config:
 
 
 def mate_group(loss: float, floor: float = 0.1):
-    """Thresholds whose mate group has enough samples, all at `loss`: its threshold is `loss` (std 0)."""
-    return compute([(40, loss, True)] * MIN_SAMPLES, k=1.0, floor=floor)
+    """Thresholds whose mate group has enough samples, all at `loss`: its threshold is `loss` (MAD 0)."""
+    return compute([(th.MATE, loss)] * MIN_SAMPLES, k=1.0, floor=floor)
 
 
 class MateGroupTest(unittest.TestCase):

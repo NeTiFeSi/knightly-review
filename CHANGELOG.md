@@ -8,10 +8,12 @@ and the project follows [Semantic Versioning](https://semver.org/).
 ### Added
 
 - **Candidates by spread, not by a fixed loss.** A move is a candidate when it loses more than the usual loss of its
-  ply: the mean plus `zscore_k` standard deviations (1 by default) of the moves played there, in your games and your
-  opponents'. `min_loss` (1 %) stays the floor, and `blunder_loss` (off by default) always lets a big loss through.
-  Mate positions are judged among themselves, whatever their ply, and a missed mate is no longer a puzzle by itself.
-- **Annotate first.** Puzzles wait until `min_games` (100) of your games are annotated completely, both sides. With
+  game phase (opening, middlegame, endgame): the median plus `mad_k` median absolute deviations (1 by default) of the
+  losses of that phase, among the moves at or above the floor, in your games and your opponents'. `min_loss` (3 %) is
+  the floor. There is no ceiling. Mate positions are judged among themselves, and a missed mate is no longer a puzzle
+  by itself.
+- **Annotate first.** Puzzles wait until `min_games` (50, 100 recommended) of your games are annotated completely,
+  both sides. With
   fewer, `small_base` asks what to do: wait, go on with your games (noisier), or add your opponents' recent games
   (`supplement_per_opponent` each, most recent opponent first). Those games only judge the moves, never make
   puzzles. Copies of a game (the same moves) count once.
