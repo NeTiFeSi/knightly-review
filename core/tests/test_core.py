@@ -923,10 +923,10 @@ class FollowTest(unittest.TestCase):
         import tempfile
         from pathlib import Path
 
+        from knightly import follow
         from knightly.cache import SqliteCache
         from knightly.engine.analyse import Analyser
         from knightly.engine.broker import Pool
-        from knightly import follow
 
         e4, e4e5, e4c5 = self.key("e2e4"), self.key("e2e4", "e7e5"), self.key("e2e4", "c7c5")
         table = {
