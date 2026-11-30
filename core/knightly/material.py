@@ -21,7 +21,7 @@ from __future__ import annotations
 
 import chess
 
-__all__ = ["VALUES", "VERSION", "evaluate", "material", "move_values"]
+__all__ = ["VALUES", "VERSION", "evaluate", "exchange", "material", "move_values"]
 
 VERSION = 1  # bump when the values change (cached values of another version are computed again)
 
@@ -107,3 +107,29 @@ def evaluate(board: chess.Board) -> int:
     """Material of `board` for the side to move, once the captures are over (it may also stop at once)."""
     b = _root(board)
     return _search(b, material(b, b.turn), -_INF, _INF)
+
+
+def exchange(board: chess.Board) -> list[chess.Move]:
+    """The moves `evaluate` plays out from `board`: at each turn the capture, promotion or answer to check that
+    keeps the searched value, until standing pat keeps it (or the game ends). The material it names (which pieces
+    change hands) is the one `evaluate` counts."""
+    b = _root(board)
+    target = _search(b, material(b, b.turn), -_INF, _INF)
+    line: list[chess.Move] = []
+    for _ in range(64):  # a capture line is short; the bound only guards against a search that disagrees with itself
+        if b.is_check():
+            moves = list(b.legal_moves)
+        else:
+            if material(b, b.turn) == target:
+                break  # stopping here keeps the value
+            moves = [m for m in b.legal_moves if m.promotion or b.is_capture(m)]
+        for _g, m in _ordered(b, moves):
+            b.push(m)
+            if -_search(b, material(b, b.turn), -_INF, _INF) == target:
+                line.append(m)
+                target = -target
+                break
+            b.pop()
+        else:
+            break  # no move keeps the value (a mate, or the end of the line)
+    return line

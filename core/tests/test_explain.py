@@ -1,108 +1,62 @@
-"""The `[%why]` text of each move of a card (explain.py), on a card built by hand from the start position."""
+"""The `[%why]` text of each move of a card (explain.py): two lines compared, tactics told by the pieces."""
 
 import unittest
 
 import chess
-from knightly.engine.stopping import TREE_VERSION
-from knightly.explain import MIN_PLIES, cached_best_pv, card_texts
-from knightly.model import CardSpec, Choice, Eval, Line, Score
-from knightly.select import GOOD
+from helpers import WHITE_MATES, S
+from knightly.explain import card_texts
+from knightly.model import CardSpec, Choice
 
 
-def chain(moves: list[str]) -> Choice:
-    """A line of moves as nested children: the first move is the root of the chain."""
-    node = None
-    for uci in reversed(moves):
-        node = Choice(move=uci, nag=0, score=Score(cp=0), children=[node] if node else [])
-    assert node is not None
-    return node
+def ch(move: str, score, *pv: str) -> Choice:
+    return Choice(move=move, nag=0, score=score, pv=(move, *pv))
 
 
-def card(accepted_depth: int) -> CardSpec:
-    tree = ["e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "d2d3"][: accepted_depth - 1]
-    accepted = Choice(move="e2e4", nag=GOOD, score=Score(cp=20))
-    if tree:
-        accepted.children = [chain(tree)]
-    rejected = Choice(move="a2a3", nag=0, score=Score(cp=-50), pv=("a2a3", "a7a6", "b2b3", "b7b6", "c2c3", "c7c6"))
-    played = Choice(move="h2h4", nag=0, score=Score(cp=-40), pv=("h2h4", "h7h5", "g2g3", "g7g6"))
-    return CardSpec(fen_key="", ply=0, played=played, alternatives=[accepted, rejected], loss=1.0)
+def card(played: Choice, *alternatives: Choice) -> CardSpec:
+    return CardSpec(fen_key="", ply=0, played=played, alternatives=list(alternatives), loss=1.0)
 
 
-class CardTextsTest(unittest.TestCase):
-    def test_every_move_of_the_card_gets_a_text(self):
-        texts = card_texts(chess.Board(), card(accepted_depth=6))
-        self.assertEqual(set(texts), {"e2e4", "a2a3", "h2h4"})
-        for text in texts.values():
-            self.assertIsInstance(text, str)
+class TwoLinesTest(unittest.TestCase):
+    def setUp(self):
+        self.best = ch("e2e4", S(30, 300, 500, 200), "e7e5", "g1f3", "b8c6")
+        self.other = ch("a2a3", S(-20, 200, 500, 300), "e7e5", "b2b4", "d7d5")
+        self.played = ch("h2h4", S(-40, 150, 500, 350), "e7e5", "g2g3", "d7d5")
+        self.texts = card_texts(chess.Board(), card(self.played, self.best, self.other))
 
-    def test_a_deep_enough_card_compares_the_criteria(self):
-        texts = card_texts(chess.Board(), card(accepted_depth=6))
-        self.assertTrue(texts["a2a3"].startswith("The position turns on "), texts["a2a3"])
-        self.assertIn("The position turns on", texts["h2h4"])
+    def test_a_move_that_is_not_the_best_is_compared_with_the_best(self):
+        self.assertTrue(self.texts["a2a3"].startswith("Compared with e4: "), self.texts["a2a3"])
+        self.assertTrue(self.texts["h2h4"].startswith("Compared with e4: "), self.texts["h2h4"])
 
-    def test_a_shallow_card_says_nothing_about_the_criteria(self):
-        # The accepted tree is one ply deep: the common cut is below MIN_PLIES, so only tactics would be named.
-        self.assertLess(1, MIN_PLIES)
-        texts = card_texts(chess.Board(), card(accepted_depth=1))
-        self.assertEqual(texts, {"e2e4": "", "a2a3": "", "h2h4": ""})
+    def test_the_best_move_is_compared_with_the_move_played(self):
+        self.assertTrue(self.texts["e2e4"].startswith("Compared with h4: "), self.texts["e2e4"])
 
+    def test_the_counts_are_stated_with_both_numbers(self):
+        # After a3 e5 b4 d5 against e4 e5 Nf3 Nc6: White has fewer legal moves.
+        self.assertIn("legal moves after a3", self.texts["a2a3"])
 
-class FakeCache:
-    """Only what `cached_best_pv` reads: a full search and a probe, per position."""
-
-    def __init__(self, full=None, tree=None):
-        self.full, self.tree, self.asked = full or {}, tree or {}, []
-
-    def get_eval(self, key, min_effort=0):
-        self.asked.append(("eval", key))
-        return self.full.get(key)
-
-    def get_tree_eval(self, key, version):
-        self.asked.append(("tree", key, version))
-        return self.tree.get(key)
+    def test_when_the_played_move_is_the_best_the_best_is_compared_with_the_next_one(self):
+        texts = card_texts(chess.Board(), card(self.best, self.other, self.played))
+        self.assertTrue(texts["e2e4"].startswith("Compared with a3: "), texts["e2e4"])
 
 
-def probe_json(moves):
-    return Eval(depth=13, lines=[Line(Score(cp=0), list(moves))]).to_json() | {"ask": [], "nodes": 1}
+class TacticTest(unittest.TestCase):
+    def test_a_hanging_piece_is_named(self):
+        # Bh6?? and the bishop on f8 (or the knight on g8) takes it: nothing takes back.
+        root = chess.Board("rnbqkbnr/pppppp1p/6p1/8/8/3P4/PPP1PPPP/RNBQKBNR w KQkq - 0 1")
+        texts = card_texts(root, card(ch("c1h6", S(-300, 20, 80, 900), "f8h6"), ch("e2e4", S(30, 300, 500, 200))))
+        self.assertEqual(texts["c1h6"], "A tactic decides it: after the exchanges Bh6 loses a bishop.")
 
+    def test_a_mate_against_on_a_normal_card_is_named(self):
+        # Black to move; the alternative Nf6 walks into Qxf7# (the card is not about the mate: the move played is not
+        # mated). Its own text names the mate.
+        root = chess.Board()
+        for s in ["e4", "e5", "Qh5", "Nc6", "Bc4"]:
+            root.push_san(s)
+        texts = card_texts(root, card(ch("g7g6", S(-30, 200, 500, 300)), ch("g8f6", WHITE_MATES, "h5f7")))
+        self.assertEqual(texts["g8f6"], "A tactic decides it: after Nf6 you are mated in 1.")
 
-class CachedPvTest(unittest.TestCase):
-    def test_the_full_search_is_read_first_then_the_probe(self):
-        board = chess.Board()
-        from knightly.cache import fen_key
-
-        full = Eval(depth=13, lines=[Line(Score(cp=0), ["e2e4", "e7e5"])])
-        cache = FakeCache(full={fen_key(board.fen()): full}, tree={fen_key(board.fen()): probe_json(["d2d4"])})
-        self.assertEqual(cached_best_pv(cache, board, 13), ("e2e4", "e7e5"))
-        self.assertEqual([a[0] for a in cache.asked], ["eval"])  # the probe was not needed
-
-    def test_the_probe_is_used_when_no_full_search_is_cached(self):
-        from knightly.cache import fen_key
-
-        board = chess.Board()
-        cache = FakeCache(tree={fen_key(board.fen()): probe_json(["d2d4", "d7d5"])})
-        self.assertEqual(cached_best_pv(cache, board, 13), ("d2d4", "d7d5"))
-        self.assertIn(("tree", fen_key(board.fen()), TREE_VERSION), cache.asked)
-
-    def test_nothing_cached_gives_no_line(self):
-        self.assertEqual(cached_best_pv(FakeCache(), chess.Board(), 13), ())
-
-
-class AcceptedLineTest(unittest.TestCase):
-    def test_an_accepted_line_that_ends_goes_on_along_the_cached_line(self):
-        # The accepted move has no tree below it: without a cached line the cut is 1 ply and nothing is compared.
-        self.assertEqual(card_texts(chess.Board(), card(accepted_depth=1)), {"e2e4": "", "a2a3": "", "h2h4": ""})
-        continuation = ("e7e5", "g1f3", "b8c6", "f1c4", "g8f6")
-
-        def pv_of(board):
-            return (
-                continuation
-                if board.fen() == chess.Board("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1").fen()
-                else ()
-            )
-
-        texts = card_texts(chess.Board(), card(accepted_depth=1), pv_of)
-        self.assertTrue(texts["e2e4"].startswith("The position turns on "), texts["e2e4"])
+    def test_a_card_with_one_move_has_nothing_to_compare(self):
+        self.assertEqual(card_texts(chess.Board(), card(ch("e2e4", S(30, 300, 500, 200)))), {"e2e4": ""})
 
 
 if __name__ == "__main__":
