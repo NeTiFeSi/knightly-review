@@ -733,6 +733,46 @@ def _mate(n):
     return Score(mate=n, wdl=(1000, 0, 0) if n > 0 else (0, 0, 1000))
 
 
+class ScriptedStockfish:
+    """A Stockfish process scripted per position (for `Analyser`, through its pool): the values are the side to
+    move's win/draw/loss, as UCI reports them. The table is White's view, as `Line.score` is. Moves the table does
+    not name are losing. The search itself (multipv, searchmoves, depth) is the real code's."""
+
+    def __init__(self, table):
+        from knightly.cache import fen_key as _fen_key
+
+        self.table, self.calls, self.streams, self._fen_key = table, [], [], _fen_key
+
+    def analysis(self, board, limit, multipv, root_moves=None):
+        from helpers import FakeAnalysis
+
+        self.calls.append((multipv, [m.uci() for m in root_moves] if root_moves else None))
+        ev = self.table.get(self._fen_key(board.fen()))
+        vals = {m.uci(): (0, 0, 1000) for m in board.legal_moves}
+        if ev:
+            for l in ev.lines:
+                if l.moves:
+                    w, d, lo = l.score.wdl
+                    vals[l.moves[0]] = (w, d, lo) if board.turn == chess.WHITE else (lo, d, w)
+        moves = [m.uci() for m in (root_moves or board.legal_moves)]
+        ranked = sorted(moves, key=lambda m: -(vals[m][0] + vals[m][1] / 2))[:multipv]
+        infos = [
+            {
+                "depth": depth,
+                "multipv": k,
+                "nodes": 1000 * depth,
+                "nps": 500000,
+                "time": 0.01 * depth,
+                "pv": [chess.Move.from_uci(m)],
+                "score": chess.engine.PovScore(chess.engine.Cp(0), board.turn),
+                "wdl": chess.engine.PovWdl(chess.engine.Wdl(*vals[m]), board.turn),
+            }
+            for depth in range(1, (limit.depth or 13) + 1)
+            for k, m in enumerate(ranked, start=1)
+        ]
+        return FakeAnalysis(infos)
+
+
 class FollowTest(unittest.TestCase):
     """Solution trees (follow.py): White solves from the start position."""
 
@@ -860,6 +900,85 @@ class FollowTest(unittest.TestCase):
         }  # White is mated either way
         card, _ = self.tree(table, mate=True)
         self.assertEqual(card.alternatives[0].children[0].children, [])
+
+    def test_a_solver_position_the_card_asks_about_has_every_legal_move(self):
+        """Regression: a probe that stops early at a solver's position must not leave a position the card asks about
+        with some of its legal moves. The note keeps one reply below each alternative (`trimmed(c, 1)`, build.py),
+        so that position is a leaf and the card ends there as solved. On this branch the stop writes no move at all
+        (`_look` returns None), so there is nothing partial to expose; this test only holds while that stays so."""
+        from knightly.follow import trimmed
+
+        e4, e4e5 = self.key("e2e4"), self.key("e2e4", "e7e5")
+        table = {
+            e4: _ev(("e7e5", score_for(48)), ("c7c5", score_for(48.5))),
+            e4e5: _ev(
+                ("g1f3", score_for(52)), ("b1c3", score_for(51.8)), ("f1c4", score_for(51.6)), ("d2d4", score_for(51.5))
+            ),  # the solver's line ends here (gap under 5 %): the probe's moves are not written on this branch
+        }
+        card, _ = self.tree(table)
+        e5 = next(c for c in card.alternatives[0].children if c.move == "e7e5")
+        self.assertLess(len(e5.children), 29)  # sanity: the untrimmed stop writes fewer than the 29 legal moves
+
+        def check(node, board, solver):
+            after = board.copy()
+            after.push(chess.Move.from_uci(node.move))
+            if after.turn == solver and node.children:  # the card asks the user about this position
+                legal = {m.uci() for m in after.legal_moves}
+                self.assertEqual({c.move for c in node.children}, legal, after.fen())
+            for c in node.children:
+                check(c, after, solver)
+
+        board = chess.Board()
+        for alt in (trimmed(c, 1) for c in card.alternatives):
+            check(alt, board, chess.WHITE)
+
+    def test_the_real_probe_and_tree_never_ask_about_a_position_with_some_legal_moves(self):
+        """Regression through the real algorithms: the real `Analyser` (the real full search, probe, stop rule and
+        cache) drives `follow_puzzle`; only the Stockfish process is scripted. At every solver position with replies
+        written under it, every legal move must be there: that is where the card asks the user to answer. e4c5 is a
+        probe stop (the gap to the first other move is under GAP). A version that writes the probe's moves there
+        writes 4 of its 30 legal moves, and this test fails."""
+        import tempfile
+        from pathlib import Path
+
+        from knightly import follow
+        from knightly.cache import SqliteCache
+        from knightly.engine.analyse import Analyser
+        from knightly.engine.broker import Pool
+
+        e4, e4e5, e4c5 = self.key("e2e4"), self.key("e2e4", "e7e5"), self.key("e2e4", "c7c5")
+        table = {
+            e4: _ev(("e7e5", score_for(48)), ("c7c5", score_for(48.5)), ("d7d6", score_for(51))),
+            e4e5: _ev(("g1f3", score_for(52)), ("b1c3", score_for(51.5)), ("f1c4", score_for(46))),  # gap 6: a card
+            e4c5: _ev(("g1f3", score_for(52)), ("d2d4", score_for(51.6)), ("c2c3", score_for(48.5))),  # gap 3.5: stop
+        }
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        cache = SqliteCache(Path(tmp.name) / "c.sqlite")
+        self.addCleanup(cache.close)
+        cfg = Config()
+        proc = ScriptedStockfish(table)
+        pool = Pool(cfg)
+        pool.inject(proc)
+        card = self.card(("e2e4",))
+        follow.follow_puzzle(chess.Board(), card, Analyser(cfg, cache, pool=pool), cfg, solver=chess.WHITE, seen=set())
+        self.assertTrue(any(m is not None for _, m in proc.calls))  # the probe ran (not only full searches)
+        checked = 0
+
+        def check(node, board):
+            nonlocal checked
+            after = board.copy()
+            after.push(chess.Move.from_uci(node.move))
+            if after.turn == chess.WHITE and node.children:  # the card asks the solver to answer here
+                checked += 1
+                legal = {m.uci() for m in after.legal_moves}
+                self.assertEqual({c.move for c in node.children}, legal, after.fen())
+            for c in node.children:
+                check(c, after)
+
+        for alt in card.alternatives:
+            check(alt, chess.Board())
+        self.assertGreater(checked, 0)  # not vacuous: the decision after e7e5 was checked
 
     def test_a_transposition_is_written_once(self):
         a = self.key("e2e4", "e7e5", "d2d4")

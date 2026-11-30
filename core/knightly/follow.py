@@ -157,7 +157,8 @@ def _expand(board: chess.Board, ch: Choice, ctx: _Ctx, before_fen: str = "") -> 
     if key in ctx.seen:
         ch.comment = _join(ch.comment, "Transposes to a line above.")
         return
-    if len(board.move_stack) - ctx.start >= SAFETY_PLIES:
+    limit = ctx.cfg.annotate.tree_max_plies or SAFETY_PLIES
+    if len(board.move_stack) - ctx.start >= limit:
         return
     tr = ctx.tracker
     if tr:
