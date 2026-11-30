@@ -27,6 +27,7 @@ from .. import notes as notes_mod
 from .. import similar, stats, statsview
 from ..cache import fen_key
 from ..config import Config
+from ..explain import card_texts
 from ..follow import Decision, follow_puzzle, trimmed
 from ..model import CardSpec, Game, NoteSpec
 from ..progress import Tracker
@@ -37,6 +38,13 @@ from .annotate import Annotator, Unit
 from .budget import Budget, Stop
 from .candidates import Ledger
 from .report import Reporter
+
+
+def _explain(root: chess.Board, card: CardSpec) -> None:
+    """Write each move's `[%why]` text on the card (see explain.card_texts)."""
+    texts = card_texts(root, card)
+    for c in [card.played, *card.alternatives]:
+        c.why = texts.get(c.move, "")
 
 
 def _from_a_tree(p: Puzzle) -> bool:
@@ -174,6 +182,10 @@ class Builder:
         self._release(key)
         if second is not None and fen_key(after.fen()) in self.ledger.claimed:
             second = None  # that position is a card already
+        # The explanations (see explain.py) need the trees below the moves, so they come before trimming.
+        _explain(chess.Board(fen), card)
+        if second is not None:
+            _explain(after.copy(stack=False), second)
         # A card is a move and the reply to it: what the trees hold below is the notes of its own.
         card.alternatives = [trimmed(c, 1) for c in card.alternatives]
         if second is not None:

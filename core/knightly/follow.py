@@ -276,5 +276,7 @@ def trimmed(ch: Choice, levels: int = 1) -> Choice:
         score=ch.score,
         comment=comment,
         tag=ch.tag,
+        why=ch.why,
+        pv=ch.pv,
         children=[trimmed(c, levels - 1) for c in ch.children] if levels > 0 else [],
     )
