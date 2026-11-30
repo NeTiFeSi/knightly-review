@@ -6,7 +6,7 @@ description: Run Knightly Review card UI tests in real Anki desktop and/or AnkiD
 # Test the card UI in real Anki
 
 The runner is `card/e2e/run.mjs` (`npm run e2e --` from `card/`). It drives:
-- **desktop**: an isolated Anki through AnkiConnect (port **8766**) and Chrome DevTools (9222);
+- **desktop**: an Anki on a test profile made for each run, through AnkiConnect (port **8766**) and Chrome DevTools (9222);
 - **android**: the AnkiDroid test app `com.ichi2.anki.a` on a phone, through adb over Wi-Fi and WebView DevTools (forwarded to 9223).
 
 Scenarios are listed by `node e2e/run.mjs list`. Each one checks the card the way a person would use it: solving on the board, failing, hints, flip, auto-grade and ⚙ settings.
@@ -14,7 +14,8 @@ Scenarios are listed by `node e2e/run.mjs list`. Each one checks the card the wa
 ## Safety rules (never break these)
 
 - **Never test in the user's own Anki or AnkiDroid.** Use only:
-  - the base folder `~/.local/share/Anki2-knightly-test` (profile `Knightly Test`, AnkiConnect 8766);
+  - for e2e runs, the base folder `~/.local/share/Anki2-knightly-e2e` (profile `Knightly Test`, AnkiConnect 8766), which the runner makes and removes;
+  - for manual tests with real data (real extraction runs), the base folder `~/.local/share/Anki2-knightly-test`;
   - the phone app `com.ichi2.anki.a`.
 
   The tools refuse anything else; don't work around them.
@@ -24,9 +25,11 @@ Scenarios are listed by `node e2e/run.mjs list`. Each one checks the card the wa
 - **Other worktrees may be testing too.** The test Anki and the test phone each have a lease for one worktree at a
   time. Every runner command takes or renews it, and refuses with "… is in use by <worktree>" while another
   worktree holds it. Then wait, or tell the user; never delete the lease file or start another Anki. Check with
-  `node e2e/run.mjs locks`. The `rsync` into the test base also touches the test Anki: run
-  `node e2e/run.mjs status --target desktop` first, so you hold the lease. When done, `stop` gives the desktop
-  back, and `node e2e/run.mjs release --target android` gives the phone back.
+  `node e2e/run.mjs locks`. A desktop `test` run gives its lease back at the end; after `setup`, `stop` or `clean`
+  gives it back, and `node e2e/run.mjs release --target android` gives the phone back.
+- **A kept test profile is the user's call.** A run with a failure keeps `~/.local/share/Anki2-knightly-e2e`, and the
+  next `test`/`setup` stops (exit 3) while it exists. Tell the user what failed and ask before removing it (`clean`, or
+  `--remove-existing`); never remove it on your own, even when you caused the failure.
 - `auto-grade` answers **Again**, so the sample cards stay in learning and the deck never runs out. Don't change that to real grades.
 
 ## Steps
@@ -34,11 +37,19 @@ Scenarios are listed by `node e2e/run.mjs list`. Each one checks the card the wa
 All commands run from `card/`.
 
 1. **Build:** `npm run build`. Also run `npm test` and `npm run typecheck` if you changed code.
-2. **Desktop:**
-   - If you changed `addon/` or `core/`: the test base has a **copy** of the add-on, not a symlink (a symlink would share `meta.json` and `user_files/` with the user's own Anki). Refresh it with `python3 build.py --dev` and the `rsync` line in `addon/README.md` (it keeps the test config), then restart the test Anki.
-   - `node e2e/run.mjs start` (add `--close-user-anki` if allowed and needed);
-   - `node e2e/run.mjs deploy --target desktop` pushes `dist/` into the test profile and keeps its `KR_CONFIG`;
-   - `node e2e/run.mjs --target desktop`.
+2. **Desktop:** `node e2e/run.mjs --target desktop` (add `--close-user-anki` if allowed and needed). One command does the
+   whole run, always from nothing:
+   - takes the lease; stops with an alert (exit 3) if a test profile is left from an earlier run (see the safety rules);
+   - builds the card, the sample `.apkg` and the add-on `.ankiaddon`;
+   - makes a new test profile (`e2e/helper/make_profile.py`, with Anki's own code): AnkiConnect downloaded from AnkiWeb
+     by its code and set to port 8766, the add-on installed from its file with the first-run dialog done and no
+     accounts (so it fetches no games and runs no engine);
+   - starts Anki on it, imports the sample deck, deploys the card build, runs the scenarios;
+   - closes Anki and gives the lease back. A clean run (every scenario PASS, no Python traceback in
+     `e2e/out/anki-desktop.log`) removes the profile; otherwise it is kept and the run says why.
+
+   For manual work on the test Anki (e.g. `screenshots.mjs --anki`): `setup` makes the profile and leaves Anki running;
+   `stop`/`start` close and reopen it; `clean` closes it and removes the profile.
 3. **Android:**
    - `node e2e/run.mjs status --target android --device <phone-ip>:5555`. The phone usually listens on the **fixed port 5555** (`adb tcpip 5555`), which lasts until the phone restarts.
    - If it says no phone is connected (the phone restarted, so port 5555 is gone): ask the user to turn on Wireless debugging and send the **IP & port** from that screen (pairing is kept). Then run `adb connect <ip:port>` and `adb -s <ip:port> tcpip 5555`, and use `<ip>:5555` again.
