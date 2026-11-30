@@ -16,13 +16,13 @@ from collections.abc import Callable
 
 import chess
 
-from knightly.cache import fen_key
-from knightly.engine.stopping import TREE_VERSION
-from knightly.material import evaluate, material
-from knightly.model import CardSpec, Choice, Eval
-from knightly.select import ACCEPTED
-from knightly.pillars import Profile, is_tactical, profile
-from knightly.why import Measure, measure, move_text, tactic_text
+from .cache import fen_key
+from .engine.stopping import TREE_VERSION
+from .material import evaluate, material
+from .model import CardSpec, Choice, Eval
+from .select import ACCEPTED
+from .pillars import Profile, is_tactical, profile
+from .why import Measure, measure, move_text, tactic_text
 
 __all__ = ["MIN_PLIES", "card_texts"]
 

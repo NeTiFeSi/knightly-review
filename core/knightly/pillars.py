@@ -19,7 +19,7 @@ from __future__ import annotations
 
 import chess
 
-from knightly import material
+from . import material
 
 __all__ = ["CRITERIA", "MINOR", "VERSION", "Profile", "is_tactical", "profile"]
 

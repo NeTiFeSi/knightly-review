@@ -20,7 +20,7 @@ from dataclasses import dataclass
 
 import chess
 
-from knightly.pillars import CRITERIA, Profile, profile
+from .pillars import CRITERIA, Profile, profile
 
 __all__ = ["Measure", "chooser_profile", "measure", "move_text", "tactic_text"]
 
