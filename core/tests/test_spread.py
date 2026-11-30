@@ -1,7 +1,6 @@
 import unittest
 
 import chess
-
 from helpers import game_from
 from knightly import spread
 from knightly.cache import fen_key

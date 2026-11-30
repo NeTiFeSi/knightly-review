@@ -98,7 +98,9 @@ class TablesTest(unittest.TestCase):
         # 1...c5 in the same position: until it is annotated, that position lacks a line for c5. The newest game is
         # complete all the same (each of its positions has its own move), so its candidate is ranked now.
         self.sup.run_stage("annotate")
-        older = recent(id="old00001", url="https://lichess.org/old00001", end_ts=int(time.time()) - 7200, moves=SICILIAN[:6])
+        older = recent(
+            id="old00001", url="https://lichess.org/old00001", end_ts=int(time.time()) - 7200, moves=SICILIAN[:6]
+        )
         self.c.put_games([older], "knightlyme")
         self.assertTrue(self.sup.run_stage("select").progressed)
         self.assertEqual(len(self.c.candidates()), 1)
