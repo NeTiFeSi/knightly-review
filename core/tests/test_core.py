@@ -808,6 +808,24 @@ class FollowTest(unittest.TestCase):
         _, an = self.tree(table)
         self.assertEqual(an.searched, [e4])  # `decided` True needs every move
 
+    def test_a_drawish_position_ends_the_line_on_either_side(self):
+        e4, e4e5 = self.key("e2e4"), self.key("e2e4", "e7e5")
+        drawn = lambda w, l: S(0, w, 1000 - w - l, l)
+        table = {  # the defender's position draws 94 % of the games: its replies are not followed
+            e4: _ev(("e7e5", drawn(30, 30)), ("c7c5", drawn(25, 35)), ("d7d6", drawn(20, 40))),
+        }
+        card, an = self.tree(table)
+        node = card.alternatives[0]
+        self.assertEqual((node.children, node.comment), ([], "A draw with best play."))
+        table = {  # the solver's position: a gap of 6 would make it a decision, but it draws 90 % of the games
+            e4: _ev(("e7e5", score_for(48)), ("c7c5", score_for(55))),
+            e4e5: _ev(("g1f3", drawn(70, 30)), ("f1c4", drawn(10, 90))),
+        }
+        card, an = self.tree(table)
+        e5 = card.alternatives[0].children[0]
+        self.assertEqual((e5.move, e5.children, e5.comment), ("e7e5", [], "A draw with best play."))
+        self.assertNotIn(e4e5, an.searched)  # no card there: the full search never runs
+
     def test_decided_games_end_with_a_comment(self):
         e4 = self.key("e2e4")
         table = {e4: _ev(("e7e5", score_for(20)), ("c7c5", score_for(24)))}  # Black wins most games after either move

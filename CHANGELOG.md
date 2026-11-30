@@ -63,6 +63,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Solution trees stop at drawish positions.** A line of a puzzle's solution tree ends where the best move draws
+  90 % of the games or more (Stockfish's WDL): it gets no note of its own and its replies are not followed. Such
+  positions have many moves that keep the draw, and following all of the opponent's made a single mistake grow
+  into hundreds of notes. The puzzle itself is still made.
 - **Faster solution trees.** A tree position gets the full search (every legal move) only where the solver's line
   goes on, which becomes a card, or where the side to move may win whatever it plays. Every other position gets a
   probe: the good moves and the first other one, a few lines at a time, stopped once the answers hold from depth 10,
