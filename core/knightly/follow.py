@@ -13,7 +13,9 @@ probe (`analyser.probe`: the good moves and the first other one) answers the rul
   move is at least `GAP` (5 %); a smaller gap ends the line. In a mate puzzle the line ends when another,
   slower mate is also available, or when the solver is being mated.
 - A line also ends at: game over; a draw by repetition, the fifty-move rule or lack of material; a
-  decided game (no move can change the result, see `select.decided`); in a puzzle that is not a mate, a
+  decided game (no move can change the result, see `select.decided`); a drawish position (its best line
+  draws `DRAWISH`, 90 %, of the games or more: the moves that keep the draw are many and alike, and the
+  defender's good replies are what made trees explode); in a puzzle that is not a mate, a
   position where Stockfish sees a forced mate; a position already written in this note (it is a leaf
   that says it transposes; the card jumps to the position's continuation); `SAFETY_PLIES` plies.
 - At the solver's positions every legal move is written (the good ones followed, the others as one-ply
@@ -38,6 +40,7 @@ from .select import ACCEPTED, Graded, _choices, _graded, decided, decided_text, 
 FOLLOW_GOOD = 1.0  # a move this close to the best (win-rate points) is followed; fixed on purpose
 GAP = 5.0  # the solver's line goes on when the best move outside the good ones loses at least this much
 SAFETY_PLIES = 80  # a line never goes on longer than this (it would take a pathological position)
+DRAWISH = 0.9  # a position whose best line draws this share of the games (WDL) or more ends the line
 DYNAMIC = True  # probe first, full search only where needed (`_look`); False: a full search everywhere
 
 
@@ -99,6 +102,12 @@ def _good_set(graded: list[Graded]) -> tuple[list[Graded], str]:
     return [g for g in graded if g.loss <= FOLLOW_GOOD], "plain"
 
 
+def _drawish(line: Line) -> bool:
+    """Whether `line` (a position's best) draws at least `DRAWISH` of the games (WDL): the line ends there."""
+    w, d, l = line.score.wdl or (0, 0, 0)
+    return line.score.mate is None and w + d + l > 0 and d >= DRAWISH * (w + d + l)
+
+
 def _wins_most(board: chess.Board, line: Line) -> bool:
     """Whether the side to move wins more than half of the games after `line` (WDL)."""
     w, d, l = line.score.wdl or (0, 1, 0)
@@ -126,7 +135,7 @@ def _look(board: chess.Board, ctx: _Ctx, solver_to_move: bool) -> tuple[list[Gra
         return grade_position(board, ctx.an, ctx.cfg)
     by_move = {l.moves[0]: l for l in ev.lines if l.moves}
     graded = _graded(board, by_move, ctx.cfg, ctx.an)
-    if not solver_to_move or best.score.mate is not None or decided(board, by_move) is not None:
+    if not solver_to_move or best.score.mate is not None or decided(board, by_move) is not None or _drawish(best):
         return graded, by_move
     good, _ = _good_set(graded)
     rest = [g for g in graded if g not in good]
@@ -172,6 +181,9 @@ def _expand(board: chess.Board, ch: Choice, ctx: _Ctx, before_fen: str = "") -> 
         verdict = decided(board, by_move)
         if verdict is not None:
             ch.comment = _join(ch.comment, decided_text(board, verdict))
+            return
+        if _drawish(next(iter(by_move.values()))):
+            ch.comment = _join(ch.comment, "A draw with best play.")
             return
     good, kind = _good_set(graded)
     if solver_to_move:

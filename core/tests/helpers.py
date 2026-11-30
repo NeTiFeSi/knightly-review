@@ -247,12 +247,12 @@ def game_from(moves: list[str], *, white: bool, **kw) -> Game:
 
 
 def score_for(white_pct: float) -> Score:
-    """A score whose expected score for White is `white_pct`."""
-    if white_pct >= 50:
-        w = round((white_pct - 50) * 20)
-        return S(0, w, 1000 - w, 0)
-    l = round((50 - white_pct) * 20)
-    return S(0, 0, 1000 - l, l)
+    """A score whose expected score for White is `white_pct`, with at most 40 % draws (a drawish score, 90 % draws
+    or more, ends a solution tree's line: follow.py)."""
+    e = round(white_pct * 10)
+    d = min(400, 2 * min(e, 1000 - e))
+    w = e - d // 2
+    return S(0, w, d, 1000 - w - d)
 
 
 def scores_with(losses: dict[int, float], n_moves: int) -> list[Score]:
