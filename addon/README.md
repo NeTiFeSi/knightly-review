@@ -30,7 +30,8 @@ python3 -m unittest discover -s tests  # needs Anki's `anki` package for the col
 
 ## Developing against a real Anki
 
-`knightly_review/meta.json` (the config) and `knightly_review/user_files/` live inside the add-on folder. If two Anki base folders symlink the same source folder, they share settings and data. So the test base gets a **copy**, refreshed after each change:
+`knightly_review/meta.json` (the config) and `knightly_review/user_files/` live inside the add-on folder. If two Anki base folders symlink the same source folder, they share settings and data. So the base folder for manual tests with real data (`~/.local/share/Anki2-knightly-test`) gets a **copy**, refreshed
+after each change:
 
 ```sh
 python3 build.py --dev
@@ -38,4 +39,6 @@ rsync -a --delete --exclude meta.json --exclude 'user_files/*' --exclude __pycac
   knightly_review/ ~/.local/share/Anki2-knightly-test/addons21/knightly_review/
 ```
 
-Then restart the test Anki (`node e2e/run.mjs stop` / `start` in `card/`).
+Then restart that Anki (`KR_ANKI_BASE=~/.local/share/Anki2-knightly-test node e2e/run.mjs stop` / `start` in `card/`).
+The e2e runs don't use this folder: each makes and removes a test profile of its own, with the add-on installed from
+`dist/knightly_review.ankiaddon` (see `card/e2e/README.md`).
