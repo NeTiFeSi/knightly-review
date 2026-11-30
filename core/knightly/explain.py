@@ -12,10 +12,14 @@ Nothing here is calibrated: `why.measure` ranks the criteria by their separation
 
 from __future__ import annotations
 
+from collections.abc import Callable
+
 import chess
 
+from knightly.cache import fen_key
+from knightly.engine.stopping import TREE_VERSION
 from knightly.material import evaluate, material
-from knightly.model import CardSpec, Choice
+from knightly.model import CardSpec, Choice, Eval
 from knightly.select import ACCEPTED
 from knightly.pillars import Profile, is_tactical, profile
 from knightly.why import Measure, measure, move_text, tactic_text
@@ -34,13 +38,38 @@ def _view(board: chess.Board, me: chess.Color, cache: dict[str, Profile]) -> Pro
     return cache[key]
 
 
-def _tree(board: chess.Board, choices: list[Choice], depth: int, out: list[tuple[chess.Board, int]]) -> None:
-    """Every position below `choices` (the boards after each move), with its ply from the root."""
-    for c in choices:
+PvOf = Callable[[chess.Board], tuple[str, ...]]
+
+
+def cached_best_pv(cache, board: chess.Board, sf_depth: int) -> tuple[str, ...]:
+    """The best line of `board` as the cache holds it, with no engine call: its full search (at `sf_depth`), else
+    the solution tree's probe. Empty when neither is cached."""
+    key = fen_key(board.fen())
+    full = cache.get_eval(key, min_effort=sf_depth)
+    if full and full.lines and full.lines[0].moves:
+        return tuple(full.lines[0].moves)
+    data = cache.get_tree_eval(key, TREE_VERSION)
+    if data and data.get("lines"):
+        probe = Eval.from_json(data)
+        if probe.lines and probe.lines[0].moves:
+            return tuple(probe.lines[0].moves)
+    return ()
+
+
+def _grow(board: chess.Board, depth: int, children: list[Choice], out: list[tuple[chess.Board, int]], pv_of: PvOf) -> None:
+    """Every position below `children`. A line that ends (no children) goes on along the best line the cache holds
+    for its last position, so the accepted side reaches the same depth as the rejected lines' principal variations."""
+    if not children:
+        b = board.copy(stack=False)
+        for i, uci in enumerate(pv_of(board), depth):
+            b.push_uci(uci)
+            out.append((b.copy(stack=False), i))
+        return
+    for c in children:
         b = board.copy(stack=False)
         b.push_uci(c.move)
         out.append((b, depth))
-        _tree(b, c.children, depth + 1, out)
+        _grow(b, depth + 1, c.children, out, pv_of)
 
 
 def _line(root: chess.Board, moves: tuple[str, ...]) -> list[tuple[chess.Board, int]]:
@@ -53,9 +82,12 @@ def _line(root: chess.Board, moves: tuple[str, ...]) -> list[tuple[chess.Board, 
     return out
 
 
-def card_texts(root: chess.Board, card: CardSpec) -> dict[str, str]:
+def card_texts(root: chess.Board, card: CardSpec, pv_of: PvOf = lambda board: ()) -> dict[str, str]:
     """The `[%why]` text of each move of `card` (its alternatives and its played move), by UCI. A move whose text
-    is empty keeps the card's plain comment. `root` is the position the card's moves are played from."""
+    is empty keeps the card's plain comment. `root` is the position the card's moves are played from.
+
+    `pv_of`: the cached best line of a position (see `cached_best_pv`), which carries an accepted line past its
+    last node. Without it an accepted tree stops where the search stopped it."""
     me = root.turn
     cache: dict[str, Profile] = {}
     alts = card.alternatives
@@ -67,7 +99,7 @@ def card_texts(root: chess.Board, card: CardSpec) -> dict[str, str]:
         b = root.copy(stack=False)
         b.push_uci(c.move)
         acc_pos.append((b, 1))
-        _tree(b, c.children, 2, acc_pos)
+        _grow(b, 2, c.children, acc_pos, pv_of)
     rej_pos: list[tuple[chess.Board, int]] = []
     for c in rejected:
         rej_pos.extend(_line(root, c.pv))  # the PV starts with the move itself
