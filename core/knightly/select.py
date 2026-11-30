@@ -216,7 +216,7 @@ def _choices(
     played_choice = None
     for g in sorted(graded, key=lambda g: g.loss):
         line = by_move[g.move]
-        ch = Choice(move=g.move, nag=g.nag, score=line.score)
+        ch = Choice(move=g.move, nag=g.nag, score=line.score, pv=tuple(line.moves))
         if g.move == played:
             played_choice = ch
         else:

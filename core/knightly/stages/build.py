@@ -27,6 +27,7 @@ from .. import notes as notes_mod
 from .. import similar, stats, statsview
 from ..cache import fen_key
 from ..config import Config
+from ..explain import cached_best_pv, card_texts
 from ..follow import Decision, follow_puzzle, trimmed
 from ..model import CardSpec, Game, NoteSpec
 from ..progress import Tracker
@@ -37,6 +38,13 @@ from .annotate import Annotator, Unit
 from .budget import Budget, Stop
 from .candidates import Ledger
 from .report import Reporter
+
+
+def _explain(root: chess.Board, card: CardSpec, pv_of) -> None:
+    """Write each move's `[%why]` text on the card (see explain.card_texts)."""
+    texts = card_texts(root, card, pv_of)
+    for c in [card.played, *card.alternatives]:
+        c.why = texts.get(c.move, "")
 
 
 def _from_a_tree(p: Puzzle) -> bool:
@@ -168,12 +176,22 @@ class Builder:
                 raise Stop()
         self._root_note(fen, game, card, second, after)
 
+    def _cached_pv(self, board: chess.Board) -> tuple[str, ...]:
+        """The best line of `board` from the cache only (no engine call), for the explanations. An analyser with no
+        cache has no line to give."""
+        cache = getattr(self.an, "cache", None)
+        return cached_best_pv(cache, board, self.cfg.annotate.sf_depth) if cache is not None else ()
+
     def _root_note(self, fen: str, game: Game, card: CardSpec, second: CardSpec | None, after: chess.Board) -> None:
         ply = card.ply
         key = notes_mod.puzzle_key(card.fen_key, ply)
         self._release(key)
         if second is not None and fen_key(after.fen()) in self.ledger.claimed:
             second = None  # that position is a card already
+        # The explanations (see explain.py) need the trees below the moves, so they come before trimming.
+        _explain(chess.Board(fen), card, self._cached_pv)
+        if second is not None:
+            _explain(after.copy(stack=False), second, self._cached_pv)
         # A card is a move and the reply to it: what the trees hold below is the notes of its own.
         card.alternatives = [trimmed(c, 1) for c in card.alternatives]
         if second is not None:
