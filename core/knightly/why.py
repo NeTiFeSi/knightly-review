@@ -49,8 +49,8 @@ KEEPS = {
 
 @dataclass
 class Measure:
-    """Per criterion: the mean in each group, and the standardised difference between them (`effect`, accepted
-    minus rejected). None when a group has too few positions to say."""
+    """Per criterion: the mean in each group, and the difference between them in units of the criterion's spread
+    (`effect`, accepted minus rejected). None when a group has too few positions, or when the criterion does not vary."""
 
     accepted: Profile
     rejected: Profile
@@ -71,8 +71,10 @@ def _sd(xs: list[float], mean: float) -> float:
 
 
 def measure(accepted: list[Profile], rejected: list[Profile]) -> Measure:
-    """How the two groups differ on each criterion. The effect is the difference of the means over the pooled
-    standard deviation (1 when both groups are flat, so a constant difference still counts)."""
+    """How the two groups differ on each criterion. The effect is the difference of the means over the standard
+    deviation of that criterion across both groups together, so every criterion is on its own spread. A criterion
+    with no spread (the same value everywhere) has no effect: it cannot tell the groups apart, and it is left out
+    of the ranking. Too few positions in a group also give no effect."""
     means_a: Profile = {}
     means_r: Profile = {}
     effect: Profile = {}
@@ -84,10 +86,9 @@ def measure(accepted: list[Profile], rejected: list[Profile]) -> Measure:
         if ma is None or mr is None or len(xa) < 2 or len(xr) < 2:
             effect[c] = None
             continue
-        pooled = math.sqrt(
-            ((len(xa) - 1) * _sd(xa, ma) ** 2 + (len(xr) - 1) * _sd(xr, mr) ** 2) / (len(xa) + len(xr) - 2)
-        )
-        effect[c] = (ma - mr) / (pooled or 1.0)
+        both = xa + xr
+        spread = _sd(both, _mean(both) or 0.0)
+        effect[c] = None if spread == 0 else (ma - mr) / spread
     return Measure(accepted=means_a, rejected=means_r, effect=effect)
 
 

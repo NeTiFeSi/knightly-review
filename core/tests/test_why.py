@@ -84,5 +84,24 @@ class ChooserProfileTest(unittest.TestCase):
                 self.assertEqual(q[c], -p[c])
 
 
+
+
+class SpreadTest(unittest.TestCase):
+    def test_the_ranking_does_not_depend_on_the_scale_of_a_criterion(self):
+        accepted = [P(activity=1.0 + i * 0.1, space=2.0 + i * 0.3) for i in range(4)]
+        rejected = [P(activity=-1.0 + i * 0.1, space=0.5 + i * 0.3) for i in range(4)]
+        a = measure(accepted, rejected)
+        scaled_a = [dict(p, space=p["space"] * 100) for p in accepted]
+        scaled_r = [dict(p, space=p["space"] * 100) for p in rejected]
+        b = measure(scaled_a, scaled_r)
+        self.assertAlmostEqual(a.effect["space"], b.effect["space"])
+        self.assertAlmostEqual(a.effect["activity"], b.effect["activity"])
+
+    def test_a_criterion_with_no_spread_is_left_out_of_the_ranking(self):
+        accepted = [P(pawns=0.0), P(pawns=0.0), P(pawns=0.0)]
+        rejected = [P(pawns=0.0), P(pawns=0.0), P(pawns=0.0)]
+        self.assertIsNone(measure(accepted, rejected).effect["pawns"])
+
+
 if __name__ == "__main__":
     unittest.main()
