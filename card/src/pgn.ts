@@ -36,6 +36,8 @@ export interface KNode {
   shapes: CommentShape[];
   /** `[%hint text]` on a tagged move: optional text hint for its puzzle. */
   hint?: string;
+  /** `[%why text]`: why this move was accepted or not, from the position's criteria (see core/knightly/explain.py). */
+  why?: string;
   /** `[%kr N]` tag on this move. */
   puzzleId?: number;
   /**
@@ -64,6 +66,7 @@ export interface PuzzleRef {
 
 const KR_TAG = /\[%kr\s+(\d+)\s*\]/;
 const HINT_TAG = /\[%hint\s+([^\]]*)\]/;
+const WHY_TAG = /\[%why\s+([^\]]*)\]/;
 
 export function positionOf(node: KNode): Position {
   return Chess.fromSetup(parseFen(node.fen).unwrap()).unwrap();
@@ -139,6 +142,7 @@ function build(src: PgnNode<PgnNodeData>, parent: KNode, pos: Position): void {
     const parsed = parseComment(raw);
     const tag = KR_TAG.exec(raw);
     const hint = HINT_TAG.exec(raw);
+    const why = WHY_TAG.exec(raw);
     const node: KNode = {
       id: parent.id + '.' + parent.children.length,
       fen: makeFen(p.toSetup()),
@@ -156,6 +160,7 @@ function build(src: PgnNode<PgnNodeData>, parent: KNode, pos: Position): void {
       shapes: parsed.shapes,
       puzzleId: tag ? parseInt(tag[1], 10) : undefined,
       hint: hint ? hint[1].trim() : undefined,
+      why: why ? why[1].trim() : undefined,
       parent,
       children: [],
     };
