@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 
 PACKAGE = Path(__file__).resolve().parent.parent / "knightly"
-ABSOLUTE = re.compile(r"^\s*(from knightly(\.|\s)|import knightly\b)", re.M)
+ABSOLUTE = re.compile(r"^\s*(from knightly(\.|\s)|import knightly\b)", re.MULTILINE)
 
 
 class RelativeImportsTest(unittest.TestCase):

@@ -4,8 +4,7 @@ import unittest
 
 import chess
 from knightly import material
-from knightly.pillars import CRITERIA, MINOR, is_tactical, profile
-from knightly.pillars import _king_safety_one, _pawns_one, _space_one
+from knightly.pillars import CRITERIA, MINOR, _king_safety_one, _pawns_one, _space_one, is_tactical, profile
 
 
 class ProfileTest(unittest.TestCase):

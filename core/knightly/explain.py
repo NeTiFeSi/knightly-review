@@ -20,8 +20,8 @@ from .cache import fen_key
 from .engine.stopping import TREE_VERSION
 from .material import evaluate, material
 from .model import CardSpec, Choice, Eval
-from .select import ACCEPTED
 from .pillars import Profile, is_tactical, profile
+from .select import ACCEPTED
 from .why import Measure, measure, move_text, tactic_text
 
 __all__ = ["MIN_PLIES", "card_texts"]
@@ -56,7 +56,9 @@ def cached_best_pv(cache, board: chess.Board, sf_depth: int) -> tuple[str, ...]:
     return ()
 
 
-def _grow(board: chess.Board, depth: int, children: list[Choice], out: list[tuple[chess.Board, int]], pv_of: PvOf) -> None:
+def _grow(
+    board: chess.Board, depth: int, children: list[Choice], out: list[tuple[chess.Board, int]], pv_of: PvOf
+) -> None:
     """Every position below `children`. A line that ends (no children) goes on along the best line the cache holds
     for its last position, so the accepted side reaches the same depth as the rejected lines' principal variations."""
     if not children:

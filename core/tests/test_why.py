@@ -34,19 +34,29 @@ class MeasureTest(unittest.TestCase):
 
 class MoveTextTest(unittest.TestCase):
     def setUp(self):
-        accepted = [P(activity=1.0, king_safety=0.0), P(activity=1.2, king_safety=0.1),
-                    P(activity=0.8, king_safety=-0.1)]
-        rejected = [P(activity=-1.0, king_safety=0.0), P(activity=-1.1, king_safety=0.1),
-                    P(activity=-0.9, king_safety=-0.1)]
+        accepted = [
+            P(activity=1.0, king_safety=0.0),
+            P(activity=1.2, king_safety=0.1),
+            P(activity=0.8, king_safety=-0.1),
+        ]
+        rejected = [
+            P(activity=-1.0, king_safety=0.0),
+            P(activity=-1.1, king_safety=0.1),
+            P(activity=-0.9, king_safety=-0.1),
+        ]
         self.m = measure(accepted, rejected)
 
     def test_a_move_on_the_rejected_side_says_what_it_loses(self):
         text = move_text(P(activity=-1.0), self.m)
-        self.assertEqual(text, "The position turns on activity. This move loses activity, which the accepted moves keep.")
+        self.assertEqual(
+            text, "The position turns on activity. This move loses activity, which the accepted moves keep."
+        )
 
     def test_a_move_on_the_accepted_side_says_what_it_keeps(self):
         text = move_text(P(activity=1.0), self.m)
-        self.assertEqual(text, "The position turns on activity. This move keeps its activity, as the accepted moves do.")
+        self.assertEqual(
+            text, "The position turns on activity. This move keeps its activity, as the accepted moves do."
+        )
 
     def test_the_best_move_is_named_where_it_is_stronger(self):
         text = move_text(P(activity=-1.0), self.m, best=P(activity=1.0))
@@ -75,6 +85,7 @@ class ChooserProfileTest(unittest.TestCase):
         after = chess.Board()
         after.push_san("e4")
         from knightly.pillars import profile
+
         p = profile(after)
         q = chooser_profile(after)
         for c in CRITERIA:
@@ -82,8 +93,6 @@ class ChooserProfileTest(unittest.TestCase):
                 self.assertIsNone(q[c])
             else:
                 self.assertEqual(q[c], -p[c])
-
-
 
 
 class SpreadTest(unittest.TestCase):

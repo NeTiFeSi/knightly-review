@@ -56,8 +56,12 @@ def _king_safety_one(board: chess.Board, color: chess.Color) -> float | None:
     pawns = board.pieces(chess.PAWN, color)
     step = 1 if color == chess.WHITE else -1
     kr, kf = chess.square_rank(king), chess.square_file(king)
-    front = [chess.square(f, kr + step * d) for d in (1, 2) for f in (kf - 1, kf, kf + 1)
-             if 0 <= kr + step * d <= 7 and 0 <= f <= 7]
+    front = [
+        chess.square(f, kr + step * d)
+        for d in (1, 2)
+        for f in (kf - 1, kf, kf + 1)
+        if 0 <= kr + step * d <= 7 and 0 <= f <= 7
+    ]
     for f in (kf - 1, kf, kf + 1):
         if 0 <= f <= 7 and any(sq in pawns for sq in front if chess.square_file(sq) == f):
             shield += 1
@@ -69,9 +73,7 @@ def _activity_one(board: chess.Board, color: chess.Color) -> float:
     pair. Each square counts once per piece that reaches it."""
     own = chess.SquareSet(board.occupied_co[color])
     mobility = 0
-    enemy_half = chess.SquareSet(
-        sum(chess.BB_RANKS[r] for r in range(8) if _rank_forward(color, r) >= 4)
-    )
+    enemy_half = chess.SquareSet(sum(chess.BB_RANKS[r] for r in range(8) if _rank_forward(color, r) >= 4))
     controlled = 0
     for pt in _PIECES:
         for sq in chess.SquareSet(board.pieces_mask(pt, color)):
@@ -85,9 +87,7 @@ def _activity_one(board: chess.Board, color: chess.Color) -> float:
 
 def _space_one(board: chess.Board, color: chess.Color) -> float:
     """Squares `color` attacks in the opponent's half: the video's count of space."""
-    enemy_half = chess.SquareSet(
-        sum(chess.BB_RANKS[r] for r in range(8) if _rank_forward(color, r) >= 4)
-    )
+    enemy_half = chess.SquareSet(sum(chess.BB_RANKS[r] for r in range(8) if _rank_forward(color, r) >= 4))
     controlled = set()
     for sq in chess.SquareSet(board.occupied_co[color]):
         if board.piece_type_at(sq) == chess.KING:
@@ -110,7 +110,7 @@ def _pawns_one(board: chess.Board, color: chess.Color) -> float:
             score -= 0.5
         if all(files[g] == 0 for g in (f - 1, f + 1) if 0 <= g <= 7):
             score -= 0.5
-        ahead = range(r + 1, 8) if color == chess.WHITE else range(0, r)
+        ahead = range(r + 1, 8) if color == chess.WHITE else range(r)
         blockers = [chess.square(g, a) for g in (f - 1, f, f + 1) if 0 <= g <= 7 for a in ahead]
         if not any(sq2 in enemy for sq2 in blockers):
             score += 0.5 + 0.1 * _rank_forward(color, r)

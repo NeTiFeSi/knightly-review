@@ -27,7 +27,7 @@ from .. import notes as notes_mod
 from .. import similar, stats, statsview
 from ..cache import fen_key
 from ..config import Config
-from ..explain import card_texts, cached_best_pv
+from ..explain import cached_best_pv, card_texts
 from ..follow import Decision, follow_puzzle, trimmed
 from ..model import CardSpec, Game, NoteSpec
 from ..progress import Tracker

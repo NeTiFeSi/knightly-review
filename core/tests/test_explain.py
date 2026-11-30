@@ -4,7 +4,7 @@ import unittest
 
 import chess
 from knightly.engine.stopping import TREE_VERSION
-from knightly.explain import MIN_PLIES, card_texts, cached_best_pv
+from knightly.explain import MIN_PLIES, cached_best_pv, card_texts
 from knightly.model import CardSpec, Choice, Eval, Line, Score
 from knightly.select import GOOD
 
@@ -19,7 +19,7 @@ def chain(moves: list[str]) -> Choice:
 
 
 def card(accepted_depth: int) -> CardSpec:
-    tree = ["e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "d2d3"][:accepted_depth - 1]
+    tree = ["e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "d2d3"][: accepted_depth - 1]
     accepted = Choice(move="e2e4", nag=GOOD, score=Score(cp=20))
     if tree:
         accepted.children = [chain(tree)]
@@ -70,6 +70,7 @@ class CachedPvTest(unittest.TestCase):
     def test_the_full_search_is_read_first_then_the_probe(self):
         board = chess.Board()
         from knightly.cache import fen_key
+
         full = Eval(depth=13, lines=[Line(Score(cp=0), ["e2e4", "e7e5"])])
         cache = FakeCache(full={fen_key(board.fen()): full}, tree={fen_key(board.fen()): probe_json(["d2d4"])})
         self.assertEqual(cached_best_pv(cache, board, 13), ("e2e4", "e7e5"))
@@ -77,6 +78,7 @@ class CachedPvTest(unittest.TestCase):
 
     def test_the_probe_is_used_when_no_full_search_is_cached(self):
         from knightly.cache import fen_key
+
         board = chess.Board()
         cache = FakeCache(tree={fen_key(board.fen()): probe_json(["d2d4", "d7d5"])})
         self.assertEqual(cached_best_pv(cache, board, 13), ("d2d4", "d7d5"))
@@ -93,7 +95,11 @@ class AcceptedLineTest(unittest.TestCase):
         continuation = ("e7e5", "g1f3", "b8c6", "f1c4", "g8f6")
 
         def pv_of(board):
-            return continuation if board.fen() == chess.Board("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1").fen() else ()
+            return (
+                continuation
+                if board.fen() == chess.Board("rnbqkbnr/pppppppp/8/8/4P3/8/PPPP1PPP/RNBQKBNR b KQkq - 0 1").fen()
+                else ()
+            )
 
         texts = card_texts(chess.Board(), card(accepted_depth=1), pv_of)
         self.assertTrue(texts["e2e4"].startswith("The position turns on "), texts["e2e4"])

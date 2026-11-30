@@ -94,8 +94,11 @@ def measure(accepted: list[Profile], rejected: list[Profile]) -> Measure:
 
 def _usable(m: Measure, p: Profile) -> list[str]:
     """The criteria this move, this group split and this profile can be compared on."""
-    return [c for c in CRITERIA if p.get(c) is not None and m.effect.get(c) and m.accepted[c] is not None
-            and m.rejected[c] is not None]
+    return [
+        c
+        for c in CRITERIA
+        if p.get(c) is not None and m.effect.get(c) and m.accepted[c] is not None and m.rejected[c] is not None
+    ]
 
 
 def _contribution(m: Measure, p: Profile, c: str) -> float:
