@@ -1,147 +1,113 @@
-"""The explanation of an alternative (issue #38): why the move was accepted or not, from the five criteria of
-`pillars.py`, measured on the engine's lines.
+"""The sentences of an explanation (issue #78): a move's line against one other line, in counts a player can check.
 
-Two groups of positions: the accepted ones (the solution trees' positions after the accepted moves) and the
-rejected ones (the principal variations of the rejected moves). `measure` says, per criterion, how far the two
-groups differ (a standardised difference, the effect), so the criteria that separate them are the ones the text
-names. Nothing is calibrated: the ranking by effect is the rule, and there are no thresholds.
+Every explanation compares two lines: a move that is not the best one against the best move, and the best move
+against the alternative (the move played, or the next best one). `explain.py` builds the two lines; this module
+turns what they lead to into fixed sentences, so the same numbers always give the same text.
 
-Every profile here is seen by the side that chose the move (positive favours it). `chooser_profile` turns the
-profile of the position after a move (the opponent to move) into that view.
-
-The text is made of fixed templates, one per criterion and direction, so it is the same for the same numbers.
-Tactical lines get the tactic sentence instead of the criteria (`tactic_text`).
+Material is named in pieces ("a knight down", "wins 2 pawns"), never in points. The other criteria are the counts
+of `pillars.py`: checks along the line, legal moves, weak pawns and squares in the opponent's half. A sentence
+names at most `MAX_DIFFS` of them, in that order (material first), and only those that differ.
 """
 
 from __future__ import annotations
 
-import math
 from dataclasses import dataclass
 
 import chess
 
-from .pillars import CRITERIA, Profile, profile
+from .pillars import PIECES, Counts
 
-__all__ = ["Measure", "chooser_profile", "measure", "move_text", "tactic_text"]
+__all__ = ["MAX_DIFFS", "LineFacts", "compare_text", "pieces_text", "tactic_text"]
 
-NAMES = {
-    "material": "material",
-    "king_safety": "king safety",
-    "activity": "activity",
-    "space": "space",
-    "pawns": "pawn structure",
-}
-LOSES = {
-    "material": "gives up material",
-    "king_safety": "exposes the king",
-    "activity": "loses activity",
-    "space": "gives up space",
-    "pawns": "weakens the pawn structure",
-}
-KEEPS = {
-    "material": "keeps the material",
-    "king_safety": "keeps the king safe",
-    "activity": "keeps its activity",
-    "space": "keeps its space",
-    "pawns": "keeps the pawn structure sound",
-}
+MAX_DIFFS = 2
+
+_NAMES = {chess.QUEEN: "queen", chess.ROOK: "rook", chess.BISHOP: "bishop", chess.KNIGHT: "knight", chess.PAWN: "pawn"}
 
 
-@dataclass
-class Measure:
-    """Per criterion: the mean in each group, and the difference between them in units of the criterion's spread
-    (`effect`, accepted minus rejected). None when a group has too few positions, or when the criterion does not vary."""
+@dataclass(frozen=True)
+class LineFacts:
+    """What a line leads to, from the side that chose its first move: the material balance by piece type (own minus
+    the opponent's, once the captures are over), its own counts there, the checks given and received along the
+    line, and the forced mate of the line (positive: it mates; negative: it is mated)."""
 
-    accepted: Profile
-    rejected: Profile
-    effect: Profile
-
-
-def chooser_profile(after: chess.Board) -> Profile:
-    """The profile of the position after a move, from the view of the side that made the move."""
-    return {k: (None if v is None else -v) for k, v in profile(after).items()}
+    balance: dict[int, int]
+    counts: Counts
+    checks_given: int
+    checks_received: int
+    mate: int | None = None
 
 
-def _mean(xs: list[float]) -> float | None:
-    return sum(xs) / len(xs) if xs else None
+def _plural(n: int, word: str) -> str:
+    return f"{n} {word}{'' if n == 1 else 's'}"
 
 
-def _sd(xs: list[float], mean: float) -> float:
-    return math.sqrt(sum((x - mean) ** 2 for x in xs) / (len(xs) - 1)) if len(xs) > 1 else 0.0
+def _piece(n: int, piece_type: int) -> str:
+    name = _NAMES[piece_type]
+    return f"a {name}" if n == 1 else f"{n} {name}s"
 
 
-def measure(accepted: list[Profile], rejected: list[Profile]) -> Measure:
-    """How the two groups differ on each criterion. The effect is the difference of the means over the standard
-    deviation of that criterion across both groups together, so every criterion is on its own spread. A criterion
-    with no spread (the same value everywhere) has no effect: it cannot tell the groups apart, and it is left out
-    of the ranking. Too few positions in a group also give no effect."""
-    means_a: Profile = {}
-    means_r: Profile = {}
-    effect: Profile = {}
-    for c in CRITERIA:
-        xa = [p[c] for p in accepted if p.get(c) is not None]
-        xr = [p[c] for p in rejected if p.get(c) is not None]
-        ma, mr = _mean(xa), _mean(xr)
-        means_a[c], means_r[c] = ma, mr
-        if ma is None or mr is None or len(xa) < 2 or len(xr) < 2:
-            effect[c] = None
-            continue
-        both = xa + xr
-        spread = _sd(both, _mean(both) or 0.0)
-        effect[c] = None if spread == 0 else (ma - mr) / spread
-    return Measure(accepted=means_a, rejected=means_r, effect=effect)
+def _and(items: list[str]) -> str:
+    return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
 
-def _usable(m: Measure, p: Profile) -> list[str]:
-    """The criteria this move, this group split and this profile can be compared on."""
-    return [
-        c
-        for c in CRITERIA
-        if p.get(c) is not None and m.effect.get(c) and m.accepted[c] is not None and m.rejected[c] is not None
-    ]
+def pieces_text(by_type: dict[int, int]) -> str:
+    """Some pieces, most valuable first: {knight: 1, pawn: 2} → "a knight and 2 pawns". Empty for none."""
+    items = [_piece(by_type[pt], pt) for pt in PIECES if by_type.get(pt, 0) > 0]
+    return _and(items) if items else ""
 
 
-def _contribution(m: Measure, p: Profile, c: str) -> float:
-    """Positive when the move sits on the accepted side of the midpoint between the two groups, negative on the
-    rejected side, for criterion `c`."""
-    mid = (m.accepted[c] + m.rejected[c]) / 2
-    direction = 1 if m.accepted[c] > m.rejected[c] else -1
-    return (p[c] - mid) * direction
-
-
-def move_text(p: Profile, m: Measure, best: Profile | None = None) -> str:
-    """The explanation of one move with profile `p`. `best`: the profile of the engine's best move, when this is
-    another move. The position sentence names the criterion that separates the groups most; the move sentence
-    names the criterion where the move is on the rejected side (or, if none, where it is on the accepted side);
-    the best-move sentence names the criterion where the best move is stronger than this one."""
-    usable = _usable(m, p)
-    if not usable:
+def tactic_text(san: str, won: dict[int, int], lost: dict[int, int], mate: int | None = None) -> str:
+    """The sentence of a tactical line. `won`/`lost`: the pieces the mover takes and gives up once the captures are
+    over (counted from before its move). `mate`: the line's forced mate from the mover's side."""
+    if mate is not None:
+        if mate > 0:
+            return f"A tactic decides it: {san} mates in {mate}."
+        return f"A tactic decides it: after {san} you are mated in {-mate}."
+    parts = []
+    if lost_text := pieces_text(lost):
+        parts.append(f"loses {lost_text}")
+    if won_text := pieces_text(won):
+        parts.append(f"wins {won_text}")
+    if not parts:
         return ""
-    top = max(usable, key=lambda c: abs(m.effect[c]))  # type: ignore[arg-type]
-    parts = [f"The position turns on {NAMES[top]}."]
-    contrib = {c: _contribution(m, p, c) for c in usable}
-    lost = [c for c in usable if contrib[c] < 0]
-    if lost:
-        worst = min(lost, key=lambda c: contrib[c])
-        parts.append(f"This move {LOSES[worst]}, which the accepted moves keep.")
-    else:
-        kept = max(usable, key=lambda c: contrib[c])
-        parts.append(f"This move {KEEPS[kept]}, as the accepted moves do.")
-    if best is not None:
-        behind = [c for c in usable if best.get(c) is not None and _contribution(m, best, c) > contrib[c]]
-        if behind:
-            c = max(behind, key=lambda c: _contribution(m, best, c) - contrib[c])
-            parts.append(f"The best move is stronger on {NAMES[c]}.")
-    return " ".join(parts)
+    return f"A tactic decides it: after the exchanges {san} {' and '.join(parts)}."
 
 
-def tactic_text(gain: int, mate_in: int | None = None) -> str:
-    """The sentence for a tactical line (see `pillars.is_tactical`), from the chooser's view. `gain`: the material
-    the chooser wins (positive) or loses (negative) after the exchanges, against the static material. `mate_in`:
-    the number of moves to the mate in the line, when it ends in one (then `gain` is not used)."""
-    if mate_in is not None:
-        return f"A tactic decides it: mate in {mate_in}."
-    if gain == 0:
+def _material(subject: str, a: LineFacts, b: LineFacts) -> str:
+    diff = {pt: a.balance.get(pt, 0) - b.balance.get(pt, 0) for pt in PIECES}
+    down = pieces_text({pt: -d for pt, d in diff.items() if d < 0})
+    up = pieces_text({pt: d for pt, d in diff.items() if d > 0})
+    parts = [f"{down} down"] * bool(down) + [f"{up} up"] * bool(up)
+    return f"{subject} ends {' and '.join(parts)}" if parts else ""
+
+
+def compare_text(subject: str, other: str, a: LineFacts, b: LineFacts) -> str:
+    """The sentence comparing the line of `subject` (facts `a`) with the line of `other` (facts `b`), both SAN and
+    both from the same side. Empty when none of the counts differ."""
+    diffs: list[str] = []
+    if b.mate is not None and b.mate > 0 and not (a.mate is not None and a.mate > 0):
+        diffs.append(f"{other} mates in {b.mate}")
+    if m := _material(subject, a, b):
+        diffs.append(m)
+    if a.checks_received != b.checks_received:
+        diffs.append(
+            f"you face {_plural(a.checks_received, 'check')} after {subject}, {b.checks_received} after {other}"
+        )
+    elif a.checks_given != b.checks_given:
+        diffs.append(f"you give {_plural(a.checks_given, 'check')} after {subject}, {b.checks_given} after {other}")
+    if a.counts.mobility != b.counts.mobility:
+        diffs.append(
+            f"you have {_plural(a.counts.mobility, 'legal move')} after {subject}, {b.counts.mobility} after {other}"
+        )
+    if a.counts.weak_pawns != b.counts.weak_pawns:
+        diffs.append(
+            f"you have {_plural(a.counts.weak_pawns, 'weak pawn')} after {subject}, {b.counts.weak_pawns} after {other}"
+        )
+    if a.counts.space != b.counts.space:
+        diffs.append(
+            f"you control {_plural(a.counts.space, 'square')} in the opponent's half after {subject}, "
+            f"{b.counts.space} after {other}"
+        )
+    if not diffs:
         return ""
-    verb = "wins" if gain > 0 else "loses"
-    return f"A tactic decides it: after the exchanges it {verb} {abs(gain)} points of material."
+    return f"Compared with {other}: " + "; ".join(diffs[:MAX_DIFFS]) + "."

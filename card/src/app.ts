@@ -915,6 +915,9 @@ export class App {
         el.classList.add('kr-good');
         const how = run.hintsUsed ? '✓ Solved with ' + hintCount(run.hintsUsed) + ' — ' : '✓ Solved — ';
         line('kr-status-main', how, this.moveBadge(run.played[0]));
+        // The explanation of an accepted move too (a tagged move keeps it hidden on the front).
+        const first = run.played[0];
+        if (first.puzzleId === undefined && first.why) line('kr-status-sub', first.why);
         const last = run.line[run.line.length - 1];
         if (run.draw) line('kr-status-sub', run.draw);
         else if (last && last.comment) line('kr-status-comment', last.comment);
@@ -932,9 +935,10 @@ export class App {
         if (miss) line('kr-status-main', '✗ ' + f.node!.san + ' ' + this.mateMissText(miss) + again);
         else line('kr-status-main', '✗ ', this.moveBadge(f.node!), again);
         if (f.node!.comment) line('kr-status-comment', f.node!.comment);
-        // The explanation of the move (`[%why]`) replaces the generic note; a tagged move keeps it hidden.
+        // The explanation of the move (`[%why]`) replaces the generic note, and tells what a missed mate costs;
+        // a tagged move keeps it hidden.
         const why = f.node!.puzzleId === undefined ? f.node!.why : undefined;
-        if (!miss && why) line('kr-status-sub', why);
+        if (why) line('kr-status-sub', why);
         else if (!miss && f.at === run.start && !nagInfo(f.node!.nags)) line('kr-status-sub', NEUTRAL_NOTE);
       }
       this.acceptedLine(line, f.at, f.at === run.start);
@@ -963,6 +967,7 @@ export class App {
         else line('kr-status-sub', 'Then missed ' + (r.failSan || 'the continuation') + (at && at.san ? ' after ' + at.san : '') + '.');
       }
       if (r.draw) line('kr-status-sub', r.draw);
+      if (r.status === 'solved' && mine && mine.node && mine.node.why) line('kr-status-sub', mine.node.why);
       if (r.status === 'failed' && r.reason === 'rejected' && !r.played.length && mine && mine.node) {
         if (mine.node.why) line('kr-status-sub', mine.node.why);
         else if (!nagInfo(mine.node.nags)) line('kr-status-sub', NEUTRAL_NOTE);

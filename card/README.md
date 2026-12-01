@@ -88,9 +88,16 @@ that simulates AnkiMobile and AnkiWeb. Use the browser's device mode to check ph
 
 - **Hints:** `[%hint text]` on the tagged move is shown as the first hint. The next hint circles the
   piece(s) to move. Hints are counted, and the back reports how many were used.
-- **Why:** `[%why text]` on an alternative (any move the user can choose) is shown when that move is rejected,
-  in place of the generic "Not a bad move" note. It is written by `core/knightly/explain.py` from five criteria
-  (material, king safety, activity, space, pawn structure), adapted from GothamChess's method (Levy Rozman,
+- **Why:** `[%why text]` on an alternative (any move the user can choose) is shown under the result, whether the
+  move is accepted or rejected (in place of the generic "Not a bad move" note, and under "misses the forced mate").
+  A card about a forced mate (some move mates, the move played walks into one, or every move is mated) gets plain
+  sentences about the mate from `core/knightly/mates.py`: the fastest mate or a slower one, or, for a move that
+  lets the mate slip, what is left by the engine's WDL after it (crushing, better, drawish, level, worse, lost,
+  mated, or a draw on the board). Other cards' texts are written by `core/knightly/explain.py`, which compares two
+  lines: a move that is not the best one with the best move, and the best move with the move played (or the next
+  best one). A tactic is told by the pieces that change hands ("after the exchanges Bh6 loses a bishop"); other
+  lines by counts a player can check: material in pieces, checks along the line, legal moves, weak pawns and
+  squares controlled in the opponent's half. The criteria are adapted from GothamChess's method (Levy Rozman,
   "How To Evaluate ANY Chess Position", 2021-03-02, https://www.youtube.com/watch?v=3su1RGtmfcw); the
   implementation is our own adaptation. It is not shown on the tagged move of a puzzle, on the front.
 
