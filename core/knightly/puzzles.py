@@ -23,8 +23,9 @@ KEY_PREFIX = "puzzle:"
 INDEX = "puzzle-index"
 # Raised when a change to the analysis rules can make notes already written wrong: the next update rebuilds them
 # (stages/manage.py, the repair). 1: a game is decided only when every move is a likely win or loss. 2: the solution
-# trees of #81 (follow.py), and every move on a card ends with the opponent's replies.
-RULES = 2
+# trees of #81 (follow.py), and every move on a card ends with the opponent's replies. 3: the nearest target of a
+# convergence (#81), and every move of every card explained (`[%why]`, #38/#78).
+RULES = 3
 
 
 def puzzle_id(fen: str, ply: int) -> str:
