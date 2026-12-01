@@ -248,24 +248,25 @@ class ConvergeTest(unittest.TestCase):
             return follow._converge(chess.Board(), _Look(graded, by_move), tolerance)
 
     def test_f1_a_forbidden_position_is_never_a_target(self):
-        r = self.region((0, "a1 b1 X1 Y1 Z1"), (2, "a2 b2 X1 Y1 Z1"), (13, "c Z1"))
+        r = self.region((0, "a1 b1 X1 Y1 Z1"), (2, "a2 b2 X1 Y1 Z1"), (13, "c X1"))
         self.assertEqual((r.lines, r.target), (["m0", "m1"], {"m0": "Y1", "m1": "Y1"}))
         self.assertEqual(r.limit, {"Y1": 4})
 
-    def test_f2_the_deepest_shared_position(self):
+    def test_f2_the_nearest_shared_position(self):
         r = self.region((0, "a1 b1 X1 Y1 Z1"), (2, "a2 b2 X1 Y1 Z1"))
-        self.assertEqual(r.target, {"m0": "Z1", "m1": "Z1"})
+        self.assertEqual((r.target, r.limit), ({"m0": "X1", "m1": "X1"}, {"X1": 3}))
+        r = self.region((0, "a1 X1 b1 Y1"), (2, "a2 b2 X1 Y1"))  # met at different plies: the deepest of them
+        self.assertEqual((r.target, r.limit), ({"m0": "X1", "m1": "X1"}, {"X1": 3}))
 
     def test_f3_f4_a_later_line_targets_what_it_shares_with_every_earlier_one(self):
-        r = self.region((0, "a1 b1 X1 Y1 Z1"), (2, "a2 b2 X1 Y1 Z1"), (2.5, "a3 X1 q"), (2.8, "a4 Y1"), (2.9, "a5 X1"))
+        lines = [(0, "a1 b1 X1 Y1 Z1"), (2, "a2 b2 X1 Y1 Z1"), (2.5, "a3 Y1 Z1"), (2.8, "a4 X1"), (2.9, "a5 Z1")]
+        r = self.region(*lines)
         self.assertEqual(r.lines, ["m0", "m1", "m2", "m4"])  # m3 shares no position with line 3
-        self.assertEqual(r.target, {"m0": "Z1", "m1": "Z1", "m2": "X1", "m4": "X1"})
-        r = self.region((0, "a1 b1 X1 Y1 Z1"), (2, "a2 b2 X1 Y1 Z1"), (2.5, "a3 X1 Z1"))
-        self.assertEqual(r.target["m2"], "Z1")
+        self.assertEqual(r.target, {"m0": "X1", "m1": "X1", "m2": "Y1", "m4": "Z1"})
 
     def test_f5_refused_lines_neither_take_part_nor_forbid(self):
-        r = self.region((0, "a1 b1 X1 Y1"), (2, "a2 b2 X1 Y1"), (7, "c Y1"))
-        self.assertEqual((r.lines, r.target["m0"]), (["m0", "m1"], "Y1"))
+        r = self.region((0, "a1 b1 X1 Y1"), (2, "a2 b2 X1 Y1"), (7, "c X1"))
+        self.assertEqual((r.lines, r.target["m0"]), (["m0", "m1"], "X1"))
 
     def test_f6_the_limit_and_the_tolerance(self):
         lines = ((0, "a b c T"), (2, "d e f g h T"))
@@ -276,33 +277,28 @@ class ConvergeTest(unittest.TestCase):
         self.assertIsNone(self.region((0, "a b c"), (1, "d e f"), (2, "g b")))
 
 
-# The convergence of the run tests: at X (after 1. e4 e5), Nf3 and Bc4 both lead to Y1 (Nf3 Nc6 Bc4 Nf6, White to
-# move) and to Z1 (then Nc3). Nc3 first loses 13 and its PV reaches Z1, so Z1 is forbidden and Y1 is the target.
+# The convergence of the run tests: at X (after 1. e4 e5), Nf3 and Bc4 first meet at Y1 (Nf3 Nc6 Bc4 Nf6 in either
+# order, White to move): the target, 4 plies away.
 NF3_LINE = "g1f3 b8c6 f1c4 g8f6 b1c3"
-BC4_LINE = "f1c4 b8c6 g1f3 g8f6 b1c3"
+BC4_LINE = "f1c4 g8f6 g1f3 b8c6 b1c3"
 P1, Q1 = key("e2e4", "e7e5", "g1f3"), key("e2e4", "e7e5", "g1f3", "b8c6")
-P2, G1 = key("e2e4", "e7e5", "f1c4"), key("e2e4", "e7e5", "f1c4", "b8c6")
-X1 = key("e2e4", "e7e5", "g1f3", "b8c6", "f1c4")
+P2, G1 = key("e2e4", "e7e5", "f1c4"), key("e2e4", "e7e5", "f1c4", "g8f6")
+X1 = key("e2e4", "e7e5", "g1f3", "b8c6", "f1c4")  # ...Nf6 reaches Y1
+X2 = key("e2e4", "e7e5", "f1c4", "g8f6", "g1f3")  # ...Nc6 reaches Y1
 Y1 = key("e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6")
-P1N = key("e2e4", "e7e5", "g1f3", "g8f6")  # ...Nf6 instead of ...Nc6
+P1N = key("e2e4", "e7e5", "g1f3", "g8f6")  # ...Nf6 instead of ...Nc6: Bc4 transposes to X2
 
 
-def run_table(forbid=True):
-    lines = [
-        (NF3_LINE, score_for(52)),
-        (BC4_LINE, score_for(50)),
-        ("d2d4 e5d4", score_for(47)),
-    ]
-    if forbid:
-        lines.append(("b1c3 b8c6 g1f3 g8f6 f1c4", score_for(39)))
+def run_table(nf3=NF3_LINE, bc4=BC4_LINE):
     return {
         E4: ev(("e7e5", score_for(52))),
-        E4E5: ev(*lines),
+        E4E5: ev((nf3, score_for(52)), (bc4, score_for(50)), ("d2d4 e5d4", score_for(47))),
         P1: ev(("b8c6", score_for(52)), ("d7d6", score_for(55))),
         Q1: ev(("f1c4", score_for(52)), ("d2d4", score_for(51.5)), ("a2a3", score_for(45))),
         X1: ev(("g8f6", score_for(52)), ("f8c5", score_for(52.3)), ("d7d6", score_for(56))),
-        P2: ev(("b8c6", score_for(52)), ("d7d6", score_for(56))),
+        P2: ev(("g8f6", score_for(52)), ("d7d6", score_for(56))),
         G1: ev(("g1f3", score_for(52)), ("d2d3", score_for(51.5)), ("a2a3", score_for(45))),
+        X2: ev(("b8c6", score_for(52)), ("f8c5", score_for(52.3)), ("d7d6", score_for(56))),
     }
 
 
@@ -310,7 +306,7 @@ class RunTest(TreeTest):
     def test_f1_target_on_our_turn(self):
         tree, an = self.grow(run_table())
         self.assertEqual(self.notes(tree), {E4E5: ["g1f3", "f1c4"], Q1: ["f1c4"], G1: ["g1f3"]})
-        self.assertEqual(tree.only, {X1: ["g8f6"]})
+        self.assertEqual(tree.only, {X1: ["g8f6"], X2: ["b8c6"]})
         self.assertNotIn(Y1, an.probed + an.searched)  # nothing after the target
         q1 = board_at(["e2e4", "e7e5", "g1f3", "b8c6"], 4)
         (bc4,) = tree.fill(q1, [Choice("f1c4", GOOD, score_for(52))])
@@ -320,22 +316,23 @@ class RunTest(TreeTest):
         self.assertEqual([c.move for c in nf3.children], ["b8c6"])
 
     def test_f2_target_on_the_opponents_turn(self):
-        table = run_table(forbid=False)
-        z1 = key("e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6", "b1c3")
-        table[Y1] = ev(("b1c3", score_for(52)), ("d2d3", score_for(51.5)))
-        table[z1] = ev(("f8c5", score_for(52)), ("h7h6", score_for(52.6)), ("a7a6", score_for(55)))
-        tree, _ = self.grow(table)
-        self.assertEqual(self.notes(tree)[Y1], ["b1c3"])
+        # Nf3 Nc6 Bc4 and Bc4 Nc6 Nf3 first meet at X1, Black to move.
+        table = run_table("g1f3 b8c6 f1c4 g8f6", "f1c4 b8c6 g1f3 g8f6")
+        g1 = key("e2e4", "e7e5", "f1c4", "b8c6")
+        table[P2] = ev(("b8c6", score_for(52)), ("d7d6", score_for(56)))
+        table[g1] = ev(("g1f3", score_for(52)), ("d2d3", score_for(51.5)), ("a2a3", score_for(45)))
+        tree, an = self.grow(table)
+        self.assertEqual(self.notes(tree), {E4E5: ["g1f3", "f1c4"], Q1: ["f1c4"], g1: ["g1f3"]})
         self.assertEqual(tree.only, {})
-        y1 = board_at(["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "g8f6"], 6)
-        (nc3,) = tree.fill(y1, [Choice("b1c3", GOOD, score_for(52))])
-        self.assertEqual([c.move for c in nc3.children], ["f8c5", "h7h6"])
+        self.assertNotIn(X1, an.probed + an.searched)  # nothing at or after the target
+        q1 = board_at(["e2e4", "e7e5", "g1f3", "b8c6"], 4)
+        (bc4,) = tree.fill(q1, [Choice("f1c4", GOOD, score_for(52))])
+        self.assertEqual([c.move for c in bc4.children], ["g8f6", "f8c5"])  # the replies at the target, as leaves
 
     def test_g1_the_opponent_leaves_the_pv_and_still_reaches_the_target(self):
         table = run_table()
         table[P1] = ev(("b8c6", score_for(52)), ("g8f6", score_for(52.2)), ("d7d6", score_for(55)))
         table[P1N] = ev(("f1c4", score_for(52)), ("a2a3", score_for(45)))
-        table[key("e2e4", "e7e5", "g1f3", "g8f6", "f1c4")] = ev(("b8c6", score_for(52)))  # ...Nc6 reaches Y1
         tree, _ = self.grow(table)
         self.assertEqual(self.notes(tree)[P1N], ["f1c4"])
 
@@ -360,7 +357,22 @@ class RunTest(TreeTest):
         self.assertEqual(self.grow(run_table(), config=cfg(tree_max_plies=4))[0].decisions, [])
         table = run_table()
         table[X1] = ev(("g8f6", drawn(52)), ("d7d6", score_for(56)))
+        table[X2] = ev(("b8c6", drawn(52)), ("d7d6", score_for(56)))
         self.assertEqual(self.grow(table)[0].decisions, [])
+
+    def test_a_position_that_failed_is_not_searched_again_with_as_many_plies_left_or_fewer(self):
+        tree = Tree(FakeAnalyser(table=run_table()), Config())
+        board = board_at(["e2e4", "e7e5", "g1f3", "b8c6"], 4)
+        ctx, run = _Ctx(chess.WHITE, 2, 52.0, (52.0,)), follow._Run()
+        with mock.patch.object(tree, "_status", wraps=tree._status) as status:
+            self.assertFalse(tree._reach(board, ctx, "nowhere", 2, 5, run, None))
+            searched = status.call_count
+            self.assertFalse(tree._reach(board, ctx, "nowhere", 2, 5, run, None))
+            self.assertFalse(tree._reach(board, ctx, "nowhere", 3, 5, run, None))
+            self.assertEqual(status.call_count, searched)
+            self.assertFalse(tree._reach(board, ctx, "nowhere", 1, 5, run, None))  # more plies left: again
+            self.assertGreater(status.call_count, searched)
+        self.assertEqual(board.fen(), board_at(["e2e4", "e7e5", "g1f3", "b8c6"], 4).fen())
 
 
 class CardTest(TreeTest):

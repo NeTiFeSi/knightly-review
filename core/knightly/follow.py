@@ -13,8 +13,9 @@ lines are followed ply by ply:
   less than `FORBID` (10 %), *forbidden* from 10 % on.
   - **Only move** (the second-best move loses 10 % or more): X is a note, and the line goes on below the move.
   - **One accepted move, the second refused**: X is left out (no note) and the line ends.
-  - **Two or more accepted moves whose lines converge** (`_converge`): X is a note, and the tree runs towards the
-    target only (`_reach`); the notes of the run are made once it proves the target is reached.
+  - **Two or more accepted moves whose lines converge** (`_converge`: the target is the nearest position they
+    share): X is a note, and the tree runs towards the target only (`_reach`, which remembers the positions that
+    failed and with how many plies left); the notes of the run are made once it proves the target is reached.
   - **Otherwise** (no convergence): the line ends, no note.
 - **Cuts**, at both sides' turns: a *drawish* position (its best line draws more than half of the games: d > w + l)
   except the positions of the mistake itself (the puzzle's two positions); a position whose best Win% is more than
@@ -116,6 +117,9 @@ class _Region:
 @dataclass
 class _Run:
     confirmed: set[str] = field(default_factory=set)  # positions proven to lead to the target
+    # (fen key, target) -> the most plies left with which the position was searched and did not reach the target:
+    # with as many left or fewer, it fails again.
+    failed: dict[tuple[str, str], int] = field(default_factory=dict)
     found: list[Decision] = field(default_factory=list)  # the notes of our positions that were not pruned
     only: dict[str, list[str]] = field(default_factory=dict)  # as `Tree.only`
 
@@ -172,7 +176,7 @@ def _converge(board: chess.Board, look: _Look, tolerance: int) -> _Region | None
 
     Every position in the PV of a forbidden move is never a target. Line 1 takes part; each later accepted line
     takes part when it shares a position that is not forbidden with every earlier line taking part, and its target
-    is the last one it shares (the deepest on its PV). Line 1's target is the last position it shares with line 2;
+    is the first one it shares (the nearest on its PV). Line 1's target is the first position it shares with line 2;
     when line 2 shares none, nothing converges (None). Refused lines take no part. A target's limit is the deepest
     ply where it appears in the PVs of the lines taking part, plus `tolerance`."""
     pvs = {g.move: _positions(board, look.by_move[g.move].moves) for g in look.graded}
@@ -192,10 +196,10 @@ def _converge(board: chess.Board, look: _Look, tolerance: int) -> _Region | None
             if i == 1:
                 return None
             continue
-        target[move] = common[-1]
+        target[move] = common[0]
         if i == 1:
             first = accepted[0]
-            target[first] = [k for k in pvs[first] if k in set(common)][-1]
+            target[first] = next(k for k in pvs[first] if k in set(common))
         taking.append(move)
         shared &= set(keys)
     limit = {}
@@ -415,10 +419,12 @@ class Tree:
         key = fen_key(board.fen())
         if key == target or key in run.confirmed:
             return True
-        if ply >= limit:
+        left = limit - ply
+        if left <= 0 or run.failed.get((key, target), -1) >= left:
             return False
         status, look = self._status(board, ctx)
         if status or look is None:
+            run.failed[(key, target)] = left
             return False
         inner = ctx.child(self._win(look, ctx))
         here = board.fen()
@@ -443,6 +449,7 @@ class Tree:
             finally:
                 board.pop()
         if not ok:
+            run.failed[(key, target)] = max(left, run.failed.get((key, target), -1))
             return False
         run.confirmed.add(key)
         if direct:

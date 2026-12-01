@@ -66,7 +66,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - **New solution-tree rules (#81).** The opponent's replies within 1 % of its best are followed. At your positions a
   move is accepted under 3 %, refused from 3 to 10 % and forbidden from 10 %: an only move makes a note and the line
   goes on; two accepted moves or more make a note only when their lines meet at a position that no forbidden line
-  passes (the target), and the tree then follows only the ways there, making the notes once the target is reached;
+  passes (the target: the nearest one), and the tree then follows only the ways there (a position that failed is
+  not searched again with as many plies left), making the notes once the target is reached;
   anything else ends the line. A line also ends at a drawish position (more draws than decided games; never the
   mistake's own positions) and where the best Win% drifts more than `deviation_limit` (3) points from the puzzle's
   (`deviation_mode` `"best_so_far"`: from the best of the line so far). `target_tolerance` and `tree_max_plies` are
