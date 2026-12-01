@@ -17,7 +17,7 @@
     "chessops": "^0.15.1"
   },
   "devDependencies": {
-    "@types/node": "^26.6.6",
+    "@types/node": "^26.6.11",
     "esbuild": "^0.28.2",
     "puppeteer-core": "^25.18.1",
     "typescript": "^7.0.2",
