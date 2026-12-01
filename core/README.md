@@ -40,7 +40,7 @@ cache and outbox (see `daemon.py`). Only one of the two runs the stages at a tim
 | `export.py`, `dashboard.py` | Your games as PGN, with the annotate stage's grades and evaluations; the statistics page (inline SVG) |
 | `daemon.py` | `knightly daemon`: the stages but manage in a process of their own, on the add-on's folder |
 | `update.py` | `knightly update`: the stages in turn until nothing is left (or the time or the cards run out); the puzzle records stand in for a collection; the notes come back as specs |
-| `follow.py` | The solution tree under a puzzle's answers: both sides' good moves followed until a stop (decided, drawn, a Stockfish mate, a small gap, game over), and the decision positions found on the way; each becomes a note (`stages/build.py`, deepest first) |
+| `follow.py` | The solution tree under a puzzle's answers (#81): the opponent's replies within 1 %, only moves, accepted lines that converge on a target (and the run towards it), cuts (drawish, deviation from the reference) and stops; the decision positions found on the way each become a note (`stages/build.py`, deepest first). Also the opponent's replies under every move of a card |
 
 `data/openings.tsv` is Lichess's [chess-openings](https://github.com/lichess-org/chess-openings) table (CC0), stored as the position each named line reaches (FEN without move counters), so transpositions are recognised.
 

@@ -3,8 +3,9 @@
 Input: the candidates (stage 3), most promising first. Each gets the full search, to `cfg.annotate.sf_depth` with
 one line per legal move, and the full setup (`select.build_card`): if a played move is more than `min_loss` worse
 than the best and not a good move, it is a puzzle: one note with two puzzles, the position before the mistake and
-the position after it (the punishment), plus one note for each later position of its solution tree where the
-choice matters (deepest first). Output: the notes (`NoteSpec`, handed to `on_note` as soon as each is built) and
+the position after it (the punishment), plus one note for each later position of its solution trees that the rules
+of follow.py make a note (deepest first). A card is one move and the opponent's replies to it, for every move on
+it (`follow.Tree.fill`). Output: the notes (`NoteSpec`, handed to `on_note` as soon as each is built) and
 the puzzle records (`puzzles.Store`).
 
 A puzzle very similar to one already made is not a note of its own: the old puzzle's note gets a comment for each
@@ -27,11 +28,11 @@ from .. import notes as notes_mod
 from .. import similar, stats, statsview
 from ..cache import fen_key
 from ..config import Config
-from ..follow import Decision, follow_puzzle, trimmed
-from ..model import CardSpec, Game, NoteSpec
+from ..follow import ACCEPT, FORBID, Decision, Tree
+from ..model import CardSpec, Choice, Game, NoteSpec
 from ..progress import Tracker
 from ..puzzles import RULES, Puzzle, Store, puzzle_id
-from ..select import ACCEPTED, build_card, build_punish, grade_position
+from ..select import ACCEPTED, _choices, _graded, build_card, build_punish, grade_position
 from ..thresholds import Thresholds
 from .annotate import Annotator, Unit
 from .budget import Budget, Stop
@@ -42,6 +43,24 @@ from .report import Reporter
 def _from_a_tree(p: Puzzle) -> bool:
     """A note of a position inside a tree starts from that position, not from the game's first move."""
     return '[FEN "' in p.pgn
+
+
+def pick_mistake(
+    choices: list[Choice], good: set[str], loss: dict[str, float], played: dict[str, int]
+) -> Choice | None:
+    """The mistake of a note inside a tree (its second card punishes it), among `choices` (best first) that are not in
+    `good`: the one our games played most there (`played`: move -> games), else the best refused move (it loses
+    `follow.ACCEPT` or more and less than `follow.FORBID`), else the best other one."""
+    others = [c for c in choices if c.move not in good]
+    if not others:
+        return None
+    seen = [c for c in others if played.get(c.move)]
+    if seen:
+        return max(seen, key=lambda c: played[c.move])
+    refused = [c for c in others if ACCEPT <= loss[c.move] < FORBID]
+    if refused:
+        return refused[0]
+    return next((c for c in others if loss[c.move] >= ACCEPT), others[0])
 
 
 class Builder:
@@ -149,35 +168,37 @@ class Builder:
         played_san = hist.san(chess.Move.from_uci(card.played.move))
         after.push_uci(card.played.move)
         second = build_punish(after.copy(stack=False), ply + 1, played_san, self.an, self.cfg, mine=card.mine)
-        seen = {fen_key(hist.fen()), fen_key(after.fen())}
-        decisions = follow_puzzle(hist, card, self.an, self.cfg, solver=hist.turn, seen=seen, tracker=self.tracker)
+        tree = Tree(self.an, self.cfg, self.tracker, protected={fen_key(hist.fen()), fen_key(after.fen())})
+        tree.grow(hist, card, solver=hist.turn)
         if second is not None:
-            decisions += follow_puzzle(
-                after,
-                second,
-                self.an,
-                self.cfg,
-                solver=after.turn,
-                seen=seen,
-                include_played=True,
-                tracker=self.tracker,
-            )
-        for d in sorted(decisions, key=lambda d: -d.depth):  # the leaves first, then towards the root
-            self.sub_note(d, game)
+            tree.grow(after, second, solver=after.turn, include_played=True)
+        for d in sorted(tree.decisions, key=lambda d: -d.depth):  # the leaves first, then towards the root
+            self.sub_note(d, game, tree)
             if self.cards >= self.budget.want:
                 raise Stop()
-        self._root_note(fen, game, card, second, after)
+        self._root_note(fen, game, card, second, hist, after, tree)
 
-    def _root_note(self, fen: str, game: Game, card: CardSpec, second: CardSpec | None, after: chess.Board) -> None:
+    def _root_note(
+        self,
+        fen: str,
+        game: Game,
+        card: CardSpec,
+        second: CardSpec | None,
+        hist: chess.Board,
+        after: chess.Board,
+        tree: Tree,
+    ) -> None:
         ply = card.ply
         key = notes_mod.puzzle_key(card.fen_key, ply)
         self._release(key)
         if second is not None and fen_key(after.fen()) in self.ledger.claimed:
             second = None  # that position is a card already
-        # A card is a move and the reply to it: what the trees hold below is the notes of its own.
-        card.alternatives = [trimmed(c, 1) for c in card.alternatives]
+        # A card is a move and the replies to it: what the trees hold below is the notes of their own.
+        tree.fill(hist, card.alternatives)
         if second is not None:
-            second.played, second.alternatives = trimmed(second.played, 1), [trimmed(c, 1) for c in second.alternatives]
+            tree.fill(after, [second.played, *second.alternatives])
+        else:
+            tree.fill(hist, [card.played])
         p = Puzzle(
             key=key,
             fen=fen,
@@ -242,30 +263,35 @@ class Builder:
         self._out(spec)
         self.tracker.found(self.cards, self.budget.want if self.budget.capped else 0)
 
-    def sub_note(self, d: Decision, game: Game) -> None:
-        """The note of a decision position X: find the best move there (with the opponent's reply), and punish the
-        best move that is not good (the position after it). Not made when X is a card already; the second card
-        is left out when its position is a card already or the game is decided there."""
+    def sub_note(self, d: Decision, game: Game, tree: Tree) -> None:
+        """The note of a decision position X: find an accepted move there (with the opponent's replies), and punish
+        the mistake (`pick_mistake`; the position after it). Not made when X is a card already; the second card is
+        left out when its position is a card already or the game is decided there."""
         key = fen_key(d.fen)
         pkey = notes_mod.puzzle_key(key, d.ply)
         old = self.stale.get(pkey)
         rebuild = old is not None and _from_a_tree(old)
-        mistake = next((c for c in d.choices if c.move not in d.good), None)  # the best move that is not good
-        if (key in self.ledger.claimed and not rebuild) or mistake is None:
+        if key in self.ledger.claimed and not rebuild:
             return
+        here = chess.Board(d.fen)
+        _, by_move = grade_position(here, self.an, self.cfg)
+        if not by_move:
+            return
+        good = set(d.good)
+        graded = _graded(here, by_move, self.cfg, self.an, good)  # the accepted moves are the tree's
+        losses = {g.move: g.loss for g in graded}
+        _, choices = _choices(graded, by_move, self.cfg)  # best first
         seen = self.by_fen.get(key)
-        if seen is not None:  # a move that is not good and that our games played there is the better mistake
-            played = [c for c in d.choices if c.move not in d.good and c.move in seen.moves]
-            if played:
-                mistake = max(played, key=lambda c: seen.moves[c.move].games)
+        mistake = pick_mistake(choices, good, losses, {m: s.games for m, s in seen.moves.items()} if seen else {})
         if rebuild:  # the note keeps asking about its own mistake, whatever the games played since
-            mistake = next((c for c in d.choices if c.move == old.played and c.move not in d.good), mistake)
-        board = chess.Board(d.fen)
+            mistake = next((c for c in choices if c.move == old.played and c.move not in good), mistake)
+        if mistake is None:
+            return
+        board = here
         user = chess.WHITE if game.user_is_white else chess.BLACK
         mine = board.turn == user
-        best = d.choices[0]
-        white = board.turn == chess.WHITE
-        loss = max(0.0, best.score.win_pct(white) - mistake.score.win_pct(white))
+        best = choices[0]
+        loss = losses[mistake.move]
         best_san = board.san(chess.Move.from_uci(best.move))
         mistake_san = board.san(chess.Move.from_uci(mistake.move))
         comment = (
@@ -273,11 +299,11 @@ class Builder:
             if mine
             else f"{mistake_san} loses {loss:.0f}% win rate for your opponent here. {best_san} was best."
         )
-        others = [trimmed(c, 1) for c in d.choices if c is not mistake]
+        others = tree.fill(here, [c for c in choices if c is not mistake])
         first = CardSpec(
             fen_key=key,
             ply=d.ply,
-            played=trimmed(mistake, 0),
+            played=mistake,
             alternatives=others,
             loss=loss,
             comment=comment,
@@ -290,19 +316,9 @@ class Builder:
         if fen_key(after.fen()) not in self.ledger.claimed:
             second = build_punish(after.copy(stack=False), d.ply + 1, mistake_san, self.an, self.cfg, mine=mine)
         if second is not None:
-            follow_puzzle(
-                after,
-                second,
-                self.an,
-                self.cfg,
-                solver=after.turn,
-                seen=set(),
-                include_played=True,
-                tracker=self.tracker,
-                max_plies=2,
-            )
-            second.played = trimmed(second.played, 1)
-            second.alternatives = [trimmed(c, 1) for c in second.alternatives]
+            tree.fill(after, [second.played, *second.alternatives])
+        else:
+            tree.fill(here, [mistake])
         p = Puzzle(
             key=pkey,
             fen=d.fen,
@@ -316,7 +332,7 @@ class Builder:
         )
         self._write_notes_field(p)
         spec = notes_mod.build_puzzle(
-            game, [], first, second, p.notes, self.cfg.annotate.inaccuracy, lead=(d.before_fen, trimmed(d.reply, 0))
+            game, [], first, second, p.notes, self.cfg.annotate.inaccuracy, lead=(d.before_fen, d.reply)
         )
         self._emit(p, spec)
 

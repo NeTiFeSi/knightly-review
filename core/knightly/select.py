@@ -63,13 +63,19 @@ class Graded:
 
 
 def grade(
-    moves: list[Graded], legal_moves: int, cfg: Config, current: int = 0, most: int | None = None
+    moves: list[Graded],
+    legal_moves: int,
+    cfg: Config,
+    current: int = 0,
+    most: int | None = None,
+    accepted: set[str] | None = None,
 ) -> list[Graded]:
     """Set each move's NAG (see the module docstring).
 
     `moves` are the analysed lines of one position; `current` is the material balance
     there now, from the side to move; `most` the material the legal move that keeps the most keeps
-    (default: the most of `moves`).
+    (default: the most of `moves`). `accepted`: the good moves are these, whatever they lose (a position inside a
+    solution tree, follow.py); the others get the NAG of their loss.
     """
     if not moves:
         return moves
@@ -77,6 +83,8 @@ def grade(
     mating = any(m.mate is not None and m.mate > 0 for m in moves)
 
     def is_good(m: Graded) -> bool:
+        if accepted is not None:
+            return m.move in accepted
         if mating:  # a forced mate on the board: only moves that keep one
             return m.mate is not None and m.mate > 0
         return m.loss <= cfg.annotate.good_move
@@ -142,10 +150,12 @@ def game_nags(
     return out
 
 
-def _graded(board: chess.Board, by_move: dict[str, Line], cfg: Config, analyser) -> list[Graded]:
+def _graded(
+    board: chess.Board, by_move: dict[str, Line], cfg: Config, analyser, accepted: set[str] | None = None
+) -> list[Graded]:
     """The moves of `by_move` graded against the best of them. The material each keeps comes from the material
     engine (material.py, through `analyser.material`, which caches it), which values every legal move, so a
-    sacrifice is told against all of them."""
+    sacrifice is told against all of them. `accepted`: as in `grade`."""
     white = board.turn == chess.WHITE
     best = max(l.score.win_pct(white) for l in by_move.values())
     kept = analyser.material(board)
@@ -158,7 +168,7 @@ def _graded(board: chess.Board, by_move: dict[str, Line], cfg: Config, analyser)
         )
         for m, l in by_move.items()
     ]
-    return grade(graded, board.legal_moves.count(), cfg, material(board, board.turn), max(kept.values()))
+    return grade(graded, board.legal_moves.count(), cfg, material(board, board.turn), max(kept.values()), accepted)
 
 
 def grade_position(board: chess.Board, analyser, cfg: Config) -> tuple[list[Graded], dict[str, Line]]:

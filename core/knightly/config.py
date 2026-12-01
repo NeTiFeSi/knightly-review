@@ -143,10 +143,19 @@ class Select:
 
 @dataclass
 class Build:
-    """How much one update makes, and for how long it runs."""
+    """How much one update makes, for how long it runs, and how a puzzle's solution tree grows (follow.py)."""
 
     analysis_minutes: float = 10  # engine time per update; 0 = until enough cards are found
     max_new_cards: int = 10
+    # A tree position whose best Win% is more than `deviation_limit` points away from the reference ends the line.
+    # The reference: "root", the best Win% of the puzzle's position; "best_so_far", the best Win% of the position's
+    # ancestors (the highest of them).
+    deviation_mode: str = "root"
+    deviation_limit: float = 3.0
+    target_tolerance: int = 0  # plies a run towards a target may take beyond the deepest ply of the target in the PVs
+    tree_max_plies: int = (
+        0  # a line of the tree never goes longer than this from the puzzle; 0 = 80 (follow.SAFETY_PLIES)
+    )
 
 
 @dataclass

@@ -15,7 +15,6 @@ Output: the rewritten notes (through the builder's `on_note`) and the list of ou
 
 from __future__ import annotations
 
-import dataclasses
 import io
 
 import chess
@@ -25,11 +24,11 @@ from .. import notes as notes_mod
 from .. import phases
 from ..cache import fen_key
 from ..config import Config
-from ..follow import follow_puzzle
-from ..model import CardSpec, Choice, Game
+from ..follow import Tree
+from ..model import Choice, Game
 from ..progress import Tracker
 from ..puzzles import Puzzle
-from ..select import GOOD, build_card, grade_position
+from ..select import build_card, grade_position
 from .budget import Budget, Stop
 from .build import Builder, _from_a_tree
 from .report import Reporter
@@ -129,7 +128,8 @@ class Manager:
             self.b.grow(p.fen, game, card)
 
     def _repair_tree_note(self, p: Puzzle, game: Game) -> None:
-        """Grow the tree again from the position before the opponent's move, the note's first position."""
+        """Make the note again from the position before the opponent's move, the note's first position, as the
+        rules of the tree make it there (`follow.Tree.decide_at`)."""
         pg = chess.pgn.read_game(io.StringIO(p.pgn))
         first = pg.next() if pg else None
         if pg is None or first is None:
@@ -140,15 +140,7 @@ class Manager:
         if line is None:
             return
         reply = Choice(move=first.move.uci(), nag=next(iter(first.nags), 0), score=line.score)
-        start = CardSpec(fen_key=fen_key(board.fen()), ply=board.ply(), played=reply, alternatives=[reply], loss=0.0)
-        after = chess.Board(p.fen)
-        graded, _ = grade_position(after, self.an, self.cfg)
-        start.mate = any(g.mate is not None and g.mate > 0 for g in graded)
-        start.alternatives = [Choice(move=reply.move, nag=GOOD, score=reply.score)]  # a followed move
-        decisions = follow_puzzle(
-            board, start, self.an, self.cfg, solver=not board.turn, seen=set(), tracker=self.tracker, max_plies=3
-        )
-        for d in decisions:
+        tree = Tree(self.an, self.cfg, self.tracker)
+        for d in tree.decide_at(board, reply):
             if notes_mod.puzzle_key(fen_key(d.fen), d.ply) == p.key:
-                d.reply = dataclasses.replace(d.reply, nag=reply.nag)
-                self.b.sub_note(d, game)
+                self.b.sub_note(d, game, tree)

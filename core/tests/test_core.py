@@ -733,149 +733,8 @@ def _mate(n):
     return Score(mate=n, wdl=(1000, 0, 0) if n > 0 else (0, 0, 1000))
 
 
-class FollowTest(unittest.TestCase):
-    """Solution trees (follow.py): White solves from the start position."""
-
-    def card(self, alternatives, mate=False):
-        from knightly.model import CardSpec, Choice
-
-        return CardSpec(
-            fen_key=fen_key(chess.STARTING_FEN),
-            ply=0,
-            played=Choice("a2a3", MISTAKE, S(0, 0, 1000, 0)),
-            alternatives=[Choice(m, GOOD, S(0, 0, 1000, 0)) for m in alternatives],
-            loss=10,
-            mate=mate,
-        )
-
-    def tree(self, table, alternatives=("e2e4",), mate=False, solver=chess.WHITE, board=None, **kw):
-        from knightly import follow
-
-        card = self.card(alternatives, mate)
-        an = FakeAnalyser(table=table)
-        follow.follow_puzzle(
-            board or chess.Board(), card, an, Config(), solver=solver, seen=kw.pop("seen", set()), **kw
-        )
-        return card, an
-
-    @staticmethod
-    def key(*moves):
-        return fen_key(board_at(list(moves), len(moves)).fen())
-
-    @staticmethod
-    def moves(ch):
-        return [(c.move, c.nag) for c in ch.children]
-
-    def test_the_defender_branches_on_good_replies_and_the_solver_on_a_big_gap(self):
-        e4, e4e5, e4c5 = self.key("e2e4"), self.key("e2e4", "e7e5"), self.key("e2e4", "c7c5")
-        table = {
-            e4: _ev(
-                ("e7e5", score_for(48)), ("c7c5", score_for(48.5)), ("d7d6", score_for(51))
-            ),  # Black's view: 52, 51.5, 49
-            e4e5: _ev(("g1f3", score_for(52)), ("b1c3", score_for(51.5)), ("f1c4", score_for(46))),  # gap 6: follow
-            e4c5: _ev(("g1f3", score_for(52)), ("d2d4", score_for(51.6)), ("c2c3", score_for(48.5))),  # gap 3.5: stop
-        }
-        card, _ = self.tree(table)
-        e4node = card.alternatives[0]
-        self.assertEqual([c.move for c in e4node.children], ["e7e5", "c7c5"])  # d6 is 3 % worse: not a good reply
-        e5, c5 = e4node.children
-        self.assertEqual([c.move for c in e5.children], ["g1f3", "b1c3", "f1c4"])  # all moves of the solver, graded
-        self.assertEqual([c.nag for c in e5.children], [GOOD, GOOD, DUBIOUS])
-        self.assertEqual(c5.children, [])  # the gap to the best other move is under 5 %: the line ends
-
-    def test_the_full_search_runs_only_where_the_solvers_line_goes_on(self):
-        from knightly import follow
-
-        e4, e4e5, e4c5 = self.key("e2e4"), self.key("e2e4", "e7e5"), self.key("e2e4", "c7c5")
-        table = {
-            e4: _ev(("e7e5", score_for(48)), ("c7c5", score_for(48.5)), ("d7d6", score_for(51))),
-            e4e5: _ev(("g1f3", score_for(52)), ("b1c3", score_for(51.5)), ("f1c4", score_for(46))),  # gap 6: a card
-            e4c5: _ev(("g1f3", score_for(52)), ("d2d4", score_for(51.6)), ("c2c3", score_for(48.5))),  # gap 3.5
-        }
-        _, an = self.tree(table)
-        self.assertEqual(an.searched, [e4e5])  # the defender's replies and the ended line come from probes
-        self.assertLessEqual({e4, e4e5, e4c5}, set(an.probed))  # (and the positions below e5's moves: no lines)
-        dynamic = follow.DYNAMIC
-        follow.DYNAMIC = False
-        self.addCleanup(setattr, follow, "DYNAMIC", dynamic)
-        _, an = self.tree(table)
-        self.assertLessEqual({e4, e4e5, e4c5}, set(an.searched))
-        self.assertEqual(an.probed, [])
-
-    def test_a_side_that_may_win_whatever_it_plays_gets_the_full_search(self):
-        e4 = self.key("e2e4")
-        table = {e4: _ev(("e7e5", score_for(20)), ("c7c5", score_for(24)))}  # Black's best wins most games
-        _, an = self.tree(table)
-        self.assertEqual(an.searched, [e4])  # `decided` True needs every move
-
-    def test_a_drawish_position_ends_the_line_on_either_side(self):
-        e4, e4e5 = self.key("e2e4"), self.key("e2e4", "e7e5")
-        drawn = lambda w, l: S(0, w, 1000 - w - l, l)
-        table = {  # the defender's position draws 94 % of the games: its replies are not followed
-            e4: _ev(("e7e5", drawn(30, 30)), ("c7c5", drawn(25, 35)), ("d7d6", drawn(20, 40))),
-        }
-        card, an = self.tree(table)
-        node = card.alternatives[0]
-        self.assertEqual((node.children, node.comment), ([], "A draw with best play."))
-        table = {  # the solver's position: a gap of 6 would make it a decision, but it draws 90 % of the games
-            e4: _ev(("e7e5", score_for(48)), ("c7c5", score_for(55))),
-            e4e5: _ev(("g1f3", drawn(70, 30)), ("f1c4", drawn(10, 90))),
-        }
-        card, an = self.tree(table)
-        e5 = card.alternatives[0].children[0]
-        self.assertEqual((e5.move, e5.children, e5.comment), ("e7e5", [], "A draw with best play."))
-        self.assertNotIn(e4e5, an.searched)  # no card there: the full search never runs
-
-    def test_decided_games_end_with_a_comment(self):
-        e4 = self.key("e2e4")
-        table = {e4: _ev(("e7e5", score_for(20)), ("c7c5", score_for(24)))}  # Black wins most games after either move
-        card, _ = self.tree(table)
-        node = card.alternatives[0]
-        self.assertEqual((node.children, node.comment), ([], "The game is decided: Black is winning."))
-
-    def test_a_stockfish_mate_ends_a_line_that_is_not_a_mate_puzzle(self):
-        table = {self.key("e2e4"): _ev(("e7e5", _mate(3)), ("c7c5", _mate(3)))}
-        card, _ = self.tree(table)
-        self.assertEqual(card.alternatives[0].comment, "Mate in 3 according to Stockfish.")
-        self.assertEqual(card.alternatives[0].children, [])
-
-    def test_a_mate_puzzle_keeps_the_shortest_mate_and_the_longest_resistance(self):
-        e4, e4e5, e4c5 = self.key("e2e4"), self.key("e2e4", "e7e5"), self.key("e2e4", "c7c5")
-        table = {
-            e4: _ev(("e7e5", _mate(3)), ("c7c5", _mate(3)), ("d7d6", _mate(2))),  # Black is mated in 3, 3 or 2
-            e4e5: _ev(("g1f3", _mate(2)), ("b1c3", _mate(2)), ("f1c4", _mate(4))),  # a slower mate exists too: stop
-            e4c5: _ev(("g1f3", _mate(2)), ("f1c4", score_for(70))),  # the next best is no mate: follow
-        }
-        card, _ = self.tree(table, mate=True)
-        e5, c5 = card.alternatives[0].children
-        self.assertEqual([c.move for c in card.alternatives[0].children], ["e7e5", "c7c5"])  # not d6 (mate in 2)
-        self.assertEqual(e5.children, [])
-        self.assertEqual([c.move for c in c5.children], ["g1f3", "f1c4"])
-
-    def test_the_solver_being_mated_ends_the_line(self):
-        e4 = self.key("e2e4")
-        table = {
-            e4: _ev(("e7e5", score_for(50)), ("c7c5", score_for(55))),
-            self.key("e2e4", "e7e5"): _ev(("g1f3", _mate(-2)), ("b1c3", _mate(-2))),
-        }  # White is mated either way
-        card, _ = self.tree(table, mate=True)
-        self.assertEqual(card.alternatives[0].children[0].children, [])
-
-    def test_a_transposition_is_written_once(self):
-        a = self.key("e2e4", "e7e5", "d2d4")
-        table = {
-            self.key("e2e4"): _ev(("e7e5", score_for(48)), ("d7d6", score_for(60))),
-            self.key("e2e4", "e7e5"): _ev(("d2d4", score_for(53)), ("g1f3", score_for(46))),  # gap 7
-            self.key("d2d4"): _ev(("e7e5", score_for(48)), ("d7d6", score_for(60))),
-            self.key("d2d4", "e7e5"): _ev(("e2e4", score_for(53)), ("g1f3", score_for(46))),
-            a: _ev(("e5d4", score_for(48)), ("d7d6", score_for(60))),
-        }
-        card, _ = self.tree(table, alternatives=("e2e4", "d2d4"), seen={fen_key(chess.STARTING_FEN)})
-        first = card.alternatives[0].children[0].children[0]  # e4 e5 d4: written in full
-        second = card.alternatives[1].children[0].children[0]  # d4 e5 e4: the same position
-        self.assertEqual((first.move, second.move), ("d2d4", "e2e4"))
-        self.assertTrue(first.children)
-        self.assertEqual((second.children, second.comment), ([], "Transposes to a line above."))
+class DrawAndDecidedTest(unittest.TestCase):
+    """The draw rules and decided positions (the solution trees themselves: test_tree.py)."""
 
     def test_draw_rules(self):
         from knightly.follow import draw_reason
@@ -887,13 +746,6 @@ class FollowTest(unittest.TestCase):
         self.assertEqual(draw_reason(chess.Board("4k3/8/8/8/8/8/4P3/4K3 w - - 100 80")), "Draw by the fifty-move rule.")
         self.assertEqual(draw_reason(chess.Board("4k3/8/8/8/8/8/8/4K3 w - - 0 1")), "Draw: not enough material.")
         self.assertEqual(draw_reason(chess.Board()), "")
-
-    def test_a_drawn_line_is_not_followed(self):
-        b = chess.Board()
-        for m in ["g1f3", "g8f6", "f3g1", "f6g8", "g1f3", "g8f6", "f3g1"]:
-            b.push_uci(m)
-        card, _ = self.tree({}, alternatives=("f6g8",), solver=chess.BLACK, board=b)
-        self.assertEqual(card.alternatives[0].comment, "Draw by threefold repetition.")
 
     def test_decided_positions_make_no_puzzle(self):
         from knightly.select import decided
@@ -1057,14 +909,14 @@ class SubNoteTest(unittest.TestCase):
 
     def table(self):
         e = fen_key(self.pos("d8e7").fen())  # after 3... Qe7: White to move (the opponent)
-        x1 = fen_key(self.pos("d8e7", "b1c3").fen())  # Black's decision: g6 and h6 are good, b6 loses 8 %
-        x2 = fen_key(self.pos("d8e7", "d2d3").fen())  # a small gap: the line ends there
+        x1 = fen_key(self.pos("d8e7", "b1c3").fen())  # Black's only move g6: b6 loses 11 %
+        x2 = fen_key(self.pos("d8e7", "d2d3").fen())  # two accepted moves that do not converge: a leaf
         q = fen_key(self.pos("d8e7", "b1c3", "b7b6").fen())  # after the mistake b6: White punishes
         qxf7 = fen_key(self.pos("d8e7", "b1c3", "b7b6", "h5f7").fen())
         return {
             **PUNISH_TABLE,
-            e: _ev(("b1c3", score_for(51)), ("d2d3", score_for(50.5)), ("a2a3", score_for(40))),
-            x1: _ev(("g7g6", score_for(48)), ("h7h6", score_for(48.5)), ("b7b6", score_for(56))),
+            e: _ev(("b1c3", score_for(48)), ("d2d3", score_for(47.5)), ("a2a3", score_for(40))),
+            x1: _ev(("g7g6", score_for(48)), ("b7b6", score_for(59)), ("h7h6", score_for(60))),
             x2: _ev(("g7g6", score_for(48)), ("b7b6", score_for(50))),
             q: _ev(("h5f7", score_for(70)), ("g1f3", score_for(69.5)), ("a2a3", score_for(40))),
             qxf7: _ev(("e7f7", score_for(50)), ("e8d8", score_for(70))),
@@ -1100,19 +952,17 @@ class SubNoteTest(unittest.TestCase):
         mistake = games.next().next()
         self.assertEqual((mistake.san(), mistake.comment.count("[%kr 1]")), ("b6", 1))
         self.assertEqual(notes.card_ids(sub.pgn), {fen_key(x1.fen()): 1, self.q(): 2})
-        self.assertIn("b6 loses 8% win rate. g6 was best.", sub.pgn)
+        self.assertIn("b6 loses 11% win rate. g6 was best.", sub.pgn)
         self.assertEqual(res.new_cards, 4)
 
     def q(self):
         return fen_key(self.pos("d8e7", "b1c3", "b7b6").fen())
 
     def test_the_mistake_is_the_non_good_move_our_games_played(self):
-        # Black has two moves that are not good at the decision position: b6 (the best of them, 8 %) and a6 (9 %).
+        # Black has two moves that are not accepted at the decision position: b6 (the better of them, 11 %) and a6.
         table = self.table()
         x1 = fen_key(self.pos("d8e7", "b1c3").fen())
-        table[x1] = _ev(
-            ("g7g6", score_for(48)), ("h7h6", score_for(48.5)), ("b7b6", score_for(56)), ("a7a6", score_for(57))
-        )
+        table[x1] = _ev(("g7g6", score_for(48)), ("b7b6", score_for(59)), ("a7a6", score_for(60)))
         g2 = recent(
             id="g2", end_ts=int(__import__("time").time()) - 60, moves=SCHOLAR_MOVES[:5] + ["d8e7", "b1c3", "a7a6"]
         )

@@ -63,10 +63,17 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- **Solution trees stop at drawish positions.** A line of a puzzle's solution tree ends where the best move draws
-  90 % of the games or more (Stockfish's WDL): it gets no note of its own and its replies are not followed. Such
-  positions have many moves that keep the draw, and following all of the opponent's made a single mistake grow
-  into hundreds of notes. The puzzle itself is still made.
+- **New solution-tree rules (#81).** The opponent's replies within 1 % of its best are followed. At your positions a
+  move is accepted under 3 %, refused from 3 to 10 % and forbidden from 10 %: an only move makes a note and the line
+  goes on; two accepted moves or more make a note only when their lines meet at a position that no forbidden line
+  passes (the target), and the tree then follows only the ways there, making the notes once the target is reached;
+  anything else ends the line. A line also ends at a drawish position (more draws than decided games; never the
+  mistake's own positions) and where the best Win% drifts more than `deviation_limit` (3) points from the puzzle's
+  (`deviation_mode` `"best_so_far"`: from the best of the line so far). `target_tolerance` and `tree_max_plies` are
+  settings too. Mate puzzles keep their rules.
+- **Every move on a card ends with the opponent's replies**, the wrong ones too (all of them within 1 %). The mistake
+  of a note inside a tree is the move your games played most there that is not accepted, else the best refused
+  move. Notes made under the earlier rules are rebuilt by the next update (a card is never removed).
 - **Faster solution trees.** A tree position gets the full search (every legal move) only where the solver's line
   goes on, which becomes a card, or where the side to move may win whatever it plays. Every other position gets a
   probe: the good moves and the first other one, a few lines at a time, stopped once the answers hold from depth 10,
