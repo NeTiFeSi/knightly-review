@@ -932,7 +932,10 @@ export class App {
         if (miss) line('kr-status-main', '✗ ' + f.node!.san + ' ' + this.mateMissText(miss) + again);
         else line('kr-status-main', '✗ ', this.moveBadge(f.node!), again);
         if (f.node!.comment) line('kr-status-comment', f.node!.comment);
-        if (!miss && f.at === run.start && !nagInfo(f.node!.nags)) line('kr-status-sub', NEUTRAL_NOTE);
+        // The explanation of the move (`[%why]`) replaces the generic note; a tagged move keeps it hidden.
+        const why = f.node!.puzzleId === undefined ? f.node!.why : undefined;
+        if (!miss && why) line('kr-status-sub', why);
+        else if (!miss && f.at === run.start && !nagInfo(f.node!.nags)) line('kr-status-sub', NEUTRAL_NOTE);
       }
       this.acceptedLine(line, f.at, f.at === run.start);
       note();
@@ -960,7 +963,10 @@ export class App {
         else line('kr-status-sub', 'Then missed ' + (r.failSan || 'the continuation') + (at && at.san ? ' after ' + at.san : '') + '.');
       }
       if (r.draw) line('kr-status-sub', r.draw);
-      if (r.status === 'failed' && r.reason === 'rejected' && !r.played.length && mine && mine.node && !nagInfo(mine.node.nags)) line('kr-status-sub', NEUTRAL_NOTE);
+      if (r.status === 'failed' && r.reason === 'rejected' && !r.played.length && mine && mine.node) {
+        if (mine.node.why) line('kr-status-sub', mine.node.why);
+        else if (!nagInfo(mine.node.nags)) line('kr-status-sub', NEUTRAL_NOTE);
+      }
       if (r.hints) line('kr-status-sub', 'Used ' + hintCount(r.hints) + '.');
       if (r.elapsedMs !== undefined && r.reason !== 'timeout') {
         const limit = r.limitMs !== undefined ? r.limitMs / 1000 : this.cfg.timeLimit;

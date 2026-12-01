@@ -88,6 +88,11 @@ that simulates AnkiMobile and AnkiWeb. Use the browser's device mode to check ph
 
 - **Hints:** `[%hint text]` on the tagged move is shown as the first hint. The next hint circles the
   piece(s) to move. Hints are counted, and the back reports how many were used.
+- **Why:** `[%why text]` on an alternative (any move the user can choose) is shown when that move is rejected,
+  in place of the generic "Not a bad move" note. It is written by `core/knightly/explain.py` from five criteria
+  (material, king safety, activity, space, pawn structure), adapted from GothamChess's method (Levy Rozman,
+  "How To Evaluate ANY Chess Position", 2021-03-02, https://www.youtube.com/watch?v=3su1RGtmfcw); the
+  implementation is our own adaptation. It is not shown on the tagged move of a puzzle, on the front.
 
 ## Settings
 

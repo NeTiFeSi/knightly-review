@@ -52,24 +52,23 @@ def _units(by_ply: dict[int, dict[str, stats.Pos]]):
                 yield ply, u, int(mine)
 
 
-def complete_games(games: list[Game], by_ply: dict[int, dict[str, stats.Pos]], have: dict) -> int:
-    """How many games have every position they need annotated (for the side to move there)."""
-    missing = {
-        (u.pos.key, ply, code) for ply, u, code in _units(by_ply) if not annotated(have.get((u.pos.key, ply, code)), u)
-    }
-    done = 0
-    for g in games:
-        board = chess.Board()
-        user = chess.WHITE if g.user_is_white else chess.BLACK
-        ok = True
-        for ply, move in enumerate(g.moves):
-            code = MINE if board.turn == user else OPPONENTS
-            if (fen_key(board.fen()), ply, code) in missing:
-                ok = False
-                break
-            board.push_uci(move)
-        done += ok
-    return done
+def is_complete(game: Game, have: dict) -> bool:
+    """Whether every position of `game` with a choice has the line of the move `game` played there, for the side
+    to move: what the annotate stage writes for a game (`annotate_game`). Other games' moves at the same positions
+    don't count: they are annotated with those games, newest first."""
+    board = chess.Board()
+    user = chess.WHITE if game.user_is_white else chess.BLACK
+    for ply, move in enumerate(game.moves):
+        code = MINE if board.turn == user else OPPONENTS
+        if board.legal_moves.count() > 1 and not annotated(have.get((fen_key(board.fen()), ply, code)), {move}):
+            return False
+        board.push_uci(move)
+    return True
+
+
+def complete_games(games: list[Game], have: dict) -> list[Game]:
+    """The games of `games` annotated completely (see `is_complete`), in their order."""
+    return [g for g in games if is_complete(g, have)]
 
 
 def samples(by_ply: dict[int, dict[str, stats.Pos]], have: dict, floor: float) -> list[tuple[str, float]]:
@@ -98,7 +97,7 @@ def assess(cfg: Config, cache, games: list[Game]) -> Spread:
     have = cache.annotations()
     select = cfg.select
     thresholds = compute(samples(by_ply, have, select.min_loss), k=select.mad_k, floor=select.min_loss)
-    complete = complete_games(base, by_ply, have)
+    complete = len(complete_games(base, have))
     return Spread(thresholds=thresholds, complete=complete, games=len(base), have=have)
 
 

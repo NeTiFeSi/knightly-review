@@ -234,7 +234,7 @@ class StopsTest(TreeTest):
     def test_h4_the_ply_limit(self):
         table = {E4: ev(("e7e5", score_for(52))), E4E5: ONLY_MOVE}
         self.assertEqual(set(self.notes(self.grow(table)[0])), {E4E5})
-        self.assertEqual(self.grow(table, config=cfg(tree_max_plies=2))[0].decisions, [])
+        self.assertEqual(self.grow(table, config=Config.from_dict({"tree_max_plies": 2}))[0].decisions, [])
 
 
 class ConvergeTest(unittest.TestCase):
@@ -354,7 +354,7 @@ class RunTest(TreeTest):
         self.assertEqual((tree.decisions, tree.only), ([], {}))
 
     def test_g7_g8_the_ply_limit_and_cuts_inside_the_run_prune(self):
-        self.assertEqual(self.grow(run_table(), config=cfg(tree_max_plies=4))[0].decisions, [])
+        self.assertEqual(self.grow(run_table(), config=Config.from_dict({"tree_max_plies": 4}))[0].decisions, [])
         table = run_table()
         table[X1] = ev(("g8f6", drawn(52)), ("d7d6", score_for(56)))
         table[X2] = ev(("b8c6", drawn(52)), ("d7d6", score_for(56)))

@@ -101,11 +101,16 @@ def _join(*parts: str) -> str:
     return " ".join(p for p in parts if p)
 
 
+def _why(ch: Choice) -> str:
+    """The `[%why]` command of `ch` (its explanation from the five criteria), or nothing."""
+    return f"[%why {ch.why}]" if ch.why else ""
+
+
 def _write_choice(parent: chess.pgn.GameNode, ch: Choice) -> chess.pgn.GameNode:
     """`ch` as a move after `parent`, with the moves that follow it (the first one is the main line)."""
     v = parent.add_variation(chess.Move.from_uci(ch.move))
     v.nags = {ch.nag} - {0}
-    v.comment = _join(_eval(ch.score), f"[%kr {ch.tag}]" if ch.tag else "", ch.comment)
+    v.comment = _join(_eval(ch.score), f"[%kr {ch.tag}]" if ch.tag else "", ch.comment, _why(ch))
     for child in ch.children:
         _write_choice(v, child)
     return v
@@ -117,7 +122,9 @@ def write_card(
     """Tag `node` (the played move, after `parent`) as cloze `number`, add the card's alternatives as variations
     and what follows the played move (the punishment) as its continuation."""
     node.nags = {card.played.nag} - {0}
-    node.comment = _join(_eval(card.played.score or after), f"[%kr {number}]", card.comment, card.played.comment)
+    node.comment = _join(
+        _eval(card.played.score or after), f"[%kr {number}]", card.comment, card.played.comment, _why(card.played)
+    )
     for alt in card.alternatives:
         _write_choice(parent, alt)
     for child in card.played.children:

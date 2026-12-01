@@ -28,6 +28,7 @@ from .. import notes as notes_mod
 from .. import similar, stats, statsview
 from ..cache import fen_key
 from ..config import Config
+from ..explain import cached_best_pv, card_texts
 from ..follow import ACCEPT, FORBID, Decision, Tree
 from ..model import CardSpec, Choice, Game, NoteSpec
 from ..progress import Tracker
@@ -38,6 +39,13 @@ from .annotate import Annotator, Unit
 from .budget import Budget, Stop
 from .candidates import Ledger
 from .report import Reporter
+
+
+def _explain(root: chess.Board, card: CardSpec, pv_of) -> None:
+    """Write each move's `[%why]` text on the card (see explain.card_texts)."""
+    texts = card_texts(root, card, pv_of)
+    for c in [card.played, *card.alternatives]:
+        c.why = texts.get(c.move, "")
 
 
 def _from_a_tree(p: Puzzle) -> bool:
@@ -178,6 +186,12 @@ class Builder:
                 raise Stop()
         self._root_note(fen, game, card, second, hist, after, tree)
 
+    def _cached_pv(self, board: chess.Board) -> tuple[str, ...]:
+        """The best line of `board` from the cache only (no engine call), for the explanations. An analyser with no
+        cache has no line to give."""
+        cache = getattr(self.an, "cache", None)
+        return cached_best_pv(cache, board, self.cfg.annotate.sf_depth) if cache is not None else ()
+
     def _root_note(
         self,
         fen: str,
@@ -199,6 +213,10 @@ class Builder:
             tree.fill(after, [second.played, *second.alternatives])
         else:
             tree.fill(hist, [card.played])
+        # The explanations (see explain.py): each accepted line goes on along the cached best line below its replies.
+        _explain(chess.Board(fen), card, self._cached_pv)
+        if second is not None:
+            _explain(after.copy(stack=False), second, self._cached_pv)
         p = Puzzle(
             key=key,
             fen=fen,

@@ -733,6 +733,95 @@ def _mate(n):
     return Score(mate=n, wdl=(1000, 0, 0) if n > 0 else (0, 0, 1000))
 
 
+class ScriptedStockfish:
+    """A Stockfish process scripted per position (for `Analyser`, through its pool): the values are the side to
+    move's win/draw/loss, as UCI reports them. The table is White's view, as `Line.score` is. Moves the table does
+    not name are losing. The search itself (multipv, searchmoves, depth) is the real code's."""
+
+    def __init__(self, table):
+        from knightly.cache import fen_key as _fen_key
+
+        self.table, self.calls, self.streams, self._fen_key = table, [], [], _fen_key
+
+    def analysis(self, board, limit, multipv, root_moves=None):
+        from helpers import FakeAnalysis
+
+        self.calls.append((multipv, [m.uci() for m in root_moves] if root_moves else None))
+        ev = self.table.get(self._fen_key(board.fen()))
+        vals = {m.uci(): (0, 0, 1000) for m in board.legal_moves}
+        if ev:
+            for l in ev.lines:
+                if l.moves:
+                    w, d, lo = l.score.wdl
+                    vals[l.moves[0]] = (w, d, lo) if board.turn == chess.WHITE else (lo, d, w)
+        moves = [m.uci() for m in (root_moves or board.legal_moves)]
+        ranked = sorted(moves, key=lambda m: -(vals[m][0] + vals[m][1] / 2))[:multipv]
+        infos = [
+            {
+                "depth": depth,
+                "multipv": k,
+                "nodes": 1000 * depth,
+                "nps": 500000,
+                "time": 0.01 * depth,
+                "pv": [chess.Move.from_uci(m)],
+                "score": chess.engine.PovScore(chess.engine.Cp(0), board.turn),
+                "wdl": chess.engine.PovWdl(chess.engine.Wdl(*vals[m]), board.turn),
+            }
+            for depth in range(1, (limit.depth or 13) + 1)
+            for k, m in enumerate(ranked, start=1)
+        ]
+        return FakeAnalysis(infos)
+
+
+class RealTreeTest(unittest.TestCase):
+    """Regression through the real algorithms (the real `Analyser`: full search, probe, stop rule and cache; only the
+    Stockfish process is scripted): every note's position is graded on all its legal moves, and the card never asks
+    about a position past one move and the replies (they are leaves)."""
+
+    def test_a_card_never_asks_about_a_position_with_some_legal_moves(self):
+        import tempfile
+        from pathlib import Path
+
+        from knightly.cache import SqliteCache
+        from knightly.engine.analyse import Analyser
+        from knightly.engine.broker import Pool
+        from knightly.follow import Tree
+        from knightly.model import CardSpec, Choice
+
+        key = lambda *m: fen_key(board_at(list(m), len(m)).fen())
+        table = {
+            key("e2e4"): _ev(("e7e5", score_for(52)), ("c7c5", score_for(52.5)), ("d7d6", score_for(54))),
+            key("e2e4", "e7e5"): _ev(("g1f3", score_for(52)), ("f1c4", score_for(41))),  # an only move: a note
+            key("e2e4", "c7c5"): _ev(("g1f3", score_for(52)), ("d2d4", score_for(51.6)), ("c2c3", score_for(48.5))),
+        }
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        cache = SqliteCache(Path(tmp.name) / "c.sqlite")
+        self.addCleanup(cache.close)
+        cfg = Config()
+        proc = ScriptedStockfish(table)
+        pool = Pool(cfg)
+        pool.inject(proc)
+        an = Analyser(cfg, cache, pool=pool)
+        card = CardSpec(
+            fen_key(chess.STARTING_FEN),
+            0,
+            Choice("a2a3", MISTAKE, score_for(40)),
+            [Choice("e2e4", GOOD, score_for(52))],
+            10,
+        )
+        tree = Tree(an, cfg, protected={fen_key(chess.STARTING_FEN)})
+        tree.grow(chess.Board(), card, chess.WHITE)
+        self.assertTrue(any(n < 20 for n, _ in proc.calls))  # a probe ran (fewer lines than the legal moves)
+        self.assertEqual([fen_key(d.fen) for d in tree.decisions], [key("e2e4", "e7e5")])
+        for d in tree.decisions:
+            board = chess.Board(d.fen)
+            graded = {l.moves[0] for l in an.evaluate(board).lines if l.moves}
+            self.assertEqual(graded, {m.uci() for m in board.legal_moves})  # the note's card grades every move
+            for c in tree.fill(board, [Choice(m, GOOD, score_for(50)) for m in sorted(graded)]):
+                self.assertTrue(all(r.children == [] for r in c.children))  # the replies end the card
+
+
 class DrawAndDecidedTest(unittest.TestCase):
     """The draw rules and decided positions (the solution trees themselves: test_tree.py)."""
 

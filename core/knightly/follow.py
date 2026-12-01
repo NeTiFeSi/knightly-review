@@ -24,7 +24,7 @@ lines are followed ply by ply:
   punishment's tree, from the punisher's view. A cut at the opponent's first (best) reply ends its sibling replies
   too; at a later reply, only that reply ends.
 - **Stops:** game over; a draw by rule (repetition, fifty moves, lack of material, stalemate); a decided game
-  (`select.decided`); a forced mate seen by Stockfish; `cfg.build.tree_max_plies` (or `SAFETY_PLIES`) plies from
+  (`select.decided`); a forced mate seen by Stockfish; `cfg.annotate.tree_max_plies` (or `SAFETY_PLIES`) plies from
   the puzzle; inside a run, a position already confirmed to reach the target.
 
 Mate puzzles keep the earlier rules (`Tree._mate`): the shortest mate for the solver, the longest resistance for
@@ -53,7 +53,7 @@ FOLLOW_GOOD = 1.0  # the opponent's replies this close to its best (win-rate poi
 ACCEPT = 3.0  # below the puzzle's position, a move losing less than this is accepted
 FORBID = 10.0  # a move losing this much or more is forbidden (in between: refused)
 GAP = 5.0  # mate puzzles: the solver's line goes on when the best move outside the good ones loses at least this much
-SAFETY_PLIES = 80  # a line never goes on longer than this (`cfg.build.tree_max_plies` unset)
+SAFETY_PLIES = 80  # a line never goes on longer than this (`cfg.annotate.tree_max_plies` unset)
 DYNAMIC = True  # probe first, full search only where needed (`_look`); False: a full search everywhere
 STOP, CUT = "stop", "cut"
 
@@ -225,7 +225,7 @@ class Tree:
         self.reasons: dict[str, str] = {}  # fen key -> why a line ends there (shown with the move that leads there)
         self.only: dict[str, list[str]] = {}  # fen key of a position right before a target -> the replies reaching it
         self.nodes = 0
-        self.max_plies = cfg.build.tree_max_plies or SAFETY_PLIES
+        self.max_plies = cfg.annotate.tree_max_plies or SAFETY_PLIES
         self._looks: dict[tuple[str, bool], _Look | None] = {}
 
     # --- searches

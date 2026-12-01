@@ -93,6 +93,18 @@ class TablesTest(unittest.TestCase):
         self.assertEqual((len(built.notes), self.c.candidates()), (1, []))
         self.assertEqual(self.sup.run_stage("build").summary, "no candidates")
 
+    def test_a_completed_game_gives_candidates_before_the_older_games_are_annotated(self):
+        # The newest game (1.e4 e5 …, the scholar's mate) is annotated whole. An older game arrives that played
+        # 1...c5 in the same position: until it is annotated, that position lacks a line for c5. The newest game is
+        # complete all the same (each of its positions has its own move), so its candidate is ranked now.
+        self.sup.run_stage("annotate")
+        older = recent(
+            id="old00001", url="https://lichess.org/old00001", end_ts=int(time.time()) - 7200, moves=SICILIAN[:6]
+        )
+        self.c.put_games([older], "knightlyme")
+        self.assertTrue(self.sup.run_stage("select").progressed)
+        self.assertEqual(len(self.c.candidates()), 1)
+
     def test_a_candidate_on_a_card_already_is_skipped(self):
         self.sup.run_stage("annotate")
         self.sup.run_stage("select")

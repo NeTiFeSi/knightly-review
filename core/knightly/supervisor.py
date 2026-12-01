@@ -270,11 +270,13 @@ def run_select(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome:
     existing, have_collection = ctx.snapshot()
     if not have_collection:  # what is on cards is unknown: no candidate can be told apart from them
         return Outcome(summary="no collection")
-    _, by_ply = _games(ctx)  # the candidates: from your games only
     base = spread.assess(cfg, cache, extract.base_games(cfg, cache))
     if base.complete < cfg.select.min_games and cfg.select.small_base != "mine":
         # Too few games annotated completely to judge the moves against their spread: wait for more
         return Outcome(summary=f"{base.complete} of {cfg.select.min_games} games annotated: no new candidates yet")
+    # The candidates: from your games only, those annotated completely (newest first, the annotate stage's order),
+    # so every position of a ply below is annotated and the ply can be ranked.
+    by_ply = stats.collect(spread.complete_games(extract.games_of(cfg, cache), base.have))
     spread.save(cache, base.thresholds)
     cache.clear_pending_candidates()  # judged again against the spread as it is now
     _store, known, claimed = collection_state(cache, existing, prune=False)

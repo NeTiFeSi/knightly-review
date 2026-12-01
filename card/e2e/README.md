@@ -2,14 +2,16 @@
 
 `run.mjs` drives the card in **real Anki desktop** (over AnkiConnect + Chrome DevTools) and in **AnkiDroid on a phone** (over adb on Wi-Fi + WebView DevTools). It runs the same scenarios on both. It works only with a separate test install, never your own collection:
 
-- **Desktop:** the profile `Knightly Test` in its own base folder, with AnkiConnect on port 8766.
+- **Desktop:** the profile `Knightly Test` in a base folder of its own (`~/.local/share/Anki2-knightly-e2e`), made for each run, with AnkiConnect on port 8766.
 - **Phone:** a separate AnkiDroid install: the "parallel" build `com.ichi2.anki.a`, or a clone ("Dual apps", Android user 999) with `KR_DROID_USER=999 KR_DROID_PACKAGE=com.ichi2.anki`. Both AnkiDroid study screens (old reviewer, new study screen) are driven.
 
 ```sh
 node e2e/run.mjs list                                  # scenarios
-node e2e/run.mjs start                                 # start the desktop test Anki (your Anki must be closed)
-node e2e/run.mjs deploy --target desktop               # push dist/ into the test profile (keeps its KR_CONFIG)
-node e2e/run.mjs --target desktop                      # run everything on desktop
+node e2e/run.mjs --target desktop                      # a whole desktop run, from a new test profile (below)
+node e2e/run.mjs setup                                 # only make the test profile and start its Anki
+node e2e/run.mjs clean                                 # close the test Anki and remove the test profile
+node e2e/run.mjs start                                 # start the test Anki on the existing test profile
+node e2e/run.mjs deploy --target desktop               # push dist/ into the running test profile (keeps its KR_CONFIG)
 node e2e/run.mjs --target android --device IP:PORT     # … on the phone (IP:PORT from Wireless debugging)
 node e2e/run.mjs --target both --only solve,hint       # pick scenarios
 node e2e/run.mjs status --target both                  # is everything reachable?
@@ -29,16 +31,24 @@ node e2e/run.mjs locks                                 # who holds the test Anki
 node e2e/run.mjs release --target android              # give the phone back when done
 ```
 
-Screenshots go to `e2e/out/<target>/`. The exit code is 1 when a scenario fails. The answers for each card are computed with the card's own PGN and grading code (`oracle.ts`), so the scenarios work on any card in the sample deck.
+**A desktop run starts from nothing.** It takes the `anki-test` lease and builds the card, the sample deck
+(`dist/knightly-sample.apkg`) and the add-on (`../addon/dist/knightly_review.ankiaddon`). Then `helper/make_profile.py` makes
+a new base folder with Anki's own code (the code behind its dialogs): the profile, AnkiConnect downloaded from AnkiWeb by
+its code (2055492159) and set to port 8766, and the add-on installed from its file, with its first-run dialog done and
+no accounts, so it fetches no games and runs no engine during the tests. Anki starts on it, the sample deck is imported
+and the scenarios run. At the end Anki is closed and the lease given back. When every scenario passed and Anki logged no
+Python error (`e2e/out/anki-desktop.log`), the test profile is removed; otherwise it is kept for a look, and `clean`
+removes it. While a test profile is left, `test` and `setup` stop with a note (exit code 3): look at it, then rerun with
+`--remove-existing` to remove it and go on, or postpone. Only folders with the runner's marker file (`.knightly-e2e`)
+are ever removed.
+
+Screenshots go to `e2e/out/<target>/`. The run counts each result (passed, failed, errors, skipped); the exit code is 1
+unless every scenario passed. The answers for each card are computed with the card's own PGN and grading code (`oracle.ts`), so the scenarios work on any card in the sample deck.
 
 ## One-time setup
 
-**Desktop**
-1. Create a base folder (e.g. `~/.local/share/Anki2-knightly-test`) with one profile, `Knightly Test`. Don't log in to AnkiWeb in it.
-2. In its `addons21/`:
-   - copy AnkiConnect and set `webBindPort` to **8766**;
-   - symlink `../addon/knightly_review`.
-3. Import `dist/knightly-sample.apkg` (`npm run apkg`).
+**Desktop:** nothing; each run makes its own test profile. It needs Anki installed, with its Python package (`aqt`)
+importable by `python3` (or set `KR_ANKI_PYTHON`), and network access to AnkiWeb for AnkiConnect.
 
 **Phone** (Android 11+)
 1. Install AnkiDroid's parallel build, `AnkiDroid-<version>.parallel.A.apk` from its GitHub releases, with `adb install`. Don't log in to AnkiWeb in it.
@@ -48,7 +58,7 @@ Screenshots go to `e2e/out/<target>/`. The exit code is 1 when a scenario fails.
 5. Optional, a fixed port: after connecting once with the Wireless-debugging port, run `adb -s IP:PORT tcpip 5555`. Then use `--device IP:5555` until the phone restarts. Reserving the phone's IP in the router keeps the address stable too.
 
 Settings, through environment variables:
-- `KR_ANKI_BASE`, `KR_ANKI_PROFILE`, `KR_ANKI_PORT` (8766), `KR_DEVTOOLS_PORT` (9222);
+- `KR_ANKI_BASE` (`~/.local/share/Anki2-knightly-e2e`), `KR_ANKI_PROFILE`, `KR_ANKI_PORT` (8766), `KR_DEVTOOLS_PORT` (9222), `KR_ANKI_PYTHON` (`python3`);
 - `KR_ADB_SERIAL`, `KR_DROID_PACKAGE` (`com.ichi2.anki.a`), `KR_DROID_USER` (empty; 999 for a clone), `KR_DROID_MEDIA`, `KR_DROID_DEVTOOLS_PORT` (9223).
 
 ## Anki quirks found this way
@@ -67,4 +77,4 @@ Settings, through environment variables:
 
 `node e2e/screenshots.mjs [--anki]` (after `npm run build`) rewrites `docs/img/` with the sample games and some arrows drawn by hand.
 - **Without `--anki`:** the card pictures come from the dev harness in headless Chromium (`KR_CHROME` picks the binary). No Anki is needed. Only this mode makes the phone-sized picture, which is a browser window, not AnkiDroid.
-- **With `--anki`** (the test Anki running, `deploy` done): pictures and the short GIFs (8 fps, via ffmpeg) come from the real reviewer, and the add-on's Qt windows (settings, Stockfish, update progress) are saved through the test-only helper add-on `e2e/helper/kr_shots`. It serves `127.0.0.1:8767`, shows each window with sample data and saves `widget.grab()` of it. Install it once, in the test profile only: `ln -s "$PWD/e2e/helper/kr_shots" ~/.local/share/Anki2-knightly-test/addons21/kr_shots`, then restart the test Anki.
+- **With `--anki`** (the test Anki running: `node e2e/run.mjs setup`, then `clean` when done): pictures and the short GIFs (8 fps, via ffmpeg) come from the real reviewer, and the add-on's Qt windows (settings, Stockfish, update progress) are saved through the test-only helper add-on `e2e/helper/kr_shots`. It serves `127.0.0.1:8767`, shows each window with sample data and saves `widget.grab()` of it. Install it in the test profile only, after `setup`: `ln -s "$PWD/e2e/helper/kr_shots" ~/.local/share/Anki2-knightly-e2e/addons21/kr_shots`, then `stop` and `start` the test Anki.
