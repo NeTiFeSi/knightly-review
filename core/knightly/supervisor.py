@@ -43,9 +43,10 @@ from dataclasses import dataclass, field
 
 import chess
 
-from . import export, gamestats, http, notes, phases, puzzles, spread, stats
+from . import export, gamestats, http, notes, phases, puzzles, ratings, spread, stats
 from .cache import Cache, Candidate, fen_key
 from .config import OTHER, QUOTA, Config
+from .engine import maia
 from .engine.analyse import Analyser
 from .engine.broker import BACKFILL, BUILD, CONFIRM, PROCESS, SCAN, Pool
 from .model import Game, NoteSpec
@@ -287,9 +288,59 @@ def _moves(g: Game):
         board.push_uci(move)
 
 
+def _elo_method(cfg: Config) -> str:
+    """Where the Elo of the skip rules comes from, when the `elo` rule is on: Maia-3, or "" (the ACPL formula)."""
+    if "elo" not in cfg.select.skip_rules:
+        return ""
+    return maia.method(cfg.engine.maia_model, cfg.engine.maia_python)
+
+
+def _select_fingerprint(cfg: Config) -> str:
+    return cfg.fingerprint("annotate", "select") + _elo_method(cfg)
+
+
+class _MaiaElo:
+    """The Elo of your play in each game from Maia-3, for the `elo` skip rule: kept in the cache per game, the
+    model opened on first need. When it can't run, the ACPL formula stands in (with a warning)."""
+
+    def __init__(self, cfg: Config, cache, have: dict, cancel: threading.Event):
+        self.cfg, self.cache, self.have, self.cancel = cfg, cache, have, cancel
+        self.method = _elo_method(cfg)
+        self.maia = None
+        self.error = ""
+
+    def of(self, g: Game) -> Callable[[], float | None] | None:
+        """The estimate of `g`, asked lazily; None: none from Maia (the formula decides)."""
+        return (lambda: self._get(g)) if self.method else None
+
+    def _get(self, g: Game) -> float | None:
+        key = f"maia_elo:{self.method}:{g.key}"
+        hit = self.cache.get(key)
+        if hit is not None:
+            return hit["elo"]
+        if self.maia is None and not self.error:
+            try:
+                eng = self.cfg.engine
+                self.maia = maia.open_maia(eng.maia_model, eng.maia_python, threads=2)
+            except Exception as e:
+                log.exception("Maia-3 could not start")
+                self.error = f"Maia-3 could not start ({e}): the Elo comes from the ACPL formula"
+        if self.maia is None:
+            return gamestats.play(g, self.have).elo
+        if self.cancel.is_set():
+            raise http.Cancelled()
+        elo = maia.estimate_elo(g, self.maia)
+        self.cache.set(key, {"elo": elo})
+        return elo
+
+    def close(self) -> None:
+        if self.maia is not None:
+            self.maia.close()
+
+
 def run_select(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome:
     cfg, cache = ctx.cfg, ctx.cache
-    fp = cfg.fingerprint("annotate", "select")
+    fp = _select_fingerprint(cfg)
     if cache.get("candidates_settings") != fp:  # what counts as a candidate changed: judge them all again
         cache.clear_candidates()
         cache.set("candidates_settings", fp)
@@ -312,8 +363,14 @@ def run_select(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome:
     sides = _sides(cfg)
     rows: list[Candidate] = []
     used = 0
+    elo = _MaiaElo(cfg, cache, have, ctx.cancel)
+    try:
+        site = ratings.site_of(cfg.select.skip_elo_site, games)
+        skipped = {g.key for g in games if gamestats.skips(g, have, cfg.select, elo.of(g), site)}
+    finally:
+        elo.close()
     for g in games:
-        if gamestats.skips(g, have, cfg.select):
+        if g.key in skipped:
             continue  # this game gets no puzzles (`select.skip_rules`)
         used += 1
         user = chess.WHITE if g.user_is_white else chess.BLACK
@@ -331,9 +388,12 @@ def run_select(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome:
     added = cache.add_candidates(rows)
     pending = len(cache.candidates())
     tracker.message(f"Candidates: {added} new, {pending} waiting", force=True)
-    return Outcome(
+    out = Outcome(
         pending > 0, summary=f"{added} new candidates from {used} game{'s' if used != 1 else ''}; {pending} waiting"
     )
+    if elo.error:
+        out.warnings.append(elo.error)
+    return out
 
 
 def _puzzles_of(g: Game, ledger: Ledger) -> Counter[str]:
@@ -670,7 +730,9 @@ class Supervisor:
         if old.fingerprint("extract") != cfg.fingerprint("extract"):
             self.trigger("extract")  # and every stage after it
             return
-        if old.fingerprint("annotate", "select", "build") != cfg.fingerprint("annotate", "select", "build"):
+        if old.fingerprint("annotate", "select", "build") != cfg.fingerprint(
+            "annotate", "select", "build"
+        ) or _elo_method(old) != _elo_method(cfg):
             for name in ("annotate", "select", "build"):
                 self.trigger(name)
         elif _quotas(old) != _quotas(cfg):

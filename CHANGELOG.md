@@ -15,6 +15,14 @@ and the project follows [Semantic Versioning](https://semver.org/).
   none by default): games you won, or played above an accuracy (Lichess's formula), above an estimated Elo, or below
   an average centipawn loss, combined with any/all (`skip_logic`). The numbers leave out the opening, decided
   positions and forced mates, and say nothing with fewer than 10 moves.
+- **Maia-3, optional.** Settings → Engine can download Maia-3 (CSSLab's model of the moves players of each rating
+  make; the 5M model and onnxruntime, 66 MB), or use a Python where the `maia3` package is installed. With it, the
+  estimated Elo of a game comes from your moves rather than from the average centipawn loss: on 300 Chess.com games it
+  follows the real rating (r ≈ 0.34, against ≈ 0 for the ACPL formula), reading about 500 points high.
+- **Lichess and Chess.com ratings.** The Elo threshold of `skip_rules` is on Lichess's or Chess.com's scale
+  (`skip_elo_site`, by default the site most of your games come from); the settings show it on both, side by side.
+  Ratings are converted per time control from ChessGoals' rating comparison (July 2026): Lichess reads 200–500
+  points higher for beginners, less higher up.
 - **Candidates by spread, not by a fixed loss.** A move is a candidate when it loses more than the usual loss of its
   game phase (opening, middlegame, endgame): the median plus `mad_k` median absolute deviations (1 by default) of the
   losses of that phase, among the moves at or above the floor, in your games and your opponents'. `min_loss` (3 %) is

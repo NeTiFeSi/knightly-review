@@ -46,12 +46,15 @@ from aqt.utils import askUser, showWarning, tooltip
 from . import collection, settings
 from .runner import LABELS as LABELS_SHORT
 from .runner import updater
+from .vendor.knightly import ratings as kratings
 from .vendor.knightly.cache import SqliteCache
 from .vendor.knightly.engine import discover as kd
 from .vendor.knightly.engine import install as ki
+from .vendor.knightly.engine import maia as kmaia
 from .vendor.knightly.export import export_all
 from .vendor.knightly.sources import lichess as kl
 from .vendor.knightly.sources.lichess_login import LoginFlow
+from .vendor.knightly.stages import extract as kextract
 
 log = logging.getLogger(__name__)
 
@@ -564,6 +567,100 @@ class SettingsDialog(QDialog):
         self.hash.setValue(int(self.cfg.get("hash_mb", 64)))
         self.hash.setToolTip("Memory for Stockfish's hash table. More helps deeper searches.")
         f.addRow("Hash (RAM):", self.hash)
+        self._maia_row(f)
+
+    # --- Maia-3: optional, a model of the moves humans play at each rating
+    def _maia_row(self, f: QFormLayout) -> None:
+        self.maia_model = str(self.cfg.get("maia_model", ""))
+        self.maia_python = str(self.cfg.get("maia_python", ""))
+        self.maia_cancel = threading.Event()
+        self.maia_status = QLabel()
+        self.maia_status.setWordWrap(True)
+        self.maia_dl = QPushButton("Download (66 MB)")
+        self.maia_dl.setToolTip(
+            "The Maia-3 5M model (CSSLab) and the onnxruntime library it runs with, into the add-on's folder."
+        )
+        self.maia_dl.clicked.connect(self.download_maia)
+        self.maia_py = QPushButton("Use a Python with maia3…")
+        self.maia_py.setToolTip(
+            "Advanced: a Python where the maia3 package (github.com/CSSLab/maia3, with torch) is installed. "
+            "It can use a GPU."
+        )
+        self.maia_py.clicked.connect(self.pick_maia_python)
+        self.maia_off = QPushButton("Don't use")
+        self.maia_off.clicked.connect(self.maia_not_used)
+        buttons = QHBoxLayout()
+        for b in (self.maia_dl, self.maia_py, self.maia_off):
+            buttons.addWidget(b)
+        buttons.addStretch()
+        box = QVBoxLayout()
+        box.addWidget(self.maia_status)
+        box.addLayout(buttons)
+        f.addRow("Maia-3 (optional):", box)
+        self._show_maia()
+
+    def _show_maia(self, busy: str = "") -> None:
+        if busy:
+            text = busy
+        elif self.maia_python:
+            text = f"Maia-3 runs in {self.maia_python}."
+        elif self.maia_model:
+            text = "Maia-3 (5M) is installed."
+        else:
+            text = (
+                "Not installed. Maia-3 models the moves players of each rating make: with it, the estimated Elo "
+                "of a game (Candidates page) comes from your moves instead of from your average centipawn loss, "
+                "which follows the real rating far less well."
+            )
+        self.maia_status.setText(text)
+        self.maia_status.setStyleSheet("" if busy or self.maia_python or self.maia_model else "color: gray")
+        self.maia_off.setEnabled(bool(self.maia_python or self.maia_model) and not busy)
+        self.maia_dl.setEnabled(not busy)
+        self.maia_py.setEnabled(not busy)
+
+    def download_maia(self) -> None:
+        def progress(what: str, done: int, total: int) -> None:
+            pct = f" {100 * done // total}%" if total else ""
+            mw.taskman.run_on_main(lambda: self._show_maia(f"Downloading {what}…{pct}"))
+
+        def ok(path: str) -> None:
+            self.maia_model, self.maia_python = path, ""
+            self._show_maia()
+            tooltip("Maia-3 is ready")
+
+        def fail(e: Exception) -> None:
+            self._show_maia()
+            if not self.maia_cancel.is_set():
+                showWarning(f"Maia-3 could not be installed:\n{e}", parent=self)
+
+        self._show_maia("Downloading…")
+        dest = str(settings.USER_FILES / "maia")
+        _bg(lambda: kmaia.download(dest, progress=progress, cancel=self.maia_cancel), ok, fail)
+
+    def pick_maia_python(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "A Python with the maia3 package")
+        if not path:
+            return
+
+        def check() -> str:
+            kmaia.PythonMaia(path).close()  # starts it and loads the model: raises when it can't
+            return path
+
+        def ok(p: str) -> None:
+            self.maia_python = p
+            self._show_maia()
+            tooltip("Maia-3 is ready")
+
+        def fail(e: Exception) -> None:
+            self._show_maia()
+            showWarning(f"That Python can't run Maia-3:\n{e}", parent=self)
+
+        self._show_maia("Starting Maia-3 in that Python…")
+        _bg(check, ok, fail)
+
+    def maia_not_used(self) -> None:
+        self.maia_model = self.maia_python = ""
+        self._show_maia()
 
     def _page_annotate(self) -> None:
         f = self._page(
@@ -713,7 +810,7 @@ class SettingsDialog(QDialog):
             (
                 ("won", "Games I won", "", 0, 0, 0, ""),
                 ("accuracy", "My accuracy above", "skip_accuracy_above", 85.0, 0, 100, " %"),
-                ("elo", "My estimated Elo above", "skip_elo_above", 2000.0, 0, 3500, ""),
+                ("elo", "My estimated Elo above", "", 0, 0, 0, ""),
                 ("acpl", "My average centipawn loss below", "skip_acpl_below", 30.0, 0, 500, ""),
             )
         ):
@@ -729,17 +826,86 @@ class SettingsDialog(QDialog):
                 spin.setValue(float(self.cfg.get(key, default)))
                 self.skip_values[key] = spin
                 grid.addWidget(spin, i, 1)
+        self._elo_row(grid, 2)
         self.skip_logic = QComboBox()
         self.skip_logic.addItem("when any of the checked rules holds", "any")
         self.skip_logic.addItem("only when all of the checked rules hold", "all")
         self.skip_logic.setCurrentIndex(max(0, self.skip_logic.findData(str(self.cfg.get("skip_logic", "any")))))
         grid.addWidget(self.skip_logic, 4, 0, 1, 2)
         box.setToolTip(
-            "Measured on your moves after the opening, leaving out positions already decided or with a forced mate. "
-            "With fewer than 10 such moves a rule can't tell, and the game gets its puzzles. The Elo is a rough "
-            "estimate from the average centipawn loss."
+            "Measured on your moves after the opening (accuracy and centipawn loss also leave out positions already "
+            "decided or with a forced mate). With fewer than 10 such moves a rule can't tell, and the game gets its "
+            "puzzles. The Elo comes from Maia-3 when it is installed (Engine page), a noisy measure for one game. "
+            "Without it, from the average centipawn loss, a much rougher guess."
         )
         f.addRow(box)
+
+    # The Elo threshold, on Lichess's and Chess.com's scales side by side: changing one shows the other.
+    def _elo_row(self, grid: QGridLayout, row: int) -> None:
+        self.elo_home, self.elo_tc = kratings.LICHESS, ""  # your games' site and time class, found in the background
+        self.elo_edited = ""  # the site whose field was changed last ("": keep the stored setting)
+        self.elo_syncing = False
+        self.elo_spins: dict[str, QDoubleSpinBox] = {}
+        line = QHBoxLayout()
+        line.setContentsMargins(0, 0, 0, 0)
+        for site, name in ((kratings.LICHESS, "Lichess"), (kratings.CHESSCOM, "Chess.com")):
+            spin = QDoubleSpinBox()
+            spin.setRange(0, 3500)
+            spin.setDecimals(0)
+            spin.setPrefix(f"{name} ")
+            spin.valueChanged.connect(lambda _v, s=site: self._elo_changed(s))
+            self.elo_spins[site] = spin
+            line.addWidget(spin)
+        self.elo_note = QLabel()
+        self.elo_note.setStyleSheet("color: gray")
+        line.addWidget(self.elo_note)
+        holder = QWidget()
+        holder.setLayout(line)
+        holder.setToolTip(
+            "The same player rates higher on Lichess than on Chess.com (by 200–500 points for beginners, less higher "
+            "up; ChessGoals' rating comparison). Set either: the other shows the same level. Each game is judged at "
+            "its own time control."
+        )
+        grid.addWidget(holder, row, 1)
+        self._fill_elo()
+        _bg(self._elo_context, self._elo_context_done, lambda e: None)
+
+    def _fill_elo(self) -> None:
+        """The stored threshold in its site's field (yours by default), the other converted."""
+        site = str(self.cfg.get("skip_elo_site", "")) or self.elo_home
+        site = site if site in kratings.SITES else kratings.LICHESS
+        self._set_elo(site, float(self.cfg.get("skip_elo_above", 2000.0)))
+
+    def _set_elo(self, site: str, value: float) -> None:
+        other = kratings.CHESSCOM if site == kratings.LICHESS else kratings.LICHESS
+        self.elo_syncing = True
+        try:
+            self.elo_spins[site].setValue(value)
+            self.elo_spins[other].setValue(round(kratings.convert(value, site, other, self.elo_tc)))
+        finally:
+            self.elo_syncing = False
+        self.elo_note.setText(f"({self.elo_tc or 'blitz'})")
+
+    def _elo_changed(self, site: str) -> None:
+        if self.elo_syncing:
+            return
+        self.elo_edited = site
+        self._set_elo(site, self.elo_spins[site].value())
+
+    def _elo_context(self) -> tuple[str, str]:
+        cache = SqliteCache(settings.CACHE_PATH)
+        try:
+            games = kextract.games_of(settings.core_config(self.cfg), cache)
+        finally:
+            cache.close()
+        return kratings.home_site(games), kratings.main_time_class(games)
+
+    def _elo_context_done(self, found: tuple[str, str]) -> None:
+        self.elo_home, self.elo_tc = found
+        if self.elo_edited:
+            self._set_elo(self.elo_edited, self.elo_spins[self.elo_edited].value())
+        else:
+            self._fill_elo()
 
     def _page_puzzles(self) -> None:
         f = self._page(
@@ -996,6 +1162,8 @@ class SettingsDialog(QDialog):
             stockfish_path=self.engine_path,
             sf_depth=self.depth.value(),
             hash_mb=self.hash.value(),
+            maia_model=self.maia_model,
+            maia_python=self.maia_python,
             deck=self.deck.text().strip() or "Knightly Review",
             max_new_cards=self.max_cards.value(),
             guess_cards=self.guess_cards.value(),
@@ -1019,6 +1187,11 @@ class SettingsDialog(QDialog):
             skip_rules=[rule for rule, box in self.skip_boxes.items() if box.isChecked()],
             skip_logic=self.skip_logic.currentData(),
             **{key: spin.value() for key, spin in self.skip_values.items()},
+            **(
+                {"skip_elo_site": self.elo_edited, "skip_elo_above": self.elo_spins[self.elo_edited].value()}
+                if self.elo_edited
+                else {}
+            ),
             update_on_startup=self.on_start.isChecked(),
             update_every_hours=self.every.value(),
             threads=self.threads.value(),
@@ -1038,6 +1211,7 @@ class SettingsDialog(QDialog):
             start_update()
 
     def reject(self) -> None:
+        self.maia_cancel.set()
         if self.login:
             self.login.close()
         if not self.cfg.get("setup_done"):

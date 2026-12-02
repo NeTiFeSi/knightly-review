@@ -10,6 +10,8 @@
   "update_every_hours": 6,
   "threads": 0,
   "hash_mb": 64,
+  "maia_model": "",
+  "maia_python": "",
   "history_days": 90,
   "time_classes": [
     "blitz",
@@ -42,6 +44,7 @@
   "skip_logic": "any",
   "skip_accuracy_above": 85.0,
   "skip_elo_above": 2000.0,
+  "skip_elo_site": "",
   "skip_acpl_below": 30.0,
   "good_move": 3.0,
   "inaccuracy": 5.0,

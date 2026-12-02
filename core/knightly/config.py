@@ -91,6 +91,11 @@ class Engine:
     stockfish_path: str = ""
     threads: int = 0  # Stockfish threads; 0 = half the CPU cores
     hash_mb: int = 64  # Stockfish hash table (RAM), in MB
+    # Maia-3 (engine/maia.py), optional: a model of human moves by rating. `maia_model`: the ONNX model (the
+    # add-on's download puts onnxruntime next to it, in lib/); `maia_python`: a Python with the `maia3` package
+    # installed (wins when set). Neither: the Elo estimates come from the average centipawn loss.
+    maia_model: str = ""
+    maia_python: str = ""
 
     def engine_threads(self) -> int:
         return self.threads if self.threads > 0 else _half_cores()
@@ -153,7 +158,10 @@ class Select:
     skip_rules: list[str] = field(default_factory=list)
     skip_logic: str = "any"
     skip_accuracy_above: float = 85.0  # your accuracy in the game (%), Lichess's formula
-    skip_elo_above: float = 2000.0  # the rough Elo your play in the game suggests
+    skip_elo_above: float = 2000.0  # the rough Elo your play in the game suggests, on `skip_elo_site`'s scale
+    # Whose ratings `skip_elo_above` is in: "lichess" or "chesscom" (ratings.py converts between them, per time
+    # control); "" = the site most of your games come from.
+    skip_elo_site: str = ""
     skip_acpl_below: float = 30.0  # your average centipawn loss in the game
 
     def phase_limit(self, phase: str) -> int:

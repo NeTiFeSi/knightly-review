@@ -13,17 +13,20 @@ The metrics:
     to each move's loss of expected score (engine WDL, the loss every stage uses); the game's is the mean of the
     plain and the harmonic mean of its moves' (Lichess also weighs the moves by volatility: left out here);
   - ACPL: the average centipawn loss, each evaluation clamped to ±1000 as Lichess does;
-  - Elo: a rough estimate from the ACPL, `3100·e^(−0.01·ACPL)` (an informal fit from the Lichess forum: there is no
-    validated formula, so take it as a ballpark only).
+  - Elo: a rough estimate from the ACPL, `3100·e^(−0.01·ACPL)` (an informal fit from the Lichess forum). Measured
+    on 300 Chess.com games it does not follow the real rating at all (r ≈ 0.03): with Maia-3 set up, the Elo comes
+    from it instead (engine/maia.py, r ≈ 0.34).
 """
 
 from __future__ import annotations
 
 import math
+from collections.abc import Callable
 from dataclasses import dataclass
 
 import chess
 
+from . import ratings
 from .cache import fen_key
 from .config import Select
 from .model import Game, Score
@@ -33,7 +36,7 @@ OPENING_PLIES = 16
 DECIDED = 90.0
 MIN_MOVES = 10
 CP_CAP = 1000
-RULES = ("won", "accuracy", "elo", "acpl")
+RULES = ("won", "accuracy", "acpl", "elo")  # cheapest first: the Elo may need Maia-3
 
 
 @dataclass(frozen=True)
@@ -97,23 +100,41 @@ def play(game: Game, have: dict) -> Play:
     return Play(len(accs), _accuracy(accs), sum(cps) / len(cps))
 
 
-def skips(game: Game, have: dict, sel: Select) -> bool:
+def skips(
+    game: Game,
+    have: dict,
+    sel: Select,
+    elo: Callable[[], float | None] | None = None,
+    site: str = ratings.LICHESS,
+) -> bool:
     """Whether `game` gets no puzzles, by the rules chosen in `sel` (`skip_rules`, `skip_logic`). A rule whose
-    metric is unknown (too few moves counted) does not hold."""
-    rules = [r for r in sel.skip_rules if r in RULES]
+    metric is unknown (too few moves counted) does not hold. `elo()`: the Elo of your play in the game from
+    another source (Maia-3, engine/maia.py), asked only when the answer depends on it; without it, the estimate
+    from the ACPL (`elo_of`). Both are Lichess ratings: they are compared with `skip_elo_above` on `site`'s scale
+    (`skip_elo_site`, resolved by the caller), at the game's time control. The rules are checked cheapest first,
+    and only until the answer is known."""
+    rules = sorted((r for r in sel.skip_rules if r in RULES), key=RULES.index)
     if not rules:
         return False
-    p = play(game, have) if any(r != "won" for r in rules) else None
+    play_of: list[Play] = []
+
+    def p() -> Play:
+        if not play_of:
+            play_of.append(play(game, have))
+        return play_of[0]
 
     def holds(rule: str) -> bool:
         if rule == "won":
             return game.user_result() == 1.0
-        assert p is not None
         if rule == "accuracy":
-            return p.accuracy is not None and p.accuracy > sel.skip_accuracy_above
-        if rule == "elo":
-            return p.elo is not None and p.elo > sel.skip_elo_above
-        return p.acpl is not None and p.acpl < sel.skip_acpl_below
+            return p().accuracy is not None and p().accuracy > sel.skip_accuracy_above
+        if rule == "acpl":
+            return p().acpl is not None and p().acpl < sel.skip_acpl_below
+        estimate = elo() if elo is not None else p().elo
+        if estimate is None:
+            return False
+        return ratings.convert(estimate, ratings.LICHESS, site, game.time_class) > sel.skip_elo_above
 
-    results = [holds(r) for r in rules]
-    return all(results) if sel.skip_logic == "all" else any(results)
+    if sel.skip_logic == "all":
+        return all(holds(r) for r in rules)
+    return any(holds(r) for r in rules)
