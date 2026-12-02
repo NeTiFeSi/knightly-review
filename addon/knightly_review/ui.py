@@ -675,6 +675,71 @@ class SettingsDialog(QDialog):
         self.supplement_per.setValue(int(self.cfg.get("supplement_per_opponent", 20)))
         self.supplement_per.setToolTip("Recent games fetched per opponent, most recent opponent first.")
         f.addRow("Games per opponent:", self.supplement_per)
+        self._quotas(f)
+        self._skip_rules(f)
+
+    def _limit(self, key: str, default: int, tip: str) -> QSpinBox:
+        box = QSpinBox()
+        box.setRange(-1, 100)
+        box.setSpecialValueText("no limit")
+        box.setValue(int(self.cfg.get(key, default)))
+        box.setToolTip(tip)
+        return box
+
+    def _quotas(self, f: QFormLayout) -> None:
+        """How many puzzles one game gets: in all, and per game phase (biggest mistake first)."""
+        self.max_per_game = self._limit(
+            "max_puzzles_per_game",
+            3,
+            "The most puzzles one game gets, its biggest mistakes first. A phase that has its puzzles lets a smaller "
+            "mistake of another phase in, until the game has all of its puzzles.",
+        )
+        f.addRow("Puzzles per game, at most:", self.max_per_game)
+        self.max_phase: dict[str, QSpinBox] = {}
+        for phase in ("opening", "middlegame", "endgame"):
+            self.max_phase[phase] = self._limit(
+                f"max_{phase}_puzzles", 1, f"The most puzzles of one game in the {phase} (0 = none)."
+            )
+            f.addRow(f"… of them in the {phase}:", self.max_phase[phase])
+
+    def _skip_rules(self, f: QFormLayout) -> None:
+        """Games that get no puzzles at all."""
+        box = QGroupBox("Games that get no puzzles")
+        grid = QGridLayout(box)
+        rules = set(self.cfg.get("skip_rules", []))
+        self.skip_boxes: dict[str, QCheckBox] = {}
+        self.skip_values: dict[str, QDoubleSpinBox] = {}
+        for i, (rule, label, key, default, lo, hi, suffix) in enumerate(
+            (
+                ("won", "Games I won", "", 0, 0, 0, ""),
+                ("accuracy", "My accuracy above", "skip_accuracy_above", 85.0, 0, 100, " %"),
+                ("elo", "My estimated Elo above", "skip_elo_above", 2000.0, 0, 3500, ""),
+                ("acpl", "My average centipawn loss below", "skip_acpl_below", 30.0, 0, 500, ""),
+            )
+        ):
+            check = QCheckBox(label)
+            check.setChecked(rule in rules)
+            self.skip_boxes[rule] = check
+            grid.addWidget(check, i, 0)
+            if key:
+                spin = QDoubleSpinBox()
+                spin.setRange(lo, hi)
+                spin.setDecimals(0)
+                spin.setSuffix(suffix)
+                spin.setValue(float(self.cfg.get(key, default)))
+                self.skip_values[key] = spin
+                grid.addWidget(spin, i, 1)
+        self.skip_logic = QComboBox()
+        self.skip_logic.addItem("when any of the checked rules holds", "any")
+        self.skip_logic.addItem("only when all of the checked rules hold", "all")
+        self.skip_logic.setCurrentIndex(max(0, self.skip_logic.findData(str(self.cfg.get("skip_logic", "any")))))
+        grid.addWidget(self.skip_logic, 4, 0, 1, 2)
+        box.setToolTip(
+            "Measured on your moves after the opening, leaving out positions already decided or with a forced mate. "
+            "With fewer than 10 such moves a rule can't tell, and the game gets its puzzles. The Elo is a rough "
+            "estimate from the average centipawn loss."
+        )
+        f.addRow(box)
 
     def _page_puzzles(self) -> None:
         f = self._page(
@@ -947,6 +1012,13 @@ class SettingsDialog(QDialog):
             min_games=self.min_games.value(),
             small_base=self.small_base.currentData(),
             supplement_per_opponent=self.supplement_per.value(),
+            max_puzzles_per_game=self.max_per_game.value(),
+            max_opening_puzzles=self.max_phase["opening"].value(),
+            max_middlegame_puzzles=self.max_phase["middlegame"].value(),
+            max_endgame_puzzles=self.max_phase["endgame"].value(),
+            skip_rules=[rule for rule, box in self.skip_boxes.items() if box.isChecked()],
+            skip_logic=self.skip_logic.currentData(),
+            **{key: spin.value() for key, spin in self.skip_values.items()},
             update_on_startup=self.on_start.isChecked(),
             update_every_hours=self.every.value(),
             threads=self.threads.value(),

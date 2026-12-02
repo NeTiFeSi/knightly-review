@@ -1,6 +1,7 @@
 """Stage 4, build: puzzles and their notes, from the candidates.
 
-Input: the candidates (stage 3), most promising first. Each gets the full search, to `cfg.annotate.sf_depth` with
+Input: the candidates (stage 3), game by game, newest first, biggest loss first in a game, up to the game's quotas
+(`select.max_puzzles_per_game` and per phase, applied by the supervisor's `run_build`). Each gets the full search, to `cfg.annotate.sf_depth` with
 one line per legal move, and the full setup (`select.build_card`): if a played move is more than `min_loss` worse
 than the best and not a good move, it is a puzzle: one note with two puzzles, the position before the mistake and
 the position after it (the punishment), plus one note for each later position of its solution tree where the
@@ -18,7 +19,7 @@ already in the collection belong to the manage stage; they move there next.)
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterable
+from collections.abc import Callable
 
 import chess
 import chess.pgn
@@ -91,38 +92,34 @@ class Builder:
         self.cards = 0  # cards made in this run (what `budget.want` limits)
         self.unconfirmed = False  # a repaired note was written that only the next run can see arrived
 
-    def confirm(self, u: Unit, ply: int, tries: Iterable[tuple[str, float]]) -> None:
-        """Full-strength look at the candidate's worst played moves; the first that is no good move makes the
-        puzzle."""
+    def confirm(self, u: Unit, ply: int, move: str, game: Game) -> None:
+        """Full-strength look at a candidate: `move`, played at `u` in `game`. When it is no good move, it makes the
+        puzzle (`found` counts it)."""
         self.report.say(
             f"Ply {ply}: making a puzzle at full strength",
             f"depth {self.cfg.annotate.sf_depth}, every move",
-            f"ply {ply}: a move losing {u.loss():.0f} %",
+            f"ply {ply}: a move losing {u.losses().get(move, u.loss()):.0f} %",
         )
         self.tracker.plan(1)
-        for move, _loss in tries:
-            st = u.played[move]
-            game = (st.mine_game if u.mine else st.opp_game) or self.games[0]
-            game_opponent = "" if u.mine else ((game.black if game.user_is_white else game.white) or "Your opponent")
-            card = build_card(
-                u.board.copy(stack=False),
-                ply,
-                move,
-                self.an,
-                self.cfg,
-                game_opponent,
-                thresholds=self.thresholds,
-                phase=u.pos.phase,
-            )
-            self.tracker.advance()
-            if card is None:
-                continue
-            self.found += 1
-            self.report.found()
-            if self.make:
-                self._add(u, game, card)
-            self.report.step = ""  # report the new count
+        game_opponent = "" if u.mine else ((game.black if game.user_is_white else game.white) or "Your opponent")
+        card = build_card(
+            u.board.copy(stack=False),
+            ply,
+            move,
+            self.an,
+            self.cfg,
+            game_opponent,
+            thresholds=self.thresholds,
+            phase=u.pos.phase,
+        )
+        self.tracker.advance()
+        if card is None:
             return
+        self.found += 1
+        self.report.found()
+        if self.make:
+            self._add(u, game, card)
+        self.report.step = ""  # report the new count
 
     def _stats_sections(self, p: Puzzle) -> list[str]:
         """The explorer tables of the note's two positions (each only when two games reached it)."""

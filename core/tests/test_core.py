@@ -706,8 +706,15 @@ def recent(**kw):
     return scholar_game(**kw)
 
 
-# min_games 0: the gate (candidates wait for enough annotated games) is off unless a test turns it on.
-CFG = {"lichess_user": "KnightlyMe", "stockfish_path": "x", "min_games": 0}
+# min_games 0: the gate (candidates wait for enough annotated games) is off unless a test turns it on; no per-game
+# quotas either, unless a test sets them.
+NO_QUOTAS = {
+    "max_puzzles_per_game": -1,
+    "max_opening_puzzles": -1,
+    "max_middlegame_puzzles": -1,
+    "max_endgame_puzzles": -1,
+}
+CFG = {"lichess_user": "KnightlyMe", "stockfish_path": "x", "min_games": 0, **NO_QUOTAS}
 # A second position like the scholar's (the bishop on b5 instead of c4), where Nf6 is also a mistake.
 B_MOVES = ["e2e4", "e7e5", "d1h5", "b8c6", "f1b5", "g8f6"]
 B_TABLE = {
@@ -1232,8 +1239,8 @@ class SubNoteTest(unittest.TestCase):
         table[x1] = _ev(
             ("g7g6", score_for(48)), ("h7h6", score_for(48.5)), ("b7b6", score_for(56)), ("a7a6", score_for(57))
         )
-        g2 = recent(
-            id="g2", end_ts=int(__import__("time").time()) - 60, moves=SCHOLAR_MOVES[:5] + ["d8e7", "b1c3", "a7a6"]
+        g2 = recent(  # older: the first game's tree comes first, and reaches the position g2 played a6 in
+            id="g2", end_ts=int(__import__("time").time()) - 7200, moves=SCHOLAR_MOVES[:5] + ["d8e7", "b1c3", "a7a6"]
         )
         c = seed(self, [recent(), g2])
         res = update.run(

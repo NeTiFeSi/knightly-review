@@ -7,6 +7,14 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Puzzles game by game, with limits per game.** A game gives its candidates as soon as it is annotated
+  completely, without waiting for the others, and puzzles are made game by game, newest first, its biggest mistakes
+  first. Each game gets at most `max_puzzles_per_game` (3) puzzles, and at most so many per game phase
+  (`max_opening_puzzles`, `max_middlegame_puzzles`, `max_endgame_puzzles`: 1 each; 0 = none, -1 = no limit): a phase
+  that has its puzzles lets a smaller mistake of another phase in. Games can be left without puzzles (`skip_rules`,
+  none by default): games you won, or played above an accuracy (Lichess's formula), above an estimated Elo, or below
+  an average centipawn loss, combined with any/all (`skip_logic`). The numbers leave out the opening, decided
+  positions and forced mates, and say nothing with fewer than 10 moves.
 - **Candidates by spread, not by a fixed loss.** A move is a candidate when it loses more than the usual loss of its
   game phase (opening, middlegame, endgame): the median plus `mad_k` median absolute deviations (1 by default) of the
   losses of that phase, among the moves at or above the floor, in your games and your opponents'. `min_loss` (3 %) is

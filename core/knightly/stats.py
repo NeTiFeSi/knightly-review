@@ -48,7 +48,7 @@ class Pos:
 
 
 @lru_cache(maxsize=50000)
-def _division(moves: tuple[str, ...]):
+def division(moves: tuple[str, ...]):
     """The game phases of a game, once per sequence of moves (the same game is collected many times)."""
     return phases.divide(list(moves))
 
@@ -59,12 +59,12 @@ def collect(games: Iterable[Game]) -> dict[int, dict[str, Pos]]:
     for g in games:
         board = chess.Board()
         user = chess.WHITE if g.user_is_white else chess.BLACK
-        division = _division(tuple(g.moves))
+        div = division(tuple(g.moves))
         for ply, u in enumerate(g.moves):
             k = fen_key(board.fen())
             pos = out.setdefault(ply, {}).get(k)
             if pos is None:
-                pos = out[ply][k] = Pos(board.fen(), ply, phase=phases.phase_at(division, ply))
+                pos = out[ply][k] = Pos(board.fen(), ply, phase=phases.phase_at(div, ply))
             st = pos.moves.setdefault(u, MoveStat())
             if board.turn == user:
                 st.mine += 1

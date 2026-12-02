@@ -14,9 +14,23 @@ import threading
 import time
 from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any, NamedTuple, Protocol
 
 from .model import Eval, Game
+
+
+class Candidate(NamedTuple):
+    """A move of one of your games worth a puzzle (the candidates table)."""
+
+    game: str  # Game.key
+    ply: int
+    end_ts: int
+    fen_key: str
+    mine: bool
+    phase: str
+    move: str
+    loss: float
+
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS evals (
@@ -78,17 +92,20 @@ CREATE TABLE IF NOT EXISTS annotations (  -- stage 2: the scan of a position, fr
   updated INTEGER NOT NULL,
   PRIMARY KEY (fen_key, ply, mine)
 );
-CREATE TABLE IF NOT EXISTS candidates (   -- stage 3: positions worth a puzzle, for stage 4 (stages/candidates.py)
+CREATE TABLE IF NOT EXISTS candidates (   -- stage 3: moves of your games worth a puzzle, for stage 4 (stages/candidates.py)
+  game TEXT NOT NULL,        -- the game's key (source:id)
+  ply INTEGER NOT NULL,      -- one game, one ply: one position, one move
+  end_ts INTEGER NOT NULL,   -- the game's end: newest games are built first
   fen_key TEXT NOT NULL,
-  ply INTEGER NOT NULL,
-  mine INTEGER NOT NULL,
-  loss REAL NOT NULL,
-  tries TEXT NOT NULL,       -- [[move, loss], ...], worst first
-  status TEXT NOT NULL,      -- pending | made | rejected | skipped
+  mine INTEGER NOT NULL,     -- 1: your move, 0: your opponent's
+  phase TEXT NOT NULL,       -- opening | middlegame | endgame, in that game (the per-phase quotas)
+  move TEXT NOT NULL,        -- the move played (UCI)
+  loss REAL NOT NULL,        -- what it lost, from the annotation
+  status TEXT NOT NULL,      -- pending | made | rejected | skipped | capped (the game had its puzzles)
   updated INTEGER NOT NULL,
-  PRIMARY KEY (fen_key, ply, mine)
+  PRIMARY KEY (game, ply)
 );
-CREATE INDEX IF NOT EXISTS candidates_order ON candidates (status, ply, mine, loss);
+CREATE INDEX IF NOT EXISTS candidates_order ON candidates (status, end_ts, game, loss);
 CREATE TABLE IF NOT EXISTS guesses (      -- the study stage: positions of other players' games judged for a card
   key TEXT PRIMARY KEY,      -- the note key (notes.guess_key): player and position
   status TEXT NOT NULL,      -- made | rejected
@@ -153,10 +170,10 @@ class Cache(Protocol):
     def claim(self, key: str, owner: str, seconds: float) -> bool: ...
     def annotations(self) -> dict[tuple[str, int, int], tuple[int, dict]]: ...
     def put_annotation(self, fen_key: str, ply: int, mine: bool, depth: int, data: dict) -> None: ...
-    def add_candidates(self, rows: Iterable[tuple[str, int, bool, float, list]]) -> int: ...
-    def candidates(self, status: str = "pending") -> list[tuple[str, int, bool, float, list]]: ...
-    def candidate_keys(self) -> set[tuple[str, int, bool]]: ...
-    def set_candidate(self, fen_key: str, ply: int, mine: bool, status: str) -> None: ...
+    def add_candidates(self, rows: Iterable[Candidate]) -> int: ...
+    def candidates(self, status: str = "pending") -> list[Candidate]: ...
+    def set_candidate(self, game: str, ply: int, status: str) -> None: ...
+    def uncap_candidates(self) -> None: ...
     def clear_candidates(self) -> None: ...
     def clear_pending_candidates(self) -> None: ...
     def guesses(self) -> dict[str, str]: ...
@@ -182,6 +199,10 @@ class SqliteCache:
             c.execute("CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL)")
             row = c.execute("SELECT value FROM kv WHERE key='schema'").fetchone()
             old = not row or int(row[0]) < SCHEMA_VERSION
+            cols = {r[1] for r in c.execute("PRAGMA table_info(candidates)")}
+            if cols and "game" not in cols:  # candidates by position, before they were by game: judged again
+                c.execute("DROP TABLE candidates")
+                c.execute("DROP INDEX IF EXISTS candidates_order")
             if old:
                 c.execute("DROP TABLE IF EXISTS evals")
                 c.execute("DROP TABLE IF EXISTS scans")
@@ -414,47 +435,51 @@ class SqliteCache:
                 (fen_key, ply, int(mine), depth, json.dumps(data), int(time.time())),
             )
 
-    def add_candidates(self, rows: Iterable[tuple[str, int, bool, float, list]]) -> int:
-        """Pending candidates (fen key, ply, mine, loss, tries), from positions not on a card. One already listed
-        is pending again when it made a puzzle or was skipped (the note never reached the collection, or was
-        deleted from it: it is made again), or when its moves to try changed (new games played others)."""
+    def add_candidates(self, rows: Iterable[Candidate]) -> int:
+        """Pending candidates, from positions not on a card. One already listed is pending again when it made a
+        puzzle, was skipped or capped (the note never reached the collection, or was deleted from it: it is made
+        again), or when its move or loss changed."""
         n = 0
         with self._conn() as c:
-            for k, ply, mine, loss, tries in rows:
+            for r in rows:
                 cur = c.execute(
-                    """INSERT INTO candidates (fen_key, ply, mine, loss, tries, status, updated)
-                       VALUES (?,?,?,?,?,'pending',?)
-                       ON CONFLICT (fen_key, ply, mine) DO UPDATE SET
-                         loss=excluded.loss, tries=excluded.tries, status='pending', updated=excluded.updated
-                       WHERE candidates.status IN ('made', 'skipped') OR candidates.tries != excluded.tries""",
-                    (k, ply, int(mine), loss, json.dumps(tries), int(time.time())),
+                    """INSERT INTO candidates (game, ply, end_ts, fen_key, mine, phase, move, loss, status, updated)
+                       VALUES (?,?,?,?,?,?,?,?,'pending',?)
+                       ON CONFLICT (game, ply) DO UPDATE SET
+                         end_ts=excluded.end_ts, fen_key=excluded.fen_key, mine=excluded.mine, phase=excluded.phase,
+                         move=excluded.move, loss=excluded.loss, status='pending', updated=excluded.updated
+                       WHERE candidates.status IN ('made', 'skipped', 'capped')
+                         OR candidates.move != excluded.move OR candidates.loss != excluded.loss""",
+                    (r.game, r.ply, r.end_ts, r.fen_key, int(r.mine), r.phase, r.move, r.loss, int(time.time())),
                 )
                 n += cur.rowcount
         return n
 
-    def candidates(self, status: str = "pending") -> list[tuple[str, int, bool, float, list]]:
-        """Candidates in the order they are built: ply by ply, yours first, biggest loss first."""
+    def candidates(self, status: str = "pending") -> list[Candidate]:
+        """Candidates in the order they are built: game by game, newest first; in a game, biggest loss first."""
         rows = (
             self._conn()
             .execute(
-                """SELECT fen_key, ply, mine, loss, tries FROM candidates WHERE status=?
-                   ORDER BY ply, mine DESC, loss DESC, fen_key""",
+                """SELECT game, ply, end_ts, fen_key, mine, phase, move, loss FROM candidates WHERE status=?
+                   ORDER BY end_ts DESC, game, loss DESC, ply""",
                 (status,),
             )
             .fetchall()
         )
-        return [(k, ply, bool(mine), loss, json.loads(tries)) for k, ply, mine, loss, tries in rows]
+        return [Candidate(g, ply, ts, k, bool(mine), ph, mv, loss) for g, ply, ts, k, mine, ph, mv, loss in rows]
 
-    def candidate_keys(self) -> set[tuple[str, int, bool]]:
-        rows = self._conn().execute("SELECT fen_key, ply, mine FROM candidates").fetchall()
-        return {(k, ply, bool(mine)) for k, ply, mine in rows}
-
-    def set_candidate(self, fen_key: str, ply: int, mine: bool, status: str) -> None:
+    def set_candidate(self, game: str, ply: int, status: str) -> None:
         with self._conn() as c:
             c.execute(
-                "UPDATE candidates SET status=?, updated=? WHERE fen_key=? AND ply=? AND mine=?",
-                (status, int(time.time()), fen_key, ply, int(mine)),
+                "UPDATE candidates SET status=?, updated=? WHERE game=? AND ply=?",
+                (status, int(time.time()), game, ply),
             )
+
+    def uncap_candidates(self) -> None:
+        """The capped candidates are pending again: their games' quotas are judged anew (a puzzle left the
+        collection, or the limits changed)."""
+        with self._conn() as c:
+            c.execute("UPDATE candidates SET status='pending' WHERE status='capped'")
 
     def clear_candidates(self) -> None:
         with self._conn() as c:

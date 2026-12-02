@@ -1,21 +1,20 @@
-"""Stage 3, select: which annotated positions are puzzle candidates, most promising first.
+"""Stage 3, select: which moves of your games are puzzle candidates.
 
-Input: the annotated positions of a ply (stage 2), what is on cards already (`Ledger`), and the thresholds of the
-spread (`thresholds.py`). Output: the positions whose worst played move loses more than half of its threshold (the
-scan is shallow: it only rules out the clearly fine moves), biggest loss first, each with the moves to try at full
-strength (`tries`). Positions on cards already, or merged into a similar puzzle, are never offered again.
+Input: a game annotated completely (stage 2), what is on cards already (`Ledger`), and the thresholds of the spread
+(`thresholds.py`). Output: the moves of that game that lose more than half of their position's threshold (the
+annotation is shallow: it only rules out the clearly fine moves). Positions on cards already, or merged into a
+similar puzzle, are never offered again. How many of them become puzzles (the per-game quotas) is the build's call.
 """
 
 from __future__ import annotations
 
+from collections import Counter
 from dataclasses import dataclass, field
 
-from ..config import Config
+from ..config import Config, Select
 from ..puzzles import Puzzle, puzzle_id
 from ..thresholds import MATE, Thresholds
 from .annotate import Unit
-
-CONFIRM_TRIES = 3  # worst moves of a position tried at full strength before giving up on it
 
 
 @dataclass
@@ -63,15 +62,22 @@ class Selector:
             out.append(u)
         return out
 
-    def rank(self, units: list[Unit], ply: int) -> list[Unit]:
-        """The candidates among the scanned positions: those whose worst played move passes the scan's floor,
-        biggest loss first."""
-        found = [u for u in units if u.loss() > self.floor(u, ply)]
-        return sorted(found, key=lambda u: -u.loss())
+    def passes(self, u: Unit, ply: int, loss: float) -> bool:
+        """Whether a move of this position that lost `loss` is a candidate."""
+        return loss > self.floor(u, ply)
 
-    def tries(self, u: Unit, ply: int) -> list[tuple[str, float]]:
-        """The moves of a candidate to try at full strength, worst first: at most CONFIRM_TRIES, all above the
-        scan's floor."""
-        floor = self.floor(u, ply)
-        worst = sorted(u.losses().items(), key=lambda kv: -kv[1])
-        return [(move, loss) for move, loss in worst if loss > floor][:CONFIRM_TRIES]
+
+@dataclass
+class Quota:
+    """How many more puzzles one game may get (`select.max_puzzles_per_game`, and per game phase), from the puzzles
+    it has (`made`: phase → count). The candidates come biggest loss first: a phase that has its puzzles lets a
+    smaller mistake of another phase in, until the game has all of its puzzles."""
+
+    sel: Select
+    made: Counter[str] = field(default_factory=Counter)
+
+    def full(self) -> bool:
+        return 0 <= self.sel.max_puzzles_per_game <= self.made.total()
+
+    def allows(self, phase: str) -> bool:
+        return not self.full() and not 0 <= self.sel.phase_limit(phase) <= self.made[phase]

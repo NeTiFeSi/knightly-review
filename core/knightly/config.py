@@ -142,6 +142,27 @@ class Select:
     # each, until there are enough: they judge the moves, they never make candidates).
     small_base: str = "ask"
     supplement_per_opponent: int = 20
+    # Puzzles per game, biggest mistake first: at most `max_puzzles_per_game` in all, and at most so many in each
+    # game phase (0: none of that phase; -1: no limit). The total wins when the phases add up to more.
+    max_puzzles_per_game: int = 3
+    max_opening_puzzles: int = 1
+    max_middlegame_puzzles: int = 1
+    max_endgame_puzzles: int = 1
+    # Games that get no puzzles (gamestats.py): any of "won", "accuracy", "elo", "acpl"; none = every game gets
+    # puzzles. `skip_logic` "any": a game is left out when one of the chosen rules holds; "all": when all of them do.
+    skip_rules: list[str] = field(default_factory=list)
+    skip_logic: str = "any"
+    skip_accuracy_above: float = 85.0  # your accuracy in the game (%), Lichess's formula
+    skip_elo_above: float = 2000.0  # the rough Elo your play in the game suggests
+    skip_acpl_below: float = 30.0  # your average centipawn loss in the game
+
+    def phase_limit(self, phase: str) -> int:
+        """The most puzzles of one game in `phase` (-1: no limit)."""
+        return {
+            "opening": self.max_opening_puzzles,
+            "middlegame": self.max_middlegame_puzzles,
+            "endgame": self.max_endgame_puzzles,
+        }.get(phase, -1)
 
 
 @dataclass
@@ -195,6 +216,13 @@ SCHEDULE = {
 OUTPUT = {("annotate", "export_annotations"), ("study", "compare_others")}
 # When candidates wait, not what they are: the gate reads them on every run, so changing them keeps the candidates.
 GATE = {("select", "min_games"), ("select", "small_base"), ("select", "supplement_per_opponent")}
+# How many puzzles a game gets, not what a candidate is: the build reads them on every run, so they keep the candidates.
+QUOTA = {
+    ("select", "max_puzzles_per_game"),
+    ("select", "max_opening_puzzles"),
+    ("select", "max_middlegame_puzzles"),
+    ("select", "max_endgame_puzzles"),
+}
 
 
 def _owner() -> dict[str, str]:
@@ -247,7 +275,7 @@ class Config:
     def fingerprint(self, *sections: str) -> str:
         """Hash of the given sections' settings (all of them when none is named), secrets and schedules left out."""
         names = sections or tuple(SECTIONS)
-        skip = SECRETS | SCHEDULE | OUTPUT | GATE
+        skip = SECRETS | SCHEDULE | OUTPUT | GATE | QUOTA
         d = {
             name: {k: v for k, v in dataclasses.asdict(getattr(self, name)).items() if (name, k) not in skip}
             for name in names

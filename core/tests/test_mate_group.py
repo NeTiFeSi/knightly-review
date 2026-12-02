@@ -67,9 +67,8 @@ class MateGroupTest(unittest.TestCase):
         self.assertFalse(lossy.is_mate())
         sel = Selector(cfg(), Ledger(), mate_group(2.0))
         # the mate position's group sets 2.0 (1.0 at the scan): its 0.5 loss is not a candidate
-        self.assertEqual(sel.rank([miss], 40), [])
-        self.assertEqual(sel.rank([lossy], 40), [lossy])  # the non-mate ply group is the floor here
-        self.assertEqual(sel.tries(miss, 40), [])
+        self.assertFalse(sel.passes(miss, 40, miss.loss()))
+        self.assertTrue(sel.passes(lossy, 40, lossy.loss()))  # the non-mate group is the floor here
 
 
 if __name__ == "__main__":
