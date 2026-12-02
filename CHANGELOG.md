@@ -8,7 +8,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 ### Added
 
 - **Puzzles game by game, with limits per game.** A game gives its candidates as soon as it is annotated
-  completely, without waiting for the others, and puzzles are made game by game, newest first, its biggest mistakes
+  completely, without waiting for the others or for the end of the annotating run (candidates and puzzles are made
+  every 2 minutes while it goes on), and puzzles are made game by game, newest first, its biggest mistakes
   first. Each game gets at most `max_puzzles_per_game` (3) puzzles, and at most so many per game phase
   (`max_opening_puzzles`, `max_middlegame_puzzles`, `max_endgame_puzzles`: 1 each; 0 = none, -1 = no limit): a phase
   that has its puzzles lets a smaller mistake of another phase in. Games can be left without puzzles (`skip_rules`,

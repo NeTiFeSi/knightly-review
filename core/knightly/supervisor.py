@@ -10,7 +10,8 @@ changed, alongside the others:
   annotate run;
 - annotate searches, game by game (newest first, each from its last position back), every position of your
   games, your moves and your opponents', that has no annotation yet, for `annotate_minutes` per run; with `keep_annotating` it goes on at low priority
-  until everything is annotated or `keep_annotating_hours` are up. Whenever it annotated something, select runs;
+  until everything is annotated or `keep_annotating_hours` are up. Whenever it annotated something, select runs:
+  at the end of the run, and every `SELECT_EVERY` seconds during it, so puzzles don't wait for the whole run;
 - select turns the moves of each game annotated completely into candidates, game by game (the games the
   `skip_rules` leave out give none); when there are candidates, build runs;
 - build makes up to `max_new_cards` cards per run, in `analysis_minutes`: game by game, newest first, biggest loss
@@ -19,7 +20,8 @@ changed, alongside the others:
 
 Notes go to the outbox table; whoever owns the collection drains it (`Supervisor.snapshot` counts the notes
 waiting there as in the collection). The engine is the shared pool (engine/broker.py): build's searches come
-before annotate's. Build and manage both write notes, so they never run at the same time.
+before annotate's. Build and manage both write notes, so they never run at the same time; select and build both
+write the candidates, so they don't either.
 
 `run_all` runs every stage once, one after another (the command line, tests).
 
@@ -65,6 +67,7 @@ STAGES = ("extract", "manage", "annotate", "select", "build", "study")
 NEXT = {"extract": ("manage", "annotate", "study"), "annotate": ("select",), "select": ("build",)}
 NOTE, SUSPEND = "note", "suspend"
 IDLE_ENGINE_SECONDS = 60
+SELECT_EVERY = 120  # seconds: while annotate runs, select (and build after it) runs this often on the games done
 TURN_KEY, WANT_KEY = "stages_turn", "stages_wanted"  # kv: who runs the stages; the add-on asking for its turn
 TURN_SECONDS = 90  # a turn (and a wish for one) lapses this long after its owner stopped renewing it
 TICK = 5  # the supervisor's timer, in seconds
@@ -136,6 +139,8 @@ class Context:
     cancel: threading.Event
     existing: Callable[[], dict[str, str] | None]  # the collection's notes, key → PGN (None: no collection)
     notes_lock: threading.Lock = field(default_factory=threading.Lock)
+    candidates_lock: threading.Lock = field(default_factory=threading.Lock)  # select and build, one at a time
+    progressed: Callable[[str], None] = lambda stage: None  # a running stage wrote something the next ones can use
     background: bool = False  # annotate: a low-priority pass after the first
     analyser_factory: Callable[..., Analyser] | None = None  # tests: (cfg, cache, cancel) → an analyser
 
@@ -225,11 +230,16 @@ def run_annotate(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcom
         budget.tick()
         tracker.advance()
 
+    told, last = 0, time.monotonic()
     with ctx.analyser(tracker, prio, prio) as an:
         try:
             for g, codes in work:
                 tracker.position(f"{g.white} – {g.black}")
                 done += annotate_game(an, cfg, g, codes, have, cache.put_annotation, tick)
+                if done > told and time.monotonic() - last >= SELECT_EVERY:
+                    # the games annotated by now give their puzzles without waiting for the end of this run
+                    told, last = done, time.monotonic()
+                    ctx.progressed("annotate")
         except Stop:
             pass
     left = todo - done
@@ -339,6 +349,11 @@ class _MaiaElo:
 
 
 def run_select(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome:
+    with ctx.candidates_lock:  # build's rows stay as build read them
+        return _select(ctx, tracker)
+
+
+def _select(ctx: Context, tracker: Tracker) -> Outcome:
     cfg, cache = ctx.cfg, ctx.cache
     fp = _select_fingerprint(cfg)
     if cache.get("candidates_settings") != fp:  # what counts as a candidate changed: judge them all again
@@ -409,6 +424,11 @@ def _puzzles_of(g: Game, ledger: Ledger) -> Counter[str]:
 
 
 def run_build(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome:
+    with ctx.candidates_lock:
+        return _build(ctx, tracker)
+
+
+def _build(ctx: Context, tracker: Tracker) -> Outcome:
     cfg, cache = ctx.cfg, ctx.cache
     cache.uncap_candidates()  # the quotas are judged again on every run
     pending = cache.candidates()
@@ -661,6 +681,7 @@ class Supervisor:
         self._stopping = threading.Event()
         self.keep_until = 0.0  # keep annotating until this time (monotonic); 0 = not keeping on
         self.tick = TICK  # seconds between the timer's checks (tests make it shorter)
+        ctx.progressed = self._progressed
 
     # --- running one stage
     def run_stage(self, name: str, manual: bool = False) -> Outcome | None:
@@ -763,6 +784,11 @@ class Supervisor:
         self._manual[name] = self._manual[name] or manual
         self._wake[name].set()
 
+    def _progressed(self, name: str) -> None:
+        """`name`, still running, wrote something: the stages after it may run now."""
+        for nxt in NEXT.get(name, ()):
+            self.trigger(nxt)
+
     def update(self) -> None:
         """Everything, now: fetch games, then every stage after it (and keep on annotating again)."""
         self._keep_on()
@@ -817,7 +843,11 @@ class Supervisor:
             out = self.run_stage(name, manual)
             if out is None:
                 continue
-            if name == "extract" or out.progressed:
+            # select also runs once a session after annotate, with or without new annotations: the candidates of
+            # the last session (a select stopped as Anki closed, a build that ran out of budget) go on
+            select = self.state.get("select")
+            first = name == "annotate" and select is not None and select.last is None
+            if name == "extract" or out.progressed or first:
                 for nxt in NEXT.get(name, ()):
                     self.trigger(nxt)
             if name == "annotate" and out.more and self.clock() < self.keep_until:

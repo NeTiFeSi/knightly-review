@@ -5,9 +5,10 @@ from __future__ import annotations
 import threading
 import time
 import unittest
+from unittest import mock
 
-from helpers import SICILIAN, FakeAnalyser, S, ScriptedAnalyser, board_at, game_from
-from knightly import export, update
+from helpers import FRENCH, SICILIAN, FakeAnalyser, S, ScriptedAnalyser, board_at, game_from
+from knightly import export, supervisor, update
 from knightly.cache import fen_key
 from knightly.config import Config
 from knightly.engine.broker import Pool
@@ -207,6 +208,21 @@ class TablesTest(unittest.TestCase):
         self.assertEqual(an.annotated[0], last_of_new)  # the newest game, from its last position
         self.assertEqual({side for _, _, side in c.annotations()}, {0, 1})  # both sides' moves
 
+    def test_annotating_tells_the_next_stages_as_it_goes(self):
+        games = [
+            recent(id=f"g{i}0000001", url=f"https://lichess.org/g{i}", end_ts=int(time.time()) - 3600 * i, moves=m)
+            for i, m in ((1, SICILIAN[:6]), (2, FRENCH))
+        ]
+        ctx = context(seed(self, games), Config.from_dict(CFG), lambda *a: FakeAnalyser(table={}))
+        told: list[str] = []
+        ctx.progressed = told.append
+        with mock.patch.object(supervisor, "SELECT_EVERY", 0):
+            supervisor.run_annotate(ctx, supervisor.Tracker())
+        self.assertEqual(told, ["annotate", "annotate"])  # after each game, not only at the end of the run
+        told.clear()
+        supervisor.run_annotate(ctx, supervisor.Tracker())
+        self.assertEqual(told, [])  # nothing new annotated
+
     def test_annotating_writes_the_grades_into_the_export(self):
         import io
         import tempfile
@@ -315,6 +331,29 @@ class ChainTest(unittest.TestCase):
         self.assertIn("manage", ran)
         self.assertEqual(NEXT["extract"], ("manage", "annotate", "study"))
 
+    def test_select_runs_while_annotate_is_still_running(self):
+        selected = threading.Event()
+        seen: list[bool] = []
+
+        def annotate(ctx, tracker, manual):
+            ctx.progressed("annotate")  # some games are done; the run goes on
+            seen.append(selected.wait(5))
+            return Outcome(False)
+
+        def select(ctx, tracker, manual):
+            selected.set()
+            return Outcome(False)
+
+        cfg = Config.from_dict({**CFG, "update_on_startup": False})
+        workers = {**{n: (lambda *a: Outcome()) for n in STAGES}, "annotate": annotate, "select": select}
+        sup = Supervisor(context(seed(self, []), cfg, None), workers=workers)
+        sup.start()
+        sup.trigger("annotate")
+        self.assertTrue(selected.wait(5))
+        time.sleep(0.1)
+        sup.stop(wait=5)
+        self.assertEqual(seen, [True])
+
     def test_nothing_new_stops_the_chain(self):
         ran: list[str] = []
         idle = threading.Event()
@@ -336,8 +375,13 @@ class ChainTest(unittest.TestCase):
         sup.update()
         self.assertTrue(idle.wait(5))
         time.sleep(0.2)
+        self.assertEqual(ran.count("select"), 1)  # once a session, for the candidates left from the last one
+        idle.clear()
+        sup.update()
+        self.assertTrue(idle.wait(5))
+        time.sleep(0.2)
         sup.stop(wait=5)
-        self.assertNotIn("select", ran)  # annotate wrote nothing: select isn't woken
+        self.assertEqual(ran.count("select"), 1)  # annotate wrote nothing: select isn't woken again
 
     def test_a_failing_stage_is_reported_and_the_others_go_on(self):
         seen = []
