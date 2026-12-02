@@ -1,144 +1,108 @@
-"""The explanation of every move of a card (issue #38): `[%why]` text from the five criteria of `pillars.py`.
+"""The `[%why]` text of every move of a card (issues #38 and #78): each move's line against one other line.
 
-The accepted group is the positions of the accepted moves' solution trees; the rejected group is the principal
-variations of the rejected moves (from the full search at the root: a rejected move has no tree below it). Both
-are cut at the same ply (the shallower of the two sources), and a position that is in both groups is dropped.
-When that common cut is shallower than `MIN_PLIES` there is no criteria comparison, only a tactic sentence if
-the line is tactical. Every position is seen from the side that is to move at the card's root (positive favours
-it), so the groups and the moves are on one scale.
+A move that is not the best one is compared with the best move; the best move is compared with the alternative
+(the card's played move when that is not the best, else the next best move). A line is the move and its principal
+variation from the card's root search (`Choice.pv`, cached with the search: no engine call here). The two lines of
+a comparison are cut to the same length, so both end with the same side to move, and the captures still pending
+at their ends are played out (`material.exchange`) before they are counted.
 
-Nothing here is calibrated: `why.measure` ranks the criteria by their separation between the groups.
+A tactical move (`pillars.is_tactical`: a forced mate, or a material change of at least a minor piece once the
+captures after it are over) is told by the tactic, with the pieces named. Everything is seen from the side to move
+at the card's root, which is the side the user plays there.
+
+A card about a forced mate (some move mates, the move played is mated, or every move is) is told apart, in plain
+words about the mate (`mates.py`), without the comparison.
 """
 
 from __future__ import annotations
 
-from collections.abc import Callable
-
 import chess
 
-from .cache import fen_key
-from .engine.stopping import TREE_VERSION
-from .material import evaluate, material
-from .model import CardSpec, Choice, Eval
-from .pillars import Profile, is_tactical, profile
-from .select import ACCEPTED
-from .why import Measure, measure, move_text, tactic_text
+from . import mates
+from .material import evaluate, exchange, material
+from .model import CardSpec, Choice
+from .pillars import PIECES, checks, counts, is_tactical
+from .why import LineFacts, compare_text, tactic_text
 
-__all__ = ["MIN_PLIES", "card_texts"]
-
-MIN_PLIES = 4  # below this many plies the criteria say nothing
+__all__ = ["card_texts"]
 
 
-def _view(board: chess.Board, me: chess.Color, cache: dict[str, Profile]) -> Profile:
-    """The profile of `board` from `me`'s side (negated when `me` is not the side to move)."""
-    key = board.fen()
-    if key not in cache:
-        p = profile(board)
-        cache[key] = p if board.turn == me else {k: (None if v is None else -v) for k, v in p.items()}
-    return cache[key]
+def _line(c: Choice) -> list[str]:
+    """The moves of `c`'s line: the move, then the rest of its principal variation."""
+    return list(c.pv) if c.pv and c.pv[0] == c.move else [c.move]
 
 
-PvOf = Callable[[chess.Board], tuple[str, ...]]
+def _mate(c: Choice, me: chess.Color) -> int | None:
+    """The forced mate of `c`'s line from `me`'s side (positive: `me` mates)."""
+    if c.score.mate is None:
+        return None
+    return c.score.mate if me == chess.WHITE else -c.score.mate
 
 
-def cached_best_pv(cache, board: chess.Board, sf_depth: int) -> tuple[str, ...]:
-    """The best line of `board` as the cache holds it, with no engine call: its full search (at `sf_depth`), else
-    the solution tree's probe. Empty when neither is cached."""
-    key = fen_key(board.fen())
-    full = cache.get_eval(key, min_effort=sf_depth)
-    if full and full.lines and full.lines[0].moves:
-        return tuple(full.lines[0].moves)
-    data = cache.get_tree_eval(key, TREE_VERSION)
-    if data and data.get("lines"):
-        probe = Eval.from_json(data)
-        if probe.lines and probe.lines[0].moves:
-            return tuple(probe.lines[0].moves)
-    return ()
+def _balance(board: chess.Board, me: chess.Color) -> dict[int, int]:
+    return {pt: len(board.pieces(pt, me)) - len(board.pieces(pt, not me)) for pt in PIECES}
 
 
-def _grow(
-    board: chess.Board, depth: int, children: list[Choice], out: list[tuple[chess.Board, int]], pv_of: PvOf
-) -> None:
-    """Every position below `children`. A line that ends (no children) goes on along the best line the cache holds
-    for its last position, so the accepted side reaches the same depth as the rejected lines' principal variations."""
-    if not children:
-        b = board.copy(stack=False)
-        for i, uci in enumerate(pv_of(board), depth):
-            b.push_uci(uci)
-            out.append((b.copy(stack=False), i))
-        return
-    for c in children:
-        b = board.copy(stack=False)
-        b.push_uci(c.move)
-        out.append((b, depth))
-        _grow(b, depth + 1, c.children, out, pv_of)
-
-
-def _line(root: chess.Board, moves: tuple[str, ...]) -> list[tuple[chess.Board, int]]:
-    """The boards along `moves` from `root`, with their ply (the first move is ply 1)."""
-    out = []
+def _facts(root: chess.Board, c: Choice, plies: int, me: chess.Color) -> LineFacts:
+    """What the first `plies` moves of `c`'s line lead to, once the captures still pending there are over."""
+    moves = [chess.Move.from_uci(u) for u in _line(c)[:plies]]
     b = root.copy(stack=False)
-    for i, uci in enumerate(moves, 1):
-        b.push_uci(uci)
-        out.append((b.copy(stack=False), i))
-    return out
+    for m in moves:
+        b.push(m)
+    for m in exchange(b):
+        b.push(m)
+    given, received = checks(root, moves, me)
+    return LineFacts(_balance(b, me), counts(b, me), given, received, _mate(c, me))
 
 
-def card_texts(root: chess.Board, card: CardSpec, pv_of: PvOf = lambda board: ()) -> dict[str, str]:
-    """The `[%why]` text of each move of `card` (its alternatives and its played move), by UCI. A move whose text
-    is empty keeps the card's plain comment. `root` is the position the card's moves are played from.
+def _tactic(root: chess.Board, c: Choice, me: chess.Color) -> str | None:
+    """The tactic sentence of `c`, or None when its line is not tactical."""
+    after = root.copy(stack=False)
+    after.push_uci(c.move)
+    static = -material(after, after.turn)
+    settled = -evaluate(after)
+    mate = _mate(c, me)
+    if not is_tactical(mate is not None, static, settled):
+        return None
+    san = _san(root, c)
+    if mate is not None:
+        return tactic_text(san, {}, {}, mate)
+    for m in exchange(after):
+        after.push(m)
+    before, now = _balance(root, me), _balance(after, me)
+    won = {pt: now[pt] - before[pt] for pt in PIECES if now[pt] > before[pt]}
+    lost = {pt: before[pt] - now[pt] for pt in PIECES if now[pt] < before[pt]}
+    return tactic_text(san, won, lost)
 
-    `pv_of`: the cached best line of a position (see `cached_best_pv`), which carries an accepted line past its
-    last node. Without it an accepted tree stops where the search stopped it."""
+
+def _compare(root: chess.Board, c: Choice, other: Choice, me: chess.Color) -> str:
+    plies = min(len(_line(c)), len(_line(other)))
+    a, b = _facts(root, c, plies, me), _facts(root, other, plies, me)
+    return compare_text(_san(root, c), _san(root, other), a, b)
+
+
+def _san(root: chess.Board, c: Choice) -> str:
+    return root.san(chess.Move.from_uci(c.move))
+
+
+def card_texts(root: chess.Board, card: CardSpec) -> dict[str, str]:
+    """The `[%why]` text of each move of `card` (its played move and its alternatives), by UCI. A move whose text is
+    empty keeps the card's plain comment. `root` is the position the card's moves are played from."""
     me = root.turn
-    cache: dict[str, Profile] = {}
-    alts = card.alternatives
-    accepted = [c for c in alts if c.nag in ACCEPTED]
-    rejected = [c for c in alts if c.nag not in ACCEPTED and c.pv]
-
-    acc_pos: list[tuple[chess.Board, int]] = []
-    for c in accepted:
-        b = root.copy(stack=False)
-        b.push_uci(c.move)
-        acc_pos.append((b, 1))
-        _grow(b, 2, c.children, acc_pos, pv_of)
-    rej_pos: list[tuple[chess.Board, int]] = []
-    for c in rejected:
-        rej_pos.extend(_line(root, c.pv))  # the PV starts with the move itself
-
-    # The common cut: the shallower of the two sources, so the groups compare the same depth.
-    deepest_acc = max((d for _, d in acc_pos), default=0)
-    deepest_rej = max((d for _, d in rej_pos), default=0)
-    cut = min(deepest_acc, deepest_rej)
-    acc_pos = [(b, d) for b, d in acc_pos if d <= cut]
-    rej_pos = [(b, d) for b, d in rej_pos if d <= cut]
-    acc_keys = {b.fen() for b, _ in acc_pos}
-    rej_keys = {b.fen() for b, _ in rej_pos}
-    shared = acc_keys & rej_keys
-    acc_profiles = [_view(b, me, cache) for b, _ in acc_pos if b.fen() not in shared]
-    rej_profiles = [_view(b, me, cache) for b, _ in rej_pos if b.fen() not in shared]
-    m: Measure | None = measure(acc_profiles, rej_profiles) if cut >= MIN_PLIES else None
-
-    # The best move is the first alternative (best first). Its profile is the comparison for the others.
-    targets = [card.played, *alts]
-    best_profile = None
-    if alts:
-        best_after = root.copy(stack=False)
-        best_after.push_uci(alts[0].move)
-        best_profile = _view(best_after, me, cache)
-
+    moves = [card.played, *card.alternatives]
+    if (mate := mates.card_texts(root, card)) is not None:
+        return mate
+    if len(moves) < 2:
+        return {c.move: "" for c in moves}
+    white = me == chess.WHITE
+    best = max(moves, key=lambda c: c.score.win_pct(white))  # the first of equals: the played move, then best first
+    rest = [c for c in moves if c is not best]
+    alternative = card.played if card.played is not best else max(rest, key=lambda c: c.score.win_pct(white))
     out: dict[str, str] = {}
-    for c in targets:
-        after = root.copy(stack=False)
-        after.push_uci(c.move)
-        static = -material(after, after.turn)
-        settled = -evaluate(after)
-        mate = None if c.score.mate is None else (c.score.mate if me == chess.WHITE else -c.score.mate)
-        if is_tactical(mate is not None, static, settled):
-            out[c.move] = tactic_text(settled - static, mate if mate and mate > 0 else None)
-        elif m is not None:
-            is_best = bool(alts) and c is alts[0]
-            out[c.move] = move_text(_view(after, me, cache), m, None if is_best else best_profile)
+    for c in moves:
+        tactic = _tactic(root, c, me)
+        if tactic is not None:
+            out[c.move] = tactic
         else:
-            out[c.move] = ""
+            out[c.move] = _compare(root, c, alternative if c is best else best, me)
     return out
