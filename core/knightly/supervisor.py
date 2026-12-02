@@ -11,7 +11,7 @@ changed, alongside the others:
 - annotate searches, game by game (newest first, each from its last position back), every position of your
   games, your moves and your opponents', that has no annotation yet, for `annotate_minutes` per run; with `keep_annotating` it goes on at low priority
   until everything is annotated or `keep_annotating_hours` are up. Whenever it annotated something, select runs:
-  at the end of the run, and every `SELECT_EVERY` seconds during it, so puzzles don't wait for the whole run;
+  as each of your games is annotated, so its puzzles don't wait for the end of the run;
 - select turns the moves of each game annotated completely into candidates, game by game (the games the
   `skip_rules` leave out give none); when there are candidates, build runs;
 - build makes up to `max_new_cards` cards per run, in `analysis_minutes`: game by game, newest first, biggest loss
@@ -67,7 +67,6 @@ STAGES = ("extract", "manage", "annotate", "select", "build", "study")
 NEXT = {"extract": ("manage", "annotate", "study"), "annotate": ("select",), "select": ("build",)}
 NOTE, SUSPEND = "note", "suspend"
 IDLE_ENGINE_SECONDS = 60
-SELECT_EVERY = 120  # seconds: while annotate runs, select (and build after it) runs this often on the games done
 TURN_KEY, WANT_KEY = "stages_turn", "stages_wanted"  # kv: who runs the stages; the add-on asking for its turn
 TURN_SECONDS = 90  # a turn (and a wish for one) lapses this long after its owner stopped renewing it
 TICK = 5  # the supervisor's timer, in seconds
@@ -230,15 +229,15 @@ def run_annotate(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcom
         budget.tick()
         tracker.advance()
 
-    told, last = 0, time.monotonic()
     with ctx.analyser(tracker, prio, prio) as an:
         try:
             for g, codes in work:
                 tracker.position(f"{g.white} – {g.black}")
-                done += annotate_game(an, cfg, g, codes, have, cache.put_annotation, tick)
-                if done > told and time.monotonic() - last >= SELECT_EVERY:
-                    # the games annotated by now give their puzzles without waiting for the end of this run
-                    told, last = done, time.monotonic()
+                n = annotate_game(an, cfg, g, codes, have, cache.put_annotation, tick)
+                done += n
+                if n and codes[0] == MINE:
+                    # one of your games is annotated: its puzzles don't wait for the end of this run (a select
+                    # asked for while one runs is run once after it, however many games finished meanwhile)
                     ctx.progressed("annotate")
         except Stop:
             pass

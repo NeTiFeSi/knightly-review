@@ -5,7 +5,6 @@ from __future__ import annotations
 import threading
 import time
 import unittest
-from unittest import mock
 
 from helpers import FRENCH, SICILIAN, FakeAnalyser, S, ScriptedAnalyser, board_at, game_from
 from knightly import export, supervisor, update
@@ -216,8 +215,7 @@ class TablesTest(unittest.TestCase):
         ctx = context(seed(self, games), Config.from_dict(CFG), lambda *a: FakeAnalyser(table={}))
         told: list[str] = []
         ctx.progressed = told.append
-        with mock.patch.object(supervisor, "SELECT_EVERY", 0):
-            supervisor.run_annotate(ctx, supervisor.Tracker())
+        supervisor.run_annotate(ctx, supervisor.Tracker())
         self.assertEqual(told, ["annotate", "annotate"])  # after each game, not only at the end of the run
         told.clear()
         supervisor.run_annotate(ctx, supervisor.Tracker())
