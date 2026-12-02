@@ -29,7 +29,7 @@ from test_core import B_MOVES, B_TABLE, CFG, PUNISH_TABLE, recent, seed, tmpcach
 
 
 def cfg(**over) -> Config:
-    return Config.from_dict({**CFG, "analysis_minutes": 0, "max_new_cards": 1000, "min_games": 0, **over})
+    return Config.from_dict({**CFG, "analysis_minutes": 0, "max_new_cards": 1000, **over})
 
 
 def run(c, config, analyser=None, **kw):
@@ -170,16 +170,6 @@ class UpdateTest(unittest.TestCase):
         res = update.run(cfg(), c, fetch=False, analyser_factory=FakeAnalyser)
         self.assertEqual(len(res.notes), 1)
         self.assertIn(new_cc.url, res.notes[0].pgn)  # made from the newest game that played it
-
-    def test_too_few_games_wait_and_say_so(self):
-        res = run(seed(self, [recent()]), cfg(min_games=100, small_base="ask"))
-        self.assertEqual(res.notes, [])
-        self.assertTrue(any("games annotated" in w for w in res.warnings))
-        self.assertTrue(res.finished)
-
-    def test_a_small_base_can_go_on_with_yours(self):
-        res = run(seed(self, [recent()]), cfg(min_games=100, small_base="mine"))
-        self.assertEqual(len(res.notes), 1)
 
     def test_the_time_runs_out_before_any_stage(self):
         # the clock is past the deadline from the first look: nothing runs, and the run is not finished

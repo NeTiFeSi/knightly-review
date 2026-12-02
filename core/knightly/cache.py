@@ -486,7 +486,7 @@ class SqliteCache:
             c.execute("DELETE FROM candidates")
 
     def clear_pending_candidates(self) -> None:
-        """Forget the candidates not judged yet (their thresholds changed); made and rejected ones stay."""
+        """Forget the candidates not judged yet (they are judged again); made and rejected ones stay."""
         with self._conn() as c:
             c.execute("DELETE FROM candidates WHERE status='pending'")
 

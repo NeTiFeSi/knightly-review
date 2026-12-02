@@ -721,57 +721,20 @@ class SettingsDialog(QDialog):
     def _page_candidates(self) -> None:
         f = self._page(
             "Candidates",
-            "Which mistakes are worth a puzzle: a move is a candidate when it loses more than the other moves of its "
-            "game phase usually do (median plus k median absolute deviations), never less than the floor below. "
-            "Positions where the best line is a mate are judged apart, among themselves.",
+            "Which mistakes are worth a puzzle: each game gets its biggest mistakes, up to the limits below, among "
+            "the moves that lose more than the minimum.",
         )
         self.min_loss = self._percent(
             self.cfg.get("min_loss", 3.0),
             0.1,
             50,
-            "The floor: a move you played must lose more than this much win rate, against the best move, to become "
-            "a puzzle, however ordinary its ply.",
+            "A move you played must lose more than this much win rate, against the best move, to become a puzzle. "
+            "Among those, each game gets its biggest mistakes, up to its limits.",
         )
-        f.addRow("A puzzle loses more than (floor):", self.min_loss)
-        self.mad_k = QDoubleSpinBox()
-        self.mad_k.setRange(0.0, 4.0)
-        self.mad_k.setSingleStep(0.1)
-        self.mad_k.setDecimals(1)
-        self.mad_k.setValue(float(self.cfg.get("mad_k", 1.0)))
-        self.mad_k.setToolTip(
-            "How far above the usual loss of its game phase a move must be: the median plus this many median "
-            "absolute deviations (MAD). Higher means fewer puzzles. There is no ceiling."
-        )
-        f.addRow("Median absolute deviations above the median (k):", self.mad_k)
+        f.addRow("A puzzle loses more than:", self.min_loss)
         self.opponent = QCheckBox("Also my opponents' mistakes (played from their side)")
         self.opponent.setChecked(bool(self.cfg.get("include_opponent", False)))
         f.addRow("", self.opponent)
-        self.min_games = QSpinBox()
-        self.min_games.setRange(0, 100000)
-        self.min_games.setValue(int(self.cfg.get("min_games", 50)))
-        self.min_games.setToolTip(
-            "Puzzles wait until this many of your games are annotated completely, so the usual loss of each game "
-            "phase is measured on enough games (0 = no wait). 100 is a safer margin."
-        )
-        f.addRow("Annotated games before the first puzzles:", self.min_games)
-        self.small_base = QComboBox()
-        for data, label in (
-            ("ask", "Wait until I decide"),
-            ("mine", "Go on with my games (noisier)"),
-            ("supplement", "Add my opponents' recent games"),
-        ):
-            self.small_base.addItem(label, data)
-        self.small_base.setCurrentIndex(max(0, self.small_base.findData(str(self.cfg.get("small_base", "ask")))))
-        self.small_base.setToolTip(
-            "What to do while there are fewer annotated games than the number above. The opponents' games only judge "
-            "the moves: they never make puzzles."
-        )
-        f.addRow("With too few games:", self.small_base)
-        self.supplement_per = QSpinBox()
-        self.supplement_per.setRange(1, 500)
-        self.supplement_per.setValue(int(self.cfg.get("supplement_per_opponent", 20)))
-        self.supplement_per.setToolTip("Recent games fetched per opponent, most recent opponent first.")
-        f.addRow("Games per opponent:", self.supplement_per)
         self._quotas(f)
         self._skip_rules(f)
 
@@ -1176,10 +1139,6 @@ class SettingsDialog(QDialog):
             keep_annotating_hours=round(self.keep_hours.value(), 1),
             export_annotations=self.export_annotations.isChecked(),
             include_opponent=self.opponent.isChecked(),
-            mad_k=round(self.mad_k.value(), 2),
-            min_games=self.min_games.value(),
-            small_base=self.small_base.currentData(),
-            supplement_per_opponent=self.supplement_per.value(),
             max_puzzles_per_game=self.max_per_game.value(),
             max_opening_puzzles=self.max_phase["opening"].value(),
             max_middlegame_puzzles=self.max_phase["middlegame"].value(),

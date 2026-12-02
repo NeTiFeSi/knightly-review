@@ -32,10 +32,6 @@
   "compare_others": false,
   "include_opponent": false,
   "min_loss": 3.0,
-  "mad_k": 1.0,
-  "min_games": 50,
-  "small_base": "ask",
-  "supplement_per_opponent": 20,
   "max_puzzles_per_game": 3,
   "max_opening_puzzles": 1,
   "max_middlegame_puzzles": 1,
@@ -52,5 +48,5 @@
   "update_tags": true,
   "suspend_outdated": false,
   "setup_done": false,
-  "config_version": 5
+  "config_version": 6
 }

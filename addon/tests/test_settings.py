@@ -51,6 +51,13 @@ class LoadTest(unittest.TestCase):
                 self.assertEqual(cfg["keep_annotating_hours"], hours)
         self.assertFalse(self.load({})["keep_annotating"])
 
+    def test_the_spread_settings_are_gone(self):
+        old = {"mad_k": 1.5, "min_games": 100, "small_base": "supplement", "supplement_per_opponent": 10}
+        cfg = self.load({**old, "config_version": 5})
+        for key in old:
+            self.assertNotIn(key, cfg)
+        self.assertEqual(cfg["config_version"], 6)
+
     def test_configured(self):
         from knightly_review import settings
 

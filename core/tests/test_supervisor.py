@@ -248,17 +248,6 @@ class TablesTest(unittest.TestCase):
         game = chess.pgn.read_game(io.StringIO((Path(d.name) / "lichess-KnightlyMe.pgn").read_text()))
         self.assertTrue(all(not m.comment and not m.nags for m in game.mainline()))
 
-    def test_the_gate_waits_for_enough_annotated_games(self):
-        cfg = Config.from_dict({**CFG, "analysis_minutes": 0, "max_new_cards": 1000, "min_games": 100})
-        sup = Supervisor(context(self.c, cfg, lambda *a: FakeAnalyser(table=PUNISH_TABLE)))
-        sup.run_stage("annotate")
-        waiting = sup.run_stage("select")
-        self.assertIn("1 of 100 games annotated", waiting.summary)
-        self.assertEqual(self.c.candidates(), [])
-        cfg.select.small_base = "mine"  # the user chose to go on with the games there are
-        self.assertTrue(sup.run_stage("select").progressed)
-        self.assertEqual(len(self.c.candidates()), 1)
-
     def test_no_collection_no_candidates_or_notes(self):
         self.sup.run_stage("annotate")
         self.sup.ctx.existing = lambda: None  # the profile is closing

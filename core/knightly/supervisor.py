@@ -45,7 +45,7 @@ from dataclasses import dataclass, field
 
 import chess
 
-from . import export, gamestats, http, notes, phases, puzzles, ratings, spread, stats
+from . import coverage, export, gamestats, http, notes, phases, puzzles, ratings, stats
 from .cache import Cache, Candidate, fen_key
 from .config import OTHER, QUOTA, Config
 from .engine import maia
@@ -211,8 +211,8 @@ def run_extract(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome
 
 def run_annotate(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome:
     cfg, cache = ctx.cfg, ctx.cache
-    # the spread's games (yours; with small_base "supplement" the opponents' too), newest first, both sides' moves
-    games = spread.distinct(sorted(extract.base_games(cfg, cache), key=lambda g: -g.end_ts))
+    # your games, newest first, both sides' moves
+    games = coverage.distinct(extract.games_of(cfg, cache))
     work: list[tuple[Game, tuple[int, int | None]]] = [(g, (MINE, OPPONENTS)) for g in games]
     if cfg.study.compare_others and any(a.role == OTHER for a in cfg.extract.accounts):
         # after yours, other players' moves in their own games (seen from their side, their moves only)
@@ -362,19 +362,14 @@ def _select(ctx: Context, tracker: Tracker) -> Outcome:
     existing, have_collection = ctx.snapshot()
     if not have_collection:  # what is on cards is unknown: no candidate can be told apart from them
         return Outcome(summary="no collection")
-    base = spread.assess(cfg, cache, extract.base_games(cfg, cache))
-    if base.complete < cfg.select.min_games and cfg.select.small_base != "mine":
-        # Too few games annotated completely to judge the moves against their spread: wait for more
-        return Outcome(summary=f"{base.complete} of {cfg.select.min_games} games annotated: no new candidates yet")
-    have = base.have
+    have = cache.annotations()
     # Game by game, newest first (the annotate stage's order): a game gives its candidates as soon as it is
     # annotated completely, whatever the state of the others.
-    games = [g for g in spread.distinct(extract.games_of(cfg, cache)) if spread.is_complete(g, have)]
+    games = [g for g in coverage.distinct(extract.games_of(cfg, cache)) if coverage.is_complete(g, have)]
     units = _Units(stats.collect(games))
-    spread.save(cache, base.thresholds)
-    cache.clear_pending_candidates()  # judged again against the spread as it is now
+    cache.clear_pending_candidates()  # judged again, against what is on cards now
     _store, known, claimed = collection_state(cache, existing, prune=False)
-    selector = Selector(cfg, Ledger.of(known, claimed), base.thresholds)
+    selector = Selector(cfg, Ledger.of(known, claimed))
     sides = _sides(cfg)
     rows: list[Candidate] = []
     used = 0
@@ -397,7 +392,7 @@ def _select(ctx: Context, tracker: Tracker) -> Outcome:
                 continue
             u.scan = u.scan or scan_from_json(have[(key, ply, int(mine))][1])
             loss = u.losses().get(move, 0.0)
-            if selector.passes(u, ply, loss):
+            if selector.passes(loss):
                 phase = phases.phase_at(division, ply)
                 rows.append(Candidate(g.key, ply, g.end_ts, key, mine, phase, move, loss))
     added = cache.add_candidates(rows)
@@ -467,7 +462,6 @@ def _build(ctx: Context, tracker: Tracker) -> Outcome:
                 tracker,
                 existing=existing,
                 on_note=on_note,
-                thresholds=spread.load(cache),
             )
             report.stage("Making puzzles", len(pending), "candidates", f"depth {cfg.annotate.sf_depth}, every move")
             try:
@@ -538,7 +532,6 @@ def run_manage(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome:
                 tracker,
                 existing=existing,
                 on_note=on_note,
-                thresholds=spread.load(cache),
             )
             manager = Manager(builder, cfg, budget, report, tracker, extract.stored_urls(cfg, cache))
             finished = True

@@ -1,8 +1,7 @@
 """Stage 3, select: which moves of your games are puzzle candidates.
 
-Input: a game annotated completely (stage 2), what is on cards already (`Ledger`), and the thresholds of the spread
-(`thresholds.py`). Output: the moves of that game that lose more than half of their position's threshold (the
-annotation is shallow: it only rules out the clearly fine moves). Positions on cards already, or merged into a
+Input: a game annotated completely (stage 2) and what is on cards already (`Ledger`). Output: the moves of that game
+that lose more than half of `select.min_loss` (the annotation is shallow: it only rules out the clearly fine moves). Positions on cards already, or merged into a
 similar puzzle, are never offered again. How many of them become puzzles (the per-game quotas) is the build's call.
 """
 
@@ -13,7 +12,6 @@ from dataclasses import dataclass, field
 
 from ..config import Config, Select
 from ..puzzles import Puzzle, puzzle_id
-from ..thresholds import MATE, Thresholds
 from .annotate import Unit
 
 
@@ -36,18 +34,8 @@ class Ledger:
 
 
 class Selector:
-    def __init__(self, cfg: Config, ledger: Ledger, thresholds: Thresholds | None = None):
+    def __init__(self, cfg: Config, ledger: Ledger):
         self.cfg, self.ledger = cfg, ledger
-        # Without a spread yet, the floor alone (`select.min_loss`) judges every move.
-        self.thresholds = thresholds or Thresholds(floor=cfg.select.min_loss)
-
-    def threshold(self, u: Unit, ply: int) -> float:
-        """What a move of this position must lose to be a puzzle (the mate group for a mate position)."""
-        return self.thresholds.at(MATE if u.is_mate() else u.pos.phase)  # the phase of the position, or the mate group
-
-    def floor(self, u: Unit, ply: int) -> float:
-        """The scan is shallow: it only rules out the clearly fine moves, so it asks half the threshold."""
-        return self.threshold(u, ply) / 2
 
     def open(self, units: list[Unit], ply: int) -> list[Unit]:
         """The positions not on a card yet, nor merged into a similar puzzle: the ones worth annotating."""
@@ -62,9 +50,10 @@ class Selector:
             out.append(u)
         return out
 
-    def passes(self, u: Unit, ply: int, loss: float) -> bool:
-        """Whether a move of this position that lost `loss` is a candidate."""
-        return loss > self.floor(u, ply)
+    def passes(self, loss: float) -> bool:
+        """Whether a move that lost `loss` (by the annotation) is a candidate. The annotation is shallow: it only
+        rules out the clearly fine moves, so it asks half of `min_loss`; the build's full search decides."""
+        return loss > self.cfg.select.min_loss / 2
 
 
 @dataclass

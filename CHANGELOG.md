@@ -24,16 +24,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
   (`skip_elo_site`, by default the site most of your games come from); the settings show it on both, side by side.
   Ratings are converted per time control from ChessGoals' rating comparison (July 2026): Lichess reads 200–500
   points higher for beginners, less higher up.
-- **Candidates by spread, not by a fixed loss.** A move is a candidate when it loses more than the usual loss of its
-  game phase (opening, middlegame, endgame): the median plus `mad_k` median absolute deviations (1 by default) of the
-  losses of that phase, among the moves at or above the floor, in your games and your opponents'. `min_loss` (3 %) is
-  the floor. There is no ceiling. Mate positions are judged among themselves, and a missed mate is no longer a puzzle
-  by itself.
-- **Annotate first.** Puzzles wait until `min_games` (50, 100 recommended) of your games are annotated completely,
-  both sides. With
-  fewer, `small_base` asks what to do: wait, go on with your games (noisier), or add your opponents' recent games
-  (`supplement_per_opponent` each, most recent opponent first). Those games only judge the moves, never make
-  puzzles. Copies of a game (the same moves) count once.
+- **Candidates by loss, then by the game's limits.** A move is a candidate when it loses more than `min_loss` (3 %),
+  and each game keeps only its biggest ones, up to its limits (above): no spread to measure and no number of
+  annotated games to wait for. A missed mate is no longer a puzzle by itself. Copies of a game (the same moves) count
+  once.
 - **Several accounts, yours or other players'.** The settings now have a table of accounts: any number of Lichess
   and Chess.com usernames, each marked as yours or as another player's (a master, a rival, someone to compare
   with). Puzzles come from your games; other players' games are downloaded, exported, and become

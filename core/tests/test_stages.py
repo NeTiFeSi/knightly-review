@@ -61,9 +61,8 @@ class SelectTest(unittest.TestCase):
 
     def test_a_move_passes_above_half_of_min_loss(self):
         sel = Selector(self.cfg, Ledger())
-        u = self.unit()
-        self.assertTrue(sel.passes(u, 1, 3))
-        self.assertFalse(sel.passes(u, 1, 2))  # half of min_loss (4): not above it
+        self.assertTrue(sel.passes(3))
+        self.assertFalse(sel.passes(2))  # half of min_loss (4): not above it
 
 
 class QuotaTest(unittest.TestCase):

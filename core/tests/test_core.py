@@ -706,15 +706,14 @@ def recent(**kw):
     return scholar_game(**kw)
 
 
-# min_games 0: the gate (candidates wait for enough annotated games) is off unless a test turns it on; no per-game
-# quotas either, unless a test sets them.
+# No per-game quotas, unless a test sets them.
 NO_QUOTAS = {
     "max_puzzles_per_game": -1,
     "max_opening_puzzles": -1,
     "max_middlegame_puzzles": -1,
     "max_endgame_puzzles": -1,
 }
-CFG = {"lichess_user": "KnightlyMe", "stockfish_path": "x", "min_games": 0, **NO_QUOTAS}
+CFG = {"lichess_user": "KnightlyMe", "stockfish_path": "x", **NO_QUOTAS}
 # A second position like the scholar's (the bishop on b5 instead of c4), where Nf6 is also a mistake.
 B_MOVES = ["e2e4", "e7e5", "d1h5", "b8c6", "f1b5", "g8f6"]
 B_TABLE = {
