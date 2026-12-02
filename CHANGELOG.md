@@ -16,6 +16,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
   none by default): games you won, or played above an accuracy (Lichess's formula), above an estimated Elo, or below
   an average centipawn loss, combined with any/all (`skip_logic`). The numbers leave out the opening, decided
   positions and forced mates, and say nothing with fewer than 10 moves.
+- **New cards as the deck needs them.** Instead of a number per run (`max_new_cards`), the add-on keeps the deck's
+  queue of new cards full: today's new cards per day, less the ones studied today and the ones still waiting, and
+  `new_card_days` (1) days more. With 20 a day, 8 studied and 10 waiting: 22 cards. The Puzzles stage stops between
+  games once it has them, and the engine goes back to annotating.
 - **Maia-3, optional.** Settings → Engine can download Maia-3 (CSSLab's model of the moves players of each rating
   make; the 5M model and onnxruntime, 66 MB), or use a Python where the `maia3` package is installed. With it, the
   estimated Elo of a game comes from your moves rather than from the average centipawn loss: on 300 Chess.com games it

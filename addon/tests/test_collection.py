@@ -111,6 +111,22 @@ class CollectionTest(unittest.TestCase):
         self.col.undo()  # undoes only the last write
         self.assertEqual(len(self.col.find_notes(f'"note:{self.kc.MODEL}"')), 2)
 
+    def test_the_decks_queue_of_new_cards(self):
+        self.assertEqual(self.kc.new_queue(self.col, "K").waiting, 0)  # no deck yet
+        self.kc.ensure_installed(self.col, self.card_dir)
+        two = self.spec(cards="{{c1::1::1}} {{c2::2::2}}", pgn="1. e4 { [%kr 1] } e5 { [%kr 2] } *")
+        self.kc.apply_notes(self.col, [two], "K")
+        q = self.kc.new_queue(self.col, "K")
+        self.assertEqual((q.per_day, q.studied, q.waiting), (20, 0, 2))  # the default options
+        self.col.sched.suspend_cards([self.col.find_cards("")[0]])
+        did = self.col.decks.id_for_name("K")
+        deck = self.col.decks.get(did)
+        deck["newToday"] = [self.col.sched.today, 3]
+        deck["newLimit"] = 5
+        self.col.decks.save(deck)
+        q = self.kc.new_queue(self.col, "K")
+        self.assertEqual((q.per_day, q.studied, q.waiting), (5, 3, 1))  # the deck's own limit; a suspended card
+
     def test_apply_adds_then_updates(self):
         self.kc.ensure_installed(self.col, self.card_dir)
         self.kc.apply_notes(self.col, [self.spec()], "Chess::Knightly")

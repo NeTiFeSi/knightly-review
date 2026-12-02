@@ -7,7 +7,7 @@ import time
 import unittest
 
 from helpers import FRENCH, SICILIAN, FakeAnalyser, S, ScriptedAnalyser, board_at, game_from
-from knightly import export, supervisor, update
+from knightly import export, newcards, supervisor, update
 from knightly.cache import fen_key
 from knightly.config import Config
 from knightly.engine.broker import Pool
@@ -245,6 +245,15 @@ class TablesTest(unittest.TestCase):
         export.export_all(self.c, cfg, d.name)
         game = chess.pgn.read_game(io.StringIO((Path(d.name) / "lichess-KnightlyMe.pgn").read_text()))
         self.assertTrue(all(not m.comment and not m.nags for m in game.mainline()))
+
+    def test_a_full_queue_of_new_cards_makes_none(self):
+        self.sup.run_stage("annotate")
+        self.sup.run_stage("select")
+        newcards.publish(self.c, newcards.Queue(per_day=10, studied=0, waiting=20))  # today's and tomorrow's
+        out = self.sup.run_stage("build")
+        self.assertEqual((out.notes, out.summary), ([], "enough new cards waiting; 1 candidates waiting"))
+        newcards.publish(self.c, newcards.Queue(per_day=10, studied=1, waiting=18))  # one studied: room for one
+        self.assertEqual(len(self.sup.run_stage("build").notes), 1)
 
     def test_no_collection_no_candidates_or_notes(self):
         self.sup.run_stage("annotate")

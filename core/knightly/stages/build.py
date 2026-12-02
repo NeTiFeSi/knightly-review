@@ -163,7 +163,7 @@ class Builder:
             )
         for d in sorted(decisions, key=lambda d: -d.depth):  # the leaves first, then towards the root
             self.sub_note(d, game)
-            if self.cards >= self.budget.want:
+            if not self.budget.between_games and self.cards >= self.budget.want:
                 raise Stop()
         self._root_note(fen, game, card, second, after)
 

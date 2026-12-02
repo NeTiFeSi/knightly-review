@@ -1287,19 +1287,11 @@ class SubNoteTest(unittest.TestCase):
         )
         self.assertEqual(res.notes, [])
 
-    def test_the_card_limit_counts_cards_and_the_run_resumes(self):
-        c, res = self.go(max_new_cards=1)
-        self.assertEqual(len(res.notes), 1)  # the deepest note (2 cards) reached the limit: the mistake waits
-        existing = {n.key: n.pgn for n in res.notes}
-        table = self.table()
-        res2 = update.run(
-            Config.from_dict(dict(**CFG, max_new_cards=1)),
-            c,
-            fetch=False,
-            existing=existing,
-            analyser_factory=lambda *a: FakeAnalyser(table=table),
-        )
-        self.assertEqual([n.key for n in res2.notes], [puzzles.puzzle_key(PUZZLE_FEN, 5)])
+    def test_the_card_limit_is_checked_between_games(self):
+        _c, res = self.go(max_new_cards=1)
+        # past the limit after the deepest note (2 cards), but a puzzle is made whole: its game is not done yet
+        self.assertEqual(len(res.notes), 2)
+        self.assertEqual(res.notes[-1].key, puzzles.puzzle_key(PUZZLE_FEN, 5))
 
     def test_no_second_card_when_the_punish_position_is_a_card_already(self):
         _, first = self.go()
@@ -1385,7 +1377,7 @@ class RepairTest(unittest.TestCase):
     def test_a_tree_note_without_its_mistakes_note_is_rebuilt_on_its_own(self):
         table = SubNoteTest("pos").table()
         c = seed(self, [recent(url="https://lichess.org/test0001")])
-        (sub_note,) = self.run_with(c, table, max_new_cards=1).notes  # the limit: the mistake's note waits
+        sub_note = self.run_with(c, table).notes[0]  # the deepest note first; the mistake's note is left out below
         self.age(c)
         store = puzzles.Store(c)
         p = store.get(sub_note.key)

@@ -168,6 +168,9 @@ class Build:
     """How much one update makes, and for how long it runs."""
 
     analysis_minutes: float = 10  # engine time per update; 0 = until enough cards are found
+    # New cards to keep waiting in the deck: today's and this many days more of its new cards per day
+    # (`newcards.py`). Without the deck's numbers (the command line), `max_new_cards` per run.
+    new_card_days: float = 1.0
     max_new_cards: int = 10
 
 
@@ -212,12 +215,13 @@ SCHEDULE = {
 }
 # What is written out, not how puzzles are made: left out of the fingerprints as well.
 OUTPUT = {("annotate", "export_annotations"), ("study", "compare_others")}
-# How many puzzles a game gets, not what a candidate is: the build reads them on every run, so they keep the candidates.
+# How many puzzles a game (and a day) gets, not what a candidate is: the build reads them on every run, so they keep the candidates.
 QUOTA = {
     ("select", "max_puzzles_per_game"),
     ("select", "max_opening_puzzles"),
     ("select", "max_middlegame_puzzles"),
     ("select", "max_endgame_puzzles"),
+    ("build", "new_card_days"),
 }
 
 
@@ -303,6 +307,9 @@ def upgrade(stored: dict[str, Any], defaults: dict[str, Any]) -> dict[str, Any]:
         # (min_games, small_base, the opponents' games) are gone. `min_loss` is the only threshold.
         for old in ("mad_k", "min_games", "small_base", "supplement_per_opponent"):
             cfg.pop(old, None)
+    if cfg.get("config_version", 1) < 7:
+        # Version 7: the new cards a run makes follow the deck's queue (`new_card_days`), not a number per run.
+        cfg.pop("max_new_cards", None)
     if not cfg.get("accounts"):
         # Version 3: accounts (several per site, yours or other players') instead of one username per site.
         # Checked by the old keys, not the version: a config that never stored its version gets the default's.

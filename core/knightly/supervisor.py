@@ -14,8 +14,10 @@ changed, alongside the others:
   as each of your games is annotated, so its puzzles don't wait for the end of the run;
 - select turns the moves of each game annotated completely into candidates, game by game (the games the
   `skip_rules` leave out give none); when there are candidates, build runs;
-- build makes up to `max_new_cards` cards per run, in `analysis_minutes`: game by game, newest first, biggest loss
-  first, up to each game's quotas (`max_puzzles_per_game`, and per game phase);
+- build makes the new cards the deck's queue lacks (`newcards.py`: today's and `new_card_days` more), in
+  `analysis_minutes`: game by game, newest first, biggest loss first, up to each game's quotas
+  (`max_puzzles_per_game`, and per game phase); it stops between games, so the last game gets all of its puzzles.
+  Once it stops, the engine is annotate's again;
 - manage refreshes and rebuilds the notes already in the collection, and lists the out-of-date ones.
 
 Notes go to the outbox table; whoever owns the collection drains it (`Supervisor.snapshot` counts the notes
@@ -45,7 +47,7 @@ from dataclasses import dataclass, field
 
 import chess
 
-from . import coverage, export, gamestats, http, notes, phases, puzzles, ratings, stats
+from . import coverage, export, gamestats, http, newcards, notes, phases, puzzles, ratings, stats
 from .cache import Cache, Candidate, fen_key
 from .config import OTHER, QUOTA, Config
 from .engine import maia
@@ -432,6 +434,9 @@ def _build(ctx: Context, tracker: Tracker) -> Outcome:
         existing, have_collection = ctx.snapshot()
         if not have_collection:
             return Outcome(summary="no collection")
+        want = newcards.target(cfg, cache)
+        if want <= 0:
+            return Outcome(summary=f"enough new cards waiting; {len(pending)} candidates waiting")
         store, known, claimed = collection_state(cache, existing, prune=False)
         ledger = Ledger.of(known, claimed)
         selector = Selector(cfg, ledger)
@@ -439,7 +444,7 @@ def _build(ctx: Context, tracker: Tracker) -> Outcome:
         by_key = {g.key: g for g in games}
         units = _Units(by_ply)
         have = cache.annotations()
-        budget = Budget(cfg.build.analysis_minutes, cfg.build.max_new_cards)
+        budget = Budget(cfg.build.analysis_minutes, want, between_games=True)
         out = Outcome()
         with ctx.analyser(tracker, CONFIRM, BUILD) as an:
             builder: Builder
@@ -467,6 +472,8 @@ def _build(ctx: Context, tracker: Tracker) -> Outcome:
                 # Game by game, newest first; in a game, biggest loss first, up to its quotas: a phase that has its
                 # puzzles lets a smaller mistake of another phase in, until the game has all of its puzzles.
                 for game_key, rows in itertools.groupby(pending, key=lambda r: r.game):
+                    if builder.cards >= budget.want:
+                        raise Stop()  # enough new cards: between games, so the last one got all of its puzzles
                     g = by_key.get(game_key)
                     quota = Quota(cfg.select, _puzzles_of(g, ledger) if g is not None else Counter())
                     for r in rows:
@@ -487,8 +494,6 @@ def _build(ctx: Context, tracker: Tracker) -> Outcome:
                         builder.confirm(u, r.ply, r.move, g)
                         cache.set_candidate(r.game, r.ply, "made" if builder.found > before else "rejected")
                         quota.made = _puzzles_of(g, ledger)
-                        if builder.cards >= budget.want:
-                            raise Stop()
             except Stop:  # an unfinished candidate stays pending: the next run makes the notes it is missing
                 pass
         left = len(cache.candidates())
@@ -617,7 +622,7 @@ def _manage_fingerprint(cfg: Config, existing: dict[str, str], games) -> str:
 
 
 def _quotas(cfg: Config) -> list:
-    return [getattr(cfg.select, k) for _section, k in sorted(QUOTA)]
+    return [getattr(getattr(cfg, section), k) for section, k in sorted(QUOTA)]
 
 
 WORKERS: dict[str, Callable[[Context, Tracker, bool], Outcome]] = {

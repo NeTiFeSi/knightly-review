@@ -14,9 +14,12 @@ class Stop(Exception):
 
 
 class Budget:
-    def __init__(self, minutes: float, want: int, clock: Callable[[], float] = time.monotonic):
-        """`minutes` of engine time (0 or less: no limit); `want` new cards (UNBOUNDED: no cap)."""
-        self.clock, self.want = clock, want
+    def __init__(
+        self, minutes: float, want: int, clock: Callable[[], float] = time.monotonic, *, between_games: bool = False
+    ):
+        """`minutes` of engine time (0 or less: no limit); `want` new cards (UNBOUNDED: no cap). `between_games`:
+        the caller checks `want` between games only (a puzzle's tree is not cut short by it)."""
+        self.clock, self.want, self.between_games = clock, want, between_games
         self.deadline = clock() + minutes * 60 if minutes > 0 else math.inf
 
     def out_of_time(self) -> bool:

@@ -46,6 +46,7 @@ from aqt.utils import askUser, showWarning, tooltip
 from . import collection, settings
 from .runner import LABELS as LABELS_SHORT
 from .runner import updater
+from .vendor.knightly import newcards as knewcards
 from .vendor.knightly import ratings as kratings
 from .vendor.knightly.cache import SqliteCache
 from .vendor.knightly.engine import discover as kd
@@ -879,10 +880,24 @@ class SettingsDialog(QDialog):
         )
         self.deck = QLineEdit(self.cfg.get("deck", "Knightly Review"))
         f.addRow("Deck:", self.deck)
-        self.max_cards = QSpinBox()
-        self.max_cards.setRange(1, 200)
-        self.max_cards.setValue(int(self.cfg.get("max_new_cards", 10)))
-        f.addRow("New cards per run:", self.max_cards)
+        self.card_days = QDoubleSpinBox()
+        self.card_days.setRange(0.0, 30.0)
+        self.card_days.setSingleStep(0.5)
+        self.card_days.setDecimals(1)
+        self.card_days.setSuffix(" days")
+        self.card_days.setValue(float(self.cfg.get("new_card_days", 1.0)))
+        self.card_days.setToolTip(
+            "New cards are made as the deck needs them: enough for today's new cards (the deck's new cards per "
+            "day, less the ones studied today and the ones still waiting) and for this many days more. "
+            "Then the engine goes back to annotating."
+        )
+        f.addRow("New cards to keep in reserve:", self.card_days)
+        self.card_days_hint = QLabel()
+        self.card_days_hint.setWordWrap(True)
+        f.addRow("", self.card_days_hint)
+        self.card_days.valueChanged.connect(self._card_days_changed)
+        self.deck.textChanged.connect(self._card_days_changed)
+        self._card_days_changed()
         self.minutes = self._minutes(
             self.cfg.get("analysis_minutes", 10),
             "until the cards are found",
@@ -890,6 +905,23 @@ class SettingsDialog(QDialog):
         )
         f.addRow("Time per run:", self.minutes)
         self._answers(f)
+
+    def _card_days_changed(self, *_args) -> None:
+        """Show what the reserve means for the deck as it is now."""
+        try:
+            q = collection.new_queue(mw.col, self.deck.text().strip()) if mw.col is not None else None
+        except Exception:
+            log.exception("could not read the deck's new cards")
+            q = None
+        if q is None:
+            self.card_days_hint.setText("")
+            return
+        cfg = settings.core_config({**self.cfg, "new_card_days": self.card_days.value()})
+        want = knewcards.want(cfg, q)
+        self.card_days_hint.setText(
+            f"Now: {q.per_day} new cards a day, {q.studied} studied today, {q.waiting} waiting. "
+            + (f"{want} more to make." if want else "Enough waiting: no new cards for now.")
+        )
 
     # The grades a card can accept, in the card's own order (card/src/settingsPanel.ts NAG_ORDER).
     ANSWER_NAGS: ClassVar[tuple[tuple[int, str], ...]] = (
@@ -1128,7 +1160,7 @@ class SettingsDialog(QDialog):
             maia_model=self.maia_model,
             maia_python=self.maia_python,
             deck=self.deck.text().strip() or "Knightly Review",
-            max_new_cards=self.max_cards.value(),
+            new_card_days=round(self.card_days.value(), 1),
             guess_cards=self.guess_cards.value(),
             guess_line_moves=self.guess_line.value(),
             guess_from_ply=self.guess_from.value(),

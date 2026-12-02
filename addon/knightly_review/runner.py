@@ -30,6 +30,7 @@ from aqt.utils import showWarning, tooltip
 
 from . import collection as kc
 from . import settings
+from .vendor.knightly import newcards
 from .vendor.knightly.cache import SqliteCache
 from .vendor.knightly.engine.broker import Lease, Pool
 from .vendor.knightly.http import Cancelled
@@ -137,6 +138,7 @@ class Host:
         try:
             if mw.col is not None:
                 self._publish(kc.existing_notes(mw.col))
+                self._publish_queue()
         except Exception:
             log.exception("could not publish the collection's notes")
 
@@ -249,6 +251,7 @@ class Host:
             try:
                 notes = kc.existing_notes(mw.col) if mw.col is not None else None
                 self._publish(notes)
+                self._publish_queue()
                 box.append(notes)
             except Exception as e:  # raised again in the stage's thread
                 log.exception("could not read the collection's notes")
@@ -264,6 +267,11 @@ class Host:
         if isinstance(box[0], Exception):
             raise box[0]
         return box[0]
+
+    def _publish_queue(self) -> None:
+        """Main thread: the deck's queue of new cards, which sets how many the build makes (`newcards.py`)."""
+        if mw.col is not None and self.cache is not None:
+            newcards.publish(self.cache, kc.new_queue(mw.col, settings.load().get("deck") or kc.MODEL))
 
     def _publish(self, notes: dict[str, str] | None) -> None:
         """Main thread: the collection's notes, for the daemon. Not while a drain writes (its own publishing,
@@ -346,6 +354,10 @@ class Host:
             self._drain_failures, self._retry_at = 0, 0.0
             for seq in [*written, *dropped]:
                 self._fails.pop(seq, None)
+            try:
+                self._publish_queue()  # the notes written are in the deck now, not in the outbox
+            except Exception:
+                log.exception("could not read the deck's new cards")
             for d in dropped.values():
                 self._emit("error", 0, 0, f"Gave up on writing a note ({d}); it will be made again.", force=True)
             new_cards = sum(d.get("new_cards", 0) for seq, kind, d in items if kind == NOTE and seq in written)

@@ -21,7 +21,7 @@
   ],
   "rated_only": false,
   "analysis_minutes": 10,
-  "max_new_cards": 10,
+  "new_card_days": 1.0,
   "annotate_minutes": 10,
   "keep_annotating": false,
   "keep_annotating_hours": 0,
@@ -48,5 +48,5 @@
   "update_tags": true,
   "suspend_outdated": false,
   "setup_done": false,
-  "config_version": 6
+  "config_version": 7
 }
