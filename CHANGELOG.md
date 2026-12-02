@@ -21,7 +21,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
   `new_card_days` (1) days more. With 20 a day, 8 studied and 10 waiting: 22 cards. The Puzzles stage stops between
   games once it has them, and the engine goes back to annotating.
 - **Maia-3, optional.** Settings → Engine can download Maia-3 (CSSLab's model of the moves players of each rating
-  make; the 5M model and onnxruntime, 66 MB), or use a Python where the `maia3` package is installed. With it, the
+  make; the 5M model and onnxruntime, 66 MB), or use a Python where the `maia3` package is installed (found by itself when the settings open, through the
+  `maia3-*` scripts on the PATH, as Stockfish is). With it, the
   estimated Elo of a game comes from your moves rather than from the average centipawn loss: on 300 Chess.com games it
   follows the real rating (r ≈ 0.34, against ≈ 0 for the ACPL formula), reading about 500 points high.
 - **Lichess and Chess.com ratings.** The Elo threshold of `skip_rules` is on Lichess's or Chess.com's scale

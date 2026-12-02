@@ -12,6 +12,7 @@
   "hash_mb": 64,
   "maia_model": "",
   "maia_python": "",
+  "maia_off": false,
   "history_days": 90,
   "time_classes": [
     "blitz",

@@ -3,8 +3,14 @@ and its use by the select stage's `elo` skip rule."""
 
 from __future__ import annotations
 
+import importlib.util
+import os
+import shutil
+import sys
+import tempfile
 import time
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import chess
@@ -79,6 +85,50 @@ class EstimateTest(unittest.TestCase):
         self.assertEqual(maia.method(), "")
         self.assertEqual(maia.method(model="m.onnx"), "maia:onnx")
         self.assertEqual(maia.method(model="m.onnx", python="/usr/bin/python3"), "maia:python")
+
+
+class FindPythonTest(unittest.TestCase):
+    """An installed maia3 is found through its scripts on the PATH, whose first line names their Python."""
+
+    def scripts(self, **first_lines: str) -> str:
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d)
+        for name, line in first_lines.items():
+            f = Path(d, name)
+            f.write_text(line + "\nimport sys\n")
+            f.chmod(0o755)
+        return d
+
+    def test_the_python_of_an_installed_script(self):
+        d = self.scripts(**{"maia3-uci": f"#!{sys.executable}"})
+        with mock.patch.dict(os.environ, {"PATH": d}), mock.patch.object(maia, "has_maia3", return_value=True):
+            self.assertEqual(maia.find_python(), sys.executable)
+
+    def test_env_shebangs_are_looked_up(self):
+        d = self.scripts(**{"maia3-5m": "#!/usr/bin/env python3"})
+        with (
+            mock.patch.object(
+                maia.shutil,
+                "which",
+                side_effect=lambda n: f"{d}/maia3-5m" if n == "maia3-5m" else "/x/python3" if n == "python3" else None,
+            ),
+            mock.patch.object(maia, "has_maia3", return_value=True),
+        ):
+            self.assertEqual(maia.find_python(), "/x/python3")
+
+    def test_a_python_without_maia3_is_not_taken(self):
+        d = self.scripts(**{"maia3-uci": f"#!{sys.executable}"})
+        with mock.patch.dict(os.environ, {"PATH": d}), mock.patch.object(maia, "has_maia3", return_value=False):
+            self.assertIsNone(maia.find_python())
+        with mock.patch.dict(os.environ, {"PATH": self.scripts()}):
+            self.assertIsNone(maia.find_python())  # no script at all
+
+    def test_has_maia3_asks_the_python(self):
+        self.assertFalse(maia.has_maia3("/no/such/python"))
+        self.assertEqual(
+            maia.has_maia3(sys.executable),
+            importlib.util.find_spec("maia3") is not None and importlib.util.find_spec("torch") is not None,
+        )
 
 
 class SkipWithMaiaTest(unittest.TestCase):

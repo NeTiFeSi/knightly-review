@@ -574,6 +574,7 @@ class SettingsDialog(QDialog):
     def _maia_row(self, f: QFormLayout) -> None:
         self.maia_model = str(self.cfg.get("maia_model", ""))
         self.maia_python = str(self.cfg.get("maia_python", ""))
+        self.maia_off_chosen = bool(self.cfg.get("maia_off", False))  # "Don't use": no looking for one either
         self.maia_cancel = threading.Event()
         self.maia_status = QLabel()
         self.maia_status.setWordWrap(True)
@@ -599,12 +600,20 @@ class SettingsDialog(QDialog):
         box.addLayout(buttons)
         f.addRow("Maia-3 (optional):", box)
         self._show_maia()
+        if not (self.maia_python or self.maia_model or self.maia_off_chosen):
+            # Use an installed one silently if there is one (the maia3 package, as for Stockfish on the PATH).
+            _bg(kmaia.find_python, self._auto_maia, lambda e: None)
+
+    def _auto_maia(self, python: str | None) -> None:
+        if python and not (self.maia_python or self.maia_model or self.maia_off_chosen):
+            self.maia_python = python
+            self._show_maia()
 
     def _show_maia(self, busy: str = "") -> None:
         if busy:
             text = busy
         elif self.maia_python:
-            text = f"Maia-3 runs in {self.maia_python}."
+            text = f"Maia-3 runs in {self.maia_python} (the maia3 package)."
         elif self.maia_model:
             text = "Maia-3 (5M) is installed."
         else:
@@ -625,7 +634,7 @@ class SettingsDialog(QDialog):
             mw.taskman.run_on_main(lambda: self._show_maia(f"Downloading {what}…{pct}"))
 
         def ok(path: str) -> None:
-            self.maia_model, self.maia_python = path, ""
+            self.maia_model, self.maia_python, self.maia_off_chosen = path, "", False
             self._show_maia()
             tooltip("Maia-3 is ready")
 
@@ -648,7 +657,7 @@ class SettingsDialog(QDialog):
             return path
 
         def ok(p: str) -> None:
-            self.maia_python = p
+            self.maia_python, self.maia_off_chosen = p, False
             self._show_maia()
             tooltip("Maia-3 is ready")
 
@@ -661,6 +670,7 @@ class SettingsDialog(QDialog):
 
     def maia_not_used(self) -> None:
         self.maia_model = self.maia_python = ""
+        self.maia_off_chosen = True
         self._show_maia()
 
     def _page_annotate(self) -> None:
@@ -1159,6 +1169,7 @@ class SettingsDialog(QDialog):
             hash_mb=self.hash.value(),
             maia_model=self.maia_model,
             maia_python=self.maia_python,
+            maia_off=self.maia_off_chosen,
             deck=self.deck.text().strip() or "Knightly Review",
             new_card_days=round(self.card_days.value(), 1),
             guess_cards=self.guess_cards.value(),

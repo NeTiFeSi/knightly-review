@@ -24,6 +24,7 @@ import io
 import json
 import math
 import platform
+import shutil
 import subprocess
 import sys
 import threading
@@ -210,6 +211,53 @@ def open_maia(model: str = "", python: str = "", threads: int = 2):
         return PythonMaia(python)
     if model:
         return OnnxMaia(model, str(Path(model).parent / "lib"), threads)
+    return None
+
+
+# The scripts the maia3 package installs (pip, or a distribution's package): their first line names their Python.
+SCRIPTS = ("maia3-uci", "maia3-5m", "maia3-23m", "maia3-79m", "maia3-3m-ablation")
+_CHECK = "import importlib.util as u, sys; sys.exit(0 if u.find_spec('maia3') and u.find_spec('torch') else 1)"
+
+
+def _interpreter(script: str) -> str | None:
+    """The Python a script's first line (`#!`) runs it with, as a path ("#!/usr/bin/env python3" looked up)."""
+    try:
+        with open(script, "rb") as f:
+            first = f.readline(512).decode("utf-8", "replace").strip()
+    except OSError:
+        return None
+    if not first.startswith("#!"):
+        return None
+    parts = first[2:].split()
+    if not parts:
+        return None
+    if Path(parts[0]).name == "env" and len(parts) > 1:
+        return shutil.which(parts[-1])
+    return parts[0]
+
+
+def has_maia3(python: str, timeout: float = 30.0) -> bool:
+    """Whether `python` can import maia3 and torch (without loading them: quick)."""
+    try:
+        r = subprocess.run(
+            [python, "-I", "-c", _CHECK], capture_output=True, timeout=timeout, check=False, **_popen_kwargs()
+        )
+    except (OSError, subprocess.TimeoutExpired):
+        return False
+    return r.returncode == 0
+
+
+def find_python() -> str | None:
+    """A Python on this computer with the maia3 package, found through the scripts it installs on the PATH (a
+    package manager's install, or pip's), else None. Like Stockfish, found when the settings open with none set."""
+    seen: set[str] = set()
+    for name in SCRIPTS:
+        script = shutil.which(name)
+        python = _interpreter(script) if script else None
+        if python and python not in seen:
+            seen.add(python)
+            if has_maia3(python):
+                return python
     return None
 
 
