@@ -130,6 +130,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A Stockfish search that goes silent is stopped after a minute.** Stockfish 19 can loop inside one line of a
+  search, saying nothing, at full CPU (official-stockfish/Stockfish#7156). The 10-minute cap ended those; now a
+  search Stockfish says nothing in for 60 s (`SILENCE_SECONDS`) is stopped, which it answers at once. In one endgame
+  puzzle tree it looped on nearly every search, so that tree took 10 minutes a position.
 - **An update no longer hangs on one search.** Stockfish 19 can search one line of a fixed-depth search for hours
   without a word (a search explosion, official-stockfish/Stockfish#7156), most often in decided positions with many
   lines. Each full search now also stops after 10 minutes, and a search cut short is saved with the depth it reached,
