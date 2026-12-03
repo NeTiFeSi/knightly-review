@@ -57,8 +57,20 @@ FULL_SEARCH_SECONDS = 600
 # without a line (12 threads), and `stop` ended a looping one in 0.01 s. A search stopped this way keeps the depth it
 # reached, as with the cap above; this one just catches it in a minute instead of ten.
 SILENCE_SECONDS = 60
+# Before each full search the hash (and the histories) are cleared: what is left there from the searches before is
+# what sets most of those loops off. Replaying a won endgame's tree (120 full searches, 12 threads, 4 GB hash):
+# kept, 49 stalled and the run took 50 min; cleared before each, 12 stalled and 21 min (clearing: 0.17 s each, and
+# the healthy searches got faster too, 5.6 s against 10.6 s). The narrower searches (annotation, probes) never
+# stalled and keep it: positions of the same game share it.
+CLEAR_OPTION = "Clear Hash"  # Stockfish's button; does what ucinewgame does (search_clear)
 PROBE_LINES = 4  # lines of each search of a solution tree's probe (`Engine.probe`)
 win_pct = stopping.win_pct
+
+
+def _clear_hash(proc) -> None:
+    """Clear the hash and histories of `proc` (see `CLEAR_OPTION`), when the engine has the option."""
+    if CLEAR_OPTION in getattr(proc, "options", {}):
+        proc.configure({CLEAR_OPTION: None})
 
 
 class Watchdog:
@@ -174,6 +186,7 @@ class Engine:
                 self._announced = True
                 self.tracker.engine(P_SF, name=self.pool.name, enabled=True)
             limit = chess.engine.Limit(depth=depth, time=FULL_SEARCH_SECONDS)
+            _clear_hash(proc)
             with proc.analysis(board, limit, multipv=lines, root_moves=root) as a, Watchdog(a) as dog:
                 for info in a:
                     dog.beat()

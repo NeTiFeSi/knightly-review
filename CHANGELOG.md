@@ -134,6 +134,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
   search, saying nothing, at full CPU (official-stockfish/Stockfish#7156). The 10-minute cap ended those; now a
   search Stockfish says nothing in for 60 s (`SILENCE_SECONDS`) is stopped, which it answers at once. In one endgame
   puzzle tree it looped on nearly every search, so that tree took 10 minutes a position.
+- **Fewer of those loops: the hash is cleared before each full search** (the search with one line per move; the
+  others never looped). What earlier searches leave in the hash sets most of them off: replaying that endgame tree,
+  49 of 120 full searches looped with the hash kept and 12 with it cleared, and the tree took 21 minutes instead of 50
+  (clearing takes 0.17 s, and the searches that don't loop get faster too). See #89.
 - **An update no longer hangs on one search.** Stockfish 19 can search one line of a fixed-depth search for hours
   without a word (a search explosion, official-stockfish/Stockfish#7156), most often in decided positions with many
   lines. Each full search now also stops after 10 minutes, and a search cut short is saved with the depth it reached,

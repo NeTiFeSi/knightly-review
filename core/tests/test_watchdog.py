@@ -100,5 +100,50 @@ class EngineWatchdogTest(unittest.TestCase):
         self.assertEqual(ev.depth, 5)  # the depth reached, searched again next time
 
 
+class ClearHashTest(unittest.TestCase):
+    """The hash is cleared before each full search (it sets off most of Stockfish 19's loops), not before the
+    annotation's searches."""
+
+    def engine(self, analysis, calls):
+        from knightly.config import Config
+        from knightly.engine.analyse import Engine
+
+        class Proc:
+            def __init__(self):
+                self.options = {analyse.CLEAR_OPTION: object()}
+
+            def configure(self, opts):
+                calls.append(("configure", opts))
+
+            def analysis(self, board, limit, multipv, root_moves=None):
+                calls.append(("analysis", multipv))
+                return analysis
+
+        eng = Engine(Config(), tmpcache(self))
+        eng.pool.inject(Proc())
+        return eng
+
+    def test_before_each_full_search(self):
+        calls: list = []
+        eng = self.engine(Silent([sf_info(13, move="e2e4")]), calls)
+        with mock.patch.object(analyse, "SILENCE_SECONDS", 0.2):
+            eng.evaluate(chess.Board())
+        self.assertEqual(calls[0], ("configure", {analyse.CLEAR_OPTION: None}))
+        self.assertEqual(calls[1][0], "analysis")
+
+    def test_not_before_the_annotation(self):
+        calls: list = []
+        mpv = test_core.AnalyserTest.mpv
+        eng = self.engine(Silent([mpv(1, 1, "e2e4", 300), mpv(1, 2, "d2d4", 290)]), calls)
+        with mock.patch.object(analyse, "SILENCE_SECONDS", 0.2):
+            eng.annotate(chess.Board())
+        self.assertNotIn("configure", [c[0] for c in calls])
+
+    def test_an_engine_without_the_option(self):
+        from knightly.engine.analyse import _clear_hash
+
+        _clear_hash(object())  # nothing to clear: nothing happens
+
+
 if __name__ == "__main__":
     unittest.main()
