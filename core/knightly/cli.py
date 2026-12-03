@@ -95,6 +95,15 @@ def main(argv: list[str] | None = None) -> int:
     stp.add_argument("--addon", required=True, help="the Knightly Review add-on's folder in Anki's addons21")
     stp.add_argument("--out", default="knightly-statistics.html")
 
+    bn = sub.add_parser("bench", help="the benchmark of purpose metrics (#91) on the anonymised fixtures")
+    bn.add_argument("players", nargs="*", help="fixture labels (default: all)")
+    bn.add_argument("--stockfish", default="", help="Stockfish path (default: the first one found)")
+    bn.add_argument("--workdir", default=os.path.join(os.path.dirname(default_cache()), "bench"))
+    bn.add_argument("--games", type=int, default=0, help="only the newest N games of each player (0 = all)")
+    bn.add_argument("--minutes", type=float, default=0, help="engine time limit per run (0 = until done)")
+    bn.add_argument("--out", default="", help="report folder (default: docs/bench in the repository)")
+    bn.add_argument("--busy-ok", action="store_true", help="run even if another Stockfish is running (timings off)")
+
     eng = sub.add_parser("engines", help="list the Stockfish builds found on this computer")
     eng.add_argument("--dir", help="extra folder with downloaded engines")
 
@@ -134,6 +143,8 @@ def main(argv: list[str] | None = None) -> int:
             cache.close()
         print(args.out)
         return 0
+    if args.cmd == "bench":
+        return _bench(args)
     if args.cmd == "engines":
         from .engine.discover import discover
 
@@ -213,6 +224,63 @@ def main(argv: list[str] | None = None) -> int:
         print(text)
     else:
         Path(args.out).write_text(text)
+    return 0
+
+
+def _bench(args: argparse.Namespace) -> int:
+    import datetime
+
+    from . import bench
+    from .config import Engine
+    from .engine.discover import discover
+
+    stockfish = args.stockfish or next((e.path for e in discover()), "")
+    if not stockfish:
+        print("Stockfish not found; pass --stockfish", file=sys.stderr)
+        return 2
+    reasons = bench.busy()
+    if reasons and not args.busy_ok:
+        print(
+            "the machine is busy, timings would not compare:",
+            *reasons,
+            "(--busy-ok runs anyway)",
+            sep="\n  ",
+            file=sys.stderr,
+        )
+        return 3
+    players = bench.fixtures()
+    unknown = [p for p in args.players if p not in players]
+    if unknown:
+        print(f"unknown players: {', '.join(unknown)} (known: {', '.join(players)})", file=sys.stderr)
+        return 2
+    chosen = args.players or sorted(players, key=lambda p: int(p.rsplit("-", 1)[-1]) if p[-1].isdigit() else 0)
+    repo = Path(__file__).resolve().parents[2]
+    results = []
+    for label in chosen:
+        games = players[label][-args.games :] if args.games else players[label]
+        results.append(
+            bench.run_player(
+                label,
+                games,
+                Path(args.workdir),
+                stockfish,
+                budget_minutes=args.minutes,
+                log=lambda m: print(m, file=sys.stderr, flush=True),
+            )
+        )
+    meta = {
+        "date": datetime.datetime.now(datetime.UTC).date().isoformat(),
+        "revision": bench.git_revision(repo),
+        "machine": bench.machine(stockfish, Engine().engine_threads()),
+        "games_per_player": args.games or "all",
+        "minutes_per_run": args.minutes,
+        "busy": reasons,
+    }
+    if args.games or args.minutes:
+        meta["settings_note"] = f"; {args.games or 'all'} games per player, {args.minutes or 'no'} minute limit per run"
+    json_path, md_path = bench.write_report(results, meta, Path(args.out) if args.out else repo / "docs" / "bench")
+    print(md_path.read_text())
+    print(json_path, file=sys.stderr)
     return 0
 
 
