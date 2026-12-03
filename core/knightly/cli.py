@@ -255,6 +255,17 @@ def _bench(args: argparse.Namespace) -> int:
         return 2
     chosen = args.players or sorted(players, key=lambda p: int(p.rsplit("-", 1)[-1]) if p[-1].isdigit() else 0)
     repo = Path(__file__).resolve().parents[2]
+    meta = {
+        "date": datetime.datetime.now(datetime.UTC).date().isoformat(),
+        "revision": bench.git_revision(repo),
+        "machine": bench.machine(stockfish, Engine().engine_threads()),
+        "games_per_player": args.games or "all",
+        "minutes_per_run": args.minutes,
+        "busy": reasons,
+    }
+    if args.games or args.minutes:
+        meta["settings_note"] = f"; {args.games or 'all'} games per player, {args.minutes or 'no'} minute limit per run"
+    out_dir = Path(args.out) if args.out else repo / "docs" / "bench"
     results = []
     for label in chosen:
         games = players[label][-args.games :] if args.games else players[label]
@@ -268,17 +279,8 @@ def _bench(args: argparse.Namespace) -> int:
                 log=lambda m: print(m, file=sys.stderr, flush=True),
             )
         )
-    meta = {
-        "date": datetime.datetime.now(datetime.UTC).date().isoformat(),
-        "revision": bench.git_revision(repo),
-        "machine": bench.machine(stockfish, Engine().engine_threads()),
-        "games_per_player": args.games or "all",
-        "minutes_per_run": args.minutes,
-        "busy": reasons,
-    }
-    if args.games or args.minutes:
-        meta["settings_note"] = f"; {args.games or 'all'} games per player, {args.minutes or 'no'} minute limit per run"
-    json_path, md_path = bench.write_report(results, meta, Path(args.out) if args.out else repo / "docs" / "bench")
+        # written after every player, so a long run shows its results as they come
+        json_path, md_path = bench.write_report(results, meta, out_dir)
     print(md_path.read_text())
     print(json_path, file=sys.stderr)
     return 0
