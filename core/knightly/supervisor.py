@@ -10,14 +10,20 @@ changed, alongside the others:
   annotate run;
 - annotate searches, game by game (newest first, each from its last position back), every position of your
   games, your moves and your opponents', that has no annotation yet, for `annotate_minutes` per run; with `keep_annotating` it goes on at low priority
-  until everything is annotated or `keep_annotating_hours` are up. Whenever it annotated something, select runs;
-- select turns each fully annotated ply into candidates; when there are candidates, build runs;
-- build makes up to `max_new_cards` cards per run, from the candidates in order, in `analysis_minutes`;
+  until everything is annotated or `keep_annotating_hours` are up. Whenever it annotated something, select runs:
+  as each of your games is annotated, so its puzzles don't wait for the end of the run;
+- select turns the moves of each game annotated completely into candidates, game by game (the games the
+  `skip_rules` leave out give none); when there are candidates, build runs;
+- build makes the new cards the deck's queue lacks (`newcards.py`: today's and `new_card_days` more), in
+  `analysis_minutes`: game by game, newest first, biggest loss first, up to each game's quotas
+  (`max_puzzles_per_game`, and per game phase); it stops between games, so the last game gets all of its puzzles.
+  Once it stops, the engine is annotate's again;
 - manage refreshes and rebuilds the notes already in the collection, and lists the out-of-date ones.
 
 Notes go to the outbox table; whoever owns the collection drains it (`Supervisor.snapshot` counts the notes
 waiting there as in the collection). The engine is the shared pool (engine/broker.py): build's searches come
-before annotate's. Build and manage both write notes, so they never run at the same time.
+before annotate's. Build and manage both write notes, so they never run at the same time; select and build both
+write the candidates, so they don't either.
 
 `run_all` runs every stage once, one after another (the command line, tests).
 
@@ -29,19 +35,22 @@ the add-on comes first, and the daemon hands over after its current step and wai
 from __future__ import annotations
 
 import hashlib
+import itertools
 import json
 import logging
 import threading
 import time
 import traceback
+from collections import Counter
 from collections.abc import Callable
 from dataclasses import dataclass, field
 
 import chess
 
-from . import export, http, notes, puzzles, spread, stats
-from .cache import Cache, fen_key
-from .config import OTHER, Config
+from . import coverage, export, gamestats, http, newcards, notes, phases, puzzles, ratings, stats
+from .cache import Cache, Candidate, fen_key
+from .config import OTHER, QUOTA, Config
+from .engine import maia
 from .engine.analyse import Analyser
 from .engine.broker import BACKFILL, BUILD, CONFIRM, PROCESS, SCAN, Pool
 from .model import Game, NoteSpec
@@ -50,7 +59,7 @@ from .stages import extract, study
 from .stages.annotate import MINE, OPPONENTS, THEIRS, Annotator, annotate_game, annotated, positions, scan_from_json
 from .stages.budget import UNBOUNDED, Budget, Stop
 from .stages.build import Builder
-from .stages.candidates import Ledger, Selector
+from .stages.candidates import Ledger, Quota, Selector
 from .stages.manage import Manager
 from .stages.report import Reporter
 
@@ -131,6 +140,8 @@ class Context:
     cancel: threading.Event
     existing: Callable[[], dict[str, str] | None]  # the collection's notes, key → PGN (None: no collection)
     notes_lock: threading.Lock = field(default_factory=threading.Lock)
+    candidates_lock: threading.Lock = field(default_factory=threading.Lock)  # select and build, one at a time
+    progressed: Callable[[str], None] = lambda stage: None  # a running stage wrote something the next ones can use
     background: bool = False  # annotate: a low-priority pass after the first
     analyser_factory: Callable[..., Analyser] | None = None  # tests: (cfg, cache, cancel) → an analyser
 
@@ -201,8 +212,8 @@ def run_extract(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome
 
 def run_annotate(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome:
     cfg, cache = ctx.cfg, ctx.cache
-    # the spread's games (yours; with small_base "supplement" the opponents' too), newest first, both sides' moves
-    games = spread.distinct(sorted(extract.base_games(cfg, cache), key=lambda g: -g.end_ts))
+    # your games, newest first, both sides' moves
+    games = coverage.distinct(extract.games_of(cfg, cache))
     work: list[tuple[Game, tuple[int, int | None]]] = [(g, (MINE, OPPONENTS)) for g in games]
     if cfg.study.compare_others and any(a.role == OTHER for a in cfg.extract.accounts):
         # after yours, other players' moves in their own games (seen from their side, their moves only)
@@ -224,7 +235,12 @@ def run_annotate(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcom
         try:
             for g, codes in work:
                 tracker.position(f"{g.white} – {g.black}")
-                done += annotate_game(an, cfg, g, codes, have, cache.put_annotation, tick)
+                n = annotate_game(an, cfg, g, codes, have, cache.put_annotation, tick)
+                done += n
+                if n and codes[0] == MINE:
+                    # one of your games is annotated: its puzzles don't wait for the end of this run (a select
+                    # asked for while one runs is run once after it, however many games finished meanwhile)
+                    ctx.progressed("annotate")
         except Stop:
             pass
     left = todo - done
@@ -261,50 +277,156 @@ def _units_by_key(by_ply, ply: int, mine: bool):
     return {u.pos.key: u for u in positions(by_ply, ply, mine)}
 
 
+class _Units:
+    """The positions of the games, as the stages judge them (`Unit`), looked up by ply, side and position."""
+
+    def __init__(self, by_ply):
+        self.by_ply = by_ply
+        self._at: dict[tuple[int, bool], dict] = {}
+
+    def get(self, key: str, ply: int, mine: bool):
+        at = self._at.get((ply, mine))
+        if at is None:
+            at = self._at[(ply, mine)] = _units_by_key(self.by_ply, ply, mine)
+        return at.get(key)
+
+
+def _moves(g: Game):
+    """(ply, position, the board's fen key, the move) of each move of `g`."""
+    board = chess.Board()
+    for ply, move in enumerate(g.moves):
+        yield ply, board, fen_key(board.fen()), move
+        board.push_uci(move)
+
+
+def _elo_method(cfg: Config) -> str:
+    """Where the Elo of the skip rules comes from, when the `elo` rule is on: Maia-3, or "" (the ACPL formula)."""
+    if "elo" not in cfg.select.skip_rules:
+        return ""
+    return maia.method(cfg.engine.maia_model, cfg.engine.maia_python)
+
+
+def _select_fingerprint(cfg: Config) -> str:
+    return cfg.fingerprint("annotate", "select") + _elo_method(cfg)
+
+
+class _MaiaElo:
+    """The Elo of your play in each game from Maia-3, for the `elo` skip rule: kept in the cache per game, the
+    model opened on first need. When it can't run, the ACPL formula stands in (with a warning)."""
+
+    def __init__(self, cfg: Config, cache, have: dict, cancel: threading.Event):
+        self.cfg, self.cache, self.have, self.cancel = cfg, cache, have, cancel
+        self.method = _elo_method(cfg)
+        self.maia = None
+        self.error = ""
+
+    def of(self, g: Game) -> Callable[[], float | None] | None:
+        """The estimate of `g`, asked lazily; None: none from Maia (the formula decides)."""
+        return (lambda: self._get(g)) if self.method else None
+
+    def _get(self, g: Game) -> float | None:
+        key = f"maia_elo:{self.method}:{g.key}"
+        hit = self.cache.get(key)
+        if hit is not None:
+            return hit["elo"]
+        if self.maia is None and not self.error:
+            try:
+                eng = self.cfg.engine
+                self.maia = maia.open_maia(eng.maia_model, eng.maia_python, threads=2)
+            except Exception as e:
+                log.exception("Maia-3 could not start")
+                self.error = f"Maia-3 could not start ({e}): the Elo comes from the ACPL formula"
+        if self.maia is None:
+            return gamestats.play(g, self.have).elo
+        if self.cancel.is_set():
+            raise http.Cancelled()
+        elo = maia.estimate_elo(g, self.maia)
+        self.cache.set(key, {"elo": elo})
+        return elo
+
+    def close(self) -> None:
+        if self.maia is not None:
+            self.maia.close()
+
+
 def run_select(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome:
+    with ctx.candidates_lock:  # build's rows stay as build read them
+        return _select(ctx, tracker)
+
+
+def _select(ctx: Context, tracker: Tracker) -> Outcome:
     cfg, cache = ctx.cfg, ctx.cache
-    fp = cfg.fingerprint("annotate", "select")
+    fp = _select_fingerprint(cfg)
     if cache.get("candidates_settings") != fp:  # what counts as a candidate changed: judge them all again
         cache.clear_candidates()
         cache.set("candidates_settings", fp)
     existing, have_collection = ctx.snapshot()
     if not have_collection:  # what is on cards is unknown: no candidate can be told apart from them
         return Outcome(summary="no collection")
-    base = spread.assess(cfg, cache, extract.base_games(cfg, cache))
-    if base.complete < cfg.select.min_games and cfg.select.small_base != "mine":
-        # Too few games annotated completely to judge the moves against their spread: wait for more
-        return Outcome(summary=f"{base.complete} of {cfg.select.min_games} games annotated: no new candidates yet")
-    # The candidates: from your games only, those annotated completely (newest first, the annotate stage's order),
-    # so every position of a ply below is annotated and the ply can be ranked.
-    by_ply = stats.collect(spread.complete_games(extract.games_of(cfg, cache), base.have))
-    spread.save(cache, base.thresholds)
-    cache.clear_pending_candidates()  # judged again against the spread as it is now
+    have = cache.annotations()
+    # Game by game, newest first (the annotate stage's order): a game gives its candidates as soon as it is
+    # annotated completely, whatever the state of the others.
+    games = [g for g in coverage.distinct(extract.games_of(cfg, cache)) if coverage.is_complete(g, have)]
+    units = _Units(stats.collect(games))
+    cache.clear_pending_candidates()  # judged again, against what is on cards now
     _store, known, claimed = collection_state(cache, existing, prune=False)
-    selector = Selector(cfg, Ledger.of(known, claimed), base.thresholds)
-    have = base.have
-    rows = []
-    complete = -1
-    for ply in sorted(by_ply):
-        ready = True
-        for mine in _sides(cfg):
-            units = selector.open(positions(by_ply, ply, mine), ply)
-            if not all(annotated(have.get((u.pos.key, ply, mine)), u) for u in units):
-                ready = False
-                break
-            for u in units:
-                u.scan = scan_from_json(have[(u.pos.key, ply, mine)][1])
-            rows += [(u.pos.key, ply, mine, u.loss(), selector.tries(u, ply)) for u in selector.rank(units, ply)]
-        if not ready:
-            break  # a ply is ranked only once all of it is annotated
-        complete = ply
+    selector = Selector(cfg, Ledger.of(known, claimed))
+    sides = _sides(cfg)
+    rows: list[Candidate] = []
+    used = 0
+    elo = _MaiaElo(cfg, cache, have, ctx.cancel)
+    try:
+        site = ratings.site_of(cfg.select.skip_elo_site, games)
+        skipped = {g.key for g in games if gamestats.skips(g, have, cfg.select, elo.of(g), site)}
+    finally:
+        elo.close()
+    for g in games:
+        if g.key in skipped:
+            continue  # this game gets no puzzles (`select.skip_rules`)
+        used += 1
+        user = chess.WHITE if g.user_is_white else chess.BLACK
+        division = stats.division(tuple(g.moves))
+        for ply, board, key, move in _moves(g):
+            mine = board.turn == user
+            u = units.get(key, ply, mine) if mine in sides else None
+            if u is None or not selector.open([u], ply):
+                continue
+            u.scan = u.scan or scan_from_json(have[(key, ply, int(mine))][1])
+            loss = u.losses().get(move, 0.0)
+            if selector.passes(loss):
+                phase = phases.phase_at(division, ply)
+                rows.append(Candidate(g.key, ply, g.end_ts, key, mine, phase, move, loss))
     added = cache.add_candidates(rows)
     pending = len(cache.candidates())
     tracker.message(f"Candidates: {added} new, {pending} waiting", force=True)
-    return Outcome(pending > 0, summary=f"{added} new candidates, up to ply {complete}; {pending} waiting")
+    out = Outcome(
+        pending > 0, summary=f"{added} new candidates from {used} game{'s' if used != 1 else ''}; {pending} waiting"
+    )
+    if elo.error:
+        out.warnings.append(elo.error)
+    return out
+
+
+def _puzzles_of(g: Game, ledger: Ledger) -> Counter[str]:
+    """The puzzles `g` has on cards already, by game phase: a puzzle at one of its positions about the move it
+    played there (a puzzle several games reached counts for each of them)."""
+    division = stats.division(tuple(g.moves))
+    out: Counter[str] = Counter()
+    for ply, board, _key, move in _moves(g):
+        p = ledger.known.get(puzzles.puzzle_id(board.fen(), ply))
+        if p is not None and p.played == move:
+            out[phases.phase_at(division, ply)] += 1
+    return out
 
 
 def run_build(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome:
+    with ctx.candidates_lock:
+        return _build(ctx, tracker)
+
+
+def _build(ctx: Context, tracker: Tracker) -> Outcome:
     cfg, cache = ctx.cfg, ctx.cache
+    cache.uncap_candidates()  # the quotas are judged again on every run
     pending = cache.candidates()
     if not pending:
         return Outcome(summary="no candidates")
@@ -312,12 +434,17 @@ def run_build(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome:
         existing, have_collection = ctx.snapshot()
         if not have_collection:
             return Outcome(summary="no collection")
+        want = newcards.target(cfg, cache)
+        if want <= 0:
+            return Outcome(summary=f"enough new cards waiting; {len(pending)} candidates waiting")
         store, known, claimed = collection_state(cache, existing, prune=False)
         ledger = Ledger.of(known, claimed)
         selector = Selector(cfg, ledger)
         games, by_ply = _games(ctx)
+        by_key = {g.key: g for g in games}
+        units = _Units(by_ply)
         have = cache.annotations()
-        budget = Budget(cfg.build.analysis_minutes, cfg.build.max_new_cards)
+        budget = Budget(cfg.build.analysis_minutes, want, between_games=True)
         out = Outcome()
         with ctx.analyser(tracker, CONFIRM, BUILD) as an:
             builder: Builder
@@ -339,25 +466,34 @@ def run_build(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome:
                 tracker,
                 existing=existing,
                 on_note=on_note,
-                thresholds=spread.load(cache),
             )
             report.stage("Making puzzles", len(pending), "candidates", f"depth {cfg.annotate.sf_depth}, every move")
-            units: dict[tuple[int, bool], dict] = {}
             try:
-                for key, ply, mine, _loss, tries in pending:
-                    budget.tick()
-                    by_key = units.setdefault((ply, mine), _units_by_key(by_ply, ply, mine))
-                    u = by_key.get(key)
-                    row = have.get((key, ply, mine))
-                    if u is None or row is None or not selector.open([u], ply):
-                        cache.set_candidate(key, ply, mine, "skipped")  # gone with its games, or on a card now
-                        continue
-                    u.scan = scan_from_json(row[1])
-                    before = builder.found
-                    builder.confirm(u, ply, [(m, loss) for m, loss in tries])
-                    cache.set_candidate(key, ply, mine, "made" if builder.found > before else "rejected")
+                # Game by game, newest first; in a game, biggest loss first, up to its quotas: a phase that has its
+                # puzzles lets a smaller mistake of another phase in, until the game has all of its puzzles.
+                for game_key, rows in itertools.groupby(pending, key=lambda r: r.game):
                     if builder.cards >= budget.want:
-                        raise Stop()
+                        raise Stop()  # enough new cards: between games, so the last one got all of its puzzles
+                    g = by_key.get(game_key)
+                    quota = Quota(cfg.select, _puzzles_of(g, ledger) if g is not None else Counter())
+                    for r in rows:
+                        if g is None:
+                            cache.set_candidate(r.game, r.ply, "skipped")  # the game is gone
+                            continue
+                        if not quota.allows(r.phase):
+                            cache.set_candidate(r.game, r.ply, "capped")
+                            continue
+                        budget.tick()
+                        u = units.get(r.fen_key, r.ply, r.mine)
+                        row = have.get((r.fen_key, r.ply, int(r.mine)))
+                        if u is None or row is None or r.move not in u.played or not selector.open([u], r.ply):
+                            cache.set_candidate(r.game, r.ply, "skipped")  # gone with its games, or on a card now
+                            continue
+                        u.scan = scan_from_json(row[1])
+                        before = builder.found
+                        builder.confirm(u, r.ply, r.move, g)
+                        cache.set_candidate(r.game, r.ply, "made" if builder.found > before else "rejected")
+                        quota.made = _puzzles_of(g, ledger)
             except Stop:  # an unfinished candidate stays pending: the next run makes the notes it is missing
                 pass
         left = len(cache.candidates())
@@ -400,7 +536,6 @@ def run_manage(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome:
                 tracker,
                 existing=existing,
                 on_note=on_note,
-                thresholds=spread.load(cache),
             )
             manager = Manager(builder, cfg, budget, report, tracker, extract.stored_urls(cfg, cache))
             finished = True
@@ -486,6 +621,10 @@ def _manage_fingerprint(cfg: Config, existing: dict[str, str], games) -> str:
     return hashlib.sha256(blob.encode()).hexdigest()
 
 
+def _quotas(cfg: Config) -> list:
+    return [getattr(getattr(cfg, section), k) for section, k in sorted(QUOTA)]
+
+
 WORKERS: dict[str, Callable[[Context, Tracker, bool], Outcome]] = {
     "extract": run_extract,
     "manage": run_manage,
@@ -539,6 +678,7 @@ class Supervisor:
         self._stopping = threading.Event()
         self.keep_until = 0.0  # keep annotating until this time (monotonic); 0 = not keeping on
         self.tick = TICK  # seconds between the timer's checks (tests make it shorter)
+        ctx.progressed = self._progressed
 
     # --- running one stage
     def run_stage(self, name: str, manual: bool = False) -> Outcome | None:
@@ -608,9 +748,13 @@ class Supervisor:
         if old.fingerprint("extract") != cfg.fingerprint("extract"):
             self.trigger("extract")  # and every stage after it
             return
-        if old.fingerprint("annotate", "select", "build") != cfg.fingerprint("annotate", "select", "build"):
+        if old.fingerprint("annotate", "select", "build") != cfg.fingerprint(
+            "annotate", "select", "build"
+        ) or _elo_method(old) != _elo_method(cfg):
             for name in ("annotate", "select", "build"):
                 self.trigger(name)
+        elif _quotas(old) != _quotas(cfg):
+            self.trigger("build")  # the capped candidates may fit now
         if old.fingerprint("manage", "annotate", "select") != cfg.fingerprint("manage", "annotate", "select"):
             self.trigger("manage")
         if old.fingerprint("annotate", "study") != cfg.fingerprint("annotate", "study"):
@@ -636,6 +780,11 @@ class Supervisor:
             return
         self._manual[name] = self._manual[name] or manual
         self._wake[name].set()
+
+    def _progressed(self, name: str) -> None:
+        """`name`, still running, wrote something: the stages after it may run now."""
+        for nxt in NEXT.get(name, ()):
+            self.trigger(nxt)
 
     def update(self) -> None:
         """Everything, now: fetch games, then every stage after it (and keep on annotating again)."""
@@ -691,7 +840,11 @@ class Supervisor:
             out = self.run_stage(name, manual)
             if out is None:
                 continue
-            if name == "extract" or out.progressed:
+            # select also runs once a session after annotate, with or without new annotations: the candidates of
+            # the last session (a select stopped as Anki closed, a build that ran out of budget) go on
+            select = self.state.get("select")
+            first = name == "annotate" and select is not None and select.last is None
+            if name == "extract" or out.progressed or first:
                 for nxt in NEXT.get(name, ()):
                     self.trigger(nxt)
             if name == "annotate" and out.more and self.clock() < self.keep_until:

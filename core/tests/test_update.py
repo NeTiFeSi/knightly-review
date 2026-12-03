@@ -29,7 +29,7 @@ from test_core import B_MOVES, B_TABLE, CFG, PUNISH_TABLE, recent, seed, tmpcach
 
 
 def cfg(**over) -> Config:
-    return Config.from_dict({**CFG, "analysis_minutes": 0, "max_new_cards": 1000, "min_games": 0, **over})
+    return Config.from_dict({**CFG, "analysis_minutes": 0, "max_new_cards": 1000, **over})
 
 
 def run(c, config, analyser=None, **kw):
@@ -82,19 +82,19 @@ class UpdateTest(unittest.TestCase):
         res = update.run(cfg(), c, fetch=False, analyser_factory=FakeAnalyser)
         self.assertEqual(res.notes, [])
 
-    def test_ply_by_ply_and_the_card_cap(self):
+    def test_game_by_game_newest_first_and_the_card_cap(self):
         now = int(time.time())
         sic = game_from(SICILIAN, white=False, id="s1", end_ts=now - 100)
         fr = game_from(FRENCH, white=False, id="f1", end_ts=now - 200)
         script = {"s1": {5: 30}, "f1": {1: 20}}
         res = run(seed(self, [sic, fr]), cfg(max_new_cards=5), analyser=ScriptedAnalyser([sic, fr], script))
-        # Ply 1 (the French game's) before ply 5, though the Sicilian game is newer.
-        self.assertEqual([n.key.split(":")[1] for n in res.notes], ["1", "5"])
+        # The Sicilian game is newer: its ply 5 comes before the French game's ply 1.
+        self.assertEqual([n.key.split(":")[1] for n in res.notes], ["5", "1"])
         one = run(seed(self, [sic, fr]), cfg(max_new_cards=1), analyser=ScriptedAnalyser([sic, fr], script))
-        self.assertEqual([n.key.split(":")[1] for n in one.notes], ["1"])
+        self.assertEqual([n.key.split(":")[1] for n in one.notes], ["5"])
         self.assertFalse(one.finished)  # stopped by the card cap, not because nothing was left
 
-    def test_opponent_mistakes_come_at_their_ply(self):
+    def test_opponent_mistakes_come_with_their_game(self):
         table = dict(PUNISH_TABLE)
         table[fen_key(board_at(SCHOLAR_MOVES, 2).fen())] = Eval(
             20, [Line(S(30, 100, 850, 50), ["g1f3", "b8c6"]), Line(S(-200, 0, 600, 400), ["d1h5", "b8c6"])]
@@ -104,8 +104,8 @@ class UpdateTest(unittest.TestCase):
         self.assertEqual([n.key.split(":")[1] for n in ours.notes], ["5"])
         both = update.run(cfg(include_opponent=True), seed(self, [recent()]), fetch=False, analyser_factory=an)
         self.assertEqual(
-            [(n.key.split(":")[1], "knightly::opponent" in n.tags) for n in both.notes], [("2", True), ("5", False)]
-        )
+            [(n.key.split(":")[1], "knightly::opponent" in n.tags) for n in both.notes], [("5", False), ("2", True)]
+        )  # in the game, the bigger loss first
 
     def test_repeated_positions_update_the_notes_stats(self):
         a, b = recent(), recent(id="test0002", end_ts=int(time.time()) - 60)
@@ -145,7 +145,7 @@ class UpdateTest(unittest.TestCase):
 
     def test_a_similar_position_in_the_same_run_rewrites_the_note_just_made(self):
         a = recent()
-        b = recent(id="test0002", moves=list(B_MOVES), end_ts=int(time.time()) - 60)
+        b = recent(id="test0002", moves=list(B_MOVES), end_ts=int(time.time()) - 7200)  # older: built after a
 
         def an(*_):
             f = FakeAnalyser(table={**PUNISH_TABLE, **B_TABLE})
@@ -170,16 +170,6 @@ class UpdateTest(unittest.TestCase):
         res = update.run(cfg(), c, fetch=False, analyser_factory=FakeAnalyser)
         self.assertEqual(len(res.notes), 1)
         self.assertIn(new_cc.url, res.notes[0].pgn)  # made from the newest game that played it
-
-    def test_too_few_games_wait_and_say_so(self):
-        res = run(seed(self, [recent()]), cfg(min_games=100, small_base="ask"))
-        self.assertEqual(res.notes, [])
-        self.assertTrue(any("games annotated" in w for w in res.warnings))
-        self.assertTrue(res.finished)
-
-    def test_a_small_base_can_go_on_with_yours(self):
-        res = run(seed(self, [recent()]), cfg(min_games=100, small_base="mine"))
-        self.assertEqual(len(res.notes), 1)
 
     def test_the_time_runs_out_before_any_stage(self):
         # the clock is past the deadline from the first look: nothing runs, and the run is not finished
@@ -236,7 +226,7 @@ class PipelineTest(unittest.TestCase):
         an = ScriptedAnalyser(games, script)
         return run(seed(self, games), cfg(**over), analyser=an), an
 
-    def test_the_biggest_losses_come_first_and_small_ones_are_dropped(self):
+    def test_the_newest_game_comes_first_and_small_losses_are_dropped(self):
         now = int(time.time())  # recent: the look-back (history_days) keeps the games in
         g1 = game_from(SICILIAN, white=False, id="g1", end_ts=now - 300)
         g2 = game_from(["d2d4", "d7d5", "c2c4", "e7e6", "b1c3", "g8f6"], white=False, id="g2", end_ts=now - 200)
@@ -248,8 +238,8 @@ class PipelineTest(unittest.TestCase):
         self.assertIn(key(g2), an.searched)
         self.assertNotIn(key(g3), an.searched)  # 0.2 % is nothing: the scan rules it out
         self.assertEqual(
-            [n.key for n in res.notes][:2], [puzzles.puzzle_key(board_at(g.moves, 5).fen(), 5) for g in (g1, g2)]
-        )  # the bigger loss first
+            [n.key for n in res.notes][:2], [puzzles.puzzle_key(board_at(g.moves, 5).fen(), 5) for g in (g2, g1)]
+        )  # the newer game first, though its loss is smaller
         self.assertEqual(len(res.notes), 2)
 
     def test_a_game_without_mistakes_is_only_scanned(self):

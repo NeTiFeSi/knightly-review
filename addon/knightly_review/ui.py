@@ -46,12 +46,16 @@ from aqt.utils import askUser, showWarning, tooltip
 from . import collection, settings
 from .runner import LABELS as LABELS_SHORT
 from .runner import updater
+from .vendor.knightly import newcards as knewcards
+from .vendor.knightly import ratings as kratings
 from .vendor.knightly.cache import SqliteCache
 from .vendor.knightly.engine import discover as kd
 from .vendor.knightly.engine import install as ki
+from .vendor.knightly.engine import maia as kmaia
 from .vendor.knightly.export import export_all
 from .vendor.knightly.sources import lichess as kl
 from .vendor.knightly.sources.lichess_login import LoginFlow
+from .vendor.knightly.stages import extract as kextract
 
 log = logging.getLogger(__name__)
 
@@ -564,6 +568,110 @@ class SettingsDialog(QDialog):
         self.hash.setValue(int(self.cfg.get("hash_mb", 64)))
         self.hash.setToolTip("Memory for Stockfish's hash table. More helps deeper searches.")
         f.addRow("Hash (RAM):", self.hash)
+        self._maia_row(f)
+
+    # --- Maia-3: optional, a model of the moves humans play at each rating
+    def _maia_row(self, f: QFormLayout) -> None:
+        self.maia_model = str(self.cfg.get("maia_model", ""))
+        self.maia_python = str(self.cfg.get("maia_python", ""))
+        self.maia_off_chosen = bool(self.cfg.get("maia_off", False))  # "Don't use": no looking for one either
+        self.maia_cancel = threading.Event()
+        self.maia_status = QLabel()
+        self.maia_status.setWordWrap(True)
+        self.maia_dl = QPushButton("Download (66 MB)")
+        self.maia_dl.setToolTip(
+            "The Maia-3 5M model (CSSLab) and the onnxruntime library it runs with, into the add-on's folder."
+        )
+        self.maia_dl.clicked.connect(self.download_maia)
+        self.maia_py = QPushButton("Use a Python with maia3…")
+        self.maia_py.setToolTip(
+            "Advanced: a Python where the maia3 package (github.com/CSSLab/maia3, with torch) is installed. "
+            "It can use a GPU."
+        )
+        self.maia_py.clicked.connect(self.pick_maia_python)
+        self.maia_off = QPushButton("Don't use")
+        self.maia_off.clicked.connect(self.maia_not_used)
+        buttons = QHBoxLayout()
+        for b in (self.maia_dl, self.maia_py, self.maia_off):
+            buttons.addWidget(b)
+        buttons.addStretch()
+        box = QVBoxLayout()
+        box.addWidget(self.maia_status)
+        box.addLayout(buttons)
+        f.addRow("Maia-3 (optional):", box)
+        self._show_maia()
+        if not (self.maia_python or self.maia_model or self.maia_off_chosen):
+            # Use an installed one silently if there is one (the maia3 package, as for Stockfish on the PATH).
+            _bg(kmaia.find_python, self._auto_maia, lambda e: None)
+
+    def _auto_maia(self, python: str | None) -> None:
+        if python and not (self.maia_python or self.maia_model or self.maia_off_chosen):
+            self.maia_python = python
+            self._show_maia()
+
+    def _show_maia(self, busy: str = "") -> None:
+        if busy:
+            text = busy
+        elif self.maia_python:
+            text = f"Maia-3 runs in {self.maia_python} (the maia3 package)."
+        elif self.maia_model:
+            text = "Maia-3 (5M) is installed."
+        else:
+            text = (
+                "Not installed. Maia-3 models the moves players of each rating make: with it, the estimated Elo "
+                "of a game (Candidates page) comes from your moves instead of from your average centipawn loss, "
+                "which follows the real rating far less well."
+            )
+        self.maia_status.setText(text)
+        self.maia_status.setStyleSheet("" if busy or self.maia_python or self.maia_model else "color: gray")
+        self.maia_off.setEnabled(bool(self.maia_python or self.maia_model) and not busy)
+        self.maia_dl.setEnabled(not busy)
+        self.maia_py.setEnabled(not busy)
+
+    def download_maia(self) -> None:
+        def progress(what: str, done: int, total: int) -> None:
+            pct = f" {100 * done // total}%" if total else ""
+            mw.taskman.run_on_main(lambda: self._show_maia(f"Downloading {what}…{pct}"))
+
+        def ok(path: str) -> None:
+            self.maia_model, self.maia_python, self.maia_off_chosen = path, "", False
+            self._show_maia()
+            tooltip("Maia-3 is ready")
+
+        def fail(e: Exception) -> None:
+            self._show_maia()
+            if not self.maia_cancel.is_set():
+                showWarning(f"Maia-3 could not be installed:\n{e}", parent=self)
+
+        self._show_maia("Downloading…")
+        dest = str(settings.USER_FILES / "maia")
+        _bg(lambda: kmaia.download(dest, progress=progress, cancel=self.maia_cancel), ok, fail)
+
+    def pick_maia_python(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "A Python with the maia3 package")
+        if not path:
+            return
+
+        def check() -> str:
+            kmaia.PythonMaia(path).close()  # starts it and loads the model: raises when it can't
+            return path
+
+        def ok(p: str) -> None:
+            self.maia_python, self.maia_off_chosen = p, False
+            self._show_maia()
+            tooltip("Maia-3 is ready")
+
+        def fail(e: Exception) -> None:
+            self._show_maia()
+            showWarning(f"That Python can't run Maia-3:\n{e}", parent=self)
+
+        self._show_maia("Starting Maia-3 in that Python…")
+        _bg(check, ok, fail)
+
+    def maia_not_used(self) -> None:
+        self.maia_model = self.maia_python = ""
+        self.maia_off_chosen = True
+        self._show_maia()
 
     def _page_annotate(self) -> None:
         f = self._page(
@@ -624,57 +732,154 @@ class SettingsDialog(QDialog):
     def _page_candidates(self) -> None:
         f = self._page(
             "Candidates",
-            "Which mistakes are worth a puzzle: a move is a candidate when it loses more than the other moves of its "
-            "game phase usually do (median plus k median absolute deviations), never less than the floor below. "
-            "Positions where the best line is a mate are judged apart, among themselves.",
+            "Which mistakes are worth a puzzle: each game gets its biggest mistakes, up to the limits below, among "
+            "the moves that lose more than the minimum.",
         )
         self.min_loss = self._percent(
             self.cfg.get("min_loss", 3.0),
             0.1,
             50,
-            "The floor: a move you played must lose more than this much win rate, against the best move, to become "
-            "a puzzle, however ordinary its ply.",
+            "A move you played must lose more than this much win rate, against the best move, to become a puzzle. "
+            "Among those, each game gets its biggest mistakes, up to its limits.",
         )
-        f.addRow("A puzzle loses more than (floor):", self.min_loss)
-        self.mad_k = QDoubleSpinBox()
-        self.mad_k.setRange(0.0, 4.0)
-        self.mad_k.setSingleStep(0.1)
-        self.mad_k.setDecimals(1)
-        self.mad_k.setValue(float(self.cfg.get("mad_k", 1.0)))
-        self.mad_k.setToolTip(
-            "How far above the usual loss of its game phase a move must be: the median plus this many median "
-            "absolute deviations (MAD). Higher means fewer puzzles. There is no ceiling."
-        )
-        f.addRow("Median absolute deviations above the median (k):", self.mad_k)
+        f.addRow("A puzzle loses more than:", self.min_loss)
         self.opponent = QCheckBox("Also my opponents' mistakes (played from their side)")
         self.opponent.setChecked(bool(self.cfg.get("include_opponent", False)))
         f.addRow("", self.opponent)
-        self.min_games = QSpinBox()
-        self.min_games.setRange(0, 100000)
-        self.min_games.setValue(int(self.cfg.get("min_games", 50)))
-        self.min_games.setToolTip(
-            "Puzzles wait until this many of your games are annotated completely, so the usual loss of each game "
-            "phase is measured on enough games (0 = no wait). 100 is a safer margin."
+        self._quotas(f)
+        self._skip_rules(f)
+
+    def _limit(self, key: str, default: int, tip: str) -> QSpinBox:
+        box = QSpinBox()
+        box.setRange(-1, 100)
+        box.setSpecialValueText("no limit")
+        box.setValue(int(self.cfg.get(key, default)))
+        box.setToolTip(tip)
+        return box
+
+    def _quotas(self, f: QFormLayout) -> None:
+        """How many puzzles one game gets: in all, and per game phase (biggest mistake first)."""
+        self.max_per_game = self._limit(
+            "max_puzzles_per_game",
+            3,
+            "The most puzzles one game gets, its biggest mistakes first. A phase that has its puzzles lets a smaller "
+            "mistake of another phase in, until the game has all of its puzzles.",
         )
-        f.addRow("Annotated games before the first puzzles:", self.min_games)
-        self.small_base = QComboBox()
-        for data, label in (
-            ("ask", "Wait until I decide"),
-            ("mine", "Go on with my games (noisier)"),
-            ("supplement", "Add my opponents' recent games"),
+        f.addRow("Puzzles per game, at most:", self.max_per_game)
+        self.max_phase: dict[str, QSpinBox] = {}
+        for phase in ("opening", "middlegame", "endgame"):
+            self.max_phase[phase] = self._limit(
+                f"max_{phase}_puzzles", 1, f"The most puzzles of one game in the {phase} (0 = none)."
+            )
+            f.addRow(f"… of them in the {phase}:", self.max_phase[phase])
+
+    def _skip_rules(self, f: QFormLayout) -> None:
+        """Games that get no puzzles at all."""
+        box = QGroupBox("Games that get no puzzles")
+        grid = QGridLayout(box)
+        rules = set(self.cfg.get("skip_rules", []))
+        self.skip_boxes: dict[str, QCheckBox] = {}
+        self.skip_values: dict[str, QDoubleSpinBox] = {}
+        for i, (rule, label, key, default, lo, hi, suffix) in enumerate(
+            (
+                ("won", "Games I won", "", 0, 0, 0, ""),
+                ("accuracy", "My accuracy above", "skip_accuracy_above", 85.0, 0, 100, " %"),
+                ("elo", "My estimated Elo above", "", 0, 0, 0, ""),
+                ("acpl", "My average centipawn loss below", "skip_acpl_below", 30.0, 0, 500, ""),
+            )
         ):
-            self.small_base.addItem(label, data)
-        self.small_base.setCurrentIndex(max(0, self.small_base.findData(str(self.cfg.get("small_base", "ask")))))
-        self.small_base.setToolTip(
-            "What to do while there are fewer annotated games than the number above. The opponents' games only judge "
-            "the moves: they never make puzzles."
+            check = QCheckBox(label)
+            check.setChecked(rule in rules)
+            self.skip_boxes[rule] = check
+            grid.addWidget(check, i, 0)
+            if key:
+                spin = QDoubleSpinBox()
+                spin.setRange(lo, hi)
+                spin.setDecimals(0)
+                spin.setSuffix(suffix)
+                spin.setValue(float(self.cfg.get(key, default)))
+                self.skip_values[key] = spin
+                grid.addWidget(spin, i, 1)
+        self._elo_row(grid, 2)
+        self.skip_logic = QComboBox()
+        self.skip_logic.addItem("when any of the checked rules holds", "any")
+        self.skip_logic.addItem("only when all of the checked rules hold", "all")
+        self.skip_logic.setCurrentIndex(max(0, self.skip_logic.findData(str(self.cfg.get("skip_logic", "any")))))
+        grid.addWidget(self.skip_logic, 4, 0, 1, 2)
+        box.setToolTip(
+            "Measured on your moves after the opening (accuracy and centipawn loss also leave out positions already "
+            "decided or with a forced mate). With fewer than 10 such moves a rule can't tell, and the game gets its "
+            "puzzles. The Elo comes from Maia-3 when it is installed (Engine page), a noisy measure for one game. "
+            "Without it, from the average centipawn loss, a much rougher guess."
         )
-        f.addRow("With too few games:", self.small_base)
-        self.supplement_per = QSpinBox()
-        self.supplement_per.setRange(1, 500)
-        self.supplement_per.setValue(int(self.cfg.get("supplement_per_opponent", 20)))
-        self.supplement_per.setToolTip("Recent games fetched per opponent, most recent opponent first.")
-        f.addRow("Games per opponent:", self.supplement_per)
+        f.addRow(box)
+
+    # The Elo threshold, on Lichess's and Chess.com's scales side by side: changing one shows the other.
+    def _elo_row(self, grid: QGridLayout, row: int) -> None:
+        self.elo_home, self.elo_tc = kratings.LICHESS, ""  # your games' site and time class, found in the background
+        self.elo_edited = ""  # the site whose field was changed last ("": keep the stored setting)
+        self.elo_syncing = False
+        self.elo_spins: dict[str, QDoubleSpinBox] = {}
+        line = QHBoxLayout()
+        line.setContentsMargins(0, 0, 0, 0)
+        for site, name in ((kratings.LICHESS, "Lichess"), (kratings.CHESSCOM, "Chess.com")):
+            spin = QDoubleSpinBox()
+            spin.setRange(0, 3500)
+            spin.setDecimals(0)
+            spin.setPrefix(f"{name} ")
+            spin.valueChanged.connect(lambda _v, s=site: self._elo_changed(s))
+            self.elo_spins[site] = spin
+            line.addWidget(spin)
+        self.elo_note = QLabel()
+        self.elo_note.setStyleSheet("color: gray")
+        line.addWidget(self.elo_note)
+        holder = QWidget()
+        holder.setLayout(line)
+        holder.setToolTip(
+            "The same player rates higher on Lichess than on Chess.com (by 200–500 points for beginners, less higher "
+            "up; ChessGoals' rating comparison). Set either: the other shows the same level. Each game is judged at "
+            "its own time control."
+        )
+        grid.addWidget(holder, row, 1)
+        self._fill_elo()
+        _bg(self._elo_context, self._elo_context_done, lambda e: None)
+
+    def _fill_elo(self) -> None:
+        """The stored threshold in its site's field (yours by default), the other converted."""
+        site = str(self.cfg.get("skip_elo_site", "")) or self.elo_home
+        site = site if site in kratings.SITES else kratings.LICHESS
+        self._set_elo(site, float(self.cfg.get("skip_elo_above", 2000.0)))
+
+    def _set_elo(self, site: str, value: float) -> None:
+        other = kratings.CHESSCOM if site == kratings.LICHESS else kratings.LICHESS
+        self.elo_syncing = True
+        try:
+            self.elo_spins[site].setValue(value)
+            self.elo_spins[other].setValue(round(kratings.convert(value, site, other, self.elo_tc)))
+        finally:
+            self.elo_syncing = False
+        self.elo_note.setText(f"({self.elo_tc or 'blitz'})")
+
+    def _elo_changed(self, site: str) -> None:
+        if self.elo_syncing:
+            return
+        self.elo_edited = site
+        self._set_elo(site, self.elo_spins[site].value())
+
+    def _elo_context(self) -> tuple[str, str]:
+        cache = SqliteCache(settings.CACHE_PATH)
+        try:
+            games = kextract.games_of(settings.core_config(self.cfg), cache)
+        finally:
+            cache.close()
+        return kratings.home_site(games), kratings.main_time_class(games)
+
+    def _elo_context_done(self, found: tuple[str, str]) -> None:
+        self.elo_home, self.elo_tc = found
+        if self.elo_edited:
+            self._set_elo(self.elo_edited, self.elo_spins[self.elo_edited].value())
+        else:
+            self._fill_elo()
 
     def _page_puzzles(self) -> None:
         f = self._page(
@@ -685,10 +890,24 @@ class SettingsDialog(QDialog):
         )
         self.deck = QLineEdit(self.cfg.get("deck", "Knightly Review"))
         f.addRow("Deck:", self.deck)
-        self.max_cards = QSpinBox()
-        self.max_cards.setRange(1, 200)
-        self.max_cards.setValue(int(self.cfg.get("max_new_cards", 10)))
-        f.addRow("New cards per run:", self.max_cards)
+        self.card_days = QDoubleSpinBox()
+        self.card_days.setRange(0.0, 30.0)
+        self.card_days.setSingleStep(0.5)
+        self.card_days.setDecimals(1)
+        self.card_days.setSuffix(" days")
+        self.card_days.setValue(float(self.cfg.get("new_card_days", 1.0)))
+        self.card_days.setToolTip(
+            "New cards are made as the deck needs them: enough for today's new cards (the deck's new cards per "
+            "day, less the ones studied today and the ones still waiting) and for this many days more. "
+            "Then the engine goes back to annotating."
+        )
+        f.addRow("New cards to keep in reserve:", self.card_days)
+        self.card_days_hint = QLabel()
+        self.card_days_hint.setWordWrap(True)
+        f.addRow("", self.card_days_hint)
+        self.card_days.valueChanged.connect(self._card_days_changed)
+        self.deck.textChanged.connect(self._card_days_changed)
+        self._card_days_changed()
         self.minutes = self._minutes(
             self.cfg.get("analysis_minutes", 10),
             "until the cards are found",
@@ -696,6 +915,23 @@ class SettingsDialog(QDialog):
         )
         f.addRow("Time per run:", self.minutes)
         self._answers(f)
+
+    def _card_days_changed(self, *_args) -> None:
+        """Show what the reserve means for the deck as it is now."""
+        try:
+            q = collection.new_queue(mw.col, self.deck.text().strip()) if mw.col is not None else None
+        except Exception:
+            log.exception("could not read the deck's new cards")
+            q = None
+        if q is None:
+            self.card_days_hint.setText("")
+            return
+        cfg = settings.core_config({**self.cfg, "new_card_days": self.card_days.value()})
+        want = knewcards.want(cfg, q)
+        self.card_days_hint.setText(
+            f"Now: {q.per_day} new cards a day, {q.studied} studied today, {q.waiting} waiting. "
+            + (f"{want} more to make." if want else "Enough waiting: no new cards for now.")
+        )
 
     # The grades a card can accept, in the card's own order (card/src/settingsPanel.ts NAG_ORDER).
     ANSWER_NAGS: ClassVar[tuple[tuple[int, str], ...]] = (
@@ -931,8 +1167,11 @@ class SettingsDialog(QDialog):
             stockfish_path=self.engine_path,
             sf_depth=self.depth.value(),
             hash_mb=self.hash.value(),
+            maia_model=self.maia_model,
+            maia_python=self.maia_python,
+            maia_off=self.maia_off_chosen,
             deck=self.deck.text().strip() or "Knightly Review",
-            max_new_cards=self.max_cards.value(),
+            new_card_days=round(self.card_days.value(), 1),
             guess_cards=self.guess_cards.value(),
             guess_line_moves=self.guess_line.value(),
             guess_from_ply=self.guess_from.value(),
@@ -943,10 +1182,18 @@ class SettingsDialog(QDialog):
             keep_annotating_hours=round(self.keep_hours.value(), 1),
             export_annotations=self.export_annotations.isChecked(),
             include_opponent=self.opponent.isChecked(),
-            mad_k=round(self.mad_k.value(), 2),
-            min_games=self.min_games.value(),
-            small_base=self.small_base.currentData(),
-            supplement_per_opponent=self.supplement_per.value(),
+            max_puzzles_per_game=self.max_per_game.value(),
+            max_opening_puzzles=self.max_phase["opening"].value(),
+            max_middlegame_puzzles=self.max_phase["middlegame"].value(),
+            max_endgame_puzzles=self.max_phase["endgame"].value(),
+            skip_rules=[rule for rule, box in self.skip_boxes.items() if box.isChecked()],
+            skip_logic=self.skip_logic.currentData(),
+            **{key: spin.value() for key, spin in self.skip_values.items()},
+            **(
+                {"skip_elo_site": self.elo_edited, "skip_elo_above": self.elo_spins[self.elo_edited].value()}
+                if self.elo_edited
+                else {}
+            ),
             update_on_startup=self.on_start.isChecked(),
             update_every_hours=self.every.value(),
             threads=self.threads.value(),
@@ -966,6 +1213,7 @@ class SettingsDialog(QDialog):
             start_update()
 
     def reject(self) -> None:
+        self.maia_cancel.set()
         if self.login:
             self.login.close()
         if not self.cfg.get("setup_done"):

@@ -13,7 +13,7 @@ from knightly.progress import Tracker
 from knightly.puzzles import Puzzle, puzzle_id
 from knightly.stages.annotate import positions
 from knightly.stages.budget import UNBOUNDED, Budget, Stop
-from knightly.stages.candidates import CONFIRM_TRIES, Ledger, Selector
+from knightly.stages.candidates import Ledger, Quota, Selector
 from knightly.stages.report import Reporter
 
 
@@ -59,19 +59,46 @@ class SelectTest(unittest.TestCase):
         self.assertEqual(Selector(self.cfg, Ledger.of([known], set())).open([u], 1), [])
         self.assertEqual(Selector(self.cfg, Ledger.of([known], set())).open([u], 3), [u])  # another ply
 
-    def test_biggest_loss_first_above_half_of_min_loss(self):
-        a, b, c = (
-            scanned(self.unit(p), 60, {m: 60 - loss})
-            for p, m, loss in ((1, "c7c5", 3), (3, "d7d6", 9), (5, "c5d4", 1.5))
-        )
-        self.assertEqual(Selector(self.cfg, Ledger()).rank([a, b, c], 1), [b, a])  # 1.5 is not above 2
+    def test_a_move_passes_above_half_of_min_loss(self):
+        sel = Selector(self.cfg, Ledger())
+        self.assertTrue(sel.passes(3))
+        self.assertFalse(sel.passes(2))  # half of min_loss (4): not above it
 
-    def test_tries_the_worst_moves_first(self):
-        u = scanned(self.unit(), 60, {"a": 59, "b": 30, "c": 50, "d": 40, "e": 45})
-        tries = Selector(self.cfg, Ledger()).tries(u, 1)
-        self.assertEqual([m for m, _ in tries], ["b", "d", "e"][:CONFIRM_TRIES])
-        u = scanned(self.unit(), 60, {"a": 59, "b": 30})
-        self.assertEqual([m for m, _ in Selector(self.cfg, Ledger()).tries(u, 1)], ["b"])  # "a" loses 1: below
+
+class QuotaTest(unittest.TestCase):
+    # A game's mistakes (phase, loss): the opening's 20 % is the biggest.
+    MISTAKES = (
+        ("opening", 20),
+        *(("middlegame", 9), ("middlegame", 7), ("middlegame", 15)),
+        *(("endgame", 3), ("endgame", 10), ("endgame", 17)),
+    )
+
+    def taken(self, **limits) -> list[tuple[str, float]]:
+        """The mistakes a game's quota takes, biggest first, each made into a puzzle."""
+        quota = Quota(Config.from_dict(limits).select)
+        out = []
+        for phase, loss in sorted(self.MISTAKES, key=lambda m: -m[1]):
+            if quota.allows(phase):
+                out.append((phase, loss))
+                quota.made[phase] += 1
+        return out
+
+    def test_no_openings_and_four_in_all(self):
+        got = self.taken(max_puzzles_per_game=4, max_opening_puzzles=0, max_middlegame_puzzles=4, max_endgame_puzzles=4)
+        self.assertEqual(got, [("endgame", 17), ("middlegame", 15), ("endgame", 10), ("middlegame", 9)])
+
+    def test_a_full_phase_lets_a_smaller_mistake_of_another_in(self):
+        got = self.taken(max_puzzles_per_game=4, max_opening_puzzles=0, max_middlegame_puzzles=1, max_endgame_puzzles=4)
+        self.assertEqual(got, [("endgame", 17), ("middlegame", 15), ("endgame", 10), ("endgame", 3)])
+
+    def test_the_defaults_one_per_phase(self):
+        self.assertEqual(self.taken(), [("opening", 20), ("endgame", 17), ("middlegame", 15)])
+
+    def test_no_limits(self):
+        got = self.taken(
+            max_puzzles_per_game=-1, max_opening_puzzles=-1, max_middlegame_puzzles=-1, max_endgame_puzzles=-1
+        )
+        self.assertEqual(len(got), len(self.MISTAKES))
 
 
 class BudgetTest(unittest.TestCase):

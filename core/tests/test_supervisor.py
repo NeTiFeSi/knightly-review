@@ -6,8 +6,8 @@ import threading
 import time
 import unittest
 
-from helpers import SICILIAN, FakeAnalyser, S, ScriptedAnalyser, board_at, game_from
-from knightly import export, update
+from helpers import FRENCH, SICILIAN, FakeAnalyser, S, ScriptedAnalyser, board_at, game_from
+from knightly import export, newcards, supervisor, update
 from knightly.cache import fen_key
 from knightly.config import Config
 from knightly.engine.broker import Pool
@@ -122,7 +122,7 @@ class TablesTest(unittest.TestCase):
         self.sup.run_stage("annotate")
         self.sup.run_stage("select")
         self.sup.run_stage("build")
-        self.c.add_candidates([(row[0], row[1], row[2], 1.0, [["x", 1.0]]) for row in self.c.candidates("made")])
+        self.c.add_candidates([row._replace(loss=1.0) for row in self.c.candidates("made")])
         self.assertEqual(self.sup.run_stage("build").notes, [])  # not made twice while waiting in the outbox
 
     def test_the_card_limit_leaves_candidates_waiting(self):
@@ -139,6 +139,42 @@ class TablesTest(unittest.TestCase):
         self.assertEqual((sum(n.new_cards for n in second.notes), second.more), (1, False))
         self.assertNotEqual(first.notes[0].key, second.notes[0].key)
 
+    def test_a_game_gets_its_quota_biggest_loss_first(self):
+        # Two mistakes of yours in one game, both in the opening: the bigger one first.
+        g = game_from(SICILIAN, white=False, id="g1", end_ts=int(time.time()) - 300)
+        c = seed(self, [g])
+        roots = lambda notes: [n.key.split(":")[1] for n in notes if n.key.split(":")[1] in ("3", "5")]
+        config = Config.from_dict({**CFG, "analysis_minutes": 0, "max_new_cards": 1000, "max_opening_puzzles": 1})
+        sup = Supervisor(context(c, config, lambda *a: ScriptedAnalyser([g], {"g1": {3: 15, 5: 30}})))
+        for name in ("annotate", "select"):
+            sup.run_stage(name)
+        built = sup.run_stage("build")
+        self.assertEqual((roots(built.notes), built.more), (["5"], False))  # the other is capped, not waiting
+        self.assertEqual([r.ply for r in c.candidates("capped")], [3])
+        self.assertEqual(sup.run_stage("build").notes, [])  # the puzzle on cards counts: still full
+        sup.reconfigure(
+            Config.from_dict({**config.to_dict(), "select": {**config.to_dict()["select"], "max_opening_puzzles": 2}})
+        )
+        self.assertEqual(roots(sup.run_stage("build").notes), ["3"])  # room for it now
+
+    def test_opening_puzzles_can_be_turned_off(self):
+        g = game_from(SICILIAN, white=False, id="g1", end_ts=int(time.time()) - 300)
+        c = seed(self, [g])
+        config = Config.from_dict({**CFG, "analysis_minutes": 0, "max_new_cards": 1000, "max_opening_puzzles": 0})
+        sup = Supervisor(context(c, config, lambda *a: ScriptedAnalyser([g], {"g1": {3: 15, 5: 30}})))
+        for name in ("annotate", "select", "build"):
+            sup.run_stage(name)
+        self.assertEqual(outbox_notes(c), [])
+
+    def test_a_skipped_game_gives_no_candidates(self):
+        for result, skipped in (("1-0", False), ("0-1", True)):  # you play Black: lost, then won
+            c = seed(self, [recent(result=result)])
+            config = Config.from_dict({**CFG, "skip_rules": ["won"]})
+            sup = Supervisor(context(c, config, lambda *a: FakeAnalyser(table=PUNISH_TABLE)))
+            sup.run_stage("annotate")
+            sup.run_stage("select")
+            self.assertEqual(c.candidates() == [], skipped, result)
+
     def test_out_of_date_notes_go_to_the_outbox(self):
         cfg = Config.from_dict({**CFG, "suspend_outdated": True})
         sup = Supervisor(context(self.c, cfg, lambda *a: FakeAnalyser(table=PUNISH_TABLE), {"legacy:7": "1. e4 *"}))
@@ -150,12 +186,12 @@ class TablesTest(unittest.TestCase):
         for n in ("annotate", "select", "build"):
             self.sup.run_stage(n)
         (note,) = outbox_notes(self.c)
-        self.assertEqual(self.sup.run_stage("select").summary.split(";")[0], "0 new candidates, up to ply 6")
+        self.assertEqual(self.sup.run_stage("select").summary.split(";")[0], "0 new candidates from 1 game")
         self.c.outbox_done([s for s, *_ in self.c.outbox()])  # dropped (or deleted from the collection later)
         for n in ("manage", "annotate", "select"):
             self.sup.run_stage(n)
         self.assertEqual([n.key for n in self.sup.run_stage("build").notes], [note.key])
-        self.assertEqual(self.sup.run_stage("select").summary.split(";")[0], "0 new candidates, up to ply 6")
+        self.assertEqual(self.sup.run_stage("select").summary.split(";")[0], "0 new candidates from 1 game")
 
     def test_annotating_goes_game_by_game_newest_first(self):
         old = recent(
@@ -170,6 +206,20 @@ class TablesTest(unittest.TestCase):
         last_of_new = fen_key(board_at(SICILIAN, 5).fen())
         self.assertEqual(an.annotated[0], last_of_new)  # the newest game, from its last position
         self.assertEqual({side for _, _, side in c.annotations()}, {0, 1})  # both sides' moves
+
+    def test_annotating_tells_the_next_stages_as_it_goes(self):
+        games = [
+            recent(id=f"g{i}0000001", url=f"https://lichess.org/g{i}", end_ts=int(time.time()) - 3600 * i, moves=m)
+            for i, m in ((1, SICILIAN[:6]), (2, FRENCH))
+        ]
+        ctx = context(seed(self, games), Config.from_dict(CFG), lambda *a: FakeAnalyser(table={}))
+        told: list[str] = []
+        ctx.progressed = told.append
+        supervisor.run_annotate(ctx, supervisor.Tracker())
+        self.assertEqual(told, ["annotate", "annotate"])  # after each game, not only at the end of the run
+        told.clear()
+        supervisor.run_annotate(ctx, supervisor.Tracker())
+        self.assertEqual(told, [])  # nothing new annotated
 
     def test_annotating_writes_the_grades_into_the_export(self):
         import io
@@ -196,16 +246,14 @@ class TablesTest(unittest.TestCase):
         game = chess.pgn.read_game(io.StringIO((Path(d.name) / "lichess-KnightlyMe.pgn").read_text()))
         self.assertTrue(all(not m.comment and not m.nags for m in game.mainline()))
 
-    def test_the_gate_waits_for_enough_annotated_games(self):
-        cfg = Config.from_dict({**CFG, "analysis_minutes": 0, "max_new_cards": 1000, "min_games": 100})
-        sup = Supervisor(context(self.c, cfg, lambda *a: FakeAnalyser(table=PUNISH_TABLE)))
-        sup.run_stage("annotate")
-        waiting = sup.run_stage("select")
-        self.assertIn("1 of 100 games annotated", waiting.summary)
-        self.assertEqual(self.c.candidates(), [])
-        cfg.select.small_base = "mine"  # the user chose to go on with the games there are
-        self.assertTrue(sup.run_stage("select").progressed)
-        self.assertEqual(len(self.c.candidates()), 1)
+    def test_a_full_queue_of_new_cards_makes_none(self):
+        self.sup.run_stage("annotate")
+        self.sup.run_stage("select")
+        newcards.publish(self.c, newcards.Queue(per_day=10, studied=0, waiting=20))  # today's and tomorrow's
+        out = self.sup.run_stage("build")
+        self.assertEqual((out.notes, out.summary), ([], "enough new cards waiting; 1 candidates waiting"))
+        newcards.publish(self.c, newcards.Queue(per_day=10, studied=1, waiting=18))  # one studied: room for one
+        self.assertEqual(len(self.sup.run_stage("build").notes), 1)
 
     def test_no_collection_no_candidates_or_notes(self):
         self.sup.run_stage("annotate")
@@ -279,6 +327,29 @@ class ChainTest(unittest.TestCase):
         self.assertIn("manage", ran)
         self.assertEqual(NEXT["extract"], ("manage", "annotate", "study"))
 
+    def test_select_runs_while_annotate_is_still_running(self):
+        selected = threading.Event()
+        seen: list[bool] = []
+
+        def annotate(ctx, tracker, manual):
+            ctx.progressed("annotate")  # some games are done; the run goes on
+            seen.append(selected.wait(5))
+            return Outcome(False)
+
+        def select(ctx, tracker, manual):
+            selected.set()
+            return Outcome(False)
+
+        cfg = Config.from_dict({**CFG, "update_on_startup": False})
+        workers = {**{n: (lambda *a: Outcome()) for n in STAGES}, "annotate": annotate, "select": select}
+        sup = Supervisor(context(seed(self, []), cfg, None), workers=workers)
+        sup.start()
+        sup.trigger("annotate")
+        self.assertTrue(selected.wait(5))
+        time.sleep(0.1)
+        sup.stop(wait=5)
+        self.assertEqual(seen, [True])
+
     def test_nothing_new_stops_the_chain(self):
         ran: list[str] = []
         idle = threading.Event()
@@ -300,8 +371,13 @@ class ChainTest(unittest.TestCase):
         sup.update()
         self.assertTrue(idle.wait(5))
         time.sleep(0.2)
+        self.assertEqual(ran.count("select"), 1)  # once a session, for the candidates left from the last one
+        idle.clear()
+        sup.update()
+        self.assertTrue(idle.wait(5))
+        time.sleep(0.2)
         sup.stop(wait=5)
-        self.assertNotIn("select", ran)  # annotate wrote nothing: select isn't woken
+        self.assertEqual(ran.count("select"), 1)  # annotate wrote nothing: select isn't woken again
 
     def test_a_failing_stage_is_reported_and_the_others_go_on(self):
         seen = []

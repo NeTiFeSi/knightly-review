@@ -91,6 +91,11 @@ class Engine:
     stockfish_path: str = ""
     threads: int = 0  # Stockfish threads; 0 = half the CPU cores
     hash_mb: int = 64  # Stockfish hash table (RAM), in MB
+    # Maia-3 (engine/maia.py), optional: a model of human moves by rating. `maia_model`: the ONNX model (the
+    # add-on's download puts onnxruntime next to it, in lib/); `maia_python`: a Python with the `maia3` package
+    # installed (wins when set). Neither: the Elo estimates come from the average centipawn loss.
+    maia_model: str = ""
+    maia_python: str = ""
 
     def engine_threads(self) -> int:
         return self.threads if self.threads > 0 else _half_cores()
@@ -128,20 +133,34 @@ class Annotate:
 class Select:
     """Which annotated mistakes become puzzle candidates."""
 
-    # The floor: a played move must lose more than this (win rate, points) to become a puzzle, whatever the spread.
-    min_loss: float = 3.0  # the floor: 3 % by default (set by the other branch)
+    # A played move must lose more than this (win rate, points) to become a puzzle; which of those a game gets is
+    # up to its quotas below, biggest loss first.
+    min_loss: float = 3.0
     include_opponent: bool = False  # also make candidates from the opponent's mistakes (after ours, at each ply)
-    # Above the median of its game phase by this many MADs (`median + mad_k·MAD`, the raw median absolute deviation
-    # of the losses of that phase), a move is a candidate. No ceiling: anything above the threshold is one.
-    mad_k: float = 1.0
-    # Candidates wait until this many of your games are annotated completely (every position they need, both sides).
-    # 50 is the default; 100 is a safer margin (see the spread's stability by game phase).
-    min_games: int = 50
-    # With fewer games than that: "ask" (wait until the user decides), "mine" (go on with yours, noisier), or
-    # "supplement" (add the recent games of your opponents, most recent opponent first, `supplement_per_opponent`
-    # each, until there are enough: they judge the moves, they never make candidates).
-    small_base: str = "ask"
-    supplement_per_opponent: int = 20
+    # Puzzles per game, biggest mistake first: at most `max_puzzles_per_game` in all, and at most so many in each
+    # game phase (0: none of that phase; -1: no limit). The total wins when the phases add up to more.
+    max_puzzles_per_game: int = 3
+    max_opening_puzzles: int = 1
+    max_middlegame_puzzles: int = 1
+    max_endgame_puzzles: int = 1
+    # Games that get no puzzles (gamestats.py): any of "won", "accuracy", "elo", "acpl"; none = every game gets
+    # puzzles. `skip_logic` "any": a game is left out when one of the chosen rules holds; "all": when all of them do.
+    skip_rules: list[str] = field(default_factory=list)
+    skip_logic: str = "any"
+    skip_accuracy_above: float = 85.0  # your accuracy in the game (%), Lichess's formula
+    skip_elo_above: float = 2000.0  # the rough Elo your play in the game suggests, on `skip_elo_site`'s scale
+    # Whose ratings `skip_elo_above` is in: "lichess" or "chesscom" (ratings.py converts between them, per time
+    # control); "" = the site most of your games come from.
+    skip_elo_site: str = ""
+    skip_acpl_below: float = 30.0  # your average centipawn loss in the game
+
+    def phase_limit(self, phase: str) -> int:
+        """The most puzzles of one game in `phase` (-1: no limit)."""
+        return {
+            "opening": self.max_opening_puzzles,
+            "middlegame": self.max_middlegame_puzzles,
+            "endgame": self.max_endgame_puzzles,
+        }.get(phase, -1)
 
 
 @dataclass
@@ -149,6 +168,9 @@ class Build:
     """How much one update makes, and for how long it runs."""
 
     analysis_minutes: float = 10  # engine time per update; 0 = until enough cards are found
+    # New cards to keep waiting in the deck: today's and this many days more of its new cards per day
+    # (`newcards.py`). Without the deck's numbers (the command line), `max_new_cards` per run.
+    new_card_days: float = 1.0
     max_new_cards: int = 10
 
 
@@ -193,8 +215,14 @@ SCHEDULE = {
 }
 # What is written out, not how puzzles are made: left out of the fingerprints as well.
 OUTPUT = {("annotate", "export_annotations"), ("study", "compare_others")}
-# When candidates wait, not what they are: the gate reads them on every run, so changing them keeps the candidates.
-GATE = {("select", "min_games"), ("select", "small_base"), ("select", "supplement_per_opponent")}
+# How many puzzles a game (and a day) gets, not what a candidate is: the build reads them on every run, so they keep the candidates.
+QUOTA = {
+    ("select", "max_puzzles_per_game"),
+    ("select", "max_opening_puzzles"),
+    ("select", "max_middlegame_puzzles"),
+    ("select", "max_endgame_puzzles"),
+    ("build", "new_card_days"),
+}
 
 
 def _owner() -> dict[str, str]:
@@ -247,7 +275,7 @@ class Config:
     def fingerprint(self, *sections: str) -> str:
         """Hash of the given sections' settings (all of them when none is named), secrets and schedules left out."""
         names = sections or tuple(SECTIONS)
-        skip = SECRETS | SCHEDULE | OUTPUT | GATE
+        skip = SECRETS | SCHEDULE | OUTPUT | QUOTA
         d = {
             name: {k: v for k, v in dataclasses.asdict(getattr(self, name)).items() if (name, k) not in skip}
             for name in names
@@ -274,6 +302,14 @@ def upgrade(stored: dict[str, Any], defaults: dict[str, Any]) -> dict[str, Any]:
         # Version 4: a missed mate is no longer a puzzle by itself; mate positions are judged in their own group
         # (`thresholds.py`), and the spread's settings are new (`mad_k`, `min_games`…, from the defaults).
         cfg.pop("missed_mate_moves", None)
+    if cfg.get("config_version", 1) < 6:
+        # Version 6: the per-game quotas pick the puzzles; the spread (median + mad_k·MAD by game phase) and its gate
+        # (min_games, small_base, the opponents' games) are gone. `min_loss` is the only threshold.
+        for old in ("mad_k", "min_games", "small_base", "supplement_per_opponent"):
+            cfg.pop(old, None)
+    if cfg.get("config_version", 1) < 7:
+        # Version 7: the new cards a run makes follow the deck's queue (`new_card_days`), not a number per run.
+        cfg.pop("max_new_cards", None)
     if not cfg.get("accounts"):
         # Version 3: accounts (several per site, yours or other players') instead of one username per site.
         # Checked by the old keys, not the version: a config that never stored its version gets the default's.

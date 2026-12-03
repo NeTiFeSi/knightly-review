@@ -121,8 +121,6 @@ def _rounds(sup: Supervisor, cfg: Config, res: UpdateResult, deadline: float | N
             elif name == "annotate":
                 annotated = out.progressed
                 more = more or out.more
-            elif name == "select" and "games annotated" in out.summary:
-                res.warnings.append(out.summary)  # the spread needs more games: say so
             elif name == "build":
                 made = bool(out.notes)
                 more = more or out.more

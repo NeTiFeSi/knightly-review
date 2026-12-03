@@ -86,13 +86,6 @@ def main(argv: list[str] | None = None) -> int:
     up.add_argument("--minutes", type=float, help="engine time for this run; 0 = until enough cards are found")
     up.add_argument("--max-cards", type=int)
     up.add_argument("--days", type=int, help="look back this many days; 0 = all time")
-    up.add_argument(
-        "--small-base",
-        choices=("ask", "mine", "supplement"),
-        default="mine",
-        help="with fewer annotated games than min_games: mine (default: go on with yours), supplement (add your "
-        "opponents' recent games) or ask (no puzzles: there is nobody to ask here)",
-    )
     up.add_argument("--out", default="-", help="output JSON file ('-' = stdout)")
 
     dm = sub.add_parser("daemon", help="fetch, annotate and make puzzles in the background, for the Anki add-on to add")
@@ -175,7 +168,6 @@ def main(argv: list[str] | None = None) -> int:
         cfg.build.max_new_cards = args.max_cards
     if args.days is not None:
         cfg.extract.history_days = args.days
-    cfg.select.small_base = args.small_base
     if args.depth is not None:
         cfg.annotate.sf_depth = args.depth
     cfg.engine.stockfish_path = args.stockfish or cfg.engine.stockfish_path

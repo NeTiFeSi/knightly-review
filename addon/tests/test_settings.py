@@ -51,6 +51,18 @@ class LoadTest(unittest.TestCase):
                 self.assertEqual(cfg["keep_annotating_hours"], hours)
         self.assertFalse(self.load({})["keep_annotating"])
 
+    def test_the_spread_settings_are_gone(self):
+        old = {"mad_k": 1.5, "min_games": 100, "small_base": "supplement", "supplement_per_opponent": 10}
+        cfg = self.load({**old, "config_version": 5})
+        for key in old:
+            self.assertNotIn(key, cfg)
+        self.assertEqual(cfg["config_version"], DEFAULTS["config_version"])
+
+    def test_new_cards_per_run_becomes_the_decks_reserve(self):
+        cfg = self.load({"max_new_cards": 25, "config_version": 6})
+        self.assertNotIn("max_new_cards", cfg)
+        self.assertEqual(cfg["new_card_days"], 1.0)
+
     def test_configured(self):
         from knightly_review import settings
 
