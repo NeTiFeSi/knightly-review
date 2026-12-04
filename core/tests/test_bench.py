@@ -137,6 +137,30 @@ class RunTest(unittest.TestCase):
             self.assertIn("| bench-1 | 2 | — |", md)
             self.assertIsNone(re.search(r"opponent", md))
 
+    def test_the_tree_limit_cuts_a_tree_and_keeps_the_mistake_note(self):
+        label = "bench-1"
+        games = [
+            _game(["d2d4", "d7d5", "c2c4", "e7e6"], "2000.01.01", label, "1/2-1/2"),
+            _game(SCHOLAR_MOVES, "2000.01.02", label, "1-0"),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            res = bench.run_player(
+                label,
+                games,
+                Path(tmp),
+                "stockfish",
+                configure=CONFIGURE,
+                analyser_factory=lambda *a: FakeAnalyser(table=PUNISH_TABLE),
+                tree_minutes=1e-9,  # every tree is cut at its first search
+            )
+            self.assertGreaterEqual(res.trees_cut, 1)
+            self.assertEqual(res.mistakes, 1)
+        from knightly.follow import Tree
+        from knightly.stages import build, manage
+
+        self.assertIs(build.Tree, Tree)  # put back after the run
+        self.assertIs(manage.Tree, Tree)
+
     def test_a_newest_game_without_a_puzzle_has_no_last_game_time(self):
         label = "bench-1"
         games = [

@@ -13,11 +13,16 @@ Per player, two runs on one cache, which starts empty:
 The counts (notes, cards, mistakes, tree notes) come from both runs' notes. A note is a *mistake* note when its
 first card (`[%kr 1]`) is a move of the game itself, and a *tree* note when it is a position of a solution tree.
 
+A tree limit (`tree_minutes`) stops growing a mistake's solution tree once that much time went into it; the notes
+the tree found by then are made, and the cut is counted (`trees_cut`). It is the benchmark's own (the pipeline has
+no such limit): without it, one tree can take hours and hold every later card back.
+
 Timings depend on the machine: results are compared only between runs on the same one (`machine` in the output).
 """
 
 from __future__ import annotations
 
+import contextlib
 import io
 import json
 import os
@@ -69,6 +74,7 @@ class PlayerResult:
     mistakes: int = 0  # notes whose first card is a move of the game
     tree_notes: int = 0
     games_with_notes: int = 0
+    trees_cut: int = 0  # solution trees stopped by the tree limit (their notes so far are made)
     events: list[NoteEvent] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
@@ -172,6 +178,57 @@ def _write(path: Path, games: Iterable[chess.pgn.Game]) -> None:
     path.write_text("\n\n".join(str(g) for g in games) + "\n", encoding="utf-8")
 
 
+class _TreeTimeout(Exception):
+    pass
+
+
+@contextlib.contextmanager
+def tree_limit(minutes: float, on_cut: Callable[[], None]):
+    """While inside, a mistake's solution tree stops growing `minutes` after it started (0 = no limit): the
+    searches it asks for after that raise, the growth unwinds, and the decisions found so far are kept."""
+    if minutes <= 0:
+        yield
+        return
+    from . import follow
+    from .stages import build, manage
+
+    class LimitedTree(follow.Tree):
+        def __init__(self, *a: Any, **k: Any) -> None:
+            super().__init__(*a, **k)
+            self._t0 = time.monotonic()  # the mistake's two trees share the limit
+            self._growing = False
+            self._cut = False
+
+        def grow(self, *a: Any, **k: Any) -> None:
+            if self._cut:
+                return
+            self._growing = True
+            try:
+                super().grow(*a, **k)
+            except _TreeTimeout:
+                self._cut = True
+                on_cut()
+            finally:
+                self._growing = False
+
+        def _look(self, board: chess.Board, solver_to_move: bool) -> Any:
+            if self._growing and time.monotonic() - self._t0 > minutes * 60:
+                raise _TreeTimeout()
+            return super()._look(board, solver_to_move)
+
+        def _full(self, board: chess.Board) -> Any:
+            if self._growing and time.monotonic() - self._t0 > minutes * 60:
+                raise _TreeTimeout()
+            return super()._full(board)
+
+    saved = build.Tree, manage.Tree
+    build.Tree = manage.Tree = LimitedTree
+    try:
+        yield
+    finally:
+        build.Tree, manage.Tree = saved
+
+
 def run_player(
     label: str,
     games: list[chess.pgn.Game],
@@ -183,10 +240,11 @@ def run_player(
     cancel: threading.Event | None = None,
     log: Callable[[str], None] = lambda _m: None,
     analyser_factory: Callable[..., Any] | None = None,
+    tree_minutes: float = 0,
 ) -> PlayerResult:
     """The two runs for one player (see the module's docstring). `budget_minutes` limits each run (0 = none);
     `configure` changes the settings before both runs (an experiment); the cache is `workdir/<label>.sqlite`,
-    started empty. `analyser_factory`: tests only (see `update.run`)."""
+    started empty. `tree_minutes`: the tree limit (see the module's docstring). `analyser_factory`: tests only (see `update.run`)."""
     from . import update
 
     res = PlayerResult(label=label, games=len(games))
@@ -215,28 +273,33 @@ def run_player(
         res.events.append(ev)
         log(f"{label} {ev.run} +{ev.t:.0f}s {ev.kind} note ({ev.new_cards} cards)")
 
+    def on_cut() -> None:
+        res.trees_cut += 1
+        log(f"{label} {state['run']} +{time.monotonic() - state['t0']:.0f}s tree cut at {tree_minutes:g} min")
+
     cache = _TimedCache(cache_path, on_note)
     try:
-        for run, subset in (("cold", games[:-1]), ("last", games)):
-            _write(pgn_path, subset)
-            os.utime(pgn_path)  # the PGN source reads a file again when its size or time changed
-            cfg = default_config(label, pgn_path, stockfish)
-            cfg.build.analysis_minutes = budget_minutes
-            cfg.annotate.annotate_minutes = budget_minutes
-            if configure:
-                configure(cfg)
-            state["run"], state["t0"] = run, time.monotonic()
-            log(f"{label} {run}: {len(subset)} games")
-            out = update.run(cfg, cache, cancel=cancel, analyser_factory=analyser_factory)
-            seconds = round(time.monotonic() - state["t0"], 1)
-            res.warnings += [f"{run}: {w}" for w in out.warnings]
-            if run == "cold":
-                res.cold_seconds, res.cold_finished = seconds, out.finished
-            else:
-                res.last_seconds = seconds
-            if out.cancelled:
-                res.warnings.append(f"{run}: cancelled")
-                break
+        with tree_limit(tree_minutes, on_cut):
+            for run, subset in (("cold", games[:-1]), ("last", games)):
+                _write(pgn_path, subset)
+                os.utime(pgn_path)  # the PGN source reads a file again when its size or time changed
+                cfg = default_config(label, pgn_path, stockfish)
+                cfg.build.analysis_minutes = budget_minutes
+                cfg.annotate.annotate_minutes = budget_minutes
+                if configure:
+                    configure(cfg)
+                state["run"], state["t0"] = run, time.monotonic()
+                log(f"{label} {run}: {len(subset)} games")
+                out = update.run(cfg, cache, cancel=cancel, analyser_factory=analyser_factory)
+                seconds = round(time.monotonic() - state["t0"], 1)
+                res.warnings += [f"{run}: {w}" for w in out.warnings]
+                if run == "cold":
+                    res.cold_seconds, res.cold_finished = seconds, out.finished
+                else:
+                    res.last_seconds = seconds
+                if out.cancelled:
+                    res.warnings.append(f"{run}: cancelled")
+                    break
     finally:
         cache.close()
 
@@ -326,16 +389,16 @@ def summarise(results: list[PlayerResult], meta: dict[str, Any]) -> str:
         "",
         (
             "| Player | Games | First card (new user) | First card after a game | Cards per game "
-            "| Notes per mistake | Games with cards | Cold run | Finished |"
+            "| Notes per mistake | Games with cards | Cold run | Finished | Trees cut |"
         ),
-        "|---|---|---|---|---|---|---|---|---|",
+        "|---|---|---|---|---|---|---|---|---|---|",
     ]
     for r in results:
         npm = r.notes_per_mistake
         lines.append(
             f"| {r.label} | {r.games} | {secs(r.ttfc_cold)} | {secs(r.ttfc_last)} | {r.cards_per_game:.1f} "
             f"| {'—' if npm is None else f'{npm:.1f}'} | {r.games_with_notes} | {r.cold_seconds / 60:.0f} min "
-            f"| {'yes' if r.cold_finished else 'no'} |"
+            f"| {'yes' if r.cold_finished else 'no'} | {r.trees_cut} |"
         )
     lines += [
         "",
@@ -347,6 +410,10 @@ def summarise(results: list[PlayerResult], meta: dict[str, Any]) -> str:
         (
             "- **Notes per mistake**: notes made for each mistake of the games (the mistake's note and its "
             "solution tree's)."
+        ),
+        (
+            "- **Trees cut**: solution trees stopped by the benchmark's tree limit "
+            f"({meta.get('tree_minutes') or 'none'} min; the notes found by then are made)."
         ),
         "- Timings compare only between runs on the same machine.",
     ]

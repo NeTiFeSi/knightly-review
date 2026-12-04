@@ -108,6 +108,9 @@ def main(argv: list[str] | None = None) -> int:
     bn.add_argument("--workdir", default=os.path.join(os.path.dirname(default_cache()), "bench"))
     bn.add_argument("--games", type=int, default=0, help="only the newest N games of each player (0 = all)")
     bn.add_argument("--minutes", type=float, default=0, help="engine time limit per run (0 = until done)")
+    bn.add_argument(
+        "--tree-minutes", type=float, default=5, help="stop growing one mistake's solution tree after this (0 = never)"
+    )
     bn.add_argument("--out", default="", help="report folder (default: docs/bench in the repository)")
     bn.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="change a setting (repeatable)")
     bn.add_argument("--busy-ok", action="store_true", help="run even if another Stockfish is running (timings off)")
@@ -271,6 +274,7 @@ def _bench(args: argparse.Namespace) -> int:
         "games_per_player": args.games or "all",
         "minutes_per_run": args.minutes,
         "busy": reasons,
+        "tree_minutes": args.tree_minutes,
     }
     if args.games or args.minutes:
         meta["settings_note"] = f"; {args.games or 'all'} games per player, {args.minutes or 'no'} minute limit per run"
@@ -298,6 +302,7 @@ def _bench(args: argparse.Namespace) -> int:
                 budget_minutes=args.minutes,
                 configure=lambda cfg: bench.override(cfg, settings),
                 log=lambda m: print(m, file=sys.stderr, flush=True),
+                tree_minutes=args.tree_minutes,
             )
         )
         # written after every player, so a long run shows its results as they come
