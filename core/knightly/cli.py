@@ -109,6 +109,7 @@ def main(argv: list[str] | None = None) -> int:
     bn.add_argument("--games", type=int, default=0, help="only the newest N games of each player (0 = all)")
     bn.add_argument("--minutes", type=float, default=0, help="engine time limit per run (0 = until done)")
     bn.add_argument("--out", default="", help="report folder (default: docs/bench in the repository)")
+    bn.add_argument("--set", action="append", default=[], metavar="KEY=VALUE", help="change a setting (repeatable)")
     bn.add_argument("--busy-ok", action="store_true", help="run even if another Stockfish is running (timings off)")
 
     eng = sub.add_parser("engines", help="list the Stockfish builds found on this computer")
@@ -273,6 +274,17 @@ def _bench(args: argparse.Namespace) -> int:
     }
     if args.games or args.minutes:
         meta["settings_note"] = f"; {args.games or 'all'} games per player, {args.minutes or 'no'} minute limit per run"
+    settings = dict(kv.split("=", 1) for kv in args.set)
+    try:
+        bench.override(bench.Config(), settings)
+    except (KeyError, ValueError) as e:
+        print(f"bad --set: {e}", file=sys.stderr)
+        return 2
+    if settings:
+        meta["settings"] = settings
+        meta["settings_note"] = (
+            meta.get("settings_note", "") + "; " + ", ".join(f"{k}={v}" for k, v in settings.items())
+        )
     out_dir = Path(args.out) if args.out else repo / "docs" / "bench"
     results = []
     for label in chosen:
@@ -284,6 +296,7 @@ def _bench(args: argparse.Namespace) -> int:
                 Path(args.workdir),
                 stockfish,
                 budget_minutes=args.minutes,
+                configure=lambda cfg: bench.override(cfg, settings),
                 log=lambda m: print(m, file=sys.stderr, flush=True),
             )
         )

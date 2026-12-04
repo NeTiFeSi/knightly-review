@@ -146,6 +146,28 @@ def default_config(label: str, pgn_path: Path, stockfish: str) -> Config:
     return cfg
 
 
+def override(cfg: Config, settings: dict[str, str]) -> None:
+    """Set settings by their flat names (as the add-on's config writes them: `small_base`, `sf_depth`…), the
+    value converted to the type of the default. Raises KeyError for an unknown name."""
+    import dataclasses
+
+    for name, raw in settings.items():
+        for section in dataclasses.fields(cfg):
+            sec = getattr(cfg, section.name)
+            if dataclasses.is_dataclass(sec) and name in {f.name for f in dataclasses.fields(sec)}:
+                old = getattr(sec, name)
+                if isinstance(old, bool):
+                    value: Any = raw.lower() in ("1", "true", "yes", "on")
+                elif isinstance(old, (int, float, str)):
+                    value = type(old)(raw)
+                else:
+                    value = json.loads(raw)
+                setattr(sec, name, value)
+                break
+        else:
+            raise KeyError(name)
+
+
 def _write(path: Path, games: Iterable[chess.pgn.Game]) -> None:
     path.write_text("\n\n".join(str(g) for g in games) + "\n", encoding="utf-8")
 

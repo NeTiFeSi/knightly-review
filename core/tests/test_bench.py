@@ -14,6 +14,8 @@ from knightly import bench
 from knightly.sources.pgn import parse_game
 from test_core import PUNISH_TABLE
 
+# This branch waits for `min_games` annotated games before any candidate; the tests have two.
+CONFIGURE = lambda cfg: bench.override(cfg, {"small_base": "mine"})
 ALLOWED = ["Event", "Site", "Date", "Round", "White", "Black", "Result", "WhiteElo", "BlackElo", "TimeControl"]
 
 
@@ -85,6 +87,19 @@ def _game(moves: list[str], date: str, black: str, result: str) -> chess.pgn.Gam
     return g
 
 
+class OverrideTest(unittest.TestCase):
+    def test_flat_names_typed_like_the_default(self):
+        cfg = bench.Config()
+        bench.override(cfg, {"sf_depth": "16", "include_opponent": "true", "min_loss": "2.5"})
+        self.assertEqual(cfg.annotate.sf_depth, 16)
+        self.assertIs(cfg.select.include_opponent, True)
+        self.assertEqual(cfg.select.min_loss, 2.5)
+
+    def test_an_unknown_name(self):
+        with self.assertRaises(KeyError):
+            bench.override(bench.Config(), {"no_such_setting": "1"})
+
+
 class RunTest(unittest.TestCase):
     """Both runs, with scripted evals (the scholar's mate, a mistake of the player's with Black)."""
 
@@ -96,7 +111,12 @@ class RunTest(unittest.TestCase):
         ]
         with tempfile.TemporaryDirectory() as tmp:
             res = bench.run_player(
-                label, games, Path(tmp), "stockfish", analyser_factory=lambda *a: FakeAnalyser(table=PUNISH_TABLE)
+                label,
+                games,
+                Path(tmp),
+                "stockfish",
+                configure=CONFIGURE,
+                analyser_factory=lambda *a: FakeAnalyser(table=PUNISH_TABLE),
             )
             self.assertEqual(res.games, 2)
             self.assertIsNone(res.ttfc_cold)  # the older game has no mistake
@@ -125,7 +145,12 @@ class RunTest(unittest.TestCase):
         ]
         with tempfile.TemporaryDirectory() as tmp:
             res = bench.run_player(
-                label, games, Path(tmp), "stockfish", analyser_factory=lambda *a: FakeAnalyser(table=PUNISH_TABLE)
+                label,
+                games,
+                Path(tmp),
+                "stockfish",
+                configure=CONFIGURE,
+                analyser_factory=lambda *a: FakeAnalyser(table=PUNISH_TABLE),
             )
         self.assertIsNotNone(res.ttfc_cold)
         self.assertIsNone(res.ttfc_last)
