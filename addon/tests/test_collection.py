@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import pathlib
 import shutil
 import sys
@@ -106,6 +107,37 @@ class CollectionTest(unittest.TestCase):
         self.assertEqual(self.kc.ensure_engines(self.col, self.card_dir), ["_kr_ort.wasm updated"])
         media = pathlib.Path(self.col.media.dir())
         self.assertEqual((media / "_kr_ort.wasm").read_bytes(), b"engine v2")
+
+    def turn_play_out_on(self):
+        nt = self.col.models.by_name(self.kc.MODEL)
+        for t in nt["tmpls"]:
+            for side in ("qfmt", "afmt"):
+                t[side] = t[side].replace("playOut: false", "playOut: true")
+        self.col.models.update_dict(nt)
+
+    def test_missing_engines_do_not_stop_the_install(self):
+        # the outbox installs before it writes its notes: a missing engine file must not stop them
+        self.kc.ensure_installed(self.col, self.card_dir)
+        self.turn_play_out_on()
+        for n in self.kc.ENGINE_MEDIA:
+            (self.card_dir / n).unlink(missing_ok=True)
+        with self.assertLogs(self.kc.log, "ERROR"):
+            changes = self.kc.ensure_installed(self.col, self.card_dir)
+        self.assertEqual(len(changes), 1)
+        self.assertIn("play-out engines not in the media", changes[0])
+
+    def test_the_engine_stamps_of_other_profiles_are_kept(self):
+        for n in self.kc.ENGINE_MEDIA:
+            (self.card_dir / n).write_bytes(b"engine " + n.encode())
+        self.kc.ensure_installed(self.col, self.card_dir)
+        self.turn_play_out_on()
+        other = {"/elsewhere/collection.media": {"_kr_ort.wasm": [1, 2, 3, 4]}}
+        (self.card_dir / self.kc.ENGINE_STAMP).write_text(json.dumps(other))
+        self.kc.ensure_engines(self.col, self.card_dir)
+        stamps = json.loads((self.card_dir / self.kc.ENGINE_STAMP).read_text())
+        self.assertEqual(stamps["/elsewhere/collection.media"], other["/elsewhere/collection.media"])
+        self.assertEqual(set(stamps[self.col.media.dir()]), set(self.kc.ENGINE_MEDIA))
+        self.assertEqual(self.kc.ensure_engines(self.col, self.card_dir), [])
 
     def test_answer_settings_are_read_and_written_in_every_block(self):
         self.assertIsNone(self.kc.answer_settings(self.col))  # no note type yet

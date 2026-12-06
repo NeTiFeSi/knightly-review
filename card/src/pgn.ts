@@ -309,8 +309,9 @@ export function visibleChildren(node: KNode, o: ViewOptions): KNode[] {
       (c, i) =>
         (i === 0 && node.mainline && node.ply < o.puzzle.position.ply) || o.revealed.has(c.id),
     );
-  // Back: the mainline, plus everything below this card's puzzle position.
-  if (node.mainline && node !== o.puzzle.position) return node.children.slice(0, 1);
+  // Back: the mainline, plus everything below this card's puzzle position, plus the play-out's moves (live nodes,
+  // which can hang from a mainline node: the first move was the game's, or Maia-3 replied with it).
+  if (node.mainline && node !== o.puzzle.position) return node.children.filter((c, i) => i === 0 || c.live);
   return node.children.slice();
 }
 

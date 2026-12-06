@@ -141,6 +141,14 @@ describe('PlayOut', () => {
     expect(s.kind === 'end' && s.reply && s.reply.uci).toBe('d8h4');
   });
 
+  it('ends solved, not failed, when the engines stop mid-play', async () => {
+    const p = make(fake(forUser(0.6)), 10);
+    await p.begin();
+    p.strikes = 1; // even after a slip: the engines' failure is not the user's
+    expect(p.stop()).toMatchObject({ status: 'solved', why: 'error' });
+    expect(p.status).toBe('solved');
+  });
+
   it('a line rebuilt from its UCI moves has the same nodes and ids', async () => {
     const p = make(fake(forUser(0.6)), 3);
     await p.begin();

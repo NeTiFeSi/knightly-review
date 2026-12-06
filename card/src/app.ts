@@ -192,6 +192,8 @@ export class App {
   private playout?: PlayOut;
   /** Front, play-out: what the card is waiting for ("The opponent is thinking…"). */
   private waiting?: string;
+  /** Set by destroy(): a re-mount or the next card replaced this App. */
+  private destroyed = false;
   private exportEl?: HTMLElement;
   private els!: {
     evalFill: HTMLElement;
@@ -266,6 +268,8 @@ export class App {
   }
 
   destroy(): void {
+    // The play-out's engine answers may still be on their way: nothing they lead to may reach the next card.
+    this.destroyed = true;
     this.clearTimers();
     this.stopClockTimers();
     document.removeEventListener('visibilitychange', this.onVisibility);
@@ -614,6 +618,7 @@ export class App {
   }
 
   private later(f: () => void, ms: number): void {
+    if (this.destroyed) return;
     this.timers.push(window.setTimeout(f, ms));
   }
 
@@ -768,6 +773,7 @@ export class App {
     this.waiting = 'Loading the opponent…';
     this.render();
     void this.engines!.then(engines => {
+      if (this.destroyed) return;
       if (!engines) {
         this.waiting = undefined;
         this.continueTree(out);
@@ -813,6 +819,7 @@ export class App {
     const started = Date.now();
     step.then(
       s => {
+        if (this.destroyed) return;
         // the reply waits at least autoReplyDelay, like the tree's replies
         this.later(() => {
           this.busy = false;
@@ -828,10 +835,11 @@ export class App {
         }, Math.max(0, this.cfg.autoReplyDelay - (Date.now() - started)));
       },
       e => {
+        if (this.destroyed) return;
         console.warn('Knightly Review: the play-out stopped —', e);
         this.busy = false;
         this.waiting = undefined;
-        this.playout!.giveUp();
+        this.playout!.stop(); // not the user's fault: it doesn't fail the card
         this.manualNote = 'The engines stopped (' + String((e && e.message) || e) + ').';
         this.persist();
         this.render();
@@ -841,6 +849,8 @@ export class App {
   }
 
   private giveUp(): void {
+    // Loading the engines or waiting for a reply: the play-out is about to start or go on.
+    if (this.waiting) return;
     if (this.playout) {
       if (this.playout.status !== 'playing' || this.busy) return;
       this.playout.giveUp();
@@ -913,7 +923,10 @@ export class App {
     this.els.prevBtn.disabled = !node.parent;
     this.els.nextBtn.disabled = !visibleChildren(node, this.view).length;
     this.syncClock();
-    if (this.els.giveUpBtn) this.els.giveUpBtn.style.display = playing ? '' : 'none';
+    if (this.els.giveUpBtn) {
+      this.els.giveUpBtn.style.display = playing ? '' : 'none';
+      this.els.giveUpBtn.disabled = !!this.waiting;
+    }
     if (this.els.hintBtn) {
       // hints are for the first move; the play-out has none (#87, open question 5)
       this.els.hintBtn.style.display = playing && !p ? '' : 'none';
@@ -1185,6 +1198,8 @@ export class App {
         return 'The advantage slipped: from ' + pct(end.best) + ' to ' + pct(end.now) + '.';
       case 'gaveup':
         return 'Stopped.';
+      case 'error':
+        return 'The engines stopped; your move stands.';
       default:
         return '';
     }

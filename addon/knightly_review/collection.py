@@ -6,6 +6,7 @@ Only `anki` (pylib) imports, no Qt, so it can be tested against a temporary coll
 from __future__ import annotations
 
 import json
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -24,6 +25,8 @@ MEDIA = (BUNDLE,)  # the card bundle
 # collection that never uses it doesn't sync them.
 ENGINE_MEDIA = ("_kr_playout.js", "_kr_sf_lite.js", "_kr_sf_lite.wasm", "_kr_maia3_5m.onnx", "_kr_ort.wasm")
 CARD_DIR = Path(__file__).resolve().parent / "card"
+
+log = logging.getLogger(__name__)
 
 
 def _assets(card_dir: Path = CARD_DIR) -> dict[str, Any]:
@@ -115,7 +118,8 @@ def play_out_on(col: Collection) -> bool:
 
 # Which engine files were last found equal to the media copy, by size and mtime of both: a start of Anki or a
 # settings save then checks ~39 MB with a few stat() calls instead of reading it all. It lives in the add-on's card
-# folder, which an update or a build replaces, so a new add-on always compares again.
+# folder, which an update or a build replaces, so a new add-on always compares again. The folder is shared by every
+# profile, so the stamps are kept per media folder: switching profiles doesn't make the other one compare again.
 ENGINE_STAMP = ".engines_stamp.json"
 
 
@@ -135,14 +139,20 @@ def ensure_engines(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:
     stamp_path = card_dir / ENGINE_STAMP
     try:
         stamps = json.loads(stamp_path.read_text())
+        if not isinstance(stamps, dict):
+            stamps = {}
     except (OSError, ValueError):
         stamps = {}
-    stale = [n for n in ENGINE_MEDIA if not (media / n).exists() or stamps.get(n) != _stamp(card_dir / n, media / n)]
+    mine = stamps.get(str(media))
+    if not isinstance(mine, dict):
+        mine = {}
+    stale = [n for n in ENGINE_MEDIA if not (media / n).exists() or mine.get(n) != _stamp(card_dir / n, media / n)]
     if not stale:
         return []
     changes = _write_media(col, {n: (card_dir / n).read_bytes() for n in stale})
     try:
-        stamp_path.write_text(json.dumps({n: _stamp(card_dir / n, media / n) for n in ENGINE_MEDIA}))
+        stamps[str(media)] = {n: _stamp(card_dir / n, media / n) for n in ENGINE_MEDIA}
+        stamp_path.write_text(json.dumps(stamps))
     except OSError:
         pass  # a read-only add-on folder: compare in full next time
     return changes
@@ -193,7 +203,13 @@ def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:
     if dirty:
         mm.update_dict(nt)
         changes.append("note type updated (your card settings kept)")
-    return changes + ensure_engines(col, card_dir)
+    # The play-out's engines must not stop the rest: the outbox writes its notes after this.
+    try:
+        changes += ensure_engines(col, card_dir)
+    except Exception as e:
+        log.exception("could not put the play-out engines in the media")
+        changes.append(f"play-out engines not in the media ({e})")
+    return changes
 
 
 def key_from_tags(tags: list[str]) -> str | None:

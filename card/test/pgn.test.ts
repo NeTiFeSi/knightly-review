@@ -1,6 +1,9 @@
 import { describe, expect, it } from 'vitest';
+import { makeUci } from 'chessops/util';
 import {
   allPuzzleMoves,
+  childFor,
+  positionOf,
   annotationsHidden,
   evalHidden,
   shapesHidden,
@@ -11,7 +14,7 @@ import {
   visibleChildren,
   walkNodes,
 } from '../src/pgn';
-import { games, SAMPLES } from './helpers';
+import { games, mv, SAMPLES } from './helpers';
 
 function view(side: 'front' | 'back', n: number, extra: Partial<ViewOptions> = {}): ViewOptions {
   const gs = games();
@@ -149,5 +152,23 @@ describe('visibility', () => {
     const gs = parseGames(other);
     expect(findPuzzle(gs, 1)).toBeUndefined();
     expect(findPuzzle(gs, 7)!.gameMove.san).toBe('Bg4');
+  });
+});
+
+describe('the back and the play-out (#87)', () => {
+  it("shows the play-out's live moves below a mainline node, and still no other variation there", () => {
+    const o = view('back', 1);
+    // a mainline node after the puzzle position: the game's own move answered, or Maia-3 replied with it
+    let node = o.puzzle.position.children[0];
+    while (!node.mainline || node.children.length === 0) node = node.children[0];
+    const pos = positionOf(node);
+    const taken = new Set(node.children.map(c => c.uci));
+    const ucis = [...pos.allDests()]
+      .flatMap(([from, tos]) => [...tos].map(to => makeUci({ from, to })))
+      .filter(u => !taken.has(u))
+      .sort();
+    const live = childFor(node, mv(node, ucis[0]));
+    expect(live.live).toBe(true);
+    expect(visibleChildren(node, o)).toEqual([node.children[0], live]);
   });
 });

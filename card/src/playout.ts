@@ -27,7 +27,8 @@ export interface Engines {
   maia(fen: string, prior: string[], selfElo: number, oppoElo: number): Promise<{ uci: string; win: number }>;
 }
 
-export type EndReason = 'length' | 'decided' | 'mate' | 'draw' | 'lost' | 'mated' | 'gaveup';
+/** `error`: the engines stopped mid-play. Not the user's doing, so it ends solved: the first move was accepted. */
+export type EndReason = 'length' | 'decided' | 'mate' | 'draw' | 'lost' | 'mated' | 'gaveup' | 'error';
 
 export interface End {
   status: 'solved' | 'failed';
@@ -126,6 +127,12 @@ export class PlayOut {
   /** The user gives up: the play-out fails where it stands. */
   giveUp(): End {
     this.finish({ status: 'failed', why: 'gaveup', best: this.best, now: this.best });
+    return this.end!;
+  }
+
+  /** The engines stopped: the play-out ends where it stands, without counting against the user. */
+  stop(): End {
+    this.finish({ status: 'solved', why: 'error', best: this.best, now: this.best });
     return this.end!;
   }
 

@@ -14,10 +14,14 @@ const FILES = {
 /** Nodes per lite search (spike of #87: the agreement with full Stockfish stops growing about here). */
 const NODES = 30000;
 
-async function bytes(name: string): Promise<ArrayBuffer> {
+async function get(name: string): Promise<Response> {
   const r = await fetch(name);
   if (!r.ok) throw new Error(name + ': HTTP ' + r.status);
-  return r.arrayBuffer();
+  return r;
+}
+
+async function bytes(name: string): Promise<ArrayBuffer> {
+  return (await get(name)).arrayBuffer();
 }
 
 class Lite {
@@ -31,7 +35,7 @@ class Lite {
   }
 
   static async start(): Promise<Lite> {
-    const [js, wasm] = await Promise.all([fetch(FILES.sf).then(r => r.text()), bytes(FILES.sfWasm)]);
+    const [js, wasm] = await Promise.all([get(FILES.sf).then(r => r.text()), bytes(FILES.sfWasm)]);
     const src =
       "let __b;self.fetch=()=>Promise.resolve(new Response(__b,{headers:{'content-type':'application/wasm'}}));" +
       'self.__sf=' + JSON.stringify(js) + ';' +
