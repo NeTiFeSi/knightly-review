@@ -184,6 +184,16 @@ class AnalyseTest(unittest.TestCase):
         limit, _ = proc.searches[0]
         self.assertEqual((limit.depth, limit.nodes), (None, 30000))
 
+    def test_the_memory_gives_the_callers_fen_and_is_bounded(self):
+        ch = checker(self, proc=Proc())
+        ch.analyse(chess.STARTING_FEN, depth=12)
+        other_counters = chess.STARTING_FEN.replace(" 0 1", " 4 9")
+        self.assertEqual(ch.analyse(other_counters, depth=12)["fen"], other_counters)
+        with mock.patch.object(checks, "MEMO_SIZE", 2):
+            for d in (10, 11, 13):
+                ch.analyse(chess.STARTING_FEN, depth=d)
+        self.assertEqual(len(ch._memo), 2)
+
     def test_one_engine_and_no_second_search_for_the_same_question(self):
         proc = Proc()
         ch = checker(self, proc=proc)
@@ -349,6 +359,34 @@ class CloseTest(unittest.TestCase):
         with self.assertRaises(checks.Cancelled):
             fut.result()
 
+    def test_interrupt_stops_the_running_call_only(self):
+        started = threading.Event()
+
+        class Slow(Proc):
+            def analysis(self, board, limit, multipv, root_moves=None):
+                started.set()
+                infos = [Proc.analysis(self, board, limit, multipv).infos[0]] * 2000
+                return FakeAnalysis(infos, on_info=lambda *_: time.sleep(0.005))
+
+        class SlowOnce(Slow):
+            def analysis(self, board, limit, multipv, root_moves=None):
+                if started.is_set():
+                    return Proc.analysis(self, board, limit, multipv)
+                return super().analysis(board, limit, multipv)
+
+        ch = checker(self, proc=SlowOnce())
+        self.addCleanup(ch.close)
+        slow = ch.submit(ch.analyse, chess.STARTING_FEN, 12)
+        queued = ch.submit(ch.analyse, chess.STARTING_FEN, 12, None, 2)
+        self.assertTrue(started.wait(5))
+        ch.interrupt(queued)  # not running yet: dropped, the running one goes on
+        self.assertTrue(queued.cancelled())
+        self.assertFalse(slow.done())
+        ch.interrupt(slow)
+        with self.assertRaises(checks.Cancelled):
+            slow.result(5)
+        self.assertEqual(ch.submit(ch.analyse, chess.STARTING_FEN, None, 5000).result(10)["from"], "stockfish")
+
 
 class BusyTest(unittest.TestCase):
     """Another process searching: the call says so after `wait` seconds instead of hanging."""
@@ -372,6 +410,26 @@ class BusyTest(unittest.TestCase):
             ch.analyse(chess.STARTING_FEN, depth=12)
         self.assertLess(time.monotonic() - t0, 5)
         self.assertEqual(proc.searches, [])
+
+    def test_a_cached_full_search_grades_without_waiting(self):
+        c = cache_at(self, tmpdir(self) / "c.sqlite")
+        c.put_eval(fen_key(PUZZLE.fen()), PUZZLE_EVAL)
+        ch = checks.Checker(Config(), c, wait=30, analyser_factory=lambda cfg: FakeAnalyser(table={}))
+        t0 = time.monotonic()
+        out = ch.grade(PUZZLE.fen(), depth=20)
+        self.assertLess(time.monotonic() - t0, 5)
+        self.assertEqual(out["depth"], 20)
+        self.assertIn("Qe7", [m["move"] for m in out["moves"] if m["accepted"]])
+
+    def test_close_stops_a_wait_for_the_lock(self):
+        ch = checker(self, proc=Proc(), wait=30)
+        fut = ch.submit(ch.analyse, chess.STARTING_FEN, 12)
+        time.sleep(0.5)  # waiting for the other process
+        t0 = time.monotonic()
+        ch.close()
+        self.assertLess(time.monotonic() - t0, 5)
+        with self.assertRaises(checks.Cancelled):
+            fut.result()
 
     def test_cached_answers_still_work(self):
         c = cache_at(self, tmpdir(self) / "c.sqlite")
@@ -416,6 +474,35 @@ class ServerTest(unittest.TestCase):
         res = self.call(server, "grade", {"fen": "nonsense"})
         self.assertTrue(res.is_error)
         self.assertIn("not a FEN", res.content[0].text)
+
+
+@unittest.skipUnless(importlib.util.find_spec("mcp"), "the mcp package (knightly[mcp]) is not installed")
+class CliTest(unittest.TestCase):
+    def addon(self, schema: int | None) -> Path:
+        d = tmpdir(self)
+        (d / "config.json").write_text("{}")
+        (d / "user_files").mkdir()
+        if schema is not None:
+            db = sqlite3.connect(d / "user_files" / "cache.sqlite")
+            db.executescript("CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);")
+            db.execute("INSERT INTO kv VALUES ('schema', ?)", (str(schema),))
+            db.commit()
+            db.close()
+        return d
+
+    def test_write_cache_refuses_another_schema(self):
+        from knightly import cli
+        from knightly.cache import SCHEMA_VERSION
+
+        for schema in (SCHEMA_VERSION - 1, None):
+            d = self.addon(schema)
+            path = d / "user_files" / "cache.sqlite"
+            before = digest(path) if path.exists() else None
+            own = str(tmpdir(self) / "own.sqlite")
+            with mock.patch("sys.stderr"):
+                code = cli.main(["mcp", "--addon", str(d), "--cache", own, "--write-cache", "--stockfish", "x"])
+            self.assertEqual(code, 2)
+            self.assertEqual(digest(path) if path.exists() else None, before)
 
 
 def stockfish() -> str:

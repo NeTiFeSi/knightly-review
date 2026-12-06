@@ -37,10 +37,14 @@ def build(checker: Checker):
     reads = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
 
     async def run(fn, *args) -> Any:
+        fut = checker.submit(fn, *args)
         try:
-            return await asyncio.wrap_future(checker.submit(fn, *args))
+            return await asyncio.wrap_future(fut)
+        except asyncio.CancelledError:
+            checker.interrupt(fut)  # the client gave up: stop its search, so the next call (and the add-on) go on
+            raise
         except Cancelled as e:
-            raise ToolError("cancelled: the server is shutting down") from e
+            raise ToolError("cancelled: the call was interrupted or the server is shutting down") from e
         except EXPECTED as e:
             raise ToolError(f"{type(e).__name__}: {e}" if isinstance(e, sqlite3.Error) else str(e)) from e
 
@@ -73,6 +77,7 @@ def serve(checker: Checker) -> None:
     try:
         server = build(checker)
     except ImportError as e:
+        checker.close()
         raise SystemExit(f"the MCP server needs the mcp package: pip install 'knightly[mcp]' ({e})") from None
     try:
         server.run("stdio")

@@ -17,6 +17,7 @@ from __future__ import annotations
 import io
 import sqlite3
 import threading
+from collections import OrderedDict
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
@@ -41,6 +42,21 @@ DEFAULT_THREADS = 2  # Stockfish threads of the checks: few, so the add-on keeps
 DEFAULT_WAIT = 60.0  # seconds a call waits for another process's search before saying the engine is busy
 NOTE_KIND = "note"  # outbox items that are notes (supervisor.NOTE)
 NOTES_WHERE = "published by the add-on or waiting in its outbox"
+MEMO_SIZE = 512  # answers of `analyse` kept in memory
+
+
+def schema_of(path: str | Path) -> int | None:
+    """The schema version of a cache file, read without opening it for writing (None: no file, or no version)."""
+    if not Path(path).is_file():
+        return None
+    db = sqlite3.connect(f"{Path(path).resolve().as_uri()}?mode=ro", uri=True, timeout=30)
+    try:
+        row = db.execute("SELECT value FROM kv WHERE key='schema'").fetchone()
+    except sqlite3.OperationalError:
+        return None
+    finally:
+        db.close()
+    return int(row[0]) if row else None
 
 
 class Busy(RuntimeError):
@@ -254,17 +270,51 @@ class Checker:
                 c, self.cache, self.cancel, pool=self.pool, priority=INTERACTIVE, scan_priority=INTERACTIVE
             )
         )
-        self._memo: dict[tuple, dict[str, Any]] = {}
+        self._memo: OrderedDict[tuple, dict[str, Any]] = OrderedDict()
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="knightly-checks")
+        self._closed = False
+        self._running: object | None = None  # the token of the call running now
+        self._waits: set[threading.Event] = set()  # lock waits in progress (`_engine`), stopped by `interrupt`
+        self._guard = threading.Lock()
 
     def submit(self, fn: Callable[..., Any], *args: Any) -> Future:
         """Run `fn(*args)` on the checks' one worker thread (one engine, one search at a time)."""
-        return self._worker.submit(fn, *args)
+        token = object()  # this call, as `interrupt` tells it apart
+
+        def call() -> Any:
+            with self._guard:
+                if self._closed:
+                    raise Cancelled()
+                self.cancel.clear()
+                self._running = token
+            try:
+                return fn(*args)
+            finally:
+                with self._guard:
+                    self._running = None
+
+        fut = self._worker.submit(call)
+        fut.knightly_call = token  # type: ignore[attr-defined]
+        return fut
+
+    def interrupt(self, fut: Future | None = None) -> None:
+        """Stop the call running now (only if it is `fut`, when given): its search, or its wait for the lock."""
+        with self._guard:
+            if fut is not None and self._running is not getattr(fut, "knightly_call", None):
+                fut.cancel()  # not started yet: it never runs
+                return
+            self.cancel.set()
+            for ev in self._waits:
+                ev.set()
 
     def close(self) -> None:
-        """Stop a search in progress, wait for the worker, then close the engine and the cache."""
-        self.cancel.set()
-        self._worker.shutdown(wait=True, cancel_futures=True)
+        """Stop a search in progress, wait for the worker, then close the engine and the cache (on the worker's
+        thread too: each thread has its own SQLite connection)."""
+        with self._guard:
+            self._closed = True
+        self.interrupt()
+        self._worker.submit(self.cache.close)
+        self._worker.shutdown(wait=True)
         self.pool.close()
         self.cache.close()
 
@@ -282,18 +332,29 @@ class Checker:
         cancel = threading.Event()
         holder: dict = {}
         timer: threading.Timer | None = None
+        timed_out = threading.Event()
+
+        def expire() -> None:
+            timed_out.set()
+            cancel.set()
 
         def waiting(h: dict) -> None:
             nonlocal timer
             holder.update(h)
-            timer = threading.Timer(self.wait, cancel.set)
+            timer = threading.Timer(self.wait, expire)
             timer.daemon = True
             timer.start()
 
         stack = ExitStack()
+        with self._guard:
+            if self.cancel.is_set():
+                raise Cancelled()
+            self._waits.add(cancel)
         try:
             stack.enter_context(locks.hold(locks.STOCKFISH, cancel, poll=0.2, on_wait=waiting))
         except Cancelled:
+            if not timed_out.is_set():
+                raise  # interrupted, or the server is closing
             who = f"process {holder.get('pid', '?')} ({holder.get('command') or holder.get('cwd') or '?'})"
             raise Busy(
                 f"Stockfish is busy: {who} has been searching for more than {self.wait:.0f} s. Cached answers still "
@@ -302,6 +363,8 @@ class Checker:
         finally:
             if timer is not None:
                 timer.cancel()
+            with self._guard:
+                self._waits.discard(cancel)
         with stack:
             yield
 
@@ -323,7 +386,8 @@ class Checker:
         n = max(1, min(multipv, legal))
         memo_key = ("analyse", fen_key(board.fen()), depth, nodes, n)
         if memo_key in self._memo:
-            return {**self._memo[memo_key], "from": "memory"}
+            self._memo.move_to_end(memo_key)
+            return {**self._memo[memo_key], "fen": board.fen(), "from": "memory"}
         source = "cache"
         ev = self.cache.get_eval(fen_key(board.fen()), min_effort=depth) if nodes is None and depth else None
         if not (ev and len(ev.lines) >= n):
@@ -340,6 +404,8 @@ class Checker:
             "from": source,
         }
         self._memo[memo_key] = out
+        while len(self._memo) > MEMO_SIZE:
+            self._memo.popitem(last=False)
         return out
 
     def grade(self, fen: str, depth: int | None = None) -> dict[str, Any]:
@@ -350,8 +416,11 @@ class Checker:
         if board.is_game_over():
             return _over(board)
         cfg = self._cfg(depth)
-        with self._engine(), self._factory(cfg) as an:
-            ev = an.evaluate(board)  # the depth it REACHED (a search cut by the time cap is shallower)
+        # A full search in the cache answers without the engine (so while the add-on searches too); else the depth
+        # reported is the one the search REACHED (a search cut by the time cap is shallower than asked).
+        cached = self.cache.get_eval(fen_key(board.fen()), min_effort=cfg.annotate.sf_depth)
+        with ExitStack() if cached else self._engine(), self._factory(cfg) as an:
+            ev = cached if cached and cached.lines else an.evaluate(board)
             graded, by_move = grade_eval(board, ev, an, cfg)
         white = board.turn == chess.WHITE
         moves = []
