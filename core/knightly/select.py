@@ -44,7 +44,7 @@ from . import motifs as motifs_mod
 from .cache import fen_key
 from .config import Config
 from .material import material
-from .model import CardSpec, Choice, Game, Line, NoWdl
+from .model import CardSpec, Choice, Eval, Game, Line, NoWdl
 
 NEUTRAL = 0  # no NAG
 GOOD, MISTAKE, BRILLIANT, BLUNDER, INTERESTING, DUBIOUS, SINGULAR = 1, 2, 3, 4, 5, 6, 8
@@ -162,7 +162,12 @@ def _graded(board: chess.Board, by_move: dict[str, Line], cfg: Config, analyser)
 
 def grade_position(board: chess.Board, analyser, cfg: Config) -> tuple[list[Graded], dict[str, Line]]:
     """Every legal move of `board` graded, from the analyser's one full search of it (`analyser.evaluate`)."""
-    ev = analyser.evaluate(board)
+    return grade_eval(board, analyser.evaluate(board), analyser, cfg)
+
+
+def grade_eval(board: chess.Board, ev: Eval, analyser, cfg: Config) -> tuple[list[Graded], dict[str, Line]]:
+    """Every move of a full search `ev` of `board` graded (`grade_position` once the search is done; the analyser
+    gives the material each move keeps)."""
     by_move = {l.moves[0]: l for l in ev.lines if l.moves}
     if not by_move:
         return [], {}

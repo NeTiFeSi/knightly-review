@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import sqlite3
 import sys
 import threading
 from pathlib import Path
@@ -104,6 +105,16 @@ def main(argv: list[str] | None = None) -> int:
     bn.add_argument("--out", default="", help="report folder (default: docs/bench in the repository)")
     bn.add_argument("--busy-ok", action="store_true", help="run even if another Stockfish is running (timings off)")
 
+    mc = sub.add_parser("mcp", help="engine checks with the project's definitions, as an MCP server over stdio")
+    mc.add_argument("--addon", help="the add-on's folder: its settings, and its cache read (not written)")
+    mc.add_argument("--cache", default=os.path.join(os.path.dirname(default_cache()), "checks.sqlite"))
+    mc.add_argument("--write-cache", action="store_true", help="write searches into the add-on's cache too")
+    mc.add_argument("--stockfish", default="", help="Stockfish path (default: the settings', else the first found)")
+    mc.add_argument(
+        "--threads", type=int, help="Stockfish threads (default 2: the add-on keeps the CPU; 0 = half the cores)"
+    )
+    mc.add_argument("--wait", type=float, help="seconds to wait for another process's search (default 60)")
+
     eng = sub.add_parser("engines", help="list the Stockfish builds found on this computer")
     eng.add_argument("--dir", help="extra folder with downloaded engines")
 
@@ -145,6 +156,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "bench":
         return _bench(args)
+    if args.cmd == "mcp":
+        return _mcp(args)
     if args.cmd == "engines":
         from .engine.discover import discover
 
@@ -284,6 +297,72 @@ def _bench(args: argparse.Namespace) -> int:
     print(md_path.read_text())
     print(json_path, file=sys.stderr)
     return 0
+
+
+def _mcp(args: argparse.Namespace) -> int:
+    import importlib.util
+
+    from . import checks, mcp_server
+    from .cache import SCHEMA_VERSION
+    from .engine.discover import discover
+
+    if importlib.util.find_spec("mcp") is None:
+        print("the MCP server needs the mcp package: pip install 'knightly[mcp]'", file=sys.stderr)
+        return 2
+
+    if args.write_cache and not args.addon:
+        print("--write-cache writes into the add-on's cache: give --addon", file=sys.stderr)
+        return 2
+    threads = checks.DEFAULT_THREADS if args.threads is None else args.threads
+    if threads < 0:
+        print("--threads: 0 (half the cores) or more", file=sys.stderr)
+        return 2
+    if args.wait is not None and args.wait < 0:
+        print("--wait: seconds, 0 or more", file=sys.stderr)
+        return 2
+    try:
+        cache, cfg = _mcp_cache(args, checks, SCHEMA_VERSION)
+    except (ValueError, sqlite3.Error, OSError) as e:
+        print(e, file=sys.stderr)
+        return 2
+    if cache is None:
+        return 2
+    saved = cfg.engine.stockfish_path if os.path.isfile(cfg.engine.stockfish_path or "") else ""
+    cfg.engine.stockfish_path = args.stockfish or saved or next((e.path for e in discover()), "")
+    if not cfg.engine.stockfish_path:
+        cache.close()
+        print("Stockfish not found; pass --stockfish", file=sys.stderr)
+        return 2
+    cfg.engine.threads = threads
+    wait = checks.DEFAULT_WAIT if args.wait is None else args.wait
+    mcp_server.serve(checks.Checker(cfg, cache, wait=wait))
+    return 0
+
+
+def _mcp_cache(args: argparse.Namespace, checks, schema: int):
+    """(cache, settings) of the MCP server; (None, settings) after saying why there is none."""
+    if not args.addon:
+        return SqliteCache(args.cache), Config()
+    from . import daemon as daemon_mod
+
+    addon = daemon_mod.AddonFolder(args.addon)
+    cfg = addon.config()
+    found = checks.schema_of(addon.cache_path)
+    if args.write_cache:
+        # SqliteCache migrates (and drops searches) when its schema differs: never do that to the add-on's.
+        if found != schema:
+            print(
+                f"--write-cache needs the add-on's cache at schema {schema}; {addon.cache_path} has "
+                f"{found if found is not None else 'none (missing)'}. Update the add-on, or run without "
+                "--write-cache (read-only).",
+                file=sys.stderr,
+            )
+            return None, cfg
+        return checks.SchemaGuard(addon.cache_path), cfg
+    if found != schema:
+        what = "no add-on cache yet" if found is None else f"the add-on's cache is at schema {found}"
+        print(f"note: {what} ({addon.cache_path}); it is read once it is at schema {schema}", file=sys.stderr)
+    return checks.Overlay(SqliteCache(args.cache), checks.ReadOnlyCache(addon.cache_path)), cfg
 
 
 if __name__ == "__main__":

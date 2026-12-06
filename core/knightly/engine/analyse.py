@@ -162,15 +162,16 @@ class Engine:
     def _search(
         self,
         board: chess.Board,
-        depth: int,
+        depth: int | None,
         lines: int,
         t0: float,
         root: list[chess.Move] | None = None,
         priority: int = CONFIRM,
+        nodes: int | None = None,
     ) -> list:
-        """`lines` lines (of the `root` moves only, when given), streaming progress to the tracker; stops at once
-        on cancel. Holds the machine-wide Stockfish lock (locks.py) while it runs, waiting for another process of
-        the user that is searching."""
+        """`lines` lines (of the `root` moves only, when given), to `depth` (None: no depth limit) or `nodes`,
+        streaming progress to the tracker; stops at once on cancel. Holds the machine-wide Stockfish lock
+        (locks.py) while it runs, waiting for another process of the user that is searching."""
 
         def waiting(holder: dict) -> None:
             who = f"process {holder.get('pid', '?')} ({holder.get('cwd', '?')})"
@@ -185,7 +186,7 @@ class Engine:
             if self.tracker and not self._announced:
                 self._announced = True
                 self.tracker.engine(P_SF, name=self.pool.name, enabled=True)
-            limit = chess.engine.Limit(depth=depth, time=FULL_SEARCH_SECONDS)
+            limit = chess.engine.Limit(depth=depth, nodes=nodes, time=FULL_SEARCH_SECONDS)
             _clear_hash(proc)
             with proc.analysis(board, limit, multipv=lines, root_moves=root) as a, Watchdog(a) as dog:
                 for info in a:
@@ -232,6 +233,18 @@ class Engine:
         self.calls += 1
         self.cache.put_eval(key, ev)
         return ev
+
+    def lines(self, board: chess.Board, lines: int, depth: int | None = None, nodes: int | None = None) -> Eval:
+        """The `lines` best lines of `board`, best first, searched to `depth` and/or `nodes` as asked (a hash
+        cleared first, as for a full search), never from the cache and not saved by it (the caller may save a whole
+        full search): a search of the caller's choosing, for tools that inspect positions (checks.py)."""
+        t0 = time.monotonic()
+        infos = self._search(board, depth, lines, t0, priority=self.priority, nodes=nodes)
+        self.calls += 1
+        result = [
+            Line(_score(i), [m.uci() for m in i.get("pv", [])], int(i.get("depth", 0))) for i in infos if "score" in i
+        ]
+        return Eval(depth=int(min((i.get("depth", 0) for i in infos), default=0)), lines=result, source="stockfish")
 
     # --- the annotation's search: MultiPV=2, streamed until the stopping rule says enough (stopping.py)
     def _stream(

@@ -7,6 +7,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Engine checks over MCP (#115), for developers.** `python -m knightly mcp` (with `pip install knightly[mcp]`) answers
+  `analyse`, `grade` and `card` from an MCP client with the project's own definitions: win rate from WDL, the NAGs of
+  the cards, a card's position graded again at another depth with the differences. It reads the add-on's cache
+  without writing to it, runs Stockfish on 2 threads, and says so when the add-on's engine is busy. The add-on
+  doesn't need it.
 - **Play-out cards (#87), off by default.** With "Play it out" on (⚙), a correct first move doesn't end the
   puzzle. You play the position out against Maia-3, a human-like opponent at the game's rating. Stockfish lite judges
   each of your moves against the best winning chance you have had so far: one slip is forgiven, and two in a row fail
