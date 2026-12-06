@@ -1206,6 +1206,16 @@ class SubNoteTest(unittest.TestCase):
             analyser_factory=lambda *a: FakeAnalyser(table=table),
         )
 
+    def test_a_sub_note_explains_its_moves(self):
+        # The decision position's card (g6 and h6 good, b6 the mistake) gets a [%why] on each of its moves.
+        _, res = self.go()
+        game = chess.pgn.read_game(io.StringIO(res.notes[0].pgn))
+        tagged = next(n for n in game.mainline() if "[%kr 1]" in n.comment)
+        moves = {n.san(): n.comment for n in tagged.parent.variations}
+        self.assertEqual(set(moves), {"b6", "g6", "h6"})
+        for san, comment in moves.items():
+            self.assertIn("[%why ", comment, san)
+
     def test_the_deepest_position_is_made_first_and_the_mistake_last(self):
         _, res = self.go()
         keys = [n.key for n in res.notes]

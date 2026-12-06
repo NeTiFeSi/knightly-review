@@ -105,6 +105,29 @@ const GROUPS: Group[] = [
     ],
   },
   {
+    title: 'Play it out',
+    fields: [
+      {
+        key: 'playOut',
+        label: 'Play the position out after the first move',
+        kind: 'toggle',
+        help: 'After a correct first move, keep playing against a human-like opponent of the game’s rating (Maia-3), judged by Stockfish. Needs the engine files in the collection; without them the card plays as before, with its own replies.',
+      },
+      { key: 'playOutMoves', label: 'Your moves', kind: 'range', min: 2, max: 30, step: 1, when: c => c.playOut },
+      {
+        key: 'playOutRange',
+        label: 'Advantage you may give away',
+        kind: 'range',
+        min: 2,
+        max: 50,
+        step: 1,
+        format: v => v + ' points of win%',
+        when: c => c.playOut,
+        help: 'A move that leaves you further than this below your best so far is a slip. Two slips in a row end the card as failed.',
+      },
+    ],
+  },
+  {
     title: 'Evaluation',
     fields: [
       { key: 'showEval', label: 'Show the engine evaluation', kind: 'toggle' },
@@ -240,7 +263,9 @@ export class SettingsPanel {
         this.overrides = {};
         clearOverrides();
         this.changed = true;
-        this.message = { text: 'Saved to the card template. It syncs to your other devices.' };
+        this.message = r.warning
+          ? { text: 'Saved to the card template, but ' + r.warning + '.', bad: true }
+          : { text: 'Saved to the card template. It syncs to your other devices.' };
       } else this.message = { text: 'Could not save: ' + r.error, bad: true };
       this.render();
     });

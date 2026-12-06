@@ -68,7 +68,7 @@ describe('checkConfig', () => {
     const text = formatConfig({ ...DEFAULT_CONFIG, intro: 'fullGame' });
     expect(text).toMatch(/^window\.KR_CONFIG = \{\n  acceptNags: \[1, 3, 5, 8\],/);
     expect(text).toContain("  intro: 'fullGame',");
-    expect(text).toMatch(/showClock: true\n\};$/);
+    expect(text).toMatch(/playOutRange: 10\n\};$/);
     const loader = readFileSync(new URL('../templates/loader.html', import.meta.url), 'utf8');
     expect(loader).toContain(formatConfig(DEFAULT_CONFIG));
   });

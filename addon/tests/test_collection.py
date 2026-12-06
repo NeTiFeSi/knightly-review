@@ -2,11 +2,13 @@
 
 from __future__ import annotations
 
+import json
 import pathlib
 import shutil
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from types import SimpleNamespace
 
 ADDON = pathlib.Path(__file__).resolve().parents[1]
@@ -68,6 +70,91 @@ class CollectionTest(unittest.TestCase):
         self.assertIn("<!-- v2 -->", qfmt)
         media = pathlib.Path(self.col.media.dir()) / "_knightly.js"
         self.assertEqual(media.read_bytes(), b"// v2")
+
+    def test_the_play_out_engines_go_in_only_when_the_settings_turn_it_on(self):
+        for n in self.kc.ENGINE_MEDIA:
+            (self.card_dir / n).write_bytes(b"engine " + n.encode())
+        self.kc.ensure_installed(self.col, self.card_dir)
+        media = pathlib.Path(self.col.media.dir())
+        self.assertFalse(any((media / n).exists() for n in self.kc.ENGINE_MEDIA))
+        nt = self.col.models.by_name(self.kc.MODEL)
+        for t in nt["tmpls"]:
+            for side in ("qfmt", "afmt"):
+                t[side] = t[side].replace("playOut: false", "playOut: true")
+        self.col.models.update_dict(nt)
+        self.assertTrue(self.kc.play_out_on(self.col))
+        self.assertEqual(
+            self.kc.ensure_engines(self.col, self.card_dir), [n + " updated" for n in self.kc.ENGINE_MEDIA]
+        )
+        self.assertEqual(self.kc.ensure_installed(self.col, self.card_dir), [])
+        self.assertEqual((media / "_kr_ort.wasm").read_bytes(), b"engine _kr_ort.wasm")
+
+    def test_the_engines_are_not_read_again_while_nothing_changed(self):
+        for n in self.kc.ENGINE_MEDIA:
+            (self.card_dir / n).write_bytes(b"engine " + n.encode())
+        self.kc.ensure_installed(self.col, self.card_dir)
+        nt = self.col.models.by_name(self.kc.MODEL)
+        for t in nt["tmpls"]:
+            for side in ("qfmt", "afmt"):
+                t[side] = t[side].replace("playOut: false", "playOut: true")
+        self.col.models.update_dict(nt)
+        self.assertEqual(len(self.kc.ensure_engines(self.col, self.card_dir)), len(self.kc.ENGINE_MEDIA))
+        read = []
+        orig = pathlib.Path.read_bytes
+        with unittest.mock.patch.object(pathlib.Path, "read_bytes", lambda p: read.append(p.name) or orig(p)):
+            self.assertEqual(self.kc.ensure_engines(self.col, self.card_dir), [])
+        self.assertEqual(read, [])
+        # a new add-on build: that file is compared and written again
+        (self.card_dir / "_kr_ort.wasm").write_bytes(b"engine v2")
+        self.assertEqual(self.kc.ensure_engines(self.col, self.card_dir), ["_kr_ort.wasm updated"])
+        media = pathlib.Path(self.col.media.dir())
+        self.assertEqual((media / "_kr_ort.wasm").read_bytes(), b"engine v2")
+
+    def turn_play_out_on(self):
+        nt = self.col.models.by_name(self.kc.MODEL)
+        for t in nt["tmpls"]:
+            for side in ("qfmt", "afmt"):
+                t[side] = t[side].replace("playOut: false", "playOut: true")
+        self.col.models.update_dict(nt)
+
+    def test_a_renamed_copy_of_the_note_type_turns_the_play_out_on(self):
+        # a card saves into its own note type, which may be a copy under another name
+        for n in self.kc.ENGINE_MEDIA:
+            (self.card_dir / n).write_bytes(b"engine " + n.encode())
+        self.kc.ensure_installed(self.col, self.card_dir)
+        mm = self.col.models
+        copy = mm.copy(mm.by_name(self.kc.MODEL), add=False)
+        copy["name"] = self.kc.MODEL + "-1a2b3"
+        for t in copy["tmpls"]:
+            for side in ("qfmt", "afmt"):
+                t[side] = t[side].replace("playOut: false", "playOut: true")
+        mm.add_dict(copy)
+        self.assertTrue(self.kc.play_out_on(self.col))
+        self.assertEqual(len(self.kc.ensure_engines(self.col, self.card_dir)), len(self.kc.ENGINE_MEDIA))
+
+    def test_missing_engines_do_not_stop_the_install(self):
+        # the outbox installs before it writes its notes: a missing engine file must not stop them
+        self.kc.ensure_installed(self.col, self.card_dir)
+        self.turn_play_out_on()
+        for n in self.kc.ENGINE_MEDIA:
+            (self.card_dir / n).unlink(missing_ok=True)
+        with self.assertLogs(self.kc.log, "ERROR"):
+            changes = self.kc.ensure_installed(self.col, self.card_dir)
+        self.assertEqual(len(changes), 1)
+        self.assertIn("play-out engines not in the media", changes[0])
+
+    def test_the_engine_stamps_of_other_profiles_are_kept(self):
+        for n in self.kc.ENGINE_MEDIA:
+            (self.card_dir / n).write_bytes(b"engine " + n.encode())
+        self.kc.ensure_installed(self.col, self.card_dir)
+        self.turn_play_out_on()
+        other = {"/elsewhere/collection.media": {"_kr_ort.wasm": [1, 2, 3, 4]}}
+        (self.card_dir / self.kc.ENGINE_STAMP).write_text(json.dumps(other))
+        self.kc.ensure_engines(self.col, self.card_dir)
+        stamps = json.loads((self.card_dir / self.kc.ENGINE_STAMP).read_text())
+        self.assertEqual(stamps["/elsewhere/collection.media"], other["/elsewhere/collection.media"])
+        self.assertEqual(set(stamps[self.col.media.dir()]), set(self.kc.ENGINE_MEDIA))
+        self.assertEqual(self.kc.ensure_engines(self.col, self.card_dir), [])
 
     def test_answer_settings_are_read_and_written_in_every_block(self):
         self.assertIsNone(self.kc.answer_settings(self.col))  # no note type yet

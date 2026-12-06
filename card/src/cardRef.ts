@@ -45,6 +45,15 @@ export interface Config {
   gradeSlow: number;
   /** Show the clock on the front (off: the time shows only on the back). */
   showClock: boolean;
+  /**
+   * Play-out (#87): after a correct first move, play the position out against Maia-3 (a human-like opponent of
+   * the game's rating), judged by Stockfish lite. Needs the engine files in the collection media.
+   */
+  playOut: boolean;
+  /** Your moves in a play-out, the first included, before it counts as solved. */
+  playOutMoves: number;
+  /** How many points of win% below your best so far a move may leave you (twice in a row fails). */
+  playOutRange: number;
 }
 
 export const DEFAULT_CONFIG: Config = {
@@ -69,6 +78,9 @@ export const DEFAULT_CONFIG: Config = {
   timeAffects: 'nothing',
   gradeSlow: 2,
   showClock: true,
+  playOut: false,
+  playOutMoves: 6,
+  playOutRange: 10,
 };
 
 declare global {
@@ -95,6 +107,8 @@ const RANGES: Partial<Record<keyof Config, [number, number, boolean]>> = {
   gradeFailed: [1, 4, true],
   timeLimit: [5, 600, true],
   gradeSlow: [1, 4, true],
+  playOutMoves: [2, 30, true],
+  playOutRange: [2, 50, false],
 };
 
 export const CONFIG_KEYS = Object.keys(DEFAULT_CONFIG) as (keyof Config)[];

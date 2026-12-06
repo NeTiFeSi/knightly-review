@@ -51,6 +51,20 @@ Maia-3 is described in: Daniel Monroe, George Eilender, Philip Chalmers, Zhenwei
 - **Piece set**: "cburnett" by Colin M. L. Burnett, as shipped in chessground
   (`chessground.cburnett.css`), GPL-2.0-or-later. It is embedded in `_knightly.js`.
 
+## Play-out engines, shipped with the add-on and put in the collection media when the play-out is on
+
+| Component | Licence | Media file |
+| --- | --- | --- |
+| [Stockfish](https://github.com/official-stockfish/Stockfish) 19 lite, single-threaded WebAssembly build of [stockfish.js](https://github.com/nmrugg/stockfish.js) 19.0.1 | GPL-3.0 | `_kr_sf_lite.js`, `_kr_sf_lite.wasm` |
+| [maia3-js](https://www.npmjs.com/package/maia3-js) 0.2.0 (Cem Unuvar) | MIT | bundled into `_kr_playout.js` |
+| [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 1.31.1 | MIT | bundled into `_kr_playout.js`; `_kr_ort.wasm` |
+| Maia-3 5M model by CSSLab (University of Toronto), in the ONNX export bundled with maia3-js | see below | `_kr_maia3_5m.onnx` |
+
+The Maia-3 weights are published by CSSLab alongside the [maia3](https://github.com/CSSLab/maia3) code
+(AGPL-3.0) without a licence statement of their own; we ship them on the understanding that redistribution is
+allowed. As the authors ask, please cite: Daniel Monroe, George Eilender, Philip Chalmers, Zhenwei Tang and
+Ashton Anderson, "Chessformer: A Unified Architecture for Chess Modeling", ICLR 2026.
+
 ## Downloaded or installed by the user, not distributed here
 
 - [Stockfish](https://stockfishchess.org/) (GPL-3.0). The add-on can download the official build from the Stockfish

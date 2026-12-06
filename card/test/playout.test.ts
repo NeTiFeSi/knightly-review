@@ -1,0 +1,160 @@
+import { describe, expect, it } from 'vitest';
+import { parseGames, positionOf, KNode } from '../src/pgn';
+import { DECIDED, Engines, PlayOut, replayLine, lineUcis } from '../src/playout';
+import { makeUci } from 'chessops/util';
+import { mv } from './helpers';
+
+// After 1. e4 e5 2. Nf3: the user (White) played Nf3 as the puzzle's first move; Black (Maia) is to move.
+const first = (pgn = '1. e4 e5 2. Nf3 *'): KNode => {
+  let n = parseGames(pgn)[0].root;
+  while (n.children.length) n = n.children[0];
+  return n;
+};
+
+/**
+ * Engines whose answers come from scripts: lite's score for the side to move, Maia's move and value. Like
+ * Stockfish, the judge has no WDL to give where the side to move has no legal move (mate, stalemate).
+ */
+function fake(judge: (fen: string, i: number) => number, maiaWin = 0.5, pick?: (fen: string) => string): Engines & { judged: string[] } {
+  const judged: string[] = [];
+  return {
+    judged,
+    judge: async fen => {
+      if (![...positionOf({ fen } as KNode).allDests()].some(([, tos]) => tos.nonEmpty())) throw new Error('Stockfish lite gave no WDL');
+      return judge(fen, judged.push(fen) - 1);
+    },
+    maia: async fen => {
+      const pos = positionOf({ fen } as KNode);
+      const legal = [...pos.allDests()].flatMap(([from, tos]) => [...tos].map(to => makeUci({ from, to })));
+      return { uci: pick ? pick(fen) : legal.sort()[0], win: maiaWin };
+    },
+  };
+}
+
+/** The user's score at a FEN: the judge reports for the side to move. */
+const forUser = (user: number) => (fen: string) => (fen.split(' ')[1] === 'w' ? user : 1 - user);
+
+const make = (engines: Engines, moves = 4, range = 0.1) =>
+  new PlayOut(first(), { engines, range, moves, userElo: 1500, opponentElo: 1500 });
+
+/** A legal user move at `p.cur` (the first in UCI order). */
+function anyMove(p: PlayOut) {
+  const pos = positionOf(p.cur);
+  const ucis = [...pos.allDests()].flatMap(([from, tos]) => [...tos].map(to => makeUci({ from, to }))).sort();
+  return mv(p.cur, ucis[0]);
+}
+
+describe('PlayOut', () => {
+  it('ends solved after the target number of moves when the advantage holds', async () => {
+    const p = make(fake(forUser(0.6)), 3);
+    expect((await p.begin()).kind).toBe('reply');
+    expect((await p.play(anyMove(p))).kind).toBe('reply');
+    const s = await p.play(anyMove(p));
+    expect(s).toMatchObject({ kind: 'end', end: { status: 'solved', why: 'length' } });
+    expect(p.played).toBe(3);
+  });
+
+  it('forgives one judgement below the range, and fails on two in a row', async () => {
+    let user = 0.6;
+    const p = make(fake(fen => forUser(user)(fen)), 10);
+    await p.begin();
+    user = 0.4; // 20 pp below the best
+    expect((await p.play(anyMove(p))).kind).toBe('reply');
+    expect(p.strikes).toBe(1);
+    const s = await p.play(anyMove(p));
+    expect(s).toMatchObject({ kind: 'end', end: { status: 'failed', why: 'lost' } });
+  });
+
+  it('clears the miss when the next move is back within the range', async () => {
+    let user = 0.6;
+    const p = make(fake(fen => forUser(user)(fen)), 10);
+    await p.begin();
+    user = 0.4;
+    await p.play(anyMove(p));
+    user = 0.58;
+    expect((await p.play(anyMove(p))).kind).toBe('reply');
+    expect(p.strikes).toBe(0);
+  });
+
+  it('plays one more move rather than end on a miss at the target length', async () => {
+    let user = 0.6;
+    const p = make(fake(fen => forUser(user)(fen)), 2);
+    await p.begin();
+    user = 0.4;
+    expect((await p.play(anyMove(p))).kind).toBe('reply');
+    user = 0.6;
+    expect(await p.play(anyMove(p))).toMatchObject({ kind: 'end', end: { status: 'solved', why: 'length' } });
+  });
+
+  it('ends as decided when Maia-3 gives the user at least DECIDED', async () => {
+    const p = make(fake(forUser(0.7), 1 - DECIDED - 0.01));
+    const s = await p.begin();
+    expect(s).toMatchObject({ kind: 'end', end: { status: 'solved', why: 'decided' } });
+    expect(s.kind === 'end' && s.end.maia).toBeGreaterThanOrEqual(DECIDED);
+  });
+
+  it('raises the bar after a gift: the user has to keep the new advantage', async () => {
+    // lite: 0.5 after the user's moves, but 0.9 for the user right after Maia's reply (a gift)
+    const p = make(fake(fen => (fen.split(' ')[1] === 'w' ? 0.9 : 0.5)), 10);
+    await p.begin();
+    expect(p.best).toBeCloseTo(0.9);
+    await p.play(anyMove(p));
+    expect(p.strikes).toBe(1);
+  });
+
+  it('ends solved when the user mates', async () => {
+    // Scholar's mate: 1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6?? — the user plays Qxf7#.
+    const pgn = '1. e4 e5 2. Bc4 Nc6 3. Qh5 *';
+    const p = new PlayOut(first(pgn), {
+      engines: fake(forUser(0.6), 0.5, () => 'g8f6'),
+      range: 0.1,
+      moves: 10,
+      userElo: 1500,
+      opponentElo: 1500,
+    });
+    await p.begin();
+    expect(await p.play(mv(p.cur, 'h5f7'))).toMatchObject({ kind: 'end', end: { status: 'solved', why: 'mate' } });
+  });
+
+  it("ends solved when the puzzle's first move is itself mate", async () => {
+    const p = new PlayOut(first('1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# *'), {
+      engines: fake(forUser(0.6)),
+      range: 0.1,
+      moves: 10,
+      userElo: 1500,
+      opponentElo: 1500,
+    });
+    expect(await p.begin()).toMatchObject({ kind: 'end', end: { status: 'solved', why: 'mate' } });
+  });
+
+  it('ends failed when Maia-3 mates the user', async () => {
+    // Fool's mate: the user (White) played 2. g4??; Maia answers Qh4#.
+    const p = new PlayOut(first('1. f3 e5 2. g4 *'), {
+      engines: fake(forUser(0.6), 0.5, () => 'd8h4'),
+      range: 0.1,
+      moves: 10,
+      userElo: 1500,
+      opponentElo: 1500,
+    });
+    const s = await p.begin();
+    expect(s).toMatchObject({ kind: 'end', end: { status: 'failed', why: 'mated' } });
+    expect(s.kind === 'end' && s.reply && s.reply.uci).toBe('d8h4');
+  });
+
+  it('ends solved, not failed, when the engines stop mid-play', async () => {
+    const p = make(fake(forUser(0.6)), 10);
+    await p.begin();
+    p.strikes = 1; // even after a slip: the engines' failure is not the user's
+    expect(p.stop()).toMatchObject({ status: 'solved', why: 'error' });
+    expect(p.status).toBe('solved');
+  });
+
+  it('a line rebuilt from its UCI moves has the same nodes and ids', async () => {
+    const p = make(fake(forUser(0.6)), 3);
+    await p.begin();
+    await p.play(anyMove(p));
+    const back = replayLine(first(), lineUcis(p));
+    expect(back.map(n => n.id)).toEqual(p.line.map(n => n.id));
+    expect(back.every(n => n.live)).toBe(true);
+  });
+});
