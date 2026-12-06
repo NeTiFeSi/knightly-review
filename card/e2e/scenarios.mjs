@@ -2,7 +2,41 @@
 // one thing the way a person would, and checks what the card shows.
 // t: target (desktop | android), ctx: { shot(name), solution(page), errors }
 import * as card from './lib/card.mjs';
-import { expect, until, wait } from './lib/common.mjs';
+import { spawn } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { CARD_DIR, expect, until, wait } from './lib/common.mjs';
+
+/** The play-out engines (#87), put in the test collection's media by the play-out scenario. */
+const ENGINE_MEDIA = ['_kr_playout.js', '_kr_sf_lite.js', '_kr_sf_lite.wasm', '_kr_maia3_5m.onnx', '_kr_ort.wasm'];
+
+async function putEngines(t) {
+  for (const f of ENGINE_MEDIA) {
+    if (t.name === 'desktop') await t.ac('storeMediaFile', { filename: f, data: readFileSync(CARD_DIR + 'dist/' + f).toString('base64') });
+    else t.pushMedia(CARD_DIR + 'dist/' + f, f);
+  }
+}
+
+/** A good move at `fen` from this machine's Stockfish (to play the play-out the way a decent player would). */
+function goodMove(fen) {
+  // stdin stays open until the search is done: at end of input Stockfish quits with whatever it has so far
+  return new Promise((ok, bad) => {
+    const sf = spawn('stockfish');
+    let out = '';
+    const t = setTimeout(() => (sf.kill('SIGKILL'), bad(new Error('Stockfish did not answer'))), 30000);
+    // no stockfish on PATH: this scenario fails, not the whole run
+    sf.on('error', e => (clearTimeout(t), bad(e)));
+    sf.stdin.on('error', () => undefined); // EPIPE when it never started; the 'error' above says why
+    sf.stdout.on('data', d => {
+      out += d;
+      const m = /bestmove (\S+)/.exec(out);
+      if (!m) return;
+      clearTimeout(t);
+      sf.stdin.end('quit\n');
+      ok(m[1]);
+    });
+    sf.stdin.write(`position fen ${fen}\ngo depth 12\n`);
+  });
+}
 
 /** Per-device settings used unless a scenario sets its own. */
 const BASE = { intro: 'lastMove', afterAnswer: 'stay', autoReplyDelay: 300, hints: true, showEval: true };
@@ -63,6 +97,88 @@ async function multiMoveCard(page, ctx) {
 const TIMED = { ...BASE, timed: true, timeLimit: 60, timeAffects: 'nothing', showClock: true };
 
 export const scenarios = [
+  {
+    name: 'play-out',
+    about: 'After a correct first move the position is played out against Maia-3, judged by Stockfish lite (#87)',
+    async run(t, ctx) {
+      await putEngines(t);
+      // timed with a limit it never reaches: the back must still say how long the first move took
+      const settings = { ...BASE, playOut: true, playOutMoves: 4, afterAnswer: 'flip', flipDelay: 1500, timed: true, timeLimit: 300, timeAffects: 'nothing' };
+      const page = await fresh(t, ctx, settings);
+      const sol = await ctx.solution(page);
+      await card.play(page, sol.line[0].uci, t.pointer);
+      const final = /^[✓✗] (?!Good)/;
+      let moves = 1;
+      for (;;) {
+        const s = await until(async () => {
+          const r = await card.read(page);
+          if (r.side === 'back') return r;
+          return /thinking|Loading/.test(r.status) ? null : r;
+        }, 'the opponent', 60000, 300);
+        if (s.side === 'back' || final.test(s.status)) break;
+        expect(moves < 12, 'the play-out should have ended: ' + s.status);
+        const fen = await page.evaluate(() => document.getElementById('kr-root').getAttribute('data-fen'));
+        await card.play(page, await goodMove(fen), t.pointer);
+        moves++;
+        await wait(200);
+      }
+      await ctx.shot('front-end');
+      const back = await waitBack(t, 20000);
+      const r = await card.read(back);
+      expect(/played it out/.test(r.status), 'the back should tell how the play-out went: ' + r.status);
+      expect(/First move in [\d.]+ s of 300 s/.test(r.status), 'the back should give the first move\'s time: ' + r.status);
+      await ctx.shot('back');
+      return 'moves ' + moves + ': ' + r.status.split(' | ').slice(0, 2).join(' — ');
+    },
+  },
+  {
+    name: 'play-out-timed',
+    about: 'Timed with timeAffects "fail": the clock times only the first move, and stands still while the position is played out (#87)',
+    async run(t, ctx) {
+      await putEngines(t);
+      // 'stay': the switched card is only in the page, so Anki's back would be the deck's own card
+      const settings = { ...BASE, playOut: true, playOutMoves: 3, timed: true, timeLimit: 6, timeAffects: 'fail' };
+      const page = await fresh(t, ctx, settings);
+      // a multi-move answer: the tree's run is still on after the first move, as the play-out starts
+      const sol = await multiMoveCard(page, ctx);
+      if (!sol) return 'skipped: no card in the sample deck has a multi-move answer';
+      await until(async () => (await clockState(page)) && !(await clockState(page)).paused, 'the clock to run');
+      await card.play(page, sol.line[0].uci, t.pointer);
+      // the user's turn in the play-out: wait past the limit without moving
+      const s = await until(async () => {
+        const r = await card.read(page);
+        return /thinking|Loading/.test(r.status) ? null : r;
+      }, 'the opponent', 60000, 300);
+      expect(/Keep your advantage|now play it out/.test(s.status), 'the play-out should be on: ' + s.status);
+      const a = await clockState(page);
+      await wait(settings.timeLimit * 1000 + 2000);
+      const b = await clockState(page);
+      const r = await card.read(page);
+      expect(r.side === 'front' && !/Time ran out|✗/.test(r.status), 'the play-out should not time out: ' + r.status);
+      expect(a.text === b.text, 'the clock should stand still in the play-out: ' + a.text + ' → ' + b.text);
+      await ctx.shot('front-waiting');
+      let moves = 1;
+      let e;
+      for (;;) {
+        e = await until(async () => {
+          const x = await card.read(page);
+          return /thinking|Loading/.test(x.status) ? null : x;
+        }, 'the opponent', 60000, 300);
+        if (/^[✓✗] (?!Good)/.test(e.status)) break;
+        expect(moves < 12, 'the play-out should have ended: ' + e.status);
+        const fen = await page.evaluate(() => document.getElementById('kr-root').getAttribute('data-fen'));
+        await card.play(page, await goodMove(fen), t.pointer);
+        moves++;
+        await wait(200);
+      }
+      expect(!/Time ran out/.test(e.status), 'the play-out should end on its own, not by time: ' + e.status);
+      await wait(settings.timeLimit * 1000); // nothing times out after the end either
+      const after = await card.read(page);
+      expect(after.status === e.status, 'the ended play-out changed: ' + e.status + ' → ' + after.status);
+      await ctx.shot('front-end');
+      return 'clock ' + b.text + '; ' + e.status.split(' | ')[0];
+    },
+  },
   {
     name: 'loads',
     about: 'The front mounts with board, controls and ⚙, and no errors',

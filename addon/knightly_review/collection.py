@@ -5,6 +5,8 @@ Only `anki` (pylib) imports, no Qt, so it can be tested against a temporary coll
 
 from __future__ import annotations
 
+import json
+import logging
 from pathlib import Path
 from typing import Any
 
@@ -19,7 +21,12 @@ MODEL = "Knightly Review"
 FIELDS = ("PGN", "Cards", "Notes", "Visits")  # Visits: which replies each card showed (synced; see __init__.py)
 BUNDLE = "_knightly.js"
 MEDIA = (BUNDLE,)  # the card bundle
+# The play-out engines (#87): ~39 MB, put in the media only once the note type's settings turn playOut on, so a
+# collection that never uses it doesn't sync them.
+ENGINE_MEDIA = ("_kr_playout.js", "_kr_sf_lite.js", "_kr_sf_lite.wasm", "_kr_maia3_5m.onnx", "_kr_ort.wasm")
 CARD_DIR = Path(__file__).resolve().parent / "card"
+
+log = logging.getLogger(__name__)
 
 
 def _assets(card_dir: Path = CARD_DIR) -> dict[str, Any]:
@@ -82,17 +89,12 @@ def set_answer_settings(col: Collection, values: dict[str, Any]) -> int:
     return changed
 
 
-def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:
-    """Create or update the note type and the card bundle. Returns what changed, for the log."""
-    a = _assets(card_dir)
-    changes = []
-
-    media = col.media
-    if BUNDLE not in a["media"]:
-        raise RuntimeError(f"{BUNDLE} is missing from the add-on")
-    for fname, data in a["media"].items():
+def _write_media(col: Collection, files: dict[str, bytes]) -> list[str]:
+    """Write `files` into the collection media where they differ. Returns what changed."""
+    media, changes = col.media, []
+    for fname, data in files.items():
         path = Path(media.dir()) / fname
-        if path.exists() and path.read_bytes() == data:
+        if path.exists() and path.stat().st_size == len(data) and path.read_bytes() == data:
             continue
         if path.exists():
             media.trash_files([fname])  # write_data would otherwise rename instead of replacing
@@ -100,6 +102,71 @@ def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:
         if name != fname:
             raise RuntimeError(f"could not write {fname} (Anki saved it as {name})")
         changes.append(f"{fname} updated")
+    return changes
+
+
+def play_out_on(col: Collection) -> bool:
+    """Whether the settings (a template's config block) of any note type turn the play-out on: not only the one
+    named MODEL, since a card saves into its own note type, which may be a renamed or imported copy."""
+    for nt in col.models.all():
+        for tmpl in nt.get("tmpls", []):
+            for side in ("qfmt", "afmt"):
+                cfg = parse_block(tmpl.get(side, ""))
+                if cfg and cfg.get("playOut") is True:
+                    return True
+    return False
+
+
+# Which engine files were last found equal to the media copy, by size and mtime of both: a start of Anki or a
+# settings save then checks ~39 MB with a few stat() calls instead of reading it all. It lives in the add-on's card
+# folder, which an update or a build replaces, so a new add-on always compares again. The folder is shared by every
+# profile, so the stamps are kept per media folder: switching profiles doesn't make the other one compare again.
+ENGINE_STAMP = ".engines_stamp.json"
+
+
+def _stamp(src: Path, dst: Path) -> list[int]:
+    a, b = src.stat(), dst.stat()
+    return [a.st_size, a.st_mtime_ns, b.st_size, b.st_mtime_ns]
+
+
+def ensure_engines(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:
+    """Put the play-out engines in the media when the settings turn the play-out on. Returns what changed."""
+    if not play_out_on(col):
+        return []
+    missing = [n for n in ENGINE_MEDIA if not (card_dir / n).exists()]
+    if missing:
+        raise RuntimeError("the add-on lacks the play-out files: " + ", ".join(missing))
+    media = Path(col.media.dir())
+    stamp_path = card_dir / ENGINE_STAMP
+    try:
+        stamps = json.loads(stamp_path.read_text())
+        if not isinstance(stamps, dict):
+            stamps = {}
+    except (OSError, ValueError):
+        stamps = {}
+    mine = stamps.get(str(media))
+    if not isinstance(mine, dict):
+        mine = {}
+    stale = [n for n in ENGINE_MEDIA if not (media / n).exists() or mine.get(n) != _stamp(card_dir / n, media / n)]
+    if not stale:
+        return []
+    changes = _write_media(col, {n: (card_dir / n).read_bytes() for n in stale})
+    try:
+        stamps[str(media)] = {n: _stamp(card_dir / n, media / n) for n in ENGINE_MEDIA}
+        stamp_path.write_text(json.dumps(stamps))
+    except OSError:
+        pass  # a read-only add-on folder: compare in full next time
+    return changes
+
+
+def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:
+    """Create or update the note type and the card bundle. Returns what changed, for the log."""
+    a = _assets(card_dir)
+    changes = []
+
+    if BUNDLE not in a["media"]:
+        raise RuntimeError(f"{BUNDLE} is missing from the add-on")
+    changes += _write_media(col, a["media"])
 
     mm = col.models
     nt = mm.by_name(MODEL)
@@ -136,6 +203,12 @@ def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:
     if dirty:
         mm.update_dict(nt)
         changes.append("note type updated (your card settings kept)")
+    # The play-out's engines must not stop the rest: the outbox writes its notes after this.
+    try:
+        changes += ensure_engines(col, card_dir)
+    except Exception as e:
+        log.exception("could not put the play-out engines in the media")
+        changes.append(f"play-out engines not in the media ({e})")
     return changes
 
 

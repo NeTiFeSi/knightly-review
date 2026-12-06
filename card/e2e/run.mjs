@@ -101,7 +101,7 @@ async function runScenarios(t) {
       if (typeof r === 'string' && r.startsWith('skipped')) {
         status = 'SKIP';
         note = r;
-      }
+      } else if (typeof r === 'string') note = r;
       const pageErrors = ctx.logs.flat();
       if (pageErrors.length) throw new Fail('page errors: ' + pageErrors.join(' / '));
     } catch (e) {

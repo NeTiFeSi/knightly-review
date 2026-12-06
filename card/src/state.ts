@@ -22,6 +22,9 @@ export interface StoredResult {
   /** The time limit (ms) in force when the result was stored. */
   limitMs?: number;
   timedOut?: boolean;
+  /** Play-out (#87): the moves after the first (UCI), and how it ended. */
+  playout?: string[];
+  playoutEnd?: { why: string; best: number; now: number; maia?: number; draw?: string };
   /** Set once the card was graded automatically, so it is not graded twice. */
   graded?: boolean;
 }

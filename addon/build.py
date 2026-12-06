@@ -91,6 +91,11 @@ def card() -> None:
         dist / "templates" / "front.html",
         dist / "templates" / "back.html",
         dist / "templates" / "style.css",
+        # the play-out engines (#87), put in the media when the settings turn it on
+        *(
+            dist / n
+            for n in ("_kr_playout.js", "_kr_sf_lite.js", "_kr_sf_lite.wasm", "_kr_maia3_5m.onnx", "_kr_ort.wasm")
+        ),
     ]
     missing = [str(p) for p in need if not p.exists()]
     if missing:
