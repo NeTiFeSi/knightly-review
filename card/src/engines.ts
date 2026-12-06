@@ -4,8 +4,8 @@ import type { Engines } from './playout';
 
 const SCRIPT = '_kr_playout.js';
 
-/** The engines as the bundle makes them: `close` frees them. */
-type Loaded = Engines & { close?: () => void };
+/** The engines as the bundle makes them: `close` frees them; `alive` is false once they can't be used. */
+type Loaded = Engines & { close?: () => void; alive?: () => boolean };
 
 /**
  * Longest wait for the engines to load (about 39 MB to read, two WASM modules to compile): past it the card goes on
@@ -69,7 +69,8 @@ function create(): Promise<Loaded> {
 /**
  * The engines, loading them on the first call. A failed load is forgotten, so a later card tries again; so are
  * engines that failed mid-play (a search that timed out leaves lite stopped), so the next card loads fresh ones.
- * A card that has gone (`release`) no longer does that: the failure of its late answer is not the next card's.
+ * A card that has gone (`release`) does that only when the engines died (a search timed out): another failure of
+ * its late answer is not the next card's, but dead engines are no use to it either.
  */
 export function loadEngines(): Held {
   if (!window.__krEngines) {
@@ -102,7 +103,8 @@ export function loadEngines(): Held {
   let released = false;
   const ready = shared.then((e): Engines => {
     const forget = (err: unknown): never => {
-      if (!released && window.__krEngines === shared) {
+      const dead = e.alive ? !e.alive() : false;
+      if ((!released || dead) && window.__krEngines === shared) {
         window.__krEngines = undefined;
         e.close?.(); // a stopped lite or a hung Maia-3 is no use to the next card
       }

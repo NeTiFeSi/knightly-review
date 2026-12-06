@@ -610,7 +610,8 @@ export class App {
   /** Thinking time worth carrying into a re-mounted attempt: none once this one is over. */
   carriedElapsedMs(): number | undefined {
     const p = this.playout;
-    const on = p ? p.status === 'playing' : !!this.run && this.run.status === 'playing';
+    // loading the engines after the first move: the play-out is about to start
+    const on = p ? p.status === 'playing' : !!this.waiting || (!!this.run && this.run.status === 'playing');
     return on ? this.elapsedNow() : undefined;
   }
 
@@ -1115,11 +1116,29 @@ export class App {
     // Back
     const r = this.result;
     const mine = this.userFirstMove();
+    // The thinking time of a timed card. `solvedAs` words a good result ("Solved in", or "First move in" before a
+    // play-out, where the clock timed only the first move); without it, the plain time.
+    const timeLine = (solvedAs: string | undefined) => {
+      if (!r || r.elapsedMs === undefined || r.reason === 'timeout') return;
+      const limit = r.limitMs !== undefined ? r.limitMs / 1000 : this.cfg.timeLimit;
+      const took = secs(r.elapsedMs);
+      line(
+        'kr-status-sub',
+        solvedAs
+          ? r.timedOut
+            ? solvedAs + took + ', over the ' + limit + ' s limit.'
+            : solvedAs + took + ' of ' + limit + ' s.'
+          : 'Time: ' + took + ' of ' + limit + ' s.',
+      );
+    };
     if (r && r.playoutEnd && mine && mine.node) {
       el.classList.add(r.status === 'solved' ? 'kr-good' : 'kr-bad');
       line('kr-status-main', (r.status === 'solved' ? '✓ ' : '✗ ') + 'You played ', this.moveBadge(mine.node), ', then played it out:');
       line('kr-status-sub', this.endText(r.playoutEnd, r.playout ? r.playout.length : 0));
+      // the first move was accepted, so its explanation holds whatever the play-out did
+      if (mine.node.why) line('kr-status-sub', mine.node.why);
       if (r.hints) line('kr-status-sub', 'Used ' + hintCount(r.hints) + '.');
+      timeLine('First move in ');
     } else if (r) {
       el.classList.add(r.status === 'solved' ? 'kr-good' : 'kr-bad');
       const mark = r.status === 'solved' ? '✓ Solved — you played ' : '✗ You played ';
@@ -1144,18 +1163,7 @@ export class App {
         else if (!nagInfo(mine.node.nags)) line('kr-status-sub', NEUTRAL_NOTE);
       }
       if (r.hints) line('kr-status-sub', 'Used ' + hintCount(r.hints) + '.');
-      if (r.elapsedMs !== undefined && r.reason !== 'timeout') {
-        const limit = r.limitMs !== undefined ? r.limitMs / 1000 : this.cfg.timeLimit;
-        const took = secs(r.elapsedMs);
-        line(
-          'kr-status-sub',
-          r.status === 'solved'
-            ? r.timedOut
-              ? 'Solved in ' + took + ', over the ' + limit + ' s limit.'
-              : 'Solved in ' + took + ' of ' + limit + ' s.'
-            : 'Time: ' + took + ' of ' + limit + ' s.',
-        );
-      }
+      timeLine(r.status === 'solved' ? 'Solved in ' : undefined);
     } else line('kr-status-main', toMove + '.');
     this.acceptedLine(line, this.puzzle.position, true);
     if (this.isGuess()) line('kr-status-sub', this.guessPlayer() + ' played: ', this.moveBadge(this.puzzle.gameMove));

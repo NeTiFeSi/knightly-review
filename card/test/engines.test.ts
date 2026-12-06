@@ -4,6 +4,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 function fake() {
   const e = {
     closed: 0,
+    dead: false,
+    alive: () => !e.dead,
     judge: () => Promise.reject(new Error('Stockfish lite gave no WDL')),
     maia: () => Promise.resolve({ uci: 'e2e4', win: 0.5 }),
     close() {
@@ -40,6 +42,19 @@ describe('the play-out engines (#87)', () => {
     expect(w.__krEngines).toBeDefined();
     // B's own failure does close them, so the card after it loads fresh ones
     await expect((await b.ready).judge('fen')).rejects.toThrow('no WDL');
+    expect(e.closed).toBe(1);
+    expect(w.__krEngines).toBeUndefined();
+  });
+
+  it('a card that has gone still drops engines that died, so the next card loads fresh ones', async () => {
+    const e = fake();
+    const { w, loadEngines } = await setup(() => Promise.resolve(e));
+    const a = loadEngines();
+    const ea = await a.ready;
+    loadEngines(); // card B
+    a.release();
+    e.dead = true; // A's lite search timed out: the worker is gone for everyone
+    await expect(ea.judge('fen')).rejects.toThrow();
     expect(e.closed).toBe(1);
     expect(w.__krEngines).toBeUndefined();
   });

@@ -107,6 +107,11 @@ class Lite {
     return next;
   }
 
+  /** Whether a search timed out or close() ran: then every judgement fails. */
+  get isDead(): boolean {
+    return !!this.dead;
+  }
+
   /** Stop the worker: every later judgement fails. */
   close(): void {
     this.w.terminate();
@@ -119,10 +124,13 @@ export interface PlayoutEngines {
   maia(fen: string, prior: string[], selfElo: number, oppoElo: number): Promise<{ uci: string; win: number }>;
   /** Free the engines (lite's worker, Maia-3's session): the card drops engines that failed and loads new ones. */
   close(): void;
+  /** False once lite's worker was stopped or a Maia-3 move hung: no card can use them any more. */
+  alive(): boolean;
 }
 
 async function create(): Promise<PlayoutEngines> {
   const starting = Lite.start();
+  starting.catch(() => undefined); // handled below; while Maia-3 loads, a failed start is not an unhandled rejection
   let maia: Maia3 | undefined;
   try {
     const [model, ortWasm] = await Promise.all([bytes(FILES.model), bytes(FILES.ortWasm)]);
@@ -137,6 +145,7 @@ async function create(): Promise<PlayoutEngines> {
     throw e;
   }
   const m = maia;
+  let hung = false;
   let lite: Lite;
   try {
     lite = await starting;
@@ -152,9 +161,13 @@ async function create(): Promise<PlayoutEngines> {
         m.predict({ fen, priorFens: prior.slice(-7), selfElo, oppoElo, temperature: 1, topK: 0 }),
         MAIA_TIMEOUT,
         'Maia-3',
-      );
+      ).catch(e => {
+        if (/did not answer/.test(String(e && e.message))) hung = true;
+        throw e;
+      });
       return { uci: r.bestMove, win: r.winProbability };
     },
+    alive: () => !lite.isDead && !hung,
     close() {
       lite.close();
       void m.close().catch(() => undefined);

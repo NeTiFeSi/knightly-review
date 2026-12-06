@@ -102,7 +102,8 @@ export const scenarios = [
     about: 'After a correct first move the position is played out against Maia-3, judged by Stockfish lite (#87)',
     async run(t, ctx) {
       await putEngines(t);
-      const settings = { ...BASE, playOut: true, playOutMoves: 4, afterAnswer: 'flip', flipDelay: 1500 };
+      // timed with a limit it never reaches: the back must still say how long the first move took
+      const settings = { ...BASE, playOut: true, playOutMoves: 4, afterAnswer: 'flip', flipDelay: 1500, timed: true, timeLimit: 300, timeAffects: 'nothing' };
       const page = await fresh(t, ctx, settings);
       const sol = await ctx.solution(page);
       await card.play(page, sol.line[0].uci, t.pointer);
@@ -125,6 +126,7 @@ export const scenarios = [
       const back = await waitBack(t, 20000);
       const r = await card.read(back);
       expect(/played it out/.test(r.status), 'the back should tell how the play-out went: ' + r.status);
+      expect(/First move in [\d.]+ s of 300 s/.test(r.status), 'the back should give the first move\'s time: ' + r.status);
       await ctx.shot('back');
       return 'moves ' + moves + ': ' + r.status.split(' | ').slice(0, 2).join(' — ');
     },
