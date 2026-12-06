@@ -127,6 +127,54 @@ export const scenarios = [
     },
   },
   {
+    name: 'play-out-timed',
+    about: 'Timed with timeAffects "fail": the clock times only the first move, and stands still while the position is played out (#87)',
+    async run(t, ctx) {
+      await putEngines(t);
+      // 'stay': the switched card is only in the page, so Anki's back would be the deck's own card
+      const settings = { ...BASE, playOut: true, playOutMoves: 3, timed: true, timeLimit: 6, timeAffects: 'fail' };
+      const page = await fresh(t, ctx, settings);
+      // a multi-move answer: the tree's run is still on after the first move, as the play-out starts
+      const sol = await multiMoveCard(page, ctx);
+      if (!sol) return 'skipped: no card in the sample deck has a multi-move answer';
+      await until(async () => (await clockState(page)) && !(await clockState(page)).paused, 'the clock to run');
+      await card.play(page, sol.line[0].uci, t.pointer);
+      // the user's turn in the play-out: wait past the limit without moving
+      const s = await until(async () => {
+        const r = await card.read(page);
+        return /thinking|Loading/.test(r.status) ? null : r;
+      }, 'the opponent', 60000, 300);
+      expect(/Keep your advantage|now play it out/.test(s.status), 'the play-out should be on: ' + s.status);
+      const a = await clockState(page);
+      await wait(settings.timeLimit * 1000 + 2000);
+      const b = await clockState(page);
+      const r = await card.read(page);
+      expect(r.side === 'front' && !/Time ran out|✗/.test(r.status), 'the play-out should not time out: ' + r.status);
+      expect(a.text === b.text, 'the clock should stand still in the play-out: ' + a.text + ' → ' + b.text);
+      await ctx.shot('front-waiting');
+      let moves = 1;
+      let e;
+      for (;;) {
+        e = await until(async () => {
+          const x = await card.read(page);
+          return /thinking|Loading/.test(x.status) ? null : x;
+        }, 'the opponent', 60000, 300);
+        if (/^[✓✗] (?!Good)/.test(e.status)) break;
+        expect(moves < 12, 'the play-out should have ended: ' + e.status);
+        const fen = await page.evaluate(() => document.getElementById('kr-root').getAttribute('data-fen'));
+        await card.play(page, await goodMove(fen), t.pointer);
+        moves++;
+        await wait(200);
+      }
+      expect(!/Time ran out/.test(e.status), 'the play-out should end on its own, not by time: ' + e.status);
+      await wait(settings.timeLimit * 1000); // nothing times out after the end either
+      const after = await card.read(page);
+      expect(after.status === e.status, 'the ended play-out changed: ' + e.status + ' → ' + after.status);
+      await ctx.shot('front-end');
+      return 'clock ' + b.text + '; ' + e.status.split(' | ')[0];
+    },
+  },
+  {
     name: 'loads',
     about: 'The front mounts with board, controls and ⚙, and no errors',
     async run(t, ctx) {
