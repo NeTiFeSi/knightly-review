@@ -137,6 +137,22 @@ class ReadOnlyTest(unittest.TestCase):
         self.overlay.close()
         self.assertEqual(digest(self.shared_path), self.before)
 
+    def test_a_schema_change_while_open_answers_nothing(self):
+        self.assertEqual(self.overlay.get_eval("shared-pos", 20).depth, 20)
+        db = sqlite3.connect(self.shared_path)  # the add-on, updated, migrates its cache
+        db.execute("UPDATE kv SET value='99' WHERE key='schema'")
+        db.commit()
+        db.close()
+        self.assertIsNone(self.overlay.get_eval("shared-pos", 20))
+        self.assertIsNone(self.overlay.published_notes())
+
+    def test_not_a_database(self):
+        junk = tmpdir(self) / "junk.sqlite"
+        junk.write_bytes(b"not sqlite at all" * 100)
+        self.assertIsNone(checks.schema_of(junk))
+        overlay = checks.Overlay(cache_at(self, tmpdir(self) / "own.sqlite"), checks.ReadOnlyCache(junk))
+        self.assertIsNone(overlay.get_eval("x"))
+
     def test_a_missing_cache_is_not_created(self):
         missing = tmpdir(self) / "none.sqlite"
         with self.assertRaises(checks.Unusable):
@@ -229,6 +245,14 @@ class AnalyseTest(unittest.TestCase):
         ch.analyse(chess.STARTING_FEN, depth=12, multipv=99)
         self.assertEqual(len(proc.searches), 2)
 
+    def test_a_search_stopped_by_the_time_cap_is_not_remembered(self):
+        proc = Proc()
+        ch = checker(self, proc=proc)
+        with mock.patch.object(checks, "FULL_SEARCH_SECONDS", 0):
+            ch.analyse(chess.STARTING_FEN, nodes=1000)
+            ch.analyse(chess.STARTING_FEN, nodes=1000)
+        self.assertEqual(len(proc.searches), 2)
+
     def test_a_line_without_wdl_has_none(self):
         line = checks._line(chess.Board(), Line(chess_score_cp(20), ["e2e4"]))
         self.assertEqual((line["wdl"], line["win"]), (None, None))
@@ -244,6 +268,11 @@ class AnalyseTest(unittest.TestCase):
     def test_a_finished_game_and_bad_input(self):
         mate = board_at(SCHOLAR, 7)
         self.assertEqual(checker(self, proc=Proc()).analyse(mate.fen())["over"], "checkmate")
+        for bad in ({"depth": 0}, {"nodes": -5}, {"multipv": 0}):
+            with self.assertRaises(ValueError):
+                checker(self, proc=Proc()).analyse(mate.fen(), **bad)
+        with self.assertRaises(ValueError):
+            checker(self).grade(mate.fen(), depth=99)
         with self.assertRaises(ValueError):
             checker(self, proc=Proc()).analyse("not a fen")
         with self.assertRaises(ValueError):
@@ -274,6 +303,8 @@ class GradeTest(unittest.TestCase):
         ch = checker(self, cache=c, proc=proc)
         self.assertEqual(ch.grade(chess.STARTING_FEN, depth=10)["depth"], 10)
         self.assertEqual([(lim.depth, n) for lim, n in proc.searches], [(10, 20)])
+        ch.grade(chess.STARTING_FEN, depth=10)  # searched apart once: remembered
+        self.assertEqual(len(proc.searches), 1)
         self.assertEqual(ch.grade(chess.STARTING_FEN, depth=18)["depth"], 18)  # the cached one, as asked
         self.assertEqual(ch.grade(chess.STARTING_FEN)["depth"], 18)  # the settings' depth: deeper is fine
         self.assertEqual(len(proc.searches), 1)
@@ -401,6 +432,9 @@ class CloseTest(unittest.TestCase):
         fut.knightly_call = token = object()
         ch.interrupt(fut)
         self.assertIn(token, ch._interrupted)
+        fut.add_done_callback(lambda _: ch._forget(token))  # as `submit` wires it
+        fut.set_result(None)
+        self.assertNotIn(token, ch._interrupted)
 
     def test_interrupt_stops_the_running_call_only(self):
         started = threading.Event()

@@ -17,6 +17,7 @@ from __future__ import annotations
 import io
 import sqlite3
 import threading
+import time
 from collections import OrderedDict
 from collections.abc import Callable, Iterable, Iterator
 from concurrent.futures import Future, ThreadPoolExecutor
@@ -31,7 +32,7 @@ import chess.pgn
 from . import locks
 from .cache import SCHEMA_VERSION, SqliteCache, fen_key
 from .config import Config
-from .engine.analyse import Analyser
+from .engine.analyse import FULL_SEARCH_SECONDS, Analyser
 from .engine.broker import INTERACTIVE, Pool
 from .http import Cancelled
 from .model import Eval, Line
@@ -49,13 +50,20 @@ def schema_of(path: str | Path) -> int | None:
     """The schema version of a cache file, read without opening it for writing (None: no file, or no version)."""
     if not Path(path).is_file():
         return None
-    db = sqlite3.connect(f"{Path(path).resolve().as_uri()}?mode=ro", uri=True, timeout=30)
     try:
-        row = db.execute("SELECT value FROM kv WHERE key='schema'").fetchone()
-    except sqlite3.OperationalError:
+        db = sqlite3.connect(f"{Path(path).resolve().as_uri()}?mode=ro", uri=True, timeout=30)
+    except sqlite3.Error:
+        return None
+    try:
+        return _stored_schema(db)
+    except sqlite3.DatabaseError:  # no kv table, or not a database at all
         return None
     finally:
         db.close()
+
+
+def _stored_schema(db: sqlite3.Connection) -> int | None:
+    row = db.execute("SELECT value FROM kv WHERE key='schema'").fetchone()
     return int(row[0]) if row else None
 
 
@@ -77,16 +85,25 @@ class ReadOnlyCache(SqliteCache):
         self._local = threading.local()
 
     def _conn(self) -> sqlite3.Connection:
+        """The connection, after checking the schema at every read (one indexed row): the add-on can migrate its
+        cache while the server runs."""
         c = getattr(self._local, "conn", None)
         if c is None:
             if not Path(self.path).is_file():
                 raise Unusable(f"no cache at {self.path}")
-            found = schema_of(self.path)
-            if found != SCHEMA_VERSION:
-                raise Unusable(f"{self.path} is at schema {found}, not {SCHEMA_VERSION}")
-            c = sqlite3.connect(f"{Path(self.path).resolve().as_uri()}?mode=ro", uri=True, timeout=30)
-            c.execute("PRAGMA busy_timeout=30000")
+            try:
+                c = sqlite3.connect(f"{Path(self.path).resolve().as_uri()}?mode=ro", uri=True, timeout=30)
+                c.execute("PRAGMA busy_timeout=30000")
+            except sqlite3.Error as e:
+                raise Unusable(f"{self.path}: {e}") from None
             self._local.conn = c
+        try:
+            found = _stored_schema(c)
+        except sqlite3.DatabaseError:
+            found = None
+        if found != SCHEMA_VERSION:
+            self.close()
+            raise Unusable(f"{self.path} is at schema {found}, not {SCHEMA_VERSION}")
         return c
 
 
@@ -283,7 +300,7 @@ class Checker:
         self._running: object | None = None  # the token of the call running now
         self._interrupted: set[object] = set()  # calls interrupted between starting and saying so
         self._waits: set[threading.Event] = set()  # lock waits in progress (`_engine`), stopped by `interrupt`
-        self._guard = threading.Lock()
+        self._guard = threading.RLock()  # reentrant: cancelling a future runs `_forget` at once
 
     def submit(self, fn: Callable[..., Any], *args: Any) -> Future:
         """Run `fn(*args)` on the checks' one worker thread (one engine, one search at a time)."""
@@ -304,7 +321,12 @@ class Checker:
 
         fut = self._worker.submit(call)
         fut.knightly_call = token  # type: ignore[attr-defined]
+        fut.add_done_callback(lambda _: self._forget(token))
         return fut
+
+    def _forget(self, token: object) -> None:
+        with self._guard:
+            self._interrupted.discard(token)
 
     def interrupt(self, fut: Future | None = None) -> None:
         """Stop the call running now (only if it is `fut`, when given): its search, or its wait for the lock."""
@@ -312,7 +334,7 @@ class Checker:
             token = getattr(fut, "knightly_call", None)
             if fut is not None and self._running is not token:
                 if not fut.cancel() and not fut.done():  # started, not running its search yet
-                    self._interrupted.add(token)
+                    self._interrupted.add(token)  # forgotten when it is done (`_forget`)
                 return
             self.cancel.set()
             for ev in self._waits:
@@ -386,25 +408,29 @@ class Checker:
         search the cache has (a full search at least that deep) answers for free; a repeated call is answered
         from memory."""
         board = _board(fen)
-        if board.is_game_over():
-            return _over(board)
         if nodes is not None and nodes < 1:
             raise ValueError("nodes must be positive")
+        if multipv < 1:
+            raise ValueError("multipv must be positive")
         if depth is None and nodes is None:
             depth = self.cfg.annotate.sf_depth
         self._cfg(depth)  # checks the range
+        if board.is_game_over():
+            return _over(board)
         legal = board.legal_moves.count()
         n = max(1, min(multipv, legal))
         memo_key = ("analyse", fen_key(board.fen()), depth, nodes, n)
         if memo_key in self._memo:
             self._memo.move_to_end(memo_key)
             return {**self._memo[memo_key], "fen": board.fen(), "from": "memory"}
-        source = "cache"
+        source, capped = "cache", False
         ev = self.cache.get_eval(fen_key(board.fen()), min_effort=depth) if nodes is None and depth else None
         if not (ev and len(ev.lines) >= n):
             source = "stockfish"
             with self._engine(), self._factory(self.cfg) as an:
+                t0 = time.monotonic()
                 ev = an.sf.lines(board, n, depth=depth, nodes=nodes)
+                capped = time.monotonic() - t0 >= FULL_SEARCH_SECONDS - 1  # stopped by the time cap
                 if len(ev.lines) == legal and nodes is None:  # a whole full search: the grade can use it
                     self.cache.put_eval(fen_key(board.fen()), Eval(ev.depth, ev.lines, "stockfish"))
         out = {
@@ -414,21 +440,29 @@ class Checker:
             "lines": [_line(board, l) for l in ev.lines[:n]],
             "from": source,
         }
-        if nodes is not None or (depth is not None and ev.depth >= depth):  # not a search cut short
-            self._memo[memo_key] = out
+        if not capped and (depth is None or ev.depth >= depth):  # not a search cut short
+            self._remember(memo_key, out)
+        return out
+
+    def _remember(self, key: tuple, answer: dict[str, Any]) -> None:
+        self._memo[key] = answer
         while len(self._memo) > MEMO_SIZE:
             self._memo.popitem(last=False)
-        return out
 
     def grade(self, fen: str, depth: int | None = None) -> dict[str, Any]:
         """Every legal move of `fen` graded as a puzzle position's moves are (`select.grade_position`, the full
         search at `depth`, default the settings' `sf_depth`): its win-rate loss against the best move, its NAG,
         and whether a card accepts it by default. Best first."""
         board = _board(fen)
+        cfg = self._cfg(depth)
         if board.is_game_over():
             return _over(board)
-        cfg = self._cfg(depth)
         asked = cfg.annotate.sf_depth
+        memo_key = ("grade", fen_key(board.fen()), asked)
+        if depth is not None and memo_key in self._memo:  # a depth searched apart from the cache, before
+            self._memo.move_to_end(memo_key)
+            return {**self._memo[memo_key], "fen": board.fen()}
+        apart = False
         # A full search in the cache answers without the engine (so while the add-on searches too): one at least as
         # deep for the settings' depth, as the cards are made; the very depth when one is asked (the cache keeps
         # the deepest search of a position, so a shallower depth is searched without it). The depth reported is the
@@ -440,6 +474,7 @@ class Checker:
                 ev = usable
             elif cached and hasattr(an, "sf"):  # deeper in the cache: search this depth apart
                 ev = an.sf.lines(board, board.legal_moves.count(), depth=asked)
+                apart = ev.depth >= asked and len(ev.lines) == board.legal_moves.count()
             else:
                 ev = an.evaluate(board)
             graded, by_move = grade_eval(board, ev, an, cfg)
@@ -462,7 +497,7 @@ class Checker:
                     "pv": _san_line(board, line.moves),
                 }
             )
-        return {
+        out = {
             "fen": board.fen(),
             "turn": "white" if white else "black",
             "depth": ev.depth,
@@ -474,6 +509,9 @@ class Checker:
             },
             "moves": moves,
         }
+        if apart:  # the cache won't keep it (it keeps the deeper one): remembered here, for the next card
+            self._remember(memo_key, out)
+        return out
 
     def notes(self) -> dict[str, str]:
         """key → PGN of every note: the collection's as the add-on published them, then the ones still waiting in
