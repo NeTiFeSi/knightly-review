@@ -99,7 +99,9 @@ class ReadOnlyCache(SqliteCache):
             self._local.conn = c
         try:
             found = _stored_schema(c)
-        except sqlite3.DatabaseError:
+        except sqlite3.DatabaseError as e:  # "database is locked" and the like are said to the caller, to retry
+            if not ("no such table" in str(e) or "not a database" in str(e)):
+                raise
             found = None
         if found != SCHEMA_VERSION:
             self.close()
@@ -244,13 +246,21 @@ def cards_of(pgn: str) -> list[Card]:
     return out
 
 
+def _leads_to_a_card(node: chess.pgn.GameNode) -> bool:
+    """Whether a later move of `node`'s main line is a card (`[%kr N]`)."""
+    return any(KR_TAG.search(n.comment) for n in node.mainline())
+
+
 def _cards_of_game(game: chess.pgn.Game) -> list[Card]:
+    """The first card's main-line move is the game's (the mistake); what follows it is the next card, not a tree.
+    A later card's main-line move is the punishment's best answer, with its solution tree below it (notes.py)."""
     out: list[Card] = []
     node: chess.pgn.GameNode | None = game
     while node is not None and node.variations:
         played = node.variations[0]
         tag = KR_TAG.search(played.comment)
         if tag:
+            first = not out
             board = node.board()
             cands = []
             for v in node.variations:
@@ -262,8 +272,9 @@ def _cards_of_game(game: chess.pgn.Game) -> list[Card]:
                         "nag": nag,
                         "symbol": NAG_SYMBOL.get(nag, ""),
                         "accepted": nag in ACCEPTED,
-                        "played": v is played,
-                        "tree_nodes": 0 if v is played else _size(v) - 1,
+                        "main_line": v is played,
+                        "played": first and v is played,  # the game's move
+                        "tree_nodes": 0 if v is played and _leads_to_a_card(v) else _size(v) - 1,
                     }
                 )
             out.append(Card(int(tag[1]), board.fen(), cands))
@@ -440,7 +451,7 @@ class Checker:
             "lines": [_line(board, l) for l in ev.lines[:n]],
             "from": source,
         }
-        if not capped and (depth is None or ev.depth >= depth):  # not a search cut short
+        if not capped and len(ev.lines) >= n and (depth is None or ev.depth >= depth):  # not cut short
             self._remember(memo_key, out)
         return out
 
@@ -469,6 +480,8 @@ class Checker:
         # one REACHED: a search cut by the time cap is shallower than asked.
         cached = self.cache.get_eval(fen_key(board.fen()), min_effort=asked)
         usable = cached if cached and cached.lines and (depth is None or cached.depth == asked) else None
+        if usable is None and cached is not None and depth is not None:
+            usable = self._eval_at(fen_key(board.fen()), asked)
         with ExitStack() if usable else self._engine(), self._factory(cfg) as an:
             if usable:
                 ev = usable
@@ -512,6 +525,21 @@ class Checker:
         if apart:  # the cache won't keep it (it keeps the deeper one): remembered here, for the next card
             self._remember(memo_key, out)
         return out
+
+    def _eval_at(self, key: str, depth: int) -> Eval | None:
+        """A full search of exactly `depth` in either cache (the checks' own one may hold a deeper search while the
+        add-on's has this depth)."""
+        caches = [self.cache.own, self.cache.shared] if isinstance(self.cache, Overlay) else [self.cache]
+        for c in caches:
+            try:
+                ev = c.get_eval(key, min_effort=depth)
+            except (Unusable, sqlite3.OperationalError) as e:
+                if _absent(e):
+                    continue
+                raise
+            if ev and ev.lines and ev.depth == depth:
+                return ev
+        return None
 
     def notes(self) -> dict[str, str]:
         """key → PGN of every note: the collection's as the add-on published them, then the ones still waiting in

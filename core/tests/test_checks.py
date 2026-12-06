@@ -146,6 +146,26 @@ class ReadOnlyTest(unittest.TestCase):
         self.assertIsNone(self.overlay.get_eval("shared-pos", 20))
         self.assertIsNone(self.overlay.published_notes())
 
+    def test_a_passing_error_is_said_not_hidden(self):
+        self.assertEqual(self.overlay.get_eval("shared-pos", 20).depth, 20)  # connected
+        locked = sqlite3.OperationalError("database is locked")
+        with (
+            mock.patch.object(checks, "_stored_schema", side_effect=locked),
+            self.assertRaises(sqlite3.OperationalError),
+        ):
+            self.overlay.published_notes()
+
+    def test_the_exact_depth_from_the_shared_cache(self):
+        key = fen_key(chess.STARTING_FEN)
+        own_deep = Eval(24, [Line(S(25, 300, 650, 50), [m.uci()], 24) for m in chess.Board().legal_moves])
+        self.overlay.own.put_eval(key, own_deep)
+        db = SqliteCache(self.shared_path)  # the add-on searched it at 18
+        db.put_eval(key, Eval(18, [Line(S(20, 290, 660, 50), [m.uci()], 18) for m in chess.Board().legal_moves]))
+        db.close()
+        proc = Proc()
+        out = checker(self, cache=self.overlay, proc=proc).grade(chess.STARTING_FEN, depth=18)
+        self.assertEqual((out["depth"], proc.searches), (18, []))
+
     def test_not_a_database(self):
         junk = tmpdir(self) / "junk.sqlite"
         junk.write_bytes(b"not sqlite at all" * 100)
@@ -346,8 +366,24 @@ class CardTest(unittest.TestCase):
         self.assertEqual(first["accepted"], ["g6", "Qe7", "Qf6"])
         played = first["candidates"][0]
         self.assertEqual((played["move"], played["symbol"], played["played"]), ("Nf6", "??", True))
-        self.assertEqual(first["tree_nodes"], 0)  # one-move answers
+        self.assertEqual(first["tree_nodes"], 0)  # one-move answers; Nf6's line is card 2, not a tree
         self.assertEqual((second["card"], second["accepted"]), (2, ["Qxf7#"]))
+        self.assertEqual([c["played"] for c in second["candidates"]], [False, False])  # the punishment's answer
+
+    def test_the_punishments_tree_is_counted(self):
+        pgn = (
+            "1. e4 e5 2. Nf3 Nc6 3. Bc4 Nd4 $4 { [%kr 1] } ( 3... Nf6 $1 ) "
+            "4. Nxe5 $1 { [%kr 2] } ( 4. Nxd4 $1 exd4 5. O-O ) 4... Qg5 5. Nxf7 Qxg2 *"
+        )
+        first, second = checks.cards_of(pgn)
+        self.assertEqual(
+            {c["move"]: (c["tree_nodes"], c["played"]) for c in first.candidates}, {"Nd4": (0, True), "Nf6": (0, False)}
+        )  # Nd4's line is card 2, not a tree
+        self.assertEqual(
+            {c["move"]: (c["tree_nodes"], c["played"]) for c in second.candidates},
+            {"Nxe5": (3, False), "Nxd4": (2, False)},
+        )
+        self.assertEqual(second.to_json()["tree_nodes"], 5)
 
     def test_by_position_and_from_the_outbox(self):
         c = self.published(notes={}, outbox=[{"key": KEY, "pgn": NOTE_PGN, "card_ids": {}}])
@@ -574,6 +610,15 @@ class CliTest(unittest.TestCase):
         with mock.patch("sys.stderr"):
             self.assertEqual(cli.main(["mcp", "--cache", str(own), "--write-cache", "--stockfish", "x"]), 2)
         self.assertFalse(own.exists())
+
+    def test_bad_threads_and_cache_paths_are_said(self):
+        from knightly import cli
+
+        d = tmpdir(self)
+        with mock.patch("sys.stderr"):
+            self.assertEqual(cli.main(["mcp", "--cache", str(d / "x.sqlite"), "--threads", "-1"]), 2)
+            (d / "dir.sqlite").mkdir()  # not a file SQLite can open
+            self.assertEqual(cli.main(["mcp", "--cache", str(d / "dir.sqlite"), "--stockfish", "x"]), 2)
 
     def test_write_cache_refuses_another_schema(self):
         from knightly import cli
