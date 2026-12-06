@@ -14,6 +14,7 @@ import sqlite3
 import subprocess
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from pathlib import Path
@@ -26,7 +27,13 @@ from knightly import checks
 from knightly.cache import SqliteCache, fen_key
 from knightly.config import Config
 from knightly.engine.broker import Pool
-from knightly.model import Eval, Line
+from knightly.model import Eval, Line, Score
+
+
+def chess_score_cp(cp: int) -> Score:
+    return Score(cp=cp)
+
+
 from knightly.select import grade_position
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -133,8 +140,22 @@ class ReadOnlyTest(unittest.TestCase):
     def test_a_missing_cache_is_not_created(self):
         missing = tmpdir(self) / "none.sqlite"
         with self.assertRaises(FileNotFoundError):
-            checks.ReadOnlyCache(missing)
+            checks.ReadOnlyCache(missing).get_eval("x")
         self.assertFalse(missing.exists())
+
+    def test_a_missing_or_older_shared_cache_answers_nothing(self):
+        d = tmpdir(self)
+        old = d / "old.sqlite"
+        db = sqlite3.connect(old)  # an older add-on's cache: evals and kv, no outbox
+        db.executescript("CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);")
+        db.close()
+        for shared in (d / "none.sqlite", old):
+            overlay = checks.Overlay(cache_at(self, d / f"own-{shared.stem}.sqlite"), checks.ReadOnlyCache(shared))
+            self.assertIsNone(overlay.get_eval("x"))
+            self.assertEqual((overlay.outbox(), overlay.published_notes()), ([], None))
+            with self.assertRaisesRegex(ValueError, "no card"):
+                checker(self, cache=overlay).card(PUZZLE.fen())
+        self.assertFalse((d / "none.sqlite").exists())
 
 
 class AnalyseTest(unittest.TestCase):
@@ -172,6 +193,17 @@ class AnalyseTest(unittest.TestCase):
         self.assertEqual(again["from"], "memory")
         self.assertEqual(ch.pool.started, 0)  # the injected process: none started
 
+    def test_a_cached_search_with_too_few_lines_is_searched_again(self):
+        c = cache_at(self, tmpdir(self) / "c.sqlite")
+        c.put_eval(fen_key(chess.STARTING_FEN), Eval(20, [Line(S(25, 300, 650, 50), ["d2d4"], 20)]))
+        proc = Proc()
+        out = checker(self, cache=c, proc=proc).analyse(chess.STARTING_FEN, depth=12, multipv=3)
+        self.assertEqual((out["from"], len(out["lines"]), len(proc.searches)), ("stockfish", 3, 1))
+
+    def test_a_line_without_wdl_has_none(self):
+        line = checks._line(chess.Board(), Line(chess_score_cp(20), ["e2e4"]))
+        self.assertEqual((line["wdl"], line["win"]), (None, None))
+
     def test_a_cached_full_search_answers_without_the_engine(self):
         c = cache_at(self, tmpdir(self) / "c.sqlite")
         c.put_eval(fen_key(chess.STARTING_FEN), Eval(20, [Line(S(25, 300, 650, 50), ["d2d4"], 20)]))
@@ -199,6 +231,11 @@ class GradeTest(unittest.TestCase):
         self.assertEqual({m for m, g in by.items() if g["accepted"]}, {"g6", "Qe7", "Qf6"})
         self.assertEqual((by["Nf6"]["symbol"], by["Nf6"]["accepted"]), ("??", False))
         self.assertEqual(out["rules"]["good_move"], Config().annotate.good_move)
+
+    def test_the_depth_reached_is_reported(self):
+        cut = dataclasses.replace(PUZZLE_EVAL, depth=9)  # a search cut short by the time cap
+        out = checker(self, table={fen_key(PUZZLE.fen()): cut}).grade(PUZZLE.fen(), depth=20)
+        self.assertEqual((out["depth"], out["depth_asked"]), (9, 20))
 
     def test_the_depth_asked_is_the_search_depth(self):
         seen = []
@@ -256,6 +293,13 @@ class CardTest(unittest.TestCase):
     def test_unknown(self):
         with self.assertRaisesRegex(ValueError, "no card"):
             checker(self, cache=self.published()).card(chess.STARTING_FEN)
+        with self.assertRaisesRegex(ValueError, "no note with key 'puzzle:12:deadbeef'"):
+            checker(self, cache=self.published()).card("puzzle:12:deadbeef")
+
+    def test_every_game_of_a_note(self):
+        second = NOTE_PGN.replace("[%kr 1]", "[%kr 3]").replace("[%kr 2]", "[%kr 4]")
+        cards = checks.cards_of(NOTE_PGN + "\n\n" + second)
+        self.assertEqual([c.number for c in cards], [1, 2, 3, 4])
 
     def test_recheck_the_same(self):
         out = checker(self, cache=self.published()).card(KEY, depth=20)
@@ -283,6 +327,27 @@ with locks.hold(locks.STOCKFISH):
     print("held", flush=True)
     time.sleep(30)
 """
+
+
+class CloseTest(unittest.TestCase):
+    def test_close_stops_the_search_and_closes_everything(self):
+        c = cache_at(self, tmpdir(self) / "c.sqlite")
+        started = threading.Event()
+
+        class Slow(Proc):
+            def analysis(self, board, limit, multipv, root_moves=None):
+                started.set()
+                infos = [Proc.analysis(self, board, limit, multipv).infos[0]] * 2000
+                return FakeAnalysis(infos, on_info=lambda *_: time.sleep(0.005))
+
+        ch = checker(self, cache=c, proc=Slow())
+        fut = ch.submit(ch.analyse, chess.STARTING_FEN, 12)
+        self.assertTrue(started.wait(5))
+        t0 = time.monotonic()
+        ch.close()
+        self.assertLess(time.monotonic() - t0, 3)
+        with self.assertRaises(checks.Cancelled):
+            fut.result()
 
 
 class BusyTest(unittest.TestCase):

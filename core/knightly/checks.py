@@ -18,6 +18,7 @@ import io
 import sqlite3
 import threading
 from collections.abc import Callable, Iterable, Iterator
+from concurrent.futures import Future, ThreadPoolExecutor
 from contextlib import ExitStack, contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -34,11 +35,12 @@ from .engine.broker import INTERACTIVE, Pool
 from .http import Cancelled
 from .model import Eval, Line
 from .notes import KR_TAG
-from .select import ACCEPTED, NAG_SYMBOL, grade_position
+from .select import ACCEPTED, NAG_SYMBOL, grade_eval
 
 DEFAULT_THREADS = 2  # Stockfish threads of the checks: few, so the add-on keeps the CPU
 DEFAULT_WAIT = 60.0  # seconds a call waits for another process's search before saying the engine is busy
 NOTE_KIND = "note"  # outbox items that are notes (supervisor.NOTE)
+NOTES_WHERE = "published by the add-on or waiting in its outbox"
 
 
 class Busy(RuntimeError):
@@ -46,26 +48,34 @@ class Busy(RuntimeError):
 
 
 class ReadOnlyCache(SqliteCache):
-    """A cache file opened read-only: never created, migrated or written (SQLite refuses every write)."""
+    """A cache file opened read-only: never created, migrated or written (SQLite refuses every write). Opened at
+    the first read, so a cache the add-on hasn't made yet is not an error until then (`FileNotFoundError`)."""
 
     def __init__(self, path: str | Path):
         self.path = str(path)
-        if not Path(self.path).is_file():
-            raise FileNotFoundError(f"no cache at {self.path}")
         self._local = threading.local()
 
     def _conn(self) -> sqlite3.Connection:
         c = getattr(self._local, "conn", None)
         if c is None:
+            if not Path(self.path).is_file():
+                raise FileNotFoundError(f"no cache at {self.path}")
             c = sqlite3.connect(f"{Path(self.path).resolve().as_uri()}?mode=ro", uri=True, timeout=30)
             c.execute("PRAGMA busy_timeout=30000")
             self._local.conn = c
         return c
 
 
+def _absent(e: Exception) -> bool:
+    """A shared cache that has no answer rather than a broken one: not made yet, or made by an older add-on
+    without that table."""
+    return isinstance(e, FileNotFoundError) or (isinstance(e, sqlite3.OperationalError) and "no such table" in str(e))
+
+
 class Overlay:
     """Reads from `own` first, then from `shared` (read-only); every write goes to `own`. The checks' cache over the
-    add-on's: they reuse its searches without ever writing into it."""
+    add-on's: they reuse its searches without ever writing into it. A shared cache that is missing, or older and
+    without a table, answers nothing."""
 
     _READS = ("get_eval", "get_game_eval", "get_tree_eval", "get_materials")
 
@@ -73,25 +83,34 @@ class Overlay:
         self.own, self.shared = own, shared
         self.path = own.path
 
+    def _theirs(self, name: str, *a, empty: Any = None, **kw) -> Any:
+        try:
+            return getattr(self.shared, name)(*a, **kw)
+        except (FileNotFoundError, sqlite3.OperationalError) as e:
+            if _absent(e):
+                return empty
+            raise
+
     def __getattr__(self, name: str) -> Any:
         if name in self._READS:
-            mine, theirs = getattr(self.own, name), getattr(self.shared, name)
-            return lambda *a, **kw: _first(mine(*a, **kw), lambda: theirs(*a, **kw))
+            mine = getattr(self.own, name)
+            return lambda *a, **kw: _first(mine(*a, **kw), lambda: self._theirs(name, *a, **kw))
         return getattr(self.own, name)
 
     def get_scan(self, key: str, names: Iterable[str], min_effort: int) -> dict[str, Eval]:
         names = list(names)
-        return {**self.shared.get_scan(key, names, min_effort), **self.own.get_scan(key, names, min_effort)}
+        theirs = self._theirs("get_scan", key, names, min_effort, empty={})
+        return {**theirs, **self.own.get_scan(key, names, min_effort)}
 
     def get(self, key: str, default: Any = None) -> Any:
         got = self.own.get(key)
-        return got if got is not None else self.shared.get(key, default)
+        return got if got is not None else self._theirs("get", key, default, empty=default)
 
     def published_notes(self) -> dict[str, str] | None:
-        return self.shared.published_notes()
+        return self._theirs("published_notes")
 
     def outbox(self) -> list[tuple[int, str, Any]]:
-        return self.shared.outbox()
+        return self._theirs("outbox", empty=[])
 
     def close(self) -> None:
         self.own.close()
@@ -131,12 +150,15 @@ def _line(board: chess.Board, line: Line) -> dict[str, Any]:
     """One line as the checks show it: the side to move's win rate and WDL, the eval as a PGN shows it (White's
     view), the PV in SAN."""
     white = board.turn == chess.WHITE
-    w, d, l = line.score.wdl or (0, 0, 0)
+    wdl = None
+    if line.score.wdl is not None:
+        w, d, l = line.score.wdl
+        wdl = [w, d, l] if white else [l, d, w]
     out: dict[str, Any] = {
         "move": _san_line(board, line.moves[:1])[0] if line.moves else None,
         "uci": line.moves[0] if line.moves else None,
         "win": round(line.score.win_pct(white), 2) if line.score.wdl else None,
-        "wdl": [w, d, l] if white else [l, d, w],
+        "wdl": wdl,
         "eval": line.score.pgn(),
         "pv": _san_line(board, line.moves),
     }
@@ -176,7 +198,13 @@ def cards_of(pgn: str) -> list[Card]:
     """The cards of a note's PGN (card/README.md, "PGN contract"): each mainline move tagged `[%kr N]` is card N; the
     candidates are that move and its sibling variations, with their NAGs. `tree_nodes` of a candidate: the moves
     of its solution tree below it (the played move's own line is the game, not a tree: 0)."""
-    game = chess.pgn.read_game(io.StringIO(pgn))
+    f, out = io.StringIO(pgn), []
+    while (game := chess.pgn.read_game(f)) is not None:  # a note can hold several games (notes.card_ids)
+        out += _cards_of_game(game)
+    return out
+
+
+def _cards_of_game(game: chess.pgn.Game) -> list[Card]:
     out: list[Card] = []
     node: chess.pgn.GameNode | None = game
     while node is not None and node.variations:
@@ -220,13 +248,25 @@ class Checker:
         (tests): an analyser for a config, instead of the real one over the pool."""
         self.cfg, self.cache, self.wait = cfg, cache, wait
         self.pool = pool if pool is not None else Pool(cfg)
+        self.cancel = threading.Event()  # set by `close`: a search in progress stops
         self._factory = analyser_factory or (
-            lambda c: Analyser(c, self.cache, pool=self.pool, priority=INTERACTIVE, scan_priority=INTERACTIVE)
+            lambda c: Analyser(
+                c, self.cache, self.cancel, pool=self.pool, priority=INTERACTIVE, scan_priority=INTERACTIVE
+            )
         )
         self._memo: dict[tuple, dict[str, Any]] = {}
+        self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="knightly-checks")
+
+    def submit(self, fn: Callable[..., Any], *args: Any) -> Future:
+        """Run `fn(*args)` on the checks' one worker thread (one engine, one search at a time)."""
+        return self._worker.submit(fn, *args)
 
     def close(self) -> None:
+        """Stop a search in progress, wait for the worker, then close the engine and the cache."""
+        self.cancel.set()
+        self._worker.shutdown(wait=True, cancel_futures=True)
         self.pool.close()
+        self.cache.close()
 
     def _cfg(self, depth: int | None) -> Config:
         if depth is None:
@@ -286,7 +326,7 @@ class Checker:
             return {**self._memo[memo_key], "from": "memory"}
         source = "cache"
         ev = self.cache.get_eval(fen_key(board.fen()), min_effort=depth) if nodes is None and depth else None
-        if not (ev and ev.lines):
+        if not (ev and len(ev.lines) >= n):
             source = "stockfish"
             with self._engine(), self._factory(self.cfg) as an:
                 ev = an.sf.lines(board, n, depth=depth, nodes=nodes)
@@ -311,8 +351,8 @@ class Checker:
             return _over(board)
         cfg = self._cfg(depth)
         with self._engine(), self._factory(cfg) as an:
-            graded, by_move = grade_position(board, an, cfg)
-            searched = an.cached(board)
+            ev = an.evaluate(board)  # the depth it REACHED (a search cut by the time cap is shallower)
+            graded, by_move = grade_eval(board, ev, an, cfg)
         white = board.turn == chess.WHITE
         moves = []
         for g in sorted(graded, key=lambda g: g.loss):
@@ -335,7 +375,8 @@ class Checker:
         return {
             "fen": board.fen(),
             "turn": "white" if white else "black",
-            "depth": searched.depth if searched else cfg.annotate.sf_depth,
+            "depth": ev.depth,
+            "depth_asked": cfg.annotate.sf_depth,
             "rules": {
                 "good_move": cfg.annotate.good_move,
                 "inaccuracy": cfg.annotate.inaccuracy,
@@ -362,13 +403,14 @@ class Checker:
         found: list[tuple[str, Card]] = []
         if ref in notes:
             found = [(ref, c) for c in cards_of(notes[ref])]
+        elif "/" not in ref:  # a key (a FEN always has '/')
+            raise ValueError(f"no note with key {ref!r} among the {len(notes)} notes {NOTES_WHERE}")
         else:
             want = fen_key(_board(ref).fen())
             for key, pgn in notes.items():
                 found += [(key, c) for c in cards_of(pgn) if fen_key(c.fen) == want]
         if not found:
-            where = "published by the add-on or waiting in its outbox"
-            raise ValueError(f"no card for {ref!r} among the {len(notes)} notes {where}")
+            raise ValueError(f"no card for {ref!r} among the {len(notes)} notes {NOTES_WHERE}")
         cards = []
         for key, c in found:
             out = {"note": key, **c.to_json()}

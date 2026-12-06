@@ -312,11 +312,15 @@ def _mcp(args: argparse.Namespace) -> int:
                 cache = SqliteCache(addon.cache_path)
             else:
                 cache = checks.Overlay(cache, checks.ReadOnlyCache(addon.cache_path))
-        except (ValueError, FileNotFoundError) as e:
+        except ValueError as e:
+            cache.close()
             print(e, file=sys.stderr)
             return 2
+        if not args.write_cache and not addon.cache_path.is_file():
+            print(f"note: no add-on cache yet at {addon.cache_path}; read once the add-on makes it", file=sys.stderr)
     cfg.engine.stockfish_path = args.stockfish or cfg.engine.stockfish_path or next((e.path for e in discover()), "")
     if not cfg.engine.stockfish_path:
+        cache.close()
         print("Stockfish not found; pass --stockfish", file=sys.stderr)
         return 2
     cfg.engine.threads = max(1, args.threads)

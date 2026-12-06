@@ -7,12 +7,16 @@ server keeps answering the protocol while a search runs.
 from __future__ import annotations
 
 import asyncio
-import functools
-from concurrent.futures import ThreadPoolExecutor
+import sqlite3
 from typing import Any
 
 from .checks import Busy, Checker
 from .engine.broker import EngineError
+from .http import Cancelled
+from .model import NoWdl
+
+# Failures said to the client as they are: the caller's to fix (a bad FEN), or to retry (a busy engine or cache).
+EXPECTED = (ValueError, Busy, EngineError, NoWdl, sqlite3.Error)
 
 INSTRUCTIONS = """\
 Chess engine checks with Knightly Review's own definitions, not centipawns: a move's loss is the win rate (Stockfish's
@@ -30,14 +34,15 @@ def build(checker: Checker):
     from mcp_types import ToolAnnotations
 
     server = MCPServer("knightly", instructions=INSTRUCTIONS)
-    worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="knightly-mcp")
     reads = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
 
     async def run(fn, *args) -> Any:
         try:
-            return await asyncio.wrap_future(worker.submit(functools.partial(fn, *args)))
-        except (ValueError, Busy, EngineError) as e:  # the caller's to fix, or to retry: said as it is
-            raise ToolError(str(e)) from e
+            return await asyncio.wrap_future(checker.submit(fn, *args))
+        except Cancelled as e:
+            raise ToolError("cancelled: the server is shutting down") from e
+        except EXPECTED as e:
+            raise ToolError(f"{type(e).__name__}: {e}" if isinstance(e, sqlite3.Error) else str(e)) from e
 
     @server.tool(annotations=reads)
     async def analyse(fen: str, depth: int | None = None, nodes: int | None = None, multipv: int = 1) -> dict:
