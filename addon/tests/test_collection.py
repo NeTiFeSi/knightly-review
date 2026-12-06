@@ -83,7 +83,9 @@ class CollectionTest(unittest.TestCase):
                 t[side] = t[side].replace("playOut: false", "playOut: true")
         self.col.models.update_dict(nt)
         self.assertTrue(self.kc.play_out_on(self.col))
-        self.assertEqual(self.kc.ensure_engines(self.col, self.card_dir), [n + " updated" for n in self.kc.ENGINE_MEDIA])
+        self.assertEqual(
+            self.kc.ensure_engines(self.col, self.card_dir), [n + " updated" for n in self.kc.ENGINE_MEDIA]
+        )
         self.assertEqual(self.kc.ensure_installed(self.col, self.card_dir), [])
         self.assertEqual((media / "_kr_ort.wasm").read_bytes(), b"engine _kr_ort.wasm")
 

@@ -163,7 +163,6 @@ def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:
     a = _assets(card_dir)
     changes = []
 
-    media = col.media
     if BUNDLE not in a["media"]:
         raise RuntimeError(f"{BUNDLE} is missing from the add-on")
     changes += _write_media(col, a["media"])

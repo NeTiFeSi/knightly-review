@@ -13,6 +13,19 @@ const FILES = {
 };
 /** Nodes per lite search (spike of #87: the agreement with full Stockfish stops growing about here). */
 const NODES = 30000;
+/** Longest wait for one Maia-3 move: the 5M model answers in well under a second, so this is a hang. */
+const MAIA_TIMEOUT = 30000;
+
+/** `p`, or a rejection after `ms`: a hang must not leave the card waiting for ever. */
+function within<T>(p: Promise<T>, ms: number, what: string): Promise<T> {
+  return new Promise((ok, bad) => {
+    const t = setTimeout(() => bad(new Error(what + ' did not answer')), ms);
+    p.then(
+      v => (clearTimeout(t), ok(v)),
+      e => (clearTimeout(t), bad(e)),
+    );
+  });
+}
 
 async function get(name: string): Promise<Response> {
   const r = await fetch(name);
@@ -93,25 +106,58 @@ class Lite {
     this.queue = next.catch(() => undefined);
     return next;
   }
+
+  /** Stop the worker: every later judgement fails. */
+  close(): void {
+    this.w.terminate();
+    this.dead = this.dead || new Error('Stockfish lite was stopped');
+  }
 }
 
 export interface PlayoutEngines {
   judge(fen: string): Promise<number>;
   maia(fen: string, prior: string[], selfElo: number, oppoElo: number): Promise<{ uci: string; win: number }>;
+  /** Free the engines (lite's worker, Maia-3's session): the card drops engines that failed and loads new ones. */
+  close(): void;
 }
 
 async function create(): Promise<PlayoutEngines> {
-  const [lite, model, ortWasm] = await Promise.all([Lite.start(), bytes(FILES.model), bytes(FILES.ortWasm)]);
-  ort.env.wasm.wasmBinary = ortWasm;
-  ort.env.wasm.numThreads = 1;
-  const maia = new Maia3({ variant: '5m', modelBytes: model, numThreads: 1, proxy: false });
-  await maia.load();
+  const starting = Lite.start();
+  let maia: Maia3 | undefined;
+  try {
+    const [model, ortWasm] = await Promise.all([bytes(FILES.model), bytes(FILES.ortWasm)]);
+    ort.env.wasm.wasmBinary = ortWasm;
+    ort.env.wasm.numThreads = 1;
+    maia = new Maia3({ variant: '5m', modelBytes: model, numThreads: 1, proxy: false });
+    await maia.load();
+  } catch (e) {
+    // lite may have started: its worker must not outlive the failed load
+    starting.then(l => l.close(), () => undefined);
+    if (maia) void maia.close().catch(() => undefined);
+    throw e;
+  }
+  const m = maia;
+  let lite: Lite;
+  try {
+    lite = await starting;
+  } catch (e) {
+    void m.close().catch(() => undefined);
+    throw e;
+  }
   return {
     judge: fen => lite.judge(fen),
     async maia(fen, prior, selfElo, oppoElo) {
       // temperature 1: the move is drawn from the policy, the way humans of this rating choose
-      const r = await maia.predict({ fen, priorFens: prior.slice(-7), selfElo, oppoElo, temperature: 1, topK: 0 });
+      const r = await within(
+        m.predict({ fen, priorFens: prior.slice(-7), selfElo, oppoElo, temperature: 1, topK: 0 }),
+        MAIA_TIMEOUT,
+        'Maia-3',
+      );
       return { uci: r.bestMove, win: r.winProbability };
+    },
+    close() {
+      lite.close();
+      void m.close().catch(() => undefined);
     },
   };
 }
