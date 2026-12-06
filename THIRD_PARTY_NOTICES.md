@@ -24,6 +24,16 @@ They are not a verbatim copy. The changes from upstream are:
 If a diff against upstream looks large, that is the formatting. When porting upstream changes, run
 `ruff format` on the result and compare behaviour with `core/tests/test_motifs.py`.
 
+### Maia-3 input encoding (AGPL-3.0)
+
+The board encoding and move list in `core/knightly/engine/maia.py` (`encode`, `MOVES`, `move_index`) follow
+[maia3](https://github.com/CSSLab/maia3) `maia3/dataset.py` and `maia3/utils.py` (Copyright (C) the Maia-3 authors,
+AGPL-3.0), rewritten with numpy; their output matches the original exactly on real games.
+`core/knightly/engine/maia_helper.py` calls the maia3 package itself, from a Python where the user installed it.
+
+Maia-3 is described in: Daniel Monroe, George Eilender, Philip Chalmers, Zhenwei Tang and Ashton Anderson,
+"Chessformer: A Unified Architecture for Chess Modeling", ICLR 2026.
+
 ## Libraries bundled into the add-on
 
 | Component | Licence | Where |
@@ -59,3 +69,9 @@ Ashton Anderson, "Chessformer: A Unified Architecture for Chess Modeling", ICLR 
 
 - [Stockfish](https://stockfishchess.org/) (GPL-3.0). The add-on can download the official build from the Stockfish
   GitHub releases into its own folder, or use one you installed. Source: <https://github.com/official-stockfish/Stockfish>.
+- Maia-3 (optional; Engine page of the settings), downloaded into the add-on's folder:
+  - the [Maia3-5M](https://huggingface.co/UofTCSSLab/Maia3-5M) model by CSSLab (University of Toronto), in the ONNX
+    export of [maia3-js](https://huggingface.co/cemoss17/maia3-onnx) (MIT), pinned to one version and checked by its
+    SHA-256. The model card states no licence; the maia3 code is AGPL-3.0;
+  - [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT) and [NumPy](https://numpy.org/) (BSD-3-Clause), the
+    official wheels from PyPI for the Python Anki runs, checked by their SHA-256.

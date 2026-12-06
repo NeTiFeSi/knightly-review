@@ -52,8 +52,55 @@ MATED = 10000  # |cp| used for a checkmated position (the side to move lost)
 # is checked inside the search, so it ends that. Normal full searches take a few minutes at most: this only catches
 # the stuck ones. A search cut by it keeps the depth it reached (see `Cache.put_eval`).
 FULL_SEARCH_SECONDS = 600
+# Seconds without a word from Stockfish after which a search is stopped (`Watchdog`). The loop above says nothing,
+# while a healthy search keeps reporting: measured on the endgames that loop, healthy searches went at most ~20 s
+# without a line (12 threads), and `stop` ended a looping one in 0.01 s. A search stopped this way keeps the depth it
+# reached, as with the cap above; this one just catches it in a minute instead of ten.
+SILENCE_SECONDS = 60
+# Before each full search the hash (and the histories) are cleared: what is left there from the searches before is
+# what sets most of those loops off. Replaying a won endgame's tree (120 full searches, 12 threads, 4 GB hash):
+# kept, 49 stalled and the run took 50 min; cleared before each, 12 stalled and 21 min (clearing: 0.17 s each, and
+# the healthy searches got faster too, 5.6 s against 10.6 s). The narrower searches (annotation, probes) never
+# stalled and keep it: positions of the same game share it.
+CLEAR_OPTION = "Clear Hash"  # Stockfish's button; does what ucinewgame does (search_clear)
 PROBE_LINES = 4  # lines of each search of a solution tree's probe (`Engine.probe`)
 win_pct = stopping.win_pct
+
+
+def _clear_hash(proc) -> None:
+    """Clear the hash and histories of `proc` (see `CLEAR_OPTION`), when the engine has the option."""
+    if CLEAR_OPTION in getattr(proc, "options", {}):
+        proc.configure({CLEAR_OPTION: None})
+
+
+class Watchdog:
+    """Stops a search (python-chess's analysis) once Stockfish has said nothing for `seconds`: `beat()` at each
+    line it sends. `fired`: it stopped this one."""
+
+    def __init__(self, analysis, seconds: float | None = None, clock=time.monotonic):
+        self.analysis, self.seconds, self.clock = analysis, seconds or SILENCE_SECONDS, clock
+        self.last = clock()
+        self.fired = False
+        self._done = threading.Event()
+        self._thread = threading.Thread(target=self._watch, name="knightly-stockfish-watchdog", daemon=True)
+
+    def __enter__(self) -> Self:
+        self._thread.start()
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self._done.set()
+
+    def beat(self) -> None:
+        self.last = self.clock()
+
+    def _watch(self) -> None:
+        while not self._done.wait(min(1.0, self.seconds / 4)):
+            if self.clock() - self.last > self.seconds:
+                self.fired = True
+                log.warning("Stockfish said nothing for %.0f s: stopping the search", self.seconds)
+                self.analysis.stop()  # thread-safe in python-chess; Stockfish answers at once
+                return
 
 
 def _score(info: chess.engine.InfoDict) -> Score:
@@ -139,8 +186,10 @@ class Engine:
                 self._announced = True
                 self.tracker.engine(P_SF, name=self.pool.name, enabled=True)
             limit = chess.engine.Limit(depth=depth, time=FULL_SEARCH_SECONDS)
-            with proc.analysis(board, limit, multipv=lines, root_moves=root) as a:
+            _clear_hash(proc)
+            with proc.analysis(board, limit, multipv=lines, root_moves=root) as a, Watchdog(a) as dog:
                 for info in a:
+                    dog.beat()
                     if self.cancel is not None and self.cancel.is_set():
                         a.stop()
                         raise Cancelled()
@@ -216,9 +265,11 @@ class Engine:
                 proc.analysis(
                     board, limit or chess.engine.Limit(nodes=stopping.N_MAX), multipv=n, root_moves=root
                 ) as a,
+                Watchdog(a) as dog,
             ):
                 cur: dict[int, dict] = {}
                 for info in a:
+                    dog.beat()
                     if self.cancel is not None and self.cancel.is_set():
                         a.stop()
                         raise Cancelled()
@@ -245,8 +296,8 @@ class Engine:
                     if stopper.done(cp):
                         a.stop()
                         break
-                else:
-                    stopper.why = stopper.why or "capped"  # the engine reached N_MAX by itself
+                else:  # the engine reached N_MAX by itself, or went silent (`Watchdog`)
+                    stopper.why = stopper.why or ("silent" if dog.fired else "capped")
         finally:
             if self.tracker:
                 self.tracker.search_end(P_SF, ms=max(1, round((time.monotonic() - t0) * 1000)))

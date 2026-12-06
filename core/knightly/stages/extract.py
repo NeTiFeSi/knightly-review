@@ -65,14 +65,6 @@ def run(
         except Exception as e:
             log.exception("reading the PGN inputs failed")
             out.warnings.append(f"PGN files: {e}")
-    if cfg.select.small_base == "supplement":  # too few games of yours: the recent games of your opponents
-        try:
-            out.new_games += supplement(cfg, cache, cancel=cancel, message=msg)
-        except http.Cancelled:
-            raise
-        except Exception as e:
-            log.exception("fetching the opponents' games failed")
-            out.warnings.append(f"Opponents' games: {e}")
     if ex.export_dir and (out.new_games or _export_missing(ex)):
         try:
             out.exported = export.export_all(cache, cfg, ex.export_dir)
@@ -169,91 +161,6 @@ def games_of(cfg: Config, cache, role: str = ME, *, everything: bool = False) ->
             continue
         found[g.key] = g if g.user_is_white == s[0] else dataclasses.replace(g, user_is_white=s[0])
     return sorted(found.values(), key=lambda g: g.end_ts, reverse=True)
-
-
-# The opponents whose recent games were fetched for the spread, as [source, name] (`supplement`).
-SUPPLEMENT_KEY = "supplement_players"
-
-
-def opponents(cfg: Config, cache) -> list[tuple[str, str]]:
-    """Your opponents, as (source, name), in the order of your games: the newest opponent first. Your own accounts
-    and the other players you follow are not listed."""
-    own = {a.name.lower() for a in cfg.extract.accounts}
-    seen: set[tuple[str, str]] = set()
-    out: list[tuple[str, str]] = []
-    for g in games_of(cfg, cache, ME):
-        name = g.black if g.user_is_white else g.white
-        if g.source in SITE_NAMES and name and name.lower() not in own and (g.source, name) not in seen:
-            seen.add((g.source, name))
-            out.append((g.source, name))
-    return out
-
-
-def supplement_games(cfg: Config, cache) -> list[Game]:
-    """The recent games of the opponents fetched so far, under the same game filters as yours (no look-back).
-    They join the spread only, never the candidates (`spread.py`)."""
-    ex = cfg.extract
-    out: list[Game] = []
-    for source, name in cache.get(SUPPLEMENT_KEY, []):
-        out += [g for g in cache.games(source, name, 0) if passes_filters(g, ex)]
-    return out
-
-
-def base_games(cfg: Config, cache) -> list[Game]:
-    """The games the spread is measured on: yours, and with `small_base="supplement"` the opponents' too (a game
-    seen twice, as yours and as an opponent's, once; yours first)."""
-    mine = games_of(cfg, cache, ME)
-    if cfg.select.small_base != "supplement":
-        return mine
-    seen = {g.key for g in mine}
-    out = list(mine)
-    for g in supplement_games(cfg, cache):
-        if g.key not in seen:
-            seen.add(g.key)
-            out.append(g)
-    return out
-
-
-def supplement(cfg: Config, cache, *, cancel: threading.Event | None = None, message: Message) -> int:
-    """Fetch the recent games of your opponents, most recent opponent first, `select.supplement_per_opponent` each,
-    until the spread has `select.min_games` distinct games. An opponent is fetched once. Returns how many games
-    are new."""
-    ex, select = cfg.extract, cfg.select
-    done = {tuple(p) for p in cache.get(SUPPLEMENT_KEY, [])}
-    new = 0
-    for source, name in opponents(cfg, cache):
-        if len({tuple(g.moves) for g in base_games(cfg, cache)}) >= select.min_games:
-            break
-        if (source, name) in done:
-            continue
-        message(f"Fetching {name}'s recent games from {SITE_NAMES[source]}…")
-        if source == "lichess":
-            n = lichess.fetch(
-                cache,
-                name,
-                token=ex.lichess_token,
-                history_days=0,
-                time_classes=ex.time_classes,
-                rated_only=ex.rated_only,
-                max_games=select.supplement_per_opponent,
-                cancel=cancel,
-                progress=message,
-            )
-        else:
-            n = chesscom.recent(
-                cache,
-                name,
-                select.supplement_per_opponent,
-                time_classes=ex.time_classes,
-                rated_only=ex.rated_only,
-                cancel=cancel,
-                progress=message,
-                session=http.session(contact=ex.contact_email),
-            )
-        done.add((source, name))
-        cache.set(SUPPLEMENT_KEY, [list(p) for p in sorted(done)])
-        new += n
-    return new
 
 
 def stored_urls(cfg: Config, cache) -> set[str]:

@@ -16,6 +16,7 @@ from anki.consts import MODEL_CLOZE
 from .config_block import ANSWER_KEYS, BLOCK_RE, parse_block, rewrite, validate
 from .vendor.knightly import notes as kn
 from .vendor.knightly.model import NoteSpec
+from .vendor.knightly.newcards import Queue
 
 MODEL = "Knightly Review"
 FIELDS = ("PGN", "Cards", "Notes", "Visits")  # Visits: which replies each card showed (synced; see __init__.py)
@@ -358,6 +359,26 @@ def sibling_bury_hint(col: Collection, deck: str, new_cards: int, notes: int) ->
         f"{new_cards} new cards are in {notes} note{'s' if notes != 1 else ''}, and the deck option "
         f'"Bury new siblings" shows only one card per note a day. Turn it off to study them all today.'
     )
+
+
+def new_queue(col: Collection, deck: str) -> Queue:
+    """The deck's queue of new cards (`newcards.py`): its new cards per day today (the deck's own limit, for today
+    or for good, else its options'), the new cards studied in it today, and its new cards not studied yet (not
+    suspended or buried). A deck not made yet has the default options and nothing in it."""
+    did = col.decks.id_for_name(deck or MODEL)
+    if not did:
+        return Queue(per_day=int(col.decks.config_dict_for_deck_id(1)["new"]["perDay"]), studied=0, waiting=0)
+    d = col.decks.get(did) or {}
+    today = col.sched.today
+    per_day = int(col.decks.config_dict_for_deck_id(did)["new"]["perDay"])
+    limit_today = d.get("newLimitToday") or {}
+    if limit_today.get("today") == today:
+        per_day = int(limit_today["limit"])
+    elif d.get("newLimit") is not None:
+        per_day = int(d["newLimit"])
+    day, n = (d.get("newToday") or [0, 0])[:2]
+    waiting = len(col.find_cards(f"did:{did} is:new -is:suspended -is:buried"))
+    return Queue(per_day=per_day, studied=int(n) if day == today else 0, waiting=waiting)
 
 
 def count_notes(col: Collection) -> int:

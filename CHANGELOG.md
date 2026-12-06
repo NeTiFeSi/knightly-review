@@ -15,16 +15,32 @@ and the project follows [Semantic Versioning](https://semver.org/).
   add-on puts their files (about 39 MB) in the collection media only once the setting is saved for all devices.
   Without those files, the card plays as it would without the setting, with its own replies. If the engines stop during the play-out, the card ends
   there and counts as solved: your first move was right, and the failure is not yours.
-- **Candidates by spread, not by a fixed loss.** A move is a candidate when it loses more than the usual loss of its
-  game phase (opening, middlegame, endgame): the median plus `mad_k` median absolute deviations (1 by default) of the
-  losses of that phase, among the moves at or above the floor, in your games and your opponents'. `min_loss` (3 %) is
-  the floor. There is no ceiling. Mate positions are judged among themselves, and a missed mate is no longer a puzzle
-  by itself.
-- **Annotate first.** Puzzles wait until `min_games` (50, 100 recommended) of your games are annotated completely,
-  both sides. With
-  fewer, `small_base` asks what to do: wait, go on with your games (noisier), or add your opponents' recent games
-  (`supplement_per_opponent` each, most recent opponent first). Those games only judge the moves, never make
-  puzzles. Copies of a game (the same moves) count once.
+- **Puzzles game by game, with limits per game.** A game gives its candidates as soon as it is annotated
+  completely, without waiting for the others or for the end of the annotating run (candidates and puzzles are made
+  as each game is annotated), and puzzles are made game by game, newest first, its biggest mistakes
+  first. Each game gets at most `max_puzzles_per_game` (3) puzzles, and at most so many per game phase
+  (`max_opening_puzzles`, `max_middlegame_puzzles`, `max_endgame_puzzles`: 1 each; 0 = none, -1 = no limit): a phase
+  that has its puzzles lets a smaller mistake of another phase in. Games can be left without puzzles (`skip_rules`,
+  none by default): games you won, or played above an accuracy (Lichess's formula), above an estimated Elo, or below
+  an average centipawn loss, combined with any/all (`skip_logic`). The numbers leave out the opening, decided
+  positions and forced mates, and say nothing with fewer than 10 moves.
+- **New cards as the deck needs them.** Instead of a number per run (`max_new_cards`), the add-on keeps the deck's
+  queue of new cards full: today's new cards per day, less the ones studied today and the ones still waiting, and
+  `new_card_days` (1) days more. With 20 a day, 8 studied and 10 waiting: 22 cards. The Puzzles stage stops between
+  games once it has them, and the engine goes back to annotating.
+- **Maia-3, optional.** Settings → Engine can download Maia-3 (CSSLab's model of the moves players of each rating
+  make; the 5M model and onnxruntime, 66 MB), or use a Python where the `maia3` package is installed (found by itself when the settings open, through the
+  `maia3-*` scripts on the PATH, as Stockfish is). With it, the
+  estimated Elo of a game comes from your moves rather than from the average centipawn loss: on 300 Chess.com games it
+  follows the real rating (r ≈ 0.34, against ≈ 0 for the ACPL formula), reading about 500 points high.
+- **Lichess and Chess.com ratings.** The Elo threshold of `skip_rules` is on Lichess's or Chess.com's scale
+  (`skip_elo_site`, by default the site most of your games come from); the settings show it on both, side by side.
+  Ratings are converted per time control from ChessGoals' rating comparison (July 2026): Lichess reads 200–500
+  points higher for beginners, less higher up.
+- **Candidates by loss, then by the game's limits.** A move is a candidate when it loses more than `min_loss` (3 %),
+  and each game keeps only its biggest ones, up to its limits (above): no spread to measure and no number of
+  annotated games to wait for. A missed mate is no longer a puzzle by itself. Copies of a game (the same moves) count
+  once.
 - **Several accounts, yours or other players'.** The settings now have a table of accounts: any number of Lichess
   and Chess.com usernames, each marked as yours or as another player's (a master, a rival, someone to compare
   with). Puzzles come from your games; other players' games are downloaded, exported, and become
@@ -122,6 +138,14 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **A Stockfish search that goes silent is stopped after a minute.** Stockfish 19 can loop inside one line of a
+  search, saying nothing, at full CPU (official-stockfish/Stockfish#7156). The 10-minute cap ended those; now a
+  search Stockfish says nothing in for 60 s (`SILENCE_SECONDS`) is stopped, which it answers at once. In one endgame
+  puzzle tree it looped on nearly every search, so that tree took 10 minutes a position.
+- **Fewer of those loops: the hash is cleared before each full search** (the search with one line per move; the
+  others never looped). What earlier searches leave in the hash sets most of them off: replaying that endgame tree,
+  49 of 120 full searches looped with the hash kept and 12 with it cleared, and the tree took 21 minutes instead of 50
+  (clearing takes 0.17 s, and the searches that don't loop get faster too). See #89.
 - **An update no longer hangs on one search.** Stockfish 19 can search one line of a fixed-depth search for hours
   without a word (a search explosion, official-stockfish/Stockfish#7156), most often in decided positions with many
   lines. Each full search now also stops after 10 minutes, and a search cut short is saved with the depth it reached,
