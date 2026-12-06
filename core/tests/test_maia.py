@@ -101,8 +101,21 @@ class FindPythonTest(unittest.TestCase):
 
     def test_the_python_of_an_installed_script(self):
         d = self.scripts(**{"maia3-uci": f"#!{sys.executable}"})
+        if os.name == "nt":  # pip's scripts are .exe launchers there
+            Path(d, "maia3-uci").rename(Path(d, "maia3-uci.exe"))
         with mock.patch.dict(os.environ, {"PATH": d}), mock.patch.object(maia, "has_maia3", return_value=True):
             self.assertEqual(maia.find_python(), sys.executable)
+
+    def test_the_python_of_a_windows_launcher(self):
+        d = Path(self.scripts())
+        exe = d / "maia3-uci.exe"
+        python = r"C:\Users\me\AppData\Roaming\Python\Python313\python.exe"
+        exe.write_bytes(b"MZ launcher\x00" + f'#!"{python}"\r\n'.encode() + b"PK\x03\x04 zipped #! script")
+        self.assertEqual(maia._interpreter(str(exe)), python)
+        exe.write_bytes(b"MZ launcher, no line\x00PK\x03\x04")
+        self.assertIsNone(maia._interpreter(str(exe)))
+        (d / "python.exe").write_bytes(b"MZ")  # a venv's Scripts folder
+        self.assertEqual(maia._interpreter(str(exe)), str(d / "python.exe"))
 
     def test_env_shebangs_are_looked_up(self):
         d = self.scripts(**{"maia3-5m": "#!/usr/bin/env python3"})

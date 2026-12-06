@@ -219,8 +219,32 @@ SCRIPTS = ("maia3-uci", "maia3-5m", "maia3-23m", "maia3-79m", "maia3-3m-ablation
 _CHECK = "import importlib.util as u, sys; sys.exit(0 if u.find_spec('maia3') and u.find_spec('torch') else 1)"
 
 
+def _exe_interpreter(script: str) -> str | None:
+    """The Python of a Windows launcher (`maia3-uci.exe`, as pip makes them): the `#!` line pip writes between the
+    launcher and the zipped script, else a python.exe beside it (a venv's Scripts) or one folder up (an install's)."""
+    try:
+        data = Path(script).read_bytes()
+    except OSError:
+        return None
+    zip_start = data.find(b"PK\x03\x04")
+    i = data.rfind(b"#!", 0, zip_start if zip_start >= 0 else len(data))
+    if i >= 0:
+        line = data[i + 2 : data.find(b"\n", i) if b"\n" in data[i:] else len(data)].decode("utf-8", "replace").strip()
+        if line.startswith('"'):
+            line = line[1:].split('"', 1)[0]
+        if line.lower().endswith(("python.exe", "pythonw.exe")):
+            return line
+    here = Path(script).parent
+    for python in (here / "python.exe", here.parent / "python.exe"):
+        if python.is_file():
+            return str(python)
+    return None
+
+
 def _interpreter(script: str) -> str | None:
     """The Python a script's first line (`#!`) runs it with, as a path ("#!/usr/bin/env python3" looked up)."""
+    if script.lower().endswith(".exe"):
+        return _exe_interpreter(script)
     try:
         with open(script, "rb") as f:
             first = f.readline(512).decode("utf-8", "replace").strip()
