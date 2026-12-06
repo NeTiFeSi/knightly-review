@@ -55,11 +55,11 @@ class FixturesTest(unittest.TestCase):
 
 class NoteShapeTest(unittest.TestCase):
     def test_a_mistake_note_and_a_tree_note(self):
-        self.assertEqual(bench.note_shape((FIXTURES / "generated_note.pgn").read_text())[1], "mistake")
-        self.assertEqual(bench.note_shape((FIXTURES / "generated_sub_note.pgn").read_text())[1], "tree")
+        self.assertEqual(bench.note_shape((FIXTURES / "generated_note.pgn").read_text(encoding="utf-8"))[1], "mistake")
+        self.assertEqual(bench.note_shape((FIXTURES / "generated_sub_note.pgn").read_text(encoding="utf-8"))[1], "tree")
 
     def test_the_date_of_the_game(self):
-        date, _kind = bench.note_shape((FIXTURES / "generated_note.pgn").read_text())
+        date, _kind = bench.note_shape((FIXTURES / "generated_note.pgn").read_text(encoding="utf-8"))
         self.assertEqual(date, "2026.10.26")
 
 
@@ -113,7 +113,7 @@ class RunTest(unittest.TestCase):
             meta = {"date": "2000-01-04", "revision": "abc", "machine": {"cpu": "x", "threads": 1, "stockfish": "sf"}}
             json_path, md_path = bench.write_report([res], meta, Path(tmp) / "out")
             self.assertTrue(json_path.exists())
-            md = md_path.read_text()
+            md = md_path.read_text(encoding="utf-8")
             self.assertIn("| bench-1 | 2 | — |", md)
             self.assertIsNone(re.search(r"opponent", md))
 
