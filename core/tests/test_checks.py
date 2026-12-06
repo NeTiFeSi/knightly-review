@@ -166,6 +166,26 @@ class ReadOnlyTest(unittest.TestCase):
         out = checker(self, cache=self.overlay, proc=proc).grade(chess.STARTING_FEN, depth=18)
         self.assertEqual((out["depth"], proc.searches), (18, []))
 
+    def test_write_cache_stops_when_the_addon_migrates(self):
+        guard = checks.SchemaGuard(self.shared_path)
+        self.addCleanup(guard.close)
+        guard.put_eval("p", Eval(9, [Line(S(0, 0, 1000, 0), ["e2e4"])]))
+        db = sqlite3.connect(self.shared_path)
+        db.execute("UPDATE kv SET value='99' WHERE key='schema'")
+        db.commit()
+        db.close()
+        with self.assertRaises(checks.Unusable):
+            guard.put_eval("q", Eval(9, [Line(S(0, 0, 1000, 0), ["e2e4"])]))
+        self.assertTrue(checker(self, cache=checks.SchemaGuard(self.shared_path)).writes_shared)
+
+    def test_a_locked_schema_read_is_said(self):
+        locked = sqlite3.OperationalError("database is locked")
+        with (
+            mock.patch.object(checks, "_stored_schema", side_effect=locked),
+            self.assertRaises(sqlite3.OperationalError),
+        ):
+            checks.schema_of(self.shared_path)
+
     def test_not_a_database(self):
         junk = tmpdir(self) / "junk.sqlite"
         junk.write_bytes(b"not sqlite at all" * 100)
@@ -577,6 +597,8 @@ class ServerTest(unittest.TestCase):
         tools = {t.name: t for t in asyncio.run(server.list_tools())}
         self.assertEqual(set(tools), {"analyse", "grade", "card"})
         self.assertTrue(all(t.annotations.read_only_hint for t in tools.values()))
+        shared = mcp_server.build(checker(self, cache=checks.SchemaGuard(c.path)))
+        self.assertFalse(any(t.annotations.read_only_hint for t in asyncio.run(shared.list_tools())))
         self.assertEqual(self.answer(server, "grade", {"fen": PUZZLE.fen()}), checker(self).grade(PUZZLE.fen()))
         self.assertEqual(self.answer(server, "card", {"ref": KEY})["cards"][0]["accepted"], ["g6", "Qe7", "Qf6"])
 
@@ -617,6 +639,7 @@ class CliTest(unittest.TestCase):
         d = tmpdir(self)
         with mock.patch("sys.stderr"):
             self.assertEqual(cli.main(["mcp", "--cache", str(d / "x.sqlite"), "--threads", "-1"]), 2)
+            self.assertEqual(cli.main(["mcp", "--cache", str(d / "x.sqlite"), "--wait", "-1"]), 2)
             (d / "dir.sqlite").mkdir()  # not a file SQLite can open
             self.assertEqual(cli.main(["mcp", "--cache", str(d / "dir.sqlite"), "--stockfish", "x"]), 2)
 

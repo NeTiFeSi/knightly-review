@@ -10,13 +10,15 @@ import asyncio
 import sqlite3
 from typing import Any
 
-from .checks import Busy, Checker
+import chess.engine
+
+from .checks import Busy, Checker, Unusable
 from .engine.broker import EngineError
 from .http import Cancelled
 from .model import NoWdl
 
 # Failures said to the client as they are: the caller's to fix (a bad FEN), or to retry (a busy engine or cache).
-EXPECTED = (ValueError, Busy, EngineError, NoWdl, sqlite3.Error)
+EXPECTED = (ValueError, Busy, EngineError, chess.engine.EngineError, NoWdl, sqlite3.Error, Unusable, RuntimeError)
 
 INSTRUCTIONS = """\
 Chess engine checks with Knightly Review's own definitions, not centipawns: a move's loss is the win rate (Stockfish's
@@ -34,7 +36,8 @@ def build(checker: Checker):
     from mcp_types import ToolAnnotations
 
     server = MCPServer("knightly", instructions=INSTRUCTIONS)
-    reads = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
+    # Read-only unless the searches go into the add-on's cache (--write-cache); the checks' own cache is a memo.
+    reads = ToolAnnotations(readOnlyHint=not checker.writes_shared, idempotentHint=True, openWorldHint=False)
 
     async def run(fn, *args) -> Any:
         fut = checker.submit(fn, *args)

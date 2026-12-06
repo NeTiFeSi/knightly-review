@@ -56,10 +56,16 @@ def schema_of(path: str | Path) -> int | None:
         return None
     try:
         return _stored_schema(db)
-    except sqlite3.DatabaseError:  # no kv table, or not a database at all
-        return None
+    except sqlite3.DatabaseError as e:
+        if _no_schema(e):  # no kv table, or not a database at all
+            return None
+        raise  # locked and the like: the caller says it, to retry
     finally:
         db.close()
+
+
+def _no_schema(e: sqlite3.DatabaseError) -> bool:
+    return "no such table" in str(e) or "not a database" in str(e)
 
 
 def _stored_schema(db: sqlite3.Connection) -> int | None:
@@ -100,12 +106,29 @@ class ReadOnlyCache(SqliteCache):
         try:
             found = _stored_schema(c)
         except sqlite3.DatabaseError as e:  # "database is locked" and the like are said to the caller, to retry
-            if not ("no such table" in str(e) or "not a database" in str(e)):
+            if not _no_schema(e):
                 raise
             found = None
         if found != SCHEMA_VERSION:
             self.close()
             raise Unusable(f"{self.path} is at schema {found}, not {SCHEMA_VERSION}")
+        return c
+
+
+class SchemaGuard(SqliteCache):
+    """The add-on's cache for `--write-cache`: opened without migrating it, and used only while it stays at this
+    core's schema (checked at every use: the add-on can migrate it while the server runs; then `Unusable`)."""
+
+    def __init__(self, path: str | Path):
+        self.path = str(path)
+        self._local = threading.local()
+
+    def _conn(self) -> sqlite3.Connection:
+        c = super()._conn()
+        found = _stored_schema(c)
+        if found != SCHEMA_VERSION:
+            self.close()
+            raise Unusable(f"{self.path} is now at schema {found}, not {SCHEMA_VERSION}: restart without it")
         return c
 
 
@@ -298,6 +321,7 @@ class Checker:
         process, no lease: the machine-wide lock is what keeps the checks and the add-on apart); `analyser_factory`
         (tests): an analyser for a config, instead of the real one over the pool."""
         self.cfg, self.cache, self.wait = cfg, cache, wait
+        self.writes_shared = isinstance(cache, SchemaGuard)  # searches go into the add-on's cache too
         self.pool = pool if pool is not None else Pool(cfg)
         self.cancel = threading.Event()  # set by `close`: a search in progress stops
         self._factory = analyser_factory or (

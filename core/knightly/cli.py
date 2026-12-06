@@ -317,6 +317,9 @@ def _mcp(args: argparse.Namespace) -> int:
     if threads < 0:
         print("--threads: 0 (half the cores) or more", file=sys.stderr)
         return 2
+    if args.wait is not None and args.wait < 0:
+        print("--wait: seconds, 0 or more", file=sys.stderr)
+        return 2
     try:
         cache, cfg = _mcp_cache(args, checks, SCHEMA_VERSION)
     except (ValueError, sqlite3.Error, OSError) as e:
@@ -355,7 +358,7 @@ def _mcp_cache(args: argparse.Namespace, checks, schema: int):
                 file=sys.stderr,
             )
             return None, cfg
-        return SqliteCache(addon.cache_path), cfg
+        return checks.SchemaGuard(addon.cache_path), cfg
     if found != schema:
         what = "no add-on cache yet" if found is None else f"the add-on's cache is at schema {found}"
         print(f"note: {what} ({addon.cache_path}); it is read once it is at schema {schema}", file=sys.stderr)
