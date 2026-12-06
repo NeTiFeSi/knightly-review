@@ -1,0 +1,3654 @@
+{
+ "date": "2026-12-04",
+ "revision": "v0.2.1-76-g49a9444",
+ "machine": {
+  "host": "netisefi",
+  "cpu": "AMD Ryzen 5 5600GT with Radeon Graphics",
+  "cores": 12,
+  "threads": 6,
+  "os": "Linux 7.3.6-arch1-2",
+  "stockfish": "Stockfish 19"
+ },
+ "games_per_player": "all",
+ "minutes_per_run": 0,
+ "busy": [],
+ "tree_minutes": 5.0,
+ "settings": {
+  "small_base": "mine"
+ },
+ "settings_note": "; small_base=mine",
+ "players": [
+  {
+   "label": "bench-400",
+   "games": 30,
+   "ttfc_cold": 89.21,
+   "ttfc_last": 94.42,
+   "cold_seconds": 16423.3,
+   "last_seconds": 104.2,
+   "cold_finished": true,
+   "notes": 44,
+   "cards": 87,
+   "mistakes": 40,
+   "tree_notes": 4,
+   "games_with_notes": 20,
+   "trees_cut": 5,
+   "events": [
+    {
+     "t": 89.21,
+     "run": "cold",
+     "key": "puzzle:2:1b88eaec528f",
+     "new_cards": 2,
+     "date": "2000.01.25",
+     "kind": "mistake"
+    },
+    {
+     "t": 157.47,
+     "run": "cold",
+     "key": "puzzle:4:d4b9154fdf23",
+     "new_cards": 2,
+     "date": "2000.01.15",
+     "kind": "mistake"
+    },
+    {
+     "t": 227.16,
+     "run": "cold",
+     "key": "puzzle:5:08ec42b99437",
+     "new_cards": 2,
+     "date": "2000.01.27",
+     "kind": "mistake"
+    },
+    {
+     "t": 291.98,
+     "run": "cold",
+     "key": "puzzle:6:b640d4ce5602",
+     "new_cards": 1,
+     "date": "2000.01.25",
+     "kind": "mistake"
+    },
+    {
+     "t": 489.28,
+     "run": "cold",
+     "key": "puzzle:8:963cf8437e7a",
+     "new_cards": 2,
+     "date": "2000.01.25",
+     "kind": "mistake"
+    },
+    {
+     "t": 629.52,
+     "run": "cold",
+     "key": "puzzle:8:cded677f68fa",
+     "new_cards": 2,
+     "date": "2000.01.04",
+     "kind": "mistake"
+    },
+    {
+     "t": 697.75,
+     "run": "cold",
+     "key": "puzzle:9:edfcd5fa2c12",
+     "new_cards": 2,
+     "date": "2000.01.28",
+     "kind": "mistake"
+    },
+    {
+     "t": 789.93,
+     "run": "cold",
+     "key": "puzzle:10:792a82d5d8df",
+     "new_cards": 2,
+     "date": "2000.01.06",
+     "kind": "mistake"
+    },
+    {
+     "t": 981.32,
+     "run": "cold",
+     "key": "puzzle:11:09953a128b8d",
+     "new_cards": 2,
+     "date": "2000.01.24",
+     "kind": "mistake"
+    },
+    {
+     "t": 1033.6,
+     "run": "cold",
+     "key": "puzzle:11:851f3f5c7b64",
+     "new_cards": 2,
+     "date": "2000.01.05",
+     "kind": "mistake"
+    },
+    {
+     "t": 1168.52,
+     "run": "cold",
+     "key": "puzzle:11:9f8dc3bc1114",
+     "new_cards": 2,
+     "date": "2000.01.13",
+     "kind": "mistake"
+    },
+    {
+     "t": 1266.81,
+     "run": "cold",
+     "key": "puzzle:12:537876287fc5",
+     "new_cards": 2,
+     "date": "2000.01.06",
+     "kind": "mistake"
+    },
+    {
+     "t": 1347.89,
+     "run": "cold",
+     "key": "puzzle:14:9f465055b78e",
+     "new_cards": 2,
+     "date": "2000.01.06",
+     "kind": "mistake"
+    },
+    {
+     "t": 1479.59,
+     "run": "cold",
+     "key": "puzzle:15:fe0d3ab67e7b",
+     "new_cards": 2,
+     "date": "2000.01.09",
+     "kind": "mistake"
+    },
+    {
+     "t": 1621.61,
+     "run": "cold",
+     "key": "puzzle:16:f9517c9f150f",
+     "new_cards": 2,
+     "date": "2000.01.06",
+     "kind": "mistake"
+    },
+    {
+     "t": 1773.06,
+     "run": "cold",
+     "key": "puzzle:16:98750a5ad367",
+     "new_cards": 2,
+     "date": "2000.01.08",
+     "kind": "mistake"
+    },
+    {
+     "t": 2117.86,
+     "run": "cold",
+     "key": "puzzle:17:63416916a609",
+     "new_cards": 2,
+     "date": "2000.01.19",
+     "kind": "mistake"
+    },
+    {
+     "t": 2186.27,
+     "run": "cold",
+     "key": "puzzle:17:bf03a3d6c304",
+     "new_cards": 2,
+     "date": "2000.01.23",
+     "kind": "mistake"
+    },
+    {
+     "t": 2945.84,
+     "run": "cold",
+     "key": "puzzle:20:168e318bec8b",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 3494.69,
+     "run": "cold",
+     "key": "puzzle:20:e95859e1d6de",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 3710.79,
+     "run": "cold",
+     "key": "puzzle:18:466b3d129972",
+     "new_cards": 2,
+     "date": "2000.01.25",
+     "kind": "mistake"
+    },
+    {
+     "t": 3871.43,
+     "run": "cold",
+     "key": "puzzle:18:ca8ad2616547",
+     "new_cards": 2,
+     "date": "2000.01.06",
+     "kind": "mistake"
+    },
+    {
+     "t": 4074.0,
+     "run": "cold",
+     "key": "puzzle:19:41ac19d66820",
+     "new_cards": 2,
+     "date": "2000.01.27",
+     "kind": "mistake"
+    },
+    {
+     "t": 4170.82,
+     "run": "cold",
+     "key": "puzzle:19:45745f53fef7",
+     "new_cards": 2,
+     "date": "2000.01.09",
+     "kind": "mistake"
+    },
+    {
+     "t": 4240.69,
+     "run": "cold",
+     "key": "puzzle:19:277dea2a46d2",
+     "new_cards": 2,
+     "date": "2000.01.23",
+     "kind": "mistake"
+    },
+    {
+     "t": 4486.7,
+     "run": "cold",
+     "key": "puzzle:20:000e49b75331",
+     "new_cards": 2,
+     "date": "2000.01.25",
+     "kind": "mistake"
+    },
+    {
+     "t": 4767.86,
+     "run": "cold",
+     "key": "puzzle:23:1b8495000263",
+     "new_cards": 2,
+     "date": "2000.01.16",
+     "kind": "mistake"
+    },
+    {
+     "t": 5597.77,
+     "run": "cold",
+     "key": "puzzle:24:eca38e0f5eea",
+     "new_cards": 2,
+     "date": "2000.01.12",
+     "kind": "mistake"
+    },
+    {
+     "t": 6433.16,
+     "run": "cold",
+     "key": "puzzle:25:f776ac550203",
+     "new_cards": 2,
+     "date": "2000.01.24",
+     "kind": "mistake"
+    },
+    {
+     "t": 7022.94,
+     "run": "cold",
+     "key": "puzzle:29:da6434e4012d",
+     "new_cards": 2,
+     "date": "2000.01.11",
+     "kind": "mistake"
+    },
+    {
+     "t": 7396.51,
+     "run": "cold",
+     "key": "puzzle:35:7581e998ccc8",
+     "new_cards": 2,
+     "date": "2000.01.09",
+     "kind": "mistake"
+    },
+    {
+     "t": 7609.93,
+     "run": "cold",
+     "key": "puzzle:35:43f7ec28862f",
+     "new_cards": 2,
+     "date": "2000.01.11",
+     "kind": "mistake"
+    },
+    {
+     "t": 7743.98,
+     "run": "cold",
+     "key": "puzzle:35:37a921c2ef1e",
+     "new_cards": 2,
+     "date": "2000.01.05",
+     "kind": "mistake"
+    },
+    {
+     "t": 7774.19,
+     "run": "cold",
+     "key": "puzzle:35:3d077c83add8",
+     "new_cards": 2,
+     "date": "2000.01.19",
+     "kind": "mistake"
+    },
+    {
+     "t": 9229.34,
+     "run": "cold",
+     "key": "puzzle:37:f3398091b2c7",
+     "new_cards": 2,
+     "date": "2000.01.07",
+     "kind": "mistake"
+    },
+    {
+     "t": 9315.43,
+     "run": "cold",
+     "key": "puzzle:43:e6038d7829d1",
+     "new_cards": 2,
+     "date": "2000.01.05",
+     "kind": "mistake"
+    },
+    {
+     "t": 10174.32,
+     "run": "cold",
+     "key": "puzzle:47:f45bd01c0057",
+     "new_cards": 2,
+     "date": "2000.01.28",
+     "kind": "mistake"
+    },
+    {
+     "t": 15032.35,
+     "run": "cold",
+     "key": "puzzle:53:0a0835ea4260",
+     "new_cards": 2,
+     "date": "2000.01.28",
+     "kind": "mistake"
+    },
+    {
+     "t": 15207.86,
+     "run": "cold",
+     "key": "puzzle:77:329eb2d8ed83",
+     "new_cards": 2,
+     "date": "2000.01.17",
+     "kind": "mistake"
+    },
+    {
+     "t": 15391.04,
+     "run": "cold",
+     "key": "puzzle:83:e45e3472bca3",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 15599.93,
+     "run": "cold",
+     "key": "puzzle:80:ffe1ab392a9f",
+     "new_cards": 2,
+     "date": "2000.01.29",
+     "kind": "mistake"
+    },
+    {
+     "t": 16272.12,
+     "run": "cold",
+     "key": "puzzle:93:26d326515c4b",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 16371.04,
+     "run": "cold",
+     "key": "puzzle:91:2a2f4cfdee78",
+     "new_cards": 2,
+     "date": "2000.01.17",
+     "kind": "mistake"
+    },
+    {
+     "t": 94.42,
+     "run": "last",
+     "key": "puzzle:21:c5022dee6ab0",
+     "new_cards": 2,
+     "date": "2000.01.30",
+     "kind": "mistake"
+    }
+   ],
+   "warnings": [],
+   "cards_per_game": 2.9,
+   "notes_per_mistake": 1.1
+  },
+  {
+   "label": "bench-850",
+   "games": 30,
+   "ttfc_cold": 114.65,
+   "ttfc_last": 1266.43,
+   "cold_seconds": 17614.2,
+   "last_seconds": 7641.0,
+   "cold_finished": true,
+   "notes": 54,
+   "cards": 107,
+   "mistakes": 42,
+   "tree_notes": 12,
+   "games_with_notes": 23,
+   "trees_cut": 8,
+   "events": [
+    {
+     "t": 114.65,
+     "run": "cold",
+     "key": "puzzle:1:e62700d17dae",
+     "new_cards": 2,
+     "date": "2000.01.03",
+     "kind": "mistake"
+    },
+    {
+     "t": 147.28,
+     "run": "cold",
+     "key": "puzzle:2:92caadb0972d",
+     "new_cards": 2,
+     "date": "2000.01.10",
+     "kind": "mistake"
+    },
+    {
+     "t": 194.86,
+     "run": "cold",
+     "key": "puzzle:4:97aee1fdf3f5",
+     "new_cards": 2,
+     "date": "2000.01.21",
+     "kind": "mistake"
+    },
+    {
+     "t": 228.72,
+     "run": "cold",
+     "key": "puzzle:5:b611f46e4ba8",
+     "new_cards": 2,
+     "date": "2000.01.22",
+     "kind": "mistake"
+    },
+    {
+     "t": 307.18,
+     "run": "cold",
+     "key": "puzzle:6:bdec10327582",
+     "new_cards": 2,
+     "date": "2000.01.10",
+     "kind": "mistake"
+    },
+    {
+     "t": 443.47,
+     "run": "cold",
+     "key": "puzzle:7:b8dcb997e9b3",
+     "new_cards": 2,
+     "date": "2000.01.02",
+     "kind": "mistake"
+    },
+    {
+     "t": 466.68,
+     "run": "cold",
+     "key": "puzzle:8:b930ff811433",
+     "new_cards": 2,
+     "date": "2000.01.19",
+     "kind": "mistake"
+    },
+    {
+     "t": 618.34,
+     "run": "cold",
+     "key": "puzzle:8:bd74904c4daa",
+     "new_cards": 2,
+     "date": "2000.01.10",
+     "kind": "mistake"
+    },
+    {
+     "t": 780.46,
+     "run": "cold",
+     "key": "puzzle:10:4ff6bb908010",
+     "new_cards": 2,
+     "date": "2000.01.10",
+     "kind": "mistake"
+    },
+    {
+     "t": 821.91,
+     "run": "cold",
+     "key": "puzzle:10:0f1b029613c4",
+     "new_cards": 2,
+     "date": "2000.01.26",
+     "kind": "mistake"
+    },
+    {
+     "t": 939.04,
+     "run": "cold",
+     "key": "puzzle:10:8d4cb8a716ef",
+     "new_cards": 2,
+     "date": "2000.01.16",
+     "kind": "mistake"
+    },
+    {
+     "t": 1035.68,
+     "run": "cold",
+     "key": "puzzle:11:a39230811a80",
+     "new_cards": 2,
+     "date": "2000.01.14",
+     "kind": "mistake"
+    },
+    {
+     "t": 1124.66,
+     "run": "cold",
+     "key": "puzzle:11:c55dee0ccb87",
+     "new_cards": 2,
+     "date": "2000.01.08",
+     "kind": "mistake"
+    },
+    {
+     "t": 1383.54,
+     "run": "cold",
+     "key": "puzzle:12:78d1f5d529fd",
+     "new_cards": 2,
+     "date": "2000.01.10",
+     "kind": "mistake"
+    },
+    {
+     "t": 1489.5,
+     "run": "cold",
+     "key": "puzzle:12:17ec104f2f86",
+     "new_cards": 2,
+     "date": "2000.01.11",
+     "kind": "mistake"
+    },
+    {
+     "t": 1646.85,
+     "run": "cold",
+     "key": "puzzle:13:1a0bedc780ac",
+     "new_cards": 2,
+     "date": "2000.01.25",
+     "kind": "mistake"
+    },
+    {
+     "t": 1886.41,
+     "run": "cold",
+     "key": "puzzle:18:08829110a327",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 1969.73,
+     "run": "cold",
+     "key": "puzzle:15:357cfc97a736",
+     "new_cards": 2,
+     "date": "2000.01.25",
+     "kind": "mistake"
+    },
+    {
+     "t": 2093.48,
+     "run": "cold",
+     "key": "puzzle:15:733489b09866",
+     "new_cards": 2,
+     "date": "2000.01.18",
+     "kind": "mistake"
+    },
+    {
+     "t": 2202.64,
+     "run": "cold",
+     "key": "puzzle:15:737fdd7abfe7",
+     "new_cards": 2,
+     "date": "2000.01.05",
+     "kind": "mistake"
+    },
+    {
+     "t": 2591.01,
+     "run": "cold",
+     "key": "puzzle:15:c043c9538c11",
+     "new_cards": 2,
+     "date": "2000.01.15",
+     "kind": "mistake"
+    },
+    {
+     "t": 2759.73,
+     "run": "cold",
+     "key": "puzzle:15:4256064aae39",
+     "new_cards": 2,
+     "date": "2000.01.03",
+     "kind": "mistake"
+    },
+    {
+     "t": 3284.88,
+     "run": "cold",
+     "key": "puzzle:17:3518a94ba921",
+     "new_cards": 2,
+     "date": "2000.01.03",
+     "kind": "mistake"
+    },
+    {
+     "t": 3410.06,
+     "run": "cold",
+     "key": "puzzle:17:1d4a5509c518",
+     "new_cards": 2,
+     "date": "2000.01.18",
+     "kind": "mistake"
+    },
+    {
+     "t": 3990.25,
+     "run": "cold",
+     "key": "puzzle:19:ed78618bf451",
+     "new_cards": 2,
+     "date": "2000.01.01",
+     "kind": "mistake"
+    },
+    {
+     "t": 4315.75,
+     "run": "cold",
+     "key": "puzzle:20:d5966c427308",
+     "new_cards": 2,
+     "date": "2000.01.04",
+     "kind": "mistake"
+    },
+    {
+     "t": 4481.41,
+     "run": "cold",
+     "key": "puzzle:21:bbb92c4b076e",
+     "new_cards": 2,
+     "date": "2000.01.25",
+     "kind": "mistake"
+    },
+    {
+     "t": 4919.35,
+     "run": "cold",
+     "key": "puzzle:22:b70229c0e3cb",
+     "new_cards": 2,
+     "date": "2000.01.10",
+     "kind": "mistake"
+    },
+    {
+     "t": 5619.57,
+     "run": "cold",
+     "key": "puzzle:25:69f6b306dbdc",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 6709.58,
+     "run": "cold",
+     "key": "puzzle:25:231dd8bad843",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 6807.19,
+     "run": "cold",
+     "key": "puzzle:23:3d2efcb7b3f8",
+     "new_cards": 2,
+     "date": "2000.01.12",
+     "kind": "mistake"
+    },
+    {
+     "t": 7392.19,
+     "run": "cold",
+     "key": "puzzle:24:549a4411eb32",
+     "new_cards": 2,
+     "date": "2000.01.10",
+     "kind": "mistake"
+    },
+    {
+     "t": 7687.18,
+     "run": "cold",
+     "key": "puzzle:25:d313886cc623",
+     "new_cards": 2,
+     "date": "2000.01.22",
+     "kind": "mistake"
+    },
+    {
+     "t": 7714.91,
+     "run": "cold",
+     "key": "puzzle:25:bd98135d949c",
+     "new_cards": 2,
+     "date": "2000.01.25",
+     "kind": "mistake"
+    },
+    {
+     "t": 8149.61,
+     "run": "cold",
+     "key": "puzzle:32:6b6ee09de78d",
+     "new_cards": 2,
+     "date": "2000.01.13",
+     "kind": "mistake"
+    },
+    {
+     "t": 8566.43,
+     "run": "cold",
+     "key": "puzzle:36:766294305f91",
+     "new_cards": 2,
+     "date": "2000.01.19",
+     "kind": "mistake"
+    },
+    {
+     "t": 9321.73,
+     "run": "cold",
+     "key": "puzzle:39:5d13d871e122",
+     "new_cards": 2,
+     "date": "2000.01.03",
+     "kind": "mistake"
+    },
+    {
+     "t": 9401.33,
+     "run": "cold",
+     "key": "puzzle:42:507b2f1de29f",
+     "new_cards": 2,
+     "date": "2000.01.24",
+     "kind": "mistake"
+    },
+    {
+     "t": 10093.08,
+     "run": "cold",
+     "key": "puzzle:43:2e312c9a13ca",
+     "new_cards": 2,
+     "date": "2000.01.07",
+     "kind": "mistake"
+    },
+    {
+     "t": 11103.4,
+     "run": "cold",
+     "key": "puzzle:52:d97140e10476",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 11725.86,
+     "run": "cold",
+     "key": "puzzle:50:402bfab51a03",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 12368.68,
+     "run": "cold",
+     "key": "puzzle:48:8b34c8e48091",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 12858.48,
+     "run": "cold",
+     "key": "puzzle:48:fa826dc88eb3",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 13825.96,
+     "run": "cold",
+     "key": "puzzle:45:91a72130d014",
+     "new_cards": 2,
+     "date": "2000.01.05",
+     "kind": "mistake"
+    },
+    {
+     "t": 14253.86,
+     "run": "cold",
+     "key": "puzzle:49:4641f591dc2f",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 14438.99,
+     "run": "cold",
+     "key": "puzzle:49:123a6b526b5d",
+     "new_cards": 1,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 15043.55,
+     "run": "cold",
+     "key": "puzzle:47:7975e2efac15",
+     "new_cards": 2,
+     "date": "2000.01.05",
+     "kind": "mistake"
+    },
+    {
+     "t": 16112.38,
+     "run": "cold",
+     "key": "puzzle:68:d174fe63779c",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 17061.14,
+     "run": "cold",
+     "key": "puzzle:66:177c3137d40f",
+     "new_cards": 2,
+     "date": "2000.01.27",
+     "kind": "mistake"
+    },
+    {
+     "t": 17576.76,
+     "run": "cold",
+     "key": "puzzle:68:6bfd065400c5",
+     "new_cards": 2,
+     "date": "2000.01.27",
+     "kind": "mistake"
+    },
+    {
+     "t": 17611.23,
+     "run": "cold",
+     "key": "puzzle:68:3aa0afb7da96",
+     "new_cards": 2,
+     "date": "2000.01.21",
+     "kind": "mistake"
+    },
+    {
+     "t": 1266.43,
+     "run": "last",
+     "key": "puzzle:60:945efa8f2461",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 5964.98,
+     "run": "last",
+     "key": "puzzle:60:de5700fcdc64",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 7037.94,
+     "run": "last",
+     "key": "puzzle:57:0e300d4cdd34",
+     "new_cards": 2,
+     "date": "2000.01.30",
+     "kind": "mistake"
+    }
+   ],
+   "warnings": [],
+   "cards_per_game": 3.57,
+   "notes_per_mistake": 1.29
+  },
+  {
+   "label": "bench-1000",
+   "games": 30,
+   "ttfc_cold": 69.29,
+   "ttfc_last": 208.96,
+   "cold_seconds": 14748.1,
+   "last_seconds": 856.2,
+   "cold_finished": true,
+   "notes": 51,
+   "cards": 101,
+   "mistakes": 42,
+   "tree_notes": 9,
+   "games_with_notes": 24,
+   "trees_cut": 3,
+   "events": [
+    {
+     "t": 69.29,
+     "run": "cold",
+     "key": "puzzle:1:77a0d03624ee",
+     "new_cards": 2,
+     "date": "2000.01.07",
+     "kind": "mistake"
+    },
+    {
+     "t": 139.36,
+     "run": "cold",
+     "key": "puzzle:5:6078af3547f1",
+     "new_cards": 2,
+     "date": "2000.01.19",
+     "kind": "mistake"
+    },
+    {
+     "t": 257.72,
+     "run": "cold",
+     "key": "puzzle:6:603876579af9",
+     "new_cards": 2,
+     "date": "2000.01.04",
+     "kind": "mistake"
+    },
+    {
+     "t": 311.74,
+     "run": "cold",
+     "key": "puzzle:8:b9466f12d02e",
+     "new_cards": 2,
+     "date": "2000.01.22",
+     "kind": "mistake"
+    },
+    {
+     "t": 377.26,
+     "run": "cold",
+     "key": "puzzle:8:28530de9f790",
+     "new_cards": 2,
+     "date": "2000.01.20",
+     "kind": "mistake"
+    },
+    {
+     "t": 626.8,
+     "run": "cold",
+     "key": "puzzle:10:fd8ac6267e15",
+     "new_cards": 2,
+     "date": "2000.01.09",
+     "kind": "mistake"
+    },
+    {
+     "t": 1094.19,
+     "run": "cold",
+     "key": "puzzle:11:32551fe58d79",
+     "new_cards": 2,
+     "date": "2000.01.05",
+     "kind": "mistake"
+    },
+    {
+     "t": 1285.52,
+     "run": "cold",
+     "key": "puzzle:12:c5c28418af9e",
+     "new_cards": 2,
+     "date": "2000.01.28",
+     "kind": "mistake"
+    },
+    {
+     "t": 1826.63,
+     "run": "cold",
+     "key": "puzzle:18:5070c27c435b",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 2219.49,
+     "run": "cold",
+     "key": "puzzle:16:20a932ac0524",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 2531.24,
+     "run": "cold",
+     "key": "puzzle:13:db7395906e7b",
+     "new_cards": 2,
+     "date": "2000.01.08",
+     "kind": "mistake"
+    },
+    {
+     "t": 2618.97,
+     "run": "cold",
+     "key": "puzzle:13:88e8590cedb4",
+     "new_cards": 2,
+     "date": "2000.01.07",
+     "kind": "mistake"
+    },
+    {
+     "t": 2813.09,
+     "run": "cold",
+     "key": "puzzle:13:6c1c6578394b",
+     "new_cards": 2,
+     "date": "2000.01.11",
+     "kind": "mistake"
+    },
+    {
+     "t": 3080.32,
+     "run": "cold",
+     "key": "puzzle:14:6584b6e23110",
+     "new_cards": 2,
+     "date": "2000.01.28",
+     "kind": "mistake"
+    },
+    {
+     "t": 3282.12,
+     "run": "cold",
+     "key": "puzzle:15:0b9f79985a1c",
+     "new_cards": 2,
+     "date": "2000.01.03",
+     "kind": "mistake"
+    },
+    {
+     "t": 3435.34,
+     "run": "cold",
+     "key": "puzzle:15:9ce27c87d209",
+     "new_cards": 2,
+     "date": "2000.01.19",
+     "kind": "mistake"
+    },
+    {
+     "t": 3555.88,
+     "run": "cold",
+     "key": "puzzle:16:c0d16d6f10e6",
+     "new_cards": 2,
+     "date": "2000.01.16",
+     "kind": "mistake"
+    },
+    {
+     "t": 3723.08,
+     "run": "cold",
+     "key": "puzzle:17:0acb40b61db3",
+     "new_cards": 2,
+     "date": "2000.01.15",
+     "kind": "mistake"
+    },
+    {
+     "t": 3893.08,
+     "run": "cold",
+     "key": "puzzle:18:0841393044c7",
+     "new_cards": 2,
+     "date": "2000.01.09",
+     "kind": "mistake"
+    },
+    {
+     "t": 3960.4,
+     "run": "cold",
+     "key": "puzzle:18:a1c1f67f22c5",
+     "new_cards": 2,
+     "date": "2000.01.28",
+     "kind": "mistake"
+    },
+    {
+     "t": 4070.54,
+     "run": "cold",
+     "key": "puzzle:18:9c426f83b875",
+     "new_cards": 2,
+     "date": "2000.01.13",
+     "kind": "mistake"
+    },
+    {
+     "t": 4315.97,
+     "run": "cold",
+     "key": "puzzle:19:54c1f805d6bc",
+     "new_cards": 2,
+     "date": "2000.01.21",
+     "kind": "mistake"
+    },
+    {
+     "t": 5207.9,
+     "run": "cold",
+     "key": "puzzle:20:42638eeae5b5",
+     "new_cards": 2,
+     "date": "2000.01.06",
+     "kind": "mistake"
+    },
+    {
+     "t": 5324.51,
+     "run": "cold",
+     "key": "puzzle:21:8ce116fdd40a",
+     "new_cards": 2,
+     "date": "2000.01.24",
+     "kind": "mistake"
+    },
+    {
+     "t": 5484.5,
+     "run": "cold",
+     "key": "puzzle:22:bd654d529520",
+     "new_cards": 2,
+     "date": "2000.01.02",
+     "kind": "mistake"
+    },
+    {
+     "t": 5615.37,
+     "run": "cold",
+     "key": "puzzle:22:c8a57b1a2468",
+     "new_cards": 2,
+     "date": "2000.01.13",
+     "kind": "mistake"
+    },
+    {
+     "t": 5775.52,
+     "run": "cold",
+     "key": "puzzle:23:2236117aad00",
+     "new_cards": 2,
+     "date": "2000.01.27",
+     "kind": "mistake"
+    },
+    {
+     "t": 5947.12,
+     "run": "cold",
+     "key": "puzzle:23:3988fd37d402",
+     "new_cards": 2,
+     "date": "2000.01.03",
+     "kind": "mistake"
+    },
+    {
+     "t": 6067.5,
+     "run": "cold",
+     "key": "puzzle:24:324bdac7e45f",
+     "new_cards": 2,
+     "date": "2000.01.16",
+     "kind": "mistake"
+    },
+    {
+     "t": 6376.19,
+     "run": "cold",
+     "key": "puzzle:27:612a6b347049",
+     "new_cards": 2,
+     "date": "2000.01.27",
+     "kind": "mistake"
+    },
+    {
+     "t": 7101.59,
+     "run": "cold",
+     "key": "puzzle:28:eb4f5713b370",
+     "new_cards": 2,
+     "date": "2000.01.26",
+     "kind": "mistake"
+    },
+    {
+     "t": 7874.72,
+     "run": "cold",
+     "key": "puzzle:30:986fbc673a43",
+     "new_cards": 2,
+     "date": "2000.01.23",
+     "kind": "mistake"
+    },
+    {
+     "t": 8070.57,
+     "run": "cold",
+     "key": "puzzle:30:9893d7d5b4d7",
+     "new_cards": 2,
+     "date": "2000.01.14",
+     "kind": "mistake"
+    },
+    {
+     "t": 8171.36,
+     "run": "cold",
+     "key": "puzzle:33:cba184805e0d",
+     "new_cards": 2,
+     "date": "2000.01.15",
+     "kind": "mistake"
+    },
+    {
+     "t": 8622.75,
+     "run": "cold",
+     "key": "puzzle:35:4d52afff9dac",
+     "new_cards": 2,
+     "date": "2000.01.07",
+     "kind": "mistake"
+    },
+    {
+     "t": 9257.85,
+     "run": "cold",
+     "key": "puzzle:42:c9411dfd66d8",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 9540.87,
+     "run": "cold",
+     "key": "puzzle:40:4081ef0fb6ed",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 9885.52,
+     "run": "cold",
+     "key": "puzzle:38:795b9f560355",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 10288.36,
+     "run": "cold",
+     "key": "puzzle:36:a3e899d50b4b",
+     "new_cards": 2,
+     "date": "2000.01.02",
+     "kind": "mistake"
+    },
+    {
+     "t": 10565.55,
+     "run": "cold",
+     "key": "puzzle:40:3ada58348441",
+     "new_cards": 2,
+     "date": "2000.01.22",
+     "kind": "mistake"
+    },
+    {
+     "t": 10940.91,
+     "run": "cold",
+     "key": "puzzle:40:78027068d682",
+     "new_cards": 2,
+     "date": "2000.01.13",
+     "kind": "mistake"
+    },
+    {
+     "t": 12002.87,
+     "run": "cold",
+     "key": "puzzle:42:8854d03a25a6",
+     "new_cards": 2,
+     "date": "2000.01.02",
+     "kind": "mistake"
+    },
+    {
+     "t": 12263.13,
+     "run": "cold",
+     "key": "puzzle:46:f2455169d4bb",
+     "new_cards": 2,
+     "date": "2000.01.06",
+     "kind": "mistake"
+    },
+    {
+     "t": 12907.86,
+     "run": "cold",
+     "key": "puzzle:56:e12795ebe02e",
+     "new_cards": 1,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 13174.15,
+     "run": "cold",
+     "key": "puzzle:53:10a9bb2a8209",
+     "new_cards": 2,
+     "date": "2000.01.25",
+     "kind": "mistake"
+    },
+    {
+     "t": 13480.22,
+     "run": "cold",
+     "key": "puzzle:67:765472dfaa35",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 14312.69,
+     "run": "cold",
+     "key": "puzzle:65:e22373255893",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 14465.76,
+     "run": "cold",
+     "key": "puzzle:63:18a6bfb5b33e",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 14719.16,
+     "run": "cold",
+     "key": "puzzle:60:4703d97fa48d",
+     "new_cards": 2,
+     "date": "2000.01.09",
+     "kind": "mistake"
+    },
+    {
+     "t": 208.96,
+     "run": "last",
+     "key": "puzzle:9:811487733903",
+     "new_cards": 2,
+     "date": "2000.01.30",
+     "kind": "mistake"
+    },
+    {
+     "t": 853.22,
+     "run": "last",
+     "key": "puzzle:11:b63dcf3c542f",
+     "new_cards": 2,
+     "date": "2000.01.30",
+     "kind": "mistake"
+    }
+   ],
+   "warnings": [],
+   "cards_per_game": 3.37,
+   "notes_per_mistake": 1.21
+  },
+  {
+   "label": "bench-1500",
+   "games": 30,
+   "ttfc_cold": 178.45,
+   "ttfc_last": null,
+   "cold_seconds": 23916.5,
+   "last_seconds": 11.1,
+   "cold_finished": true,
+   "notes": 56,
+   "cards": 110,
+   "mistakes": 43,
+   "tree_notes": 13,
+   "games_with_notes": 22,
+   "trees_cut": 6,
+   "events": [
+    {
+     "t": 178.45,
+     "run": "cold",
+     "key": "puzzle:5:82a23a9a475e",
+     "new_cards": 2,
+     "date": "2000.01.05",
+     "kind": "mistake"
+    },
+    {
+     "t": 443.34,
+     "run": "cold",
+     "key": "puzzle:5:de585a823a70",
+     "new_cards": 2,
+     "date": "2000.01.28",
+     "kind": "mistake"
+    },
+    {
+     "t": 500.45,
+     "run": "cold",
+     "key": "puzzle:5:a58cd5ebfd0c",
+     "new_cards": 2,
+     "date": "2000.01.04",
+     "kind": "mistake"
+    },
+    {
+     "t": 604.5,
+     "run": "cold",
+     "key": "puzzle:6:48c57c178fc7",
+     "new_cards": 2,
+     "date": "2000.01.06",
+     "kind": "mistake"
+    },
+    {
+     "t": 692.06,
+     "run": "cold",
+     "key": "puzzle:7:7473550fa11d",
+     "new_cards": 2,
+     "date": "2000.01.12",
+     "kind": "mistake"
+    },
+    {
+     "t": 752.67,
+     "run": "cold",
+     "key": "puzzle:7:5ecd5856cfb0",
+     "new_cards": 2,
+     "date": "2000.01.08",
+     "kind": "mistake"
+    },
+    {
+     "t": 954.54,
+     "run": "cold",
+     "key": "puzzle:7:1716a4893f03",
+     "new_cards": 2,
+     "date": "2000.01.21",
+     "kind": "mistake"
+    },
+    {
+     "t": 1052.15,
+     "run": "cold",
+     "key": "puzzle:8:a9935689380f",
+     "new_cards": 2,
+     "date": "2000.01.22",
+     "kind": "mistake"
+    },
+    {
+     "t": 1111.87,
+     "run": "cold",
+     "key": "puzzle:9:55031cba0179",
+     "new_cards": 2,
+     "date": "2000.01.04",
+     "kind": "mistake"
+    },
+    {
+     "t": 1236.37,
+     "run": "cold",
+     "key": "puzzle:10:80b929dad520",
+     "new_cards": 2,
+     "date": "2000.01.11",
+     "kind": "mistake"
+    },
+    {
+     "t": 1445.29,
+     "run": "cold",
+     "key": "puzzle:10:521ac063dd35",
+     "new_cards": 2,
+     "date": "2000.01.24",
+     "kind": "mistake"
+    },
+    {
+     "t": 1574.15,
+     "run": "cold",
+     "key": "puzzle:11:7b06b752a7d8",
+     "new_cards": 2,
+     "date": "2000.01.21",
+     "kind": "mistake"
+    },
+    {
+     "t": 1650.12,
+     "run": "cold",
+     "key": "puzzle:11:4e0c4b1037c5",
+     "new_cards": 2,
+     "date": "2000.01.12",
+     "kind": "mistake"
+    },
+    {
+     "t": 1747.69,
+     "run": "cold",
+     "key": "puzzle:11:ecca223256a3",
+     "new_cards": 2,
+     "date": "2000.01.19",
+     "kind": "mistake"
+    },
+    {
+     "t": 2008.34,
+     "run": "cold",
+     "key": "puzzle:11:da77cdd82d6d",
+     "new_cards": 2,
+     "date": "2000.01.15",
+     "kind": "mistake"
+    },
+    {
+     "t": 2099.12,
+     "run": "cold",
+     "key": "puzzle:13:1bd982d3d459",
+     "new_cards": 2,
+     "date": "2000.01.12",
+     "kind": "mistake"
+    },
+    {
+     "t": 2224.85,
+     "run": "cold",
+     "key": "puzzle:13:8783c8595e18",
+     "new_cards": 2,
+     "date": "2000.01.15",
+     "kind": "mistake"
+    },
+    {
+     "t": 2480.21,
+     "run": "cold",
+     "key": "puzzle:14:ee63a8bc0860",
+     "new_cards": 2,
+     "date": "2000.01.09",
+     "kind": "mistake"
+    },
+    {
+     "t": 2665.33,
+     "run": "cold",
+     "key": "puzzle:14:2184d5522896",
+     "new_cards": 2,
+     "date": "2000.01.29",
+     "kind": "mistake"
+    },
+    {
+     "t": 2903.08,
+     "run": "cold",
+     "key": "puzzle:15:367c33a739b1",
+     "new_cards": 2,
+     "date": "2000.01.10",
+     "kind": "mistake"
+    },
+    {
+     "t": 3019.45,
+     "run": "cold",
+     "key": "puzzle:15:dda71cd9c6f9",
+     "new_cards": 2,
+     "date": "2000.01.12",
+     "kind": "mistake"
+    },
+    {
+     "t": 3324.2,
+     "run": "cold",
+     "key": "puzzle:17:b4d85f547ab4",
+     "new_cards": 2,
+     "date": "2000.01.05",
+     "kind": "mistake"
+    },
+    {
+     "t": 3436.47,
+     "run": "cold",
+     "key": "puzzle:17:6a404734cf9c",
+     "new_cards": 2,
+     "date": "2000.01.12",
+     "kind": "mistake"
+    },
+    {
+     "t": 3557.56,
+     "run": "cold",
+     "key": "puzzle:18:2b2520d1d9d3",
+     "new_cards": 2,
+     "date": "2000.01.27",
+     "kind": "mistake"
+    },
+    {
+     "t": 3752.1,
+     "run": "cold",
+     "key": "puzzle:19:f55dacda5f5e",
+     "new_cards": 2,
+     "date": "2000.01.04",
+     "kind": "mistake"
+    },
+    {
+     "t": 4249.2,
+     "run": "cold",
+     "key": "puzzle:23:68ea900cf70e",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 4882.0,
+     "run": "cold",
+     "key": "puzzle:23:e92f870e6763",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 5226.84,
+     "run": "cold",
+     "key": "puzzle:20:1625ed2a90bd",
+     "new_cards": 2,
+     "date": "2000.01.20",
+     "kind": "mistake"
+    },
+    {
+     "t": 5420.91,
+     "run": "cold",
+     "key": "puzzle:20:efa9afaf83ad",
+     "new_cards": 2,
+     "date": "2000.01.09",
+     "kind": "mistake"
+    },
+    {
+     "t": 5699.22,
+     "run": "cold",
+     "key": "puzzle:21:f6459dae46fb",
+     "new_cards": 2,
+     "date": "2000.01.04",
+     "kind": "mistake"
+    },
+    {
+     "t": 5862.89,
+     "run": "cold",
+     "key": "puzzle:22:b333bfa466d8",
+     "new_cards": 2,
+     "date": "2000.01.09",
+     "kind": "mistake"
+    },
+    {
+     "t": 5966.18,
+     "run": "cold",
+     "key": "puzzle:23:ba4bf567c529",
+     "new_cards": 2,
+     "date": "2000.01.21",
+     "kind": "mistake"
+    },
+    {
+     "t": 6726.2,
+     "run": "cold",
+     "key": "puzzle:33:6b9e00ea18c9",
+     "new_cards": 2,
+     "date": "2000.01.21",
+     "kind": "mistake"
+    },
+    {
+     "t": 7292.5,
+     "run": "cold",
+     "key": "puzzle:40:ea159fd0a21b",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 7336.42,
+     "run": "cold",
+     "key": "puzzle:38:647695289a55",
+     "new_cards": 1,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 7582.31,
+     "run": "cold",
+     "key": "puzzle:38:2acf784e7f4f",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 7710.14,
+     "run": "cold",
+     "key": "puzzle:36:2bb0aa64c8d1",
+     "new_cards": 2,
+     "date": "2000.01.17",
+     "kind": "mistake"
+    },
+    {
+     "t": 9805.26,
+     "run": "cold",
+     "key": "puzzle:39:aef65f01d435",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 10613.2,
+     "run": "cold",
+     "key": "puzzle:37:f853cd3d4bff",
+     "new_cards": 2,
+     "date": "2000.01.12",
+     "kind": "mistake"
+    },
+    {
+     "t": 10874.51,
+     "run": "cold",
+     "key": "puzzle:37:ba0ce5e718a9",
+     "new_cards": 2,
+     "date": "2000.01.03",
+     "kind": "mistake"
+    },
+    {
+     "t": 15190.18,
+     "run": "cold",
+     "key": "puzzle:39:9bc3db1349b4",
+     "new_cards": 2,
+     "date": "2000.01.12",
+     "kind": "mistake"
+    },
+    {
+     "t": 15419.52,
+     "run": "cold",
+     "key": "puzzle:49:80d23ed2b4aa",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 17328.91,
+     "run": "cold",
+     "key": "puzzle:49:e533f073c66a",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 18844.2,
+     "run": "cold",
+     "key": "puzzle:47:dab508071dc8",
+     "new_cards": 2,
+     "date": "2000.01.12",
+     "kind": "mistake"
+    },
+    {
+     "t": 18936.86,
+     "run": "cold",
+     "key": "puzzle:47:fbd5e05f8b6c",
+     "new_cards": 2,
+     "date": "2000.01.23",
+     "kind": "mistake"
+    },
+    {
+     "t": 19351.73,
+     "run": "cold",
+     "key": "puzzle:50:b50f6e0496dc",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 19535.17,
+     "run": "cold",
+     "key": "puzzle:48:bb2920748b7f",
+     "new_cards": 2,
+     "date": "2000.01.14",
+     "kind": "mistake"
+    },
+    {
+     "t": 20366.7,
+     "run": "cold",
+     "key": "puzzle:55:1bbf7e09e23d",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 20390.79,
+     "run": "cold",
+     "key": "puzzle:53:a165c437a51a",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 21039.77,
+     "run": "cold",
+     "key": "puzzle:51:00d85bc59458",
+     "new_cards": 2,
+     "date": "2000.01.08",
+     "kind": "mistake"
+    },
+    {
+     "t": 21861.58,
+     "run": "cold",
+     "key": "puzzle:56:5d039bfcbbe9",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 22200.48,
+     "run": "cold",
+     "key": "puzzle:54:afcc63e444f1",
+     "new_cards": 2,
+     "date": "2000.01.27",
+     "kind": "mistake"
+    },
+    {
+     "t": 22207.5,
+     "run": "cold",
+     "key": "puzzle:56:8f792e78440b",
+     "new_cards": 1,
+     "date": "2000.01.02",
+     "kind": "mistake"
+    },
+    {
+     "t": 22324.79,
+     "run": "cold",
+     "key": "puzzle:65:4afc529e6403",
+     "new_cards": 2,
+     "date": "2000.01.23",
+     "kind": "mistake"
+    },
+    {
+     "t": 23218.17,
+     "run": "cold",
+     "key": "puzzle:69:d7899ecc5889",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 23905.76,
+     "run": "cold",
+     "key": "puzzle:67:9d402176c16e",
+     "new_cards": 2,
+     "date": "2000.01.03",
+     "kind": "mistake"
+    }
+   ],
+   "warnings": [],
+   "cards_per_game": 3.67,
+   "notes_per_mistake": 1.3
+  },
+  {
+   "label": "bench-2200",
+   "games": 30,
+   "ttfc_cold": 155.97,
+   "ttfc_last": 163.77,
+   "cold_seconds": 18928.1,
+   "last_seconds": 176.3,
+   "cold_finished": true,
+   "notes": 59,
+   "cards": 116,
+   "mistakes": 49,
+   "tree_notes": 10,
+   "games_with_notes": 26,
+   "trees_cut": 3,
+   "events": [
+    {
+     "t": 155.97,
+     "run": "cold",
+     "key": "puzzle:10:20ce642aefd6",
+     "new_cards": 2,
+     "date": "2000.01.24",
+     "kind": "mistake"
+    },
+    {
+     "t": 231.33,
+     "run": "cold",
+     "key": "puzzle:15:25cd055bf140",
+     "new_cards": 2,
+     "date": "2000.01.28",
+     "kind": "mistake"
+    },
+    {
+     "t": 678.42,
+     "run": "cold",
+     "key": "puzzle:15:85ff9da8fb3e",
+     "new_cards": 2,
+     "date": "2000.01.08",
+     "kind": "mistake"
+    },
+    {
+     "t": 772.71,
+     "run": "cold",
+     "key": "puzzle:16:6a8fd4bba5f1",
+     "new_cards": 2,
+     "date": "2000.01.07",
+     "kind": "mistake"
+    },
+    {
+     "t": 813.71,
+     "run": "cold",
+     "key": "puzzle:16:4f54229c2b76",
+     "new_cards": 2,
+     "date": "2000.01.20",
+     "kind": "mistake"
+    },
+    {
+     "t": 954.41,
+     "run": "cold",
+     "key": "puzzle:17:8a77f5cf47a0",
+     "new_cards": 2,
+     "date": "2000.01.13",
+     "kind": "mistake"
+    },
+    {
+     "t": 1089.72,
+     "run": "cold",
+     "key": "puzzle:17:9f09188c70b4",
+     "new_cards": 2,
+     "date": "2000.01.11",
+     "kind": "mistake"
+    },
+    {
+     "t": 1228.69,
+     "run": "cold",
+     "key": "puzzle:18:6cd580750a5a",
+     "new_cards": 2,
+     "date": "2000.01.09",
+     "kind": "mistake"
+    },
+    {
+     "t": 1409.15,
+     "run": "cold",
+     "key": "puzzle:19:ab24eea27bdc",
+     "new_cards": 2,
+     "date": "2000.01.27",
+     "kind": "mistake"
+    },
+    {
+     "t": 1565.28,
+     "run": "cold",
+     "key": "puzzle:19:2e2dad20be01",
+     "new_cards": 2,
+     "date": "2000.01.22",
+     "kind": "mistake"
+    },
+    {
+     "t": 1663.47,
+     "run": "cold",
+     "key": "puzzle:19:7938f7f441f0",
+     "new_cards": 2,
+     "date": "2000.01.11",
+     "kind": "mistake"
+    },
+    {
+     "t": 1719.06,
+     "run": "cold",
+     "key": "puzzle:19:a60629e6055e",
+     "new_cards": 2,
+     "date": "2000.01.03",
+     "kind": "mistake"
+    },
+    {
+     "t": 1902.62,
+     "run": "cold",
+     "key": "puzzle:19:a4a66efea749",
+     "new_cards": 2,
+     "date": "2000.01.28",
+     "kind": "mistake"
+    },
+    {
+     "t": 2008.61,
+     "run": "cold",
+     "key": "puzzle:20:35bf9a0b6e8a",
+     "new_cards": 2,
+     "date": "2000.01.07",
+     "kind": "mistake"
+    },
+    {
+     "t": 2220.0,
+     "run": "cold",
+     "key": "puzzle:21:fb462ddfcc71",
+     "new_cards": 2,
+     "date": "2000.01.04",
+     "kind": "mistake"
+    },
+    {
+     "t": 2322.81,
+     "run": "cold",
+     "key": "puzzle:22:7eabe6997f43",
+     "new_cards": 2,
+     "date": "2000.01.07",
+     "kind": "mistake"
+    },
+    {
+     "t": 2408.88,
+     "run": "cold",
+     "key": "puzzle:24:7f95d4731edf",
+     "new_cards": 2,
+     "date": "2000.01.29",
+     "kind": "mistake"
+    },
+    {
+     "t": 2487.25,
+     "run": "cold",
+     "key": "puzzle:24:ff8c73faf0e2",
+     "new_cards": 2,
+     "date": "2000.01.15",
+     "kind": "mistake"
+    },
+    {
+     "t": 2600.02,
+     "run": "cold",
+     "key": "puzzle:24:05ffd292c22e",
+     "new_cards": 2,
+     "date": "2000.01.01",
+     "kind": "mistake"
+    },
+    {
+     "t": 2699.22,
+     "run": "cold",
+     "key": "puzzle:24:84262ee434fb",
+     "new_cards": 2,
+     "date": "2000.01.14",
+     "kind": "mistake"
+    },
+    {
+     "t": 2842.24,
+     "run": "cold",
+     "key": "puzzle:25:609ca790f47a",
+     "new_cards": 2,
+     "date": "2000.01.05",
+     "kind": "mistake"
+    },
+    {
+     "t": 3021.96,
+     "run": "cold",
+     "key": "puzzle:26:fc58559c280c",
+     "new_cards": 2,
+     "date": "2000.01.24",
+     "kind": "mistake"
+    },
+    {
+     "t": 3242.11,
+     "run": "cold",
+     "key": "puzzle:27:5154c24e599e",
+     "new_cards": 2,
+     "date": "2000.01.25",
+     "kind": "mistake"
+    },
+    {
+     "t": 3370.36,
+     "run": "cold",
+     "key": "puzzle:29:0ed2e4b78949",
+     "new_cards": 2,
+     "date": "2000.01.19",
+     "kind": "mistake"
+    },
+    {
+     "t": 3520.4,
+     "run": "cold",
+     "key": "puzzle:30:9f8f16ae4c75",
+     "new_cards": 2,
+     "date": "2000.01.20",
+     "kind": "mistake"
+    },
+    {
+     "t": 4478.45,
+     "run": "cold",
+     "key": "puzzle:35:21f71aeabfa2",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 4713.2,
+     "run": "cold",
+     "key": "puzzle:35:b7726580679d",
+     "new_cards": 1,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 5155.71,
+     "run": "cold",
+     "key": "puzzle:33:2d23d9af0300",
+     "new_cards": 2,
+     "date": "2000.01.10",
+     "kind": "mistake"
+    },
+    {
+     "t": 5584.79,
+     "run": "cold",
+     "key": "puzzle:36:f3be0378fa3e",
+     "new_cards": 2,
+     "date": "2000.01.12",
+     "kind": "mistake"
+    },
+    {
+     "t": 5737.45,
+     "run": "cold",
+     "key": "puzzle:37:9c08200ff608",
+     "new_cards": 2,
+     "date": "2000.01.19",
+     "kind": "mistake"
+    },
+    {
+     "t": 5887.18,
+     "run": "cold",
+     "key": "puzzle:38:e869d58ce188",
+     "new_cards": 2,
+     "date": "2000.01.14",
+     "kind": "mistake"
+    },
+    {
+     "t": 6189.61,
+     "run": "cold",
+     "key": "puzzle:42:19e97d96bef4",
+     "new_cards": 2,
+     "date": "2000.01.18",
+     "kind": "mistake"
+    },
+    {
+     "t": 6554.39,
+     "run": "cold",
+     "key": "puzzle:44:4eccfbaf3c0c",
+     "new_cards": 2,
+     "date": "2000.01.01",
+     "kind": "mistake"
+    },
+    {
+     "t": 6700.48,
+     "run": "cold",
+     "key": "puzzle:44:494ac7d9202f",
+     "new_cards": 2,
+     "date": "2000.01.14",
+     "kind": "mistake"
+    },
+    {
+     "t": 7232.72,
+     "run": "cold",
+     "key": "puzzle:46:6e4f1b69590c",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 7814.39,
+     "run": "cold",
+     "key": "puzzle:44:647c12e6cc01",
+     "new_cards": 2,
+     "date": "2000.01.06",
+     "kind": "mistake"
+    },
+    {
+     "t": 8736.7,
+     "run": "cold",
+     "key": "puzzle:44:3c3e629de7e4",
+     "new_cards": 2,
+     "date": "2000.01.07",
+     "kind": "mistake"
+    },
+    {
+     "t": 9053.33,
+     "run": "cold",
+     "key": "puzzle:45:973aa0ad8cba",
+     "new_cards": 2,
+     "date": "2000.01.10",
+     "kind": "mistake"
+    },
+    {
+     "t": 9373.4,
+     "run": "cold",
+     "key": "puzzle:46:450965c3c452",
+     "new_cards": 2,
+     "date": "2000.01.06",
+     "kind": "mistake"
+    },
+    {
+     "t": 9778.73,
+     "run": "cold",
+     "key": "puzzle:47:08a885733dd7",
+     "new_cards": 2,
+     "date": "2000.01.02",
+     "kind": "mistake"
+    },
+    {
+     "t": 9808.72,
+     "run": "cold",
+     "key": "puzzle:50:394b24e33b41",
+     "new_cards": 1,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 10052.41,
+     "run": "cold",
+     "key": "puzzle:47:56083439f144",
+     "new_cards": 2,
+     "date": "2000.01.10",
+     "kind": "mistake"
+    },
+    {
+     "t": 10378.8,
+     "run": "cold",
+     "key": "puzzle:50:73e50a32a884",
+     "new_cards": 2,
+     "date": "2000.01.20",
+     "kind": "mistake"
+    },
+    {
+     "t": 10476.09,
+     "run": "cold",
+     "key": "puzzle:50:d48eae40645c",
+     "new_cards": 2,
+     "date": "2000.01.12",
+     "kind": "mistake"
+    },
+    {
+     "t": 10642.55,
+     "run": "cold",
+     "key": "puzzle:51:a6e828395f62",
+     "new_cards": 2,
+     "date": "2000.01.05",
+     "kind": "mistake"
+    },
+    {
+     "t": 11039.03,
+     "run": "cold",
+     "key": "puzzle:59:254cff586548",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 11244.35,
+     "run": "cold",
+     "key": "puzzle:56:0f011d175eae",
+     "new_cards": 2,
+     "date": "2000.01.12",
+     "kind": "mistake"
+    },
+    {
+     "t": 11681.23,
+     "run": "cold",
+     "key": "puzzle:56:f5b032920b9f",
+     "new_cards": 2,
+     "date": "2000.01.06",
+     "kind": "mistake"
+    },
+    {
+     "t": 12106.32,
+     "run": "cold",
+     "key": "puzzle:57:b36b827ac4ef",
+     "new_cards": 2,
+     "date": "2000.01.13",
+     "kind": "mistake"
+    },
+    {
+     "t": 12534.74,
+     "run": "cold",
+     "key": "puzzle:62:d4050b7a38be",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 12607.17,
+     "run": "cold",
+     "key": "puzzle:59:11c7cff8ab98",
+     "new_cards": 2,
+     "date": "2000.01.03",
+     "kind": "mistake"
+    },
+    {
+     "t": 13255.22,
+     "run": "cold",
+     "key": "puzzle:68:3dbcfefa0cf5",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 13568.93,
+     "run": "cold",
+     "key": "puzzle:68:3a9e231ffcca",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 15541.07,
+     "run": "cold",
+     "key": "puzzle:68:1758f84196a4",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 18315.63,
+     "run": "cold",
+     "key": "puzzle:68:b6f81df663f0",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 18511.83,
+     "run": "cold",
+     "key": "puzzle:66:226945df6083",
+     "new_cards": 2,
+     "date": "2000.01.01",
+     "kind": "mistake"
+    },
+    {
+     "t": 18766.58,
+     "run": "cold",
+     "key": "puzzle:67:203ef454598f",
+     "new_cards": 2,
+     "date": "2000.01.11",
+     "kind": "mistake"
+    },
+    {
+     "t": 18922.6,
+     "run": "cold",
+     "key": "puzzle:103:fde0a7fc48d0",
+     "new_cards": 2,
+     "date": "2000.01.16",
+     "kind": "mistake"
+    },
+    {
+     "t": 163.77,
+     "run": "last",
+     "key": "puzzle:15:5ab72b371a3d",
+     "new_cards": 2,
+     "date": "2000.01.30",
+     "kind": "mistake"
+    }
+   ],
+   "warnings": [],
+   "cards_per_game": 3.87,
+   "notes_per_mistake": 1.2
+  },
+  {
+   "label": "bench-2400",
+   "games": 30,
+   "ttfc_cold": 113.64,
+   "ttfc_last": null,
+   "cold_seconds": 20193.1,
+   "last_seconds": 16.1,
+   "cold_finished": true,
+   "notes": 61,
+   "cards": 118,
+   "mistakes": 50,
+   "tree_notes": 11,
+   "games_with_notes": 24,
+   "trees_cut": 5,
+   "events": [
+    {
+     "t": 113.64,
+     "run": "cold",
+     "key": "puzzle:7:f650701e883a",
+     "new_cards": 2,
+     "date": "2000.01.09",
+     "kind": "mistake"
+    },
+    {
+     "t": 242.01,
+     "run": "cold",
+     "key": "puzzle:9:a0a95dbd6f53",
+     "new_cards": 2,
+     "date": "2000.01.22",
+     "kind": "mistake"
+    },
+    {
+     "t": 288.43,
+     "run": "cold",
+     "key": "puzzle:9:84974a658604",
+     "new_cards": 2,
+     "date": "2000.01.09",
+     "kind": "mistake"
+    },
+    {
+     "t": 306.91,
+     "run": "cold",
+     "key": "puzzle:9:b9dadb08dd3a",
+     "new_cards": 2,
+     "date": "2000.01.28",
+     "kind": "mistake"
+    },
+    {
+     "t": 389.94,
+     "run": "cold",
+     "key": "puzzle:10:20a6305d9e44",
+     "new_cards": 2,
+     "date": "2000.01.27",
+     "kind": "mistake"
+    },
+    {
+     "t": 466.81,
+     "run": "cold",
+     "key": "puzzle:11:fb97b395d40a",
+     "new_cards": 2,
+     "date": "2000.01.20",
+     "kind": "mistake"
+    },
+    {
+     "t": 636.49,
+     "run": "cold",
+     "key": "puzzle:12:f41f3e0fa55d",
+     "new_cards": 2,
+     "date": "2000.01.15",
+     "kind": "mistake"
+    },
+    {
+     "t": 735.33,
+     "run": "cold",
+     "key": "puzzle:14:a526a4babbdd",
+     "new_cards": 2,
+     "date": "2000.01.21",
+     "kind": "mistake"
+    },
+    {
+     "t": 802.9,
+     "run": "cold",
+     "key": "puzzle:15:ae2c7b2184f6",
+     "new_cards": 2,
+     "date": "2000.01.14",
+     "kind": "mistake"
+    },
+    {
+     "t": 893.91,
+     "run": "cold",
+     "key": "puzzle:16:88ea90e8e48c",
+     "new_cards": 2,
+     "date": "2000.01.21",
+     "kind": "mistake"
+    },
+    {
+     "t": 1029.46,
+     "run": "cold",
+     "key": "puzzle:16:61b0bf380586",
+     "new_cards": 2,
+     "date": "2000.01.01",
+     "kind": "mistake"
+    },
+    {
+     "t": 1084.52,
+     "run": "cold",
+     "key": "puzzle:18:0b0f71dc2467",
+     "new_cards": 1,
+     "date": "2000.01.11",
+     "kind": "mistake"
+    },
+    {
+     "t": 1221.83,
+     "run": "cold",
+     "key": "puzzle:18:4e24bf838e44",
+     "new_cards": 2,
+     "date": "2000.01.13",
+     "kind": "mistake"
+    },
+    {
+     "t": 1446.02,
+     "run": "cold",
+     "key": "puzzle:19:40ca9d1a671a",
+     "new_cards": 2,
+     "date": "2000.01.09",
+     "kind": "mistake"
+    },
+    {
+     "t": 1571.78,
+     "run": "cold",
+     "key": "puzzle:19:a869c9500419",
+     "new_cards": 2,
+     "date": "2000.01.26",
+     "kind": "mistake"
+    },
+    {
+     "t": 2008.38,
+     "run": "cold",
+     "key": "puzzle:22:1a9e33923deb",
+     "new_cards": 2,
+     "date": "2000.01.13",
+     "kind": "mistake"
+    },
+    {
+     "t": 2384.96,
+     "run": "cold",
+     "key": "puzzle:23:7fe94be501a7",
+     "new_cards": 2,
+     "date": "2000.01.08",
+     "kind": "mistake"
+    },
+    {
+     "t": 2482.92,
+     "run": "cold",
+     "key": "puzzle:24:e4616eb68dc1",
+     "new_cards": 2,
+     "date": "2000.01.27",
+     "kind": "mistake"
+    },
+    {
+     "t": 2646.71,
+     "run": "cold",
+     "key": "puzzle:26:272c0b2f2d9d",
+     "new_cards": 2,
+     "date": "2000.01.19",
+     "kind": "mistake"
+    },
+    {
+     "t": 2862.9,
+     "run": "cold",
+     "key": "puzzle:27:1b4c38007172",
+     "new_cards": 2,
+     "date": "2000.01.06",
+     "kind": "mistake"
+    },
+    {
+     "t": 3394.07,
+     "run": "cold",
+     "key": "puzzle:30:7d91359798dc",
+     "new_cards": 2,
+     "date": "2000.01.03",
+     "kind": "mistake"
+    },
+    {
+     "t": 3602.3,
+     "run": "cold",
+     "key": "puzzle:30:4b4ce8326094",
+     "new_cards": 2,
+     "date": "2000.01.19",
+     "kind": "mistake"
+    },
+    {
+     "t": 4711.28,
+     "run": "cold",
+     "key": "puzzle:32:5f3415070f2b",
+     "new_cards": 2,
+     "date": "2000.01.05",
+     "kind": "mistake"
+    },
+    {
+     "t": 4798.28,
+     "run": "cold",
+     "key": "puzzle:33:2f7a58dd7ca2",
+     "new_cards": 2,
+     "date": "2000.01.20",
+     "kind": "mistake"
+    },
+    {
+     "t": 4983.67,
+     "run": "cold",
+     "key": "puzzle:34:e70bcec9a994",
+     "new_cards": 2,
+     "date": "2000.01.07",
+     "kind": "mistake"
+    },
+    {
+     "t": 5037.51,
+     "run": "cold",
+     "key": "puzzle:35:1fc6df745265",
+     "new_cards": 2,
+     "date": "2000.01.10",
+     "kind": "mistake"
+    },
+    {
+     "t": 5221.3,
+     "run": "cold",
+     "key": "puzzle:36:64222714f2de",
+     "new_cards": 2,
+     "date": "2000.01.07",
+     "kind": "mistake"
+    },
+    {
+     "t": 5386.44,
+     "run": "cold",
+     "key": "puzzle:37:a9896ac5302b",
+     "new_cards": 2,
+     "date": "2000.01.20",
+     "kind": "mistake"
+    },
+    {
+     "t": 5830.66,
+     "run": "cold",
+     "key": "puzzle:39:d9ccb9e98f27",
+     "new_cards": 2,
+     "date": "2000.01.06",
+     "kind": "mistake"
+    },
+    {
+     "t": 6497.89,
+     "run": "cold",
+     "key": "puzzle:44:0afb1b69f545",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 7599.24,
+     "run": "cold",
+     "key": "puzzle:41:172b8412998d",
+     "new_cards": 2,
+     "date": "2000.01.14",
+     "kind": "mistake"
+    },
+    {
+     "t": 7844.25,
+     "run": "cold",
+     "key": "puzzle:42:305244b02f3f",
+     "new_cards": 2,
+     "date": "2000.01.19",
+     "kind": "mistake"
+    },
+    {
+     "t": 9197.37,
+     "run": "cold",
+     "key": "puzzle:48:0a136e3e70dd",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 9452.38,
+     "run": "cold",
+     "key": "puzzle:46:fb7d1f336f56",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 10011.26,
+     "run": "cold",
+     "key": "puzzle:43:de5572ce7bda",
+     "new_cards": 2,
+     "date": "2000.01.08",
+     "kind": "mistake"
+    },
+    {
+     "t": 10510.06,
+     "run": "cold",
+     "key": "puzzle:43:1882a0b17005",
+     "new_cards": 2,
+     "date": "2000.01.02",
+     "kind": "mistake"
+    },
+    {
+     "t": 11270.23,
+     "run": "cold",
+     "key": "puzzle:43:5d66e1de6480",
+     "new_cards": 2,
+     "date": "2000.01.09",
+     "kind": "mistake"
+    },
+    {
+     "t": 11424.37,
+     "run": "cold",
+     "key": "puzzle:46:cc39405d88f5",
+     "new_cards": 2,
+     "date": "2000.01.01",
+     "kind": "mistake"
+    },
+    {
+     "t": 11684.42,
+     "run": "cold",
+     "key": "puzzle:46:9fdd4bfcaa29",
+     "new_cards": 2,
+     "date": "2000.01.05",
+     "kind": "mistake"
+    },
+    {
+     "t": 12875.25,
+     "run": "cold",
+     "key": "puzzle:52:628c2d9f37a9",
+     "new_cards": 2,
+     "date": "2000.01.05",
+     "kind": "mistake"
+    },
+    {
+     "t": 13254.46,
+     "run": "cold",
+     "key": "puzzle:53:3b755c787e8b",
+     "new_cards": 2,
+     "date": "2000.01.18",
+     "kind": "mistake"
+    },
+    {
+     "t": 13332.31,
+     "run": "cold",
+     "key": "puzzle:55:4239ac45da15",
+     "new_cards": 2,
+     "date": "2000.01.22",
+     "kind": "mistake"
+    },
+    {
+     "t": 13959.62,
+     "run": "cold",
+     "key": "puzzle:56:ffe7ca9fdb17",
+     "new_cards": 2,
+     "date": "2000.01.29",
+     "kind": "mistake"
+    },
+    {
+     "t": 14047.47,
+     "run": "cold",
+     "key": "puzzle:56:dd2c65f5887a",
+     "new_cards": 2,
+     "date": "2000.01.13",
+     "kind": "mistake"
+    },
+    {
+     "t": 15400.62,
+     "run": "cold",
+     "key": "puzzle:66:9d0c76f534c0",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 15501.39,
+     "run": "cold",
+     "key": "puzzle:64:70bb33e3543b",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 15942.48,
+     "run": "cold",
+     "key": "puzzle:62:9a3b3832aa47",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 16452.51,
+     "run": "cold",
+     "key": "puzzle:60:797e1e8e4d3d",
+     "new_cards": 2,
+     "date": "2000.01.29",
+     "kind": "mistake"
+    },
+    {
+     "t": 16489.09,
+     "run": "cold",
+     "key": "puzzle:62:9a3b3832aa47",
+     "new_cards": 0,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 17290.49,
+     "run": "cold",
+     "key": "puzzle:65:0cfe449b9476",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 17407.49,
+     "run": "cold",
+     "key": "puzzle:65:a7764140e245",
+     "new_cards": 1,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 17556.22,
+     "run": "cold",
+     "key": "puzzle:62:4763b7d4d072",
+     "new_cards": 2,
+     "date": "2000.01.21",
+     "kind": "mistake"
+    },
+    {
+     "t": 18086.73,
+     "run": "cold",
+     "key": "puzzle:66:eb654f753852",
+     "new_cards": 2,
+     "date": "2000.01.29",
+     "kind": "mistake"
+    },
+    {
+     "t": 18111.62,
+     "run": "cold",
+     "key": "puzzle:68:61fa1d3a42fe",
+     "new_cards": 2,
+     "date": "2000.01.13",
+     "kind": "mistake"
+    },
+    {
+     "t": 18157.85,
+     "run": "cold",
+     "key": "puzzle:74:800ab1badc01",
+     "new_cards": 2,
+     "date": "2000.01.25",
+     "kind": "mistake"
+    },
+    {
+     "t": 19588.64,
+     "run": "cold",
+     "key": "puzzle:76:3715aa4142f8",
+     "new_cards": 2,
+     "date": "2000.01.23",
+     "kind": "mistake"
+    },
+    {
+     "t": 19930.79,
+     "run": "cold",
+     "key": "puzzle:79:1658bcc41491",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 20003.89,
+     "run": "cold",
+     "key": "puzzle:79:51a2f9c4a1ae",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 20117.55,
+     "run": "cold",
+     "key": "puzzle:76:d7bf56895329",
+     "new_cards": 2,
+     "date": "2000.01.07",
+     "kind": "mistake"
+    },
+    {
+     "t": 20173.92,
+     "run": "cold",
+     "key": "puzzle:94:32a1ebbb1c4a",
+     "new_cards": 2,
+     "date": "2000.01.19",
+     "kind": "mistake"
+    },
+    {
+     "t": 20181.05,
+     "run": "cold",
+     "key": "puzzle:118:4e76e8154240",
+     "new_cards": 2,
+     "date": "2000.01.19",
+     "kind": "mistake"
+    }
+   ],
+   "warnings": [],
+   "cards_per_game": 3.93,
+   "notes_per_mistake": 1.22
+  },
+  {
+   "label": "bench-2950",
+   "games": 30,
+   "ttfc_cold": 106.74,
+   "ttfc_last": null,
+   "cold_seconds": 27482.0,
+   "last_seconds": 14.9,
+   "cold_finished": true,
+   "notes": 55,
+   "cards": 110,
+   "mistakes": 46,
+   "tree_notes": 9,
+   "games_with_notes": 17,
+   "trees_cut": 6,
+   "events": [
+    {
+     "t": 106.74,
+     "run": "cold",
+     "key": "puzzle:2:884af7646e3f",
+     "new_cards": 2,
+     "date": "2000.01.16",
+     "kind": "mistake"
+    },
+    {
+     "t": 118.65,
+     "run": "cold",
+     "key": "puzzle:3:692f3e19ac91",
+     "new_cards": 2,
+     "date": "2000.01.15",
+     "kind": "mistake"
+    },
+    {
+     "t": 218.47,
+     "run": "cold",
+     "key": "puzzle:7:8f10caa52535",
+     "new_cards": 2,
+     "date": "2000.01.07",
+     "kind": "mistake"
+    },
+    {
+     "t": 301.49,
+     "run": "cold",
+     "key": "puzzle:9:905383a35089",
+     "new_cards": 2,
+     "date": "2000.01.23",
+     "kind": "mistake"
+    },
+    {
+     "t": 411.28,
+     "run": "cold",
+     "key": "puzzle:10:b5a9d6f3c9a9",
+     "new_cards": 2,
+     "date": "2000.01.01",
+     "kind": "mistake"
+    },
+    {
+     "t": 519.35,
+     "run": "cold",
+     "key": "puzzle:10:cc6ef32e45cf",
+     "new_cards": 2,
+     "date": "2000.01.22",
+     "kind": "mistake"
+    },
+    {
+     "t": 600.56,
+     "run": "cold",
+     "key": "puzzle:11:b1988a3ad057",
+     "new_cards": 2,
+     "date": "2000.01.29",
+     "kind": "mistake"
+    },
+    {
+     "t": 704.12,
+     "run": "cold",
+     "key": "puzzle:12:f110b0f19696",
+     "new_cards": 2,
+     "date": "2000.01.18",
+     "kind": "mistake"
+    },
+    {
+     "t": 1291.57,
+     "run": "cold",
+     "key": "puzzle:16:a54298ed682c",
+     "new_cards": 2,
+     "date": "2000.01.27",
+     "kind": "mistake"
+    },
+    {
+     "t": 1626.26,
+     "run": "cold",
+     "key": "puzzle:18:735021567a53",
+     "new_cards": 2,
+     "date": "2000.01.01",
+     "kind": "mistake"
+    },
+    {
+     "t": 1695.13,
+     "run": "cold",
+     "key": "puzzle:18:11a5e8065b8e",
+     "new_cards": 2,
+     "date": "2000.01.16",
+     "kind": "mistake"
+    },
+    {
+     "t": 2191.21,
+     "run": "cold",
+     "key": "puzzle:18:70c11699ac23",
+     "new_cards": 2,
+     "date": "2000.01.27",
+     "kind": "mistake"
+    },
+    {
+     "t": 2407.8,
+     "run": "cold",
+     "key": "puzzle:19:f1ead8a2cd26",
+     "new_cards": 2,
+     "date": "2000.01.02",
+     "kind": "mistake"
+    },
+    {
+     "t": 2799.85,
+     "run": "cold",
+     "key": "puzzle:20:3d7a1190247d",
+     "new_cards": 2,
+     "date": "2000.01.27",
+     "kind": "mistake"
+    },
+    {
+     "t": 3030.48,
+     "run": "cold",
+     "key": "puzzle:21:c97b4758584f",
+     "new_cards": 2,
+     "date": "2000.01.04",
+     "kind": "mistake"
+    },
+    {
+     "t": 3128.77,
+     "run": "cold",
+     "key": "puzzle:21:771baf51113b",
+     "new_cards": 2,
+     "date": "2000.01.11",
+     "kind": "mistake"
+    },
+    {
+     "t": 3238.64,
+     "run": "cold",
+     "key": "puzzle:21:ca911a3a80cb",
+     "new_cards": 2,
+     "date": "2000.01.26",
+     "kind": "mistake"
+    },
+    {
+     "t": 3386.77,
+     "run": "cold",
+     "key": "puzzle:22:eb9aa3ec86ec",
+     "new_cards": 2,
+     "date": "2000.01.16",
+     "kind": "mistake"
+    },
+    {
+     "t": 3557.2,
+     "run": "cold",
+     "key": "puzzle:23:929b35ab40f4",
+     "new_cards": 2,
+     "date": "2000.01.26",
+     "kind": "mistake"
+    },
+    {
+     "t": 3754.89,
+     "run": "cold",
+     "key": "puzzle:26:f505b0c9ecc3",
+     "new_cards": 2,
+     "date": "2000.01.16",
+     "kind": "mistake"
+    },
+    {
+     "t": 4017.58,
+     "run": "cold",
+     "key": "puzzle:26:097ad056b303",
+     "new_cards": 2,
+     "date": "2000.01.18",
+     "kind": "mistake"
+    },
+    {
+     "t": 4305.13,
+     "run": "cold",
+     "key": "puzzle:28:ae6aec9ded12",
+     "new_cards": 2,
+     "date": "2000.01.08",
+     "kind": "mistake"
+    },
+    {
+     "t": 4386.96,
+     "run": "cold",
+     "key": "puzzle:31:3962a6ccc7c4",
+     "new_cards": 2,
+     "date": "2000.01.11",
+     "kind": "mistake"
+    },
+    {
+     "t": 4434.82,
+     "run": "cold",
+     "key": "puzzle:32:155a5d56a9f1",
+     "new_cards": 2,
+     "date": "2000.01.21",
+     "kind": "mistake"
+    },
+    {
+     "t": 4556.3,
+     "run": "cold",
+     "key": "puzzle:33:10880fe4b01d",
+     "new_cards": 2,
+     "date": "2000.01.29",
+     "kind": "mistake"
+    },
+    {
+     "t": 4742.59,
+     "run": "cold",
+     "key": "puzzle:34:c31c8f3a55e4",
+     "new_cards": 2,
+     "date": "2000.01.22",
+     "kind": "mistake"
+    },
+    {
+     "t": 4852.93,
+     "run": "cold",
+     "key": "puzzle:39:99d8f1964286",
+     "new_cards": 2,
+     "date": "2000.01.15",
+     "kind": "mistake"
+    },
+    {
+     "t": 5609.61,
+     "run": "cold",
+     "key": "puzzle:43:19f7a86d34c6",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 5944.58,
+     "run": "cold",
+     "key": "puzzle:40:25b555cdde60",
+     "new_cards": 2,
+     "date": "2000.01.08",
+     "kind": "mistake"
+    },
+    {
+     "t": 6190.48,
+     "run": "cold",
+     "key": "puzzle:43:085c49e9144e",
+     "new_cards": 2,
+     "date": "2000.01.17",
+     "kind": "mistake"
+    },
+    {
+     "t": 6348.68,
+     "run": "cold",
+     "key": "puzzle:43:d5a0770d842b",
+     "new_cards": 2,
+     "date": "2000.01.23",
+     "kind": "mistake"
+    },
+    {
+     "t": 7860.6,
+     "run": "cold",
+     "key": "puzzle:48:61fb7edcad4f",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 8361.8,
+     "run": "cold",
+     "key": "puzzle:45:7b380b034b12",
+     "new_cards": 2,
+     "date": "2000.01.02",
+     "kind": "mistake"
+    },
+    {
+     "t": 8435.82,
+     "run": "cold",
+     "key": "puzzle:52:fa2f61b97741",
+     "new_cards": 2,
+     "date": "2000.01.27",
+     "kind": "mistake"
+    },
+    {
+     "t": 8988.32,
+     "run": "cold",
+     "key": "puzzle:53:6cb2408773b6",
+     "new_cards": 2,
+     "date": "2000.01.11",
+     "kind": "mistake"
+    },
+    {
+     "t": 9986.13,
+     "run": "cold",
+     "key": "puzzle:55:38477b6e40ab",
+     "new_cards": 2,
+     "date": "2000.01.02",
+     "kind": "mistake"
+    },
+    {
+     "t": 10047.55,
+     "run": "cold",
+     "key": "puzzle:56:a743969487d3",
+     "new_cards": 2,
+     "date": "2000.01.22",
+     "kind": "mistake"
+    },
+    {
+     "t": 16972.5,
+     "run": "cold",
+     "key": "puzzle:57:698fa6f9a8de",
+     "new_cards": 2,
+     "date": "2000.01.02",
+     "kind": "mistake"
+    },
+    {
+     "t": 17805.06,
+     "run": "cold",
+     "key": "puzzle:59:eb7cb88daec0",
+     "new_cards": 2,
+     "date": "2000.01.11",
+     "kind": "mistake"
+    },
+    {
+     "t": 17977.45,
+     "run": "cold",
+     "key": "puzzle:60:7f4f321812ca",
+     "new_cards": 2,
+     "date": "2000.01.14",
+     "kind": "mistake"
+    },
+    {
+     "t": 18417.45,
+     "run": "cold",
+     "key": "puzzle:62:8a6b0e3d6ac4",
+     "new_cards": 2,
+     "date": "2000.01.14",
+     "kind": "mistake"
+    },
+    {
+     "t": 18528.05,
+     "run": "cold",
+     "key": "puzzle:67:92534290619d",
+     "new_cards": 2,
+     "date": "2000.01.23",
+     "kind": "mistake"
+    },
+    {
+     "t": 18574.75,
+     "run": "cold",
+     "key": "puzzle:68:ab26a5db30af",
+     "new_cards": 2,
+     "date": "2000.01.18",
+     "kind": "mistake"
+    },
+    {
+     "t": 18745.23,
+     "run": "cold",
+     "key": "puzzle:83:ab6b20f074b4",
+     "new_cards": 2,
+     "date": "2000.01.29",
+     "kind": "mistake"
+    },
+    {
+     "t": 21107.37,
+     "run": "cold",
+     "key": "puzzle:106:18ea70bcc470",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 25605.13,
+     "run": "cold",
+     "key": "puzzle:106:c85351a65854",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 25834.26,
+     "run": "cold",
+     "key": "puzzle:106:9f745791d0c0",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 26509.81,
+     "run": "cold",
+     "key": "puzzle:106:3f1a7681e375",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 26640.0,
+     "run": "cold",
+     "key": "puzzle:104:a57dc95077aa",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 26659.21,
+     "run": "cold",
+     "key": "puzzle:104:1bb55260613a",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 26780.88,
+     "run": "cold",
+     "key": "puzzle:101:83ec75ff550d",
+     "new_cards": 2,
+     "date": "2000.01.29",
+     "kind": "mistake"
+    },
+    {
+     "t": 27025.92,
+     "run": "cold",
+     "key": "puzzle:113:42fb6f86b921",
+     "new_cards": 2,
+     "date": "2000.01.17",
+     "kind": "mistake"
+    },
+    {
+     "t": 27063.47,
+     "run": "cold",
+     "key": "puzzle:117:d71586d048f4",
+     "new_cards": 2,
+     "date": "2000.01.17",
+     "kind": "mistake"
+    },
+    {
+     "t": 27430.59,
+     "run": "cold",
+     "key": "puzzle:132:0a6d7bc83e1b",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 27477.67,
+     "run": "cold",
+     "key": "puzzle:129:131e18f737d7",
+     "new_cards": 2,
+     "date": "2000.01.15",
+     "kind": "mistake"
+    }
+   ],
+   "warnings": [],
+   "cards_per_game": 3.67,
+   "notes_per_mistake": 1.2
+  },
+  {
+   "label": "bench-3450",
+   "games": 30,
+   "ttfc_cold": 101.22,
+   "ttfc_last": 1.47,
+   "cold_seconds": 23734.5,
+   "last_seconds": 182.8,
+   "cold_finished": true,
+   "notes": 54,
+   "cards": 104,
+   "mistakes": 43,
+   "tree_notes": 11,
+   "games_with_notes": 18,
+   "trees_cut": 5,
+   "events": [
+    {
+     "t": 101.22,
+     "run": "cold",
+     "key": "puzzle:1:e62700d17dae",
+     "new_cards": 2,
+     "date": "2000.01.17",
+     "kind": "mistake"
+    },
+    {
+     "t": 211.29,
+     "run": "cold",
+     "key": "puzzle:13:1e12e09678ee",
+     "new_cards": 2,
+     "date": "2000.01.07",
+     "kind": "mistake"
+    },
+    {
+     "t": 350.76,
+     "run": "cold",
+     "key": "puzzle:14:b665a646b968",
+     "new_cards": 2,
+     "date": "2000.01.23",
+     "kind": "mistake"
+    },
+    {
+     "t": 384.23,
+     "run": "cold",
+     "key": "puzzle:15:b4d6789c3f28",
+     "new_cards": 2,
+     "date": "2000.01.11",
+     "kind": "mistake"
+    },
+    {
+     "t": 501.01,
+     "run": "cold",
+     "key": "puzzle:15:195b740e3c6a",
+     "new_cards": 2,
+     "date": "2000.01.13",
+     "kind": "mistake"
+    },
+    {
+     "t": 582.87,
+     "run": "cold",
+     "key": "puzzle:17:01b722fa0dab",
+     "new_cards": 2,
+     "date": "2000.01.13",
+     "kind": "mistake"
+    },
+    {
+     "t": 628.09,
+     "run": "cold",
+     "key": "puzzle:17:36201ab3e1e8",
+     "new_cards": 2,
+     "date": "2000.01.07",
+     "kind": "mistake"
+    },
+    {
+     "t": 730.9,
+     "run": "cold",
+     "key": "puzzle:19:a420bfe5a07d",
+     "new_cards": 2,
+     "date": "2000.01.07",
+     "kind": "mistake"
+    },
+    {
+     "t": 958.95,
+     "run": "cold",
+     "key": "puzzle:25:4ccac46ac409",
+     "new_cards": 2,
+     "date": "2000.01.09",
+     "kind": "mistake"
+    },
+    {
+     "t": 1226.48,
+     "run": "cold",
+     "key": "puzzle:26:af9a602330ad",
+     "new_cards": 2,
+     "date": "2000.01.16",
+     "kind": "mistake"
+    },
+    {
+     "t": 1398.65,
+     "run": "cold",
+     "key": "puzzle:28:3602b473f8d0",
+     "new_cards": 2,
+     "date": "2000.01.10",
+     "kind": "mistake"
+    },
+    {
+     "t": 2181.64,
+     "run": "cold",
+     "key": "puzzle:33:79eb6993c904",
+     "new_cards": 2,
+     "date": "2000.01.22",
+     "kind": "mistake"
+    },
+    {
+     "t": 2398.74,
+     "run": "cold",
+     "key": "puzzle:34:0d3d6de63ada",
+     "new_cards": 2,
+     "date": "2000.01.08",
+     "kind": "mistake"
+    },
+    {
+     "t": 3113.24,
+     "run": "cold",
+     "key": "puzzle:41:98cfeef967a3",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 3532.24,
+     "run": "cold",
+     "key": "puzzle:39:0e3359dce969",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 4120.28,
+     "run": "cold",
+     "key": "puzzle:39:7bc20dae75ac",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 4348.25,
+     "run": "cold",
+     "key": "puzzle:36:40bbb58bf010",
+     "new_cards": 2,
+     "date": "2000.01.10",
+     "kind": "mistake"
+    },
+    {
+     "t": 4613.22,
+     "run": "cold",
+     "key": "puzzle:37:5b0d678e8518",
+     "new_cards": 2,
+     "date": "2000.01.13",
+     "kind": "mistake"
+    },
+    {
+     "t": 4863.35,
+     "run": "cold",
+     "key": "puzzle:42:98f4a52778c2",
+     "new_cards": 2,
+     "date": "2000.01.23",
+     "kind": "mistake"
+    },
+    {
+     "t": 4935.03,
+     "run": "cold",
+     "key": "puzzle:42:3eab542bbd17",
+     "new_cards": 1,
+     "date": "2000.01.12",
+     "kind": "mistake"
+    },
+    {
+     "t": 5046.74,
+     "run": "cold",
+     "key": "puzzle:43:3f053be50879",
+     "new_cards": 2,
+     "date": "2000.01.07",
+     "kind": "mistake"
+    },
+    {
+     "t": 5379.8,
+     "run": "cold",
+     "key": "puzzle:46:fd6408abc718",
+     "new_cards": 2,
+     "date": "2000.01.23",
+     "kind": "mistake"
+    },
+    {
+     "t": 6224.88,
+     "run": "cold",
+     "key": "puzzle:49:cae8f43e90ed",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 6816.38,
+     "run": "cold",
+     "key": "puzzle:47:18465c7d4980",
+     "new_cards": 2,
+     "date": "2000.01.17",
+     "kind": "mistake"
+    },
+    {
+     "t": 6952.58,
+     "run": "cold",
+     "key": "puzzle:47:13eeb0cfe829",
+     "new_cards": 2,
+     "date": "2000.01.13",
+     "kind": "mistake"
+    },
+    {
+     "t": 7129.49,
+     "run": "cold",
+     "key": "puzzle:48:69e01272bfa4",
+     "new_cards": 2,
+     "date": "2000.01.20",
+     "kind": "mistake"
+    },
+    {
+     "t": 7237.54,
+     "run": "cold",
+     "key": "puzzle:50:bfdb9c6b2c1b",
+     "new_cards": 2,
+     "date": "2000.01.14",
+     "kind": "mistake"
+    },
+    {
+     "t": 7296.65,
+     "run": "cold",
+     "key": "puzzle:51:35eca42ccec9",
+     "new_cards": 2,
+     "date": "2000.01.22",
+     "kind": "mistake"
+    },
+    {
+     "t": 7405.39,
+     "run": "cold",
+     "key": "puzzle:51:9aab77012f07",
+     "new_cards": 2,
+     "date": "2000.01.07",
+     "kind": "mistake"
+    },
+    {
+     "t": 7500.57,
+     "run": "cold",
+     "key": "puzzle:51:5c37bf194f2d",
+     "new_cards": 2,
+     "date": "2000.01.26",
+     "kind": "mistake"
+    },
+    {
+     "t": 8011.56,
+     "run": "cold",
+     "key": "puzzle:55:2835676d0696",
+     "new_cards": 2,
+     "date": "2000.01.28",
+     "kind": "mistake"
+    },
+    {
+     "t": 9105.18,
+     "run": "cold",
+     "key": "puzzle:58:e1a99ce2a1eb",
+     "new_cards": 2,
+     "date": "2000.01.16",
+     "kind": "mistake"
+    },
+    {
+     "t": 9155.71,
+     "run": "cold",
+     "key": "puzzle:59:0a90f80249df",
+     "new_cards": 2,
+     "date": "2000.01.26",
+     "kind": "mistake"
+    },
+    {
+     "t": 9265.59,
+     "run": "cold",
+     "key": "puzzle:60:f2fad08e0679",
+     "new_cards": 2,
+     "date": "2000.01.29",
+     "kind": "mistake"
+    },
+    {
+     "t": 9335.43,
+     "run": "cold",
+     "key": "puzzle:62:8dfeb58bff44",
+     "new_cards": 2,
+     "date": "2000.01.20",
+     "kind": "mistake"
+    },
+    {
+     "t": 9441.85,
+     "run": "cold",
+     "key": "puzzle:65:2cc679378e28",
+     "new_cards": 2,
+     "date": "2000.01.17",
+     "kind": "mistake"
+    },
+    {
+     "t": 10966.1,
+     "run": "cold",
+     "key": "puzzle:74:5edca0f02f44",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 11263.58,
+     "run": "cold",
+     "key": "puzzle:72:ae91d677ee04",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 11410.2,
+     "run": "cold",
+     "key": "puzzle:70:24d8a9ddd34f",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 11452.95,
+     "run": "cold",
+     "key": "puzzle:70:501cbd4662e8",
+     "new_cards": 1,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 11605.36,
+     "run": "cold",
+     "key": "puzzle:68:eb92ae1a8d9d",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 11798.57,
+     "run": "cold",
+     "key": "puzzle:66:aeefd25461d1",
+     "new_cards": 2,
+     "date": "2000.01.14",
+     "kind": "mistake"
+    },
+    {
+     "t": 12933.53,
+     "run": "cold",
+     "key": "puzzle:73:10b2af9b7990",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 18383.16,
+     "run": "cold",
+     "key": "puzzle:71:1717290c5102",
+     "new_cards": 2,
+     "date": "2000.01.28",
+     "kind": "mistake"
+    },
+    {
+     "t": 18724.71,
+     "run": "cold",
+     "key": "puzzle:75:b58f68cd4ed7",
+     "new_cards": 2,
+     "date": "",
+     "kind": "tree"
+    },
+    {
+     "t": 19870.18,
+     "run": "cold",
+     "key": "puzzle:73:575c48dd6702",
+     "new_cards": 2,
+     "date": "2000.01.02",
+     "kind": "mistake"
+    },
+    {
+     "t": 20071.31,
+     "run": "cold",
+     "key": "puzzle:74:5bdc6fcf8e95",
+     "new_cards": 2,
+     "date": "2000.01.20",
+     "kind": "mistake"
+    },
+    {
+     "t": 22119.2,
+     "run": "cold",
+     "key": "puzzle:89:07548103893f",
+     "new_cards": 2,
+     "date": "2000.01.17",
+     "kind": "mistake"
+    },
+    {
+     "t": 23260.08,
+     "run": "cold",
+     "key": "puzzle:109:9d3ed846ec35",
+     "new_cards": 2,
+     "date": "2000.01.02",
+     "kind": "mistake"
+    },
+    {
+     "t": 23672.2,
+     "run": "cold",
+     "key": "puzzle:113:cea8abc11936",
+     "new_cards": 2,
+     "date": "2000.01.02",
+     "kind": "mistake"
+    },
+    {
+     "t": 23729.51,
+     "run": "cold",
+     "key": "puzzle:145:7e2964e173bd",
+     "new_cards": 2,
+     "date": "2000.01.26",
+     "kind": "mistake"
+    },
+    {
+     "t": 23730.81,
+     "run": "cold",
+     "key": "puzzle:163:1d0ce845bff0",
+     "new_cards": 2,
+     "date": "2000.01.26",
+     "kind": "mistake"
+    },
+    {
+     "t": 1.47,
+     "run": "last",
+     "key": "puzzle:1:e62700d17dae",
+     "new_cards": 0,
+     "date": "2000.01.17",
+     "kind": "mistake"
+    },
+    {
+     "t": 179.03,
+     "run": "last",
+     "key": "puzzle:54:1fd1696bb24f",
+     "new_cards": 2,
+     "date": "2000.01.30",
+     "kind": "mistake"
+    }
+   ],
+   "warnings": [],
+   "cards_per_game": 3.47,
+   "notes_per_mistake": 1.26
+  }
+ ]
+}
