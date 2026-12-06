@@ -7,6 +7,13 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Play-out cards (#87), off by default.** With "Play it out" on (⚙), a correct first move doesn't end the
+  puzzle. You play the position out against Maia-3, a human-like opponent at the game's rating. Stockfish lite judges
+  each of your moves against the best winning chance you have had so far: one slip is forgiven, and two in a row fail
+  the card. It is solved when you complete your moves (`playOutMoves`, 6), when Maia-3 rates the game won for a
+  player of your rating, or when you mate. Both engines run inside the card, on Anki desktop and on AnkiDroid. The
+  add-on puts their files (about 39 MB) in the collection media only once the setting is saved for all devices.
+  Without those files, the card stays a one-move puzzle.
 - **Candidates by spread, not by a fixed loss.** A move is a candidate when it loses more than the usual loss of its
   game phase (opening, middlegame, endgame): the median plus `mad_k` median absolute deviations (1 by default) of the
   losses of that phase, among the moves at or above the floor, in your games and your opponents'. `min_loss` (3 %) is
