@@ -2,7 +2,7 @@
 // one thing the way a person would, and checks what the card shows.
 // t: target (desktop | android), ctx: { shot(name), solution(page), errors }
 import * as card from './lib/card.mjs';
-import { execFileSync } from 'node:child_process';
+import { spawn } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { CARD_DIR, expect, until, wait } from './lib/common.mjs';
 
@@ -18,10 +18,21 @@ async function putEngines(t) {
 
 /** A good move at `fen` from this machine's Stockfish (to play the play-out the way a decent player would). */
 function goodMove(fen) {
-  const out = execFileSync('stockfish', { input: `position fen ${fen}\ngo depth 10\n`, encoding: 'utf8', timeout: 20000, killSignal: 'SIGKILL' }).toString();
-  const m = /bestmove (\S+)/.exec(out);
-  if (!m) throw new Error('no move from Stockfish');
-  return m[1];
+  // stdin stays open until the search is done: at end of input Stockfish quits with whatever it has so far
+  return new Promise((ok, bad) => {
+    const sf = spawn('stockfish');
+    let out = '';
+    const t = setTimeout(() => (sf.kill('SIGKILL'), bad(new Error('Stockfish did not answer'))), 30000);
+    sf.stdout.on('data', d => {
+      out += d;
+      const m = /bestmove (\S+)/.exec(out);
+      if (!m) return;
+      clearTimeout(t);
+      sf.stdin.end('quit\n');
+      ok(m[1]);
+    });
+    sf.stdin.write(`position fen ${fen}\ngo depth 12\n`);
+  });
 }
 
 /** Per-device settings used unless a scenario sets its own. */
@@ -103,7 +114,7 @@ export const scenarios = [
         if (s.side === 'back' || final.test(s.status)) break;
         expect(moves < 12, 'the play-out should have ended: ' + s.status);
         const fen = await page.evaluate(() => document.getElementById('kr-root').getAttribute('data-fen'));
-        await card.play(page, goodMove(fen), t.pointer);
+        await card.play(page, await goodMove(fen), t.pointer);
         moves++;
         await wait(200);
       }
