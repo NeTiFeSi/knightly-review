@@ -16,8 +16,14 @@ const LOAD_TIMEOUT = 90000;
 declare global {
   interface Window {
     KRPlayout?: { create: () => Promise<Loaded> };
-    __krEngines?: Promise<Engines>;
+    __krEngines?: Promise<Loaded>;
   }
+}
+
+/** The engines as one card holds them: `release` (when the card goes) stops its late failures closing them. */
+export interface Held {
+  ready: Promise<Engines>;
+  release(): void;
 }
 
 function loadScript(): Promise<void> {
@@ -25,20 +31,50 @@ function loadScript(): Promise<void> {
   return new Promise((ok, bad) => {
     const s = document.createElement('script');
     s.src = SCRIPT;
-    s.onload = () => (window.KRPlayout ? ok() : bad(new Error(SCRIPT + ' did not load')));
-    s.onerror = () => bad(new Error(SCRIPT + ' is missing from the collection media'));
+    const fail = (err: Error) => {
+      s.remove(); // the next card adds its own: failed tags don't pile up in the head
+      bad(err);
+    };
+    s.onload = () => (window.KRPlayout ? ok() : fail(new Error(SCRIPT + ' did not load')));
+    s.onerror = () => fail(new Error(SCRIPT + ' is missing from the collection media'));
     document.head.appendChild(s);
   });
+}
+
+/** Engines being made. One load at a time: a card after a load that took too long waits for it, not a second one. */
+let creating: Promise<Loaded> | undefined;
+/** Engines a card took. The others turned up after every card had stopped waiting for them, and are freed. */
+const taken = new WeakSet<Loaded>();
+
+function create(): Promise<Loaded> {
+  if (!creating) {
+    const p = loadScript().then(() => window.KRPlayout!.create());
+    creating = p;
+    p.then(
+      e => {
+        creating = undefined;
+        // after the waiting cards' own handlers on `p`, which all run before this timer
+        setTimeout(() => {
+          if (!taken.has(e)) e.close?.();
+        }, 0);
+      },
+      () => {
+        creating = undefined;
+      },
+    );
+  }
+  return creating;
 }
 
 /**
  * The engines, loading them on the first call. A failed load is forgotten, so a later card tries again; so are
  * engines that failed mid-play (a search that timed out leaves lite stopped), so the next card loads fresh ones.
+ * A card that has gone (`release`) no longer does that: the failure of its late answer is not the next card's.
  */
-export function loadEngines(): Promise<Engines> {
+export function loadEngines(): Held {
   if (!window.__krEngines) {
-    const created = loadScript().then(() => window.KRPlayout!.create());
-    const loading: Promise<Engines> = new Promise<Loaded>((ok, bad) => {
+    const created = create();
+    const loading = new Promise<Loaded>((ok, bad) => {
       let late = false;
       const t = setTimeout(() => {
         late = true;
@@ -47,31 +83,40 @@ export function loadEngines(): Promise<Engines> {
       created.then(
         e => {
           clearTimeout(t);
-          if (late) e.close?.();
-          else ok(e);
+          if (late) return; // freed by create() unless a later card takes them
+          taken.add(e);
+          ok(e);
         },
         err => {
           clearTimeout(t);
           bad(err);
         },
       );
-    }).then(e => {
-      const forget = (err: unknown): never => {
-        if (window.__krEngines === loading) {
-          window.__krEngines = undefined;
-          e.close?.(); // a stopped lite or a hung Maia-3 is no use to the next card
-        }
-        throw err;
-      };
-      return {
-        judge: fen => e.judge(fen).catch(forget),
-        maia: (fen, prior, selfElo, oppoElo) => e.maia(fen, prior, selfElo, oppoElo).catch(forget),
-      };
     });
     window.__krEngines = loading;
     loading.catch(() => {
       if (window.__krEngines === loading) window.__krEngines = undefined;
     });
   }
-  return window.__krEngines;
+  const shared = window.__krEngines;
+  let released = false;
+  const ready = shared.then((e): Engines => {
+    const forget = (err: unknown): never => {
+      if (!released && window.__krEngines === shared) {
+        window.__krEngines = undefined;
+        e.close?.(); // a stopped lite or a hung Maia-3 is no use to the next card
+      }
+      throw err;
+    };
+    return {
+      judge: fen => e.judge(fen).catch(forget),
+      maia: (fen, prior, selfElo, oppoElo) => e.maia(fen, prior, selfElo, oppoElo).catch(forget),
+    };
+  });
+  return {
+    ready,
+    release: () => {
+      released = true;
+    },
+  };
 }

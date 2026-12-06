@@ -171,4 +171,21 @@ describe('the back and the play-out (#87)', () => {
     expect(live.live).toBe(true);
     expect(visibleChildren(node, o)).toEqual([node.children[0], live]);
   });
+
+  it("shows a play-out move that is one of the PGN's later variations there", () => {
+    const o = view('back', 1);
+    let node = o.puzzle.position.children[0];
+    while (!node.mainline || node.children.length === 0) node = node.children[0];
+    const pos = positionOf(node);
+    const taken = new Set(node.children.map(c => c.uci));
+    const u = [...pos.allDests()]
+      .flatMap(([from, tos]) => [...tos].map(to => makeUci({ from, to })))
+      .filter(x => !taken.has(x))
+      .sort()[0];
+    const pgnVariation = childFor(node, mv(node, u));
+    pgnVariation.live = false; // as if the PGN had it: another card's tree in the same game
+    expect(visibleChildren(node, o)).toEqual([node.children[0]]);
+    o.line = new Set([pgnVariation.id]);
+    expect(visibleChildren(node, o)).toEqual([node.children[0], pgnVariation]);
+  });
 });

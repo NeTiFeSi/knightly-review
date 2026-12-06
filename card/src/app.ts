@@ -189,6 +189,8 @@ export class App {
   private board!: Board;
   /** Play-out (#87): the engines (loading from the card's start), and the play-out once the first move is in. */
   private engines?: Promise<Engines | undefined>;
+  /** Lets go of the shared engines when this App goes. */
+  private releaseEngines?: () => void;
   private playout?: PlayOut;
   /** Front, play-out: what the card is waiting for ("The opponent is thinking…"). */
   private waiting?: string;
@@ -250,17 +252,20 @@ export class App {
       this.run = new PuzzleRun(puzzle.position, acceptList(cfg), puzzle.gameMove.hint, cfg.strictMate, cardVisits(this.key));
       this.run.onlyLine = puzzle.game.headers.get('KRKind') === 'guess' && cfg.guessOnlyGameMove;
       // Load the play-out engines while the user thinks about the first move.
-      if (cfg.playOut && !this.run.onlyLine)
-        this.engines = loadEngines().catch(e => {
+      if (cfg.playOut && !this.run.onlyLine) {
+        const held = loadEngines();
+        this.releaseEngines = held.release;
+        this.engines = held.ready.catch(e => {
           console.warn('Knightly Review: no play-out —', e);
           return undefined;
         });
+      }
     } else {
       this.result = loadResult(this.key);
       const r = this.result;
       const first = r && r.playout && r.played.length ? findNode(games, r.played[0]) : undefined;
       // Rebuild the play-out's moves as live nodes of the tree, so the back shows them.
-      if (first && r!.playout) replayLine(first, r!.playout);
+      if (first && r!.playout) this.view.line = new Set(replayLine(first, r!.playout).map(n => n.id));
     }
     this.cursor = puzzle.position;
     this.build();
@@ -270,6 +275,7 @@ export class App {
   destroy(): void {
     // The play-out's engine answers may still be on their way: nothing they lead to may reach the next card.
     this.destroyed = true;
+    this.releaseEngines?.();
     this.clearTimers();
     this.stopClockTimers();
     document.removeEventListener('visibilitychange', this.onVisibility);
@@ -776,6 +782,7 @@ export class App {
       if (this.destroyed) return;
       if (!engines) {
         this.waiting = undefined;
+        this.render(); // "Loading the opponent…" goes now, not after the reply's delay
         this.continueTree(out);
         return;
       }

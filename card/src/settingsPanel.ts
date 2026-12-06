@@ -111,7 +111,7 @@ const GROUPS: Group[] = [
         key: 'playOut',
         label: 'Play the position out after the first move',
         kind: 'toggle',
-        help: 'After a correct first move, keep playing against a human-like opponent of the game’s rating (Maia-3), judged by Stockfish. Needs the engine files in the collection; without them the card stays a one-move puzzle.',
+        help: 'After a correct first move, keep playing against a human-like opponent of the game’s rating (Maia-3), judged by Stockfish. Needs the engine files in the collection; without them the card plays as before, with its own replies.',
       },
       { key: 'playOutMoves', label: 'Your moves', kind: 'range', min: 2, max: 30, step: 1, when: c => c.playOut },
       {

@@ -117,6 +117,21 @@ class CollectionTest(unittest.TestCase):
                 t[side] = t[side].replace("playOut: false", "playOut: true")
         self.col.models.update_dict(nt)
 
+    def test_a_renamed_copy_of_the_note_type_turns_the_play_out_on(self):
+        # a card saves into its own note type, which may be a copy under another name
+        for n in self.kc.ENGINE_MEDIA:
+            (self.card_dir / n).write_bytes(b"engine " + n.encode())
+        self.kc.ensure_installed(self.col, self.card_dir)
+        mm = self.col.models
+        copy = mm.copy(mm.by_name(self.kc.MODEL), add=False)
+        copy["name"] = self.kc.MODEL + "-1a2b3"
+        for t in copy["tmpls"]:
+            for side in ("qfmt", "afmt"):
+                t[side] = t[side].replace("playOut: false", "playOut: true")
+        mm.add_dict(copy)
+        self.assertTrue(self.kc.play_out_on(self.col))
+        self.assertEqual(len(self.kc.ensure_engines(self.col, self.card_dir)), len(self.kc.ENGINE_MEDIA))
+
     def test_missing_engines_do_not_stop_the_install(self):
         # the outbox installs before it writes its notes: a missing engine file must not stop them
         self.kc.ensure_installed(self.col, self.card_dir)

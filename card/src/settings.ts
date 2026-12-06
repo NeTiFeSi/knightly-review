@@ -143,9 +143,12 @@ export interface SaveReply {
   warning?: string;
 }
 
-/** Ask the add-on to write `cfg` into this card's note type (front and back). */
+/**
+ * Ask the add-on to write `cfg` into this card's note type (front and back). With the play-out on, the add-on also
+ * copies its engines (about 39 MB) into the media before it answers: a slow disk can take a while.
+ */
 export function saveToTemplate(cfg: Config): Promise<SaveReply> {
-  return call('kr:config:' + JSON.stringify(cfg), 5000).then(r => {
+  return call('kr:config:' + JSON.stringify(cfg), cfg.playOut ? 60000 : 5000).then(r => {
     if (r && typeof r === 'object' && (r as SaveReply).ok === true) {
       const w = (r as SaveReply).warning;
       return typeof w === 'string' ? { ok: true, warning: w } : { ok: true };

@@ -301,6 +301,11 @@ export interface ViewOptions {
   evalOnPuzzleFront: boolean;
   /** Front only: nodes the user has played/seen while solving. */
   revealed: Set<string>;
+  /**
+   * Back only: the play-out's nodes. Some may be the PGN's own (a move the PGN already had), which are not live, and
+   * a mainline node otherwise shows only its first child.
+   */
+  line?: Set<string>;
 }
 
 export function visibleChildren(node: KNode, o: ViewOptions): KNode[] {
@@ -310,8 +315,10 @@ export function visibleChildren(node: KNode, o: ViewOptions): KNode[] {
         (i === 0 && node.mainline && node.ply < o.puzzle.position.ply) || o.revealed.has(c.id),
     );
   // Back: the mainline, plus everything below this card's puzzle position, plus the play-out's moves (live nodes,
-  // which can hang from a mainline node: the first move was the game's, or Maia-3 replied with it).
-  if (node.mainline && node !== o.puzzle.position) return node.children.filter((c, i) => i === 0 || c.live);
+  // which can hang from a mainline node: the first move was the game's, or Maia-3 replied with it; or the PGN's own
+  // variations the play-out went through).
+  if (node.mainline && node !== o.puzzle.position)
+    return node.children.filter((c, i) => i === 0 || c.live || o.line?.has(c.id));
   return node.children.slice();
 }
 

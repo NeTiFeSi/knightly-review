@@ -13,7 +13,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
   the card. It is solved when you complete your moves (`playOutMoves`, 6), when Maia-3 rates the game won for a
   player of your rating, or when you mate. Both engines run inside the card, on Anki desktop and on AnkiDroid. The
   add-on puts their files (about 39 MB) in the collection media only once the setting is saved for all devices.
-  Without those files, the card stays a one-move puzzle. If the engines stop during the play-out, the card ends
+  Without those files, the card plays as it would without the setting, with its own replies. If the engines stop during the play-out, the card ends
   there and counts as solved: your first move was right, and the failure is not yours.
 - **Candidates by spread, not by a fixed loss.** A move is a candidate when it loses more than the usual loss of its
   game phase (opening, middlegame, endgame): the median plus `mad_k` median absolute deviations (1 by default) of the

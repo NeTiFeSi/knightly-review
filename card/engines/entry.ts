@@ -162,9 +162,5 @@ async function create(): Promise<PlayoutEngines> {
   };
 }
 
-declare global {
-  interface Window {
-    KRPlayout?: { create: () => Promise<PlayoutEngines> };
-  }
-}
-window.KRPlayout = { create };
+// The card's src/engines.ts declares window.KRPlayout and reads it; this bundle only sets it.
+(window as unknown as { KRPlayout: { create: () => Promise<PlayoutEngines> } }).KRPlayout = { create };

@@ -106,13 +106,14 @@ def _write_media(col: Collection, files: dict[str, bytes]) -> list[str]:
 
 
 def play_out_on(col: Collection) -> bool:
-    """Whether the note type's settings (its templates' config block) turn the play-out on."""
-    nt = col.models.by_name(MODEL)
-    for tmpl in (nt or {}).get("tmpls", []):
-        for side in ("qfmt", "afmt"):
-            cfg = parse_block(tmpl[side])
-            if cfg and cfg.get("playOut") is True:
-                return True
+    """Whether the settings (a template's config block) of any note type turn the play-out on: not only the one
+    named MODEL, since a card saves into its own note type, which may be a renamed or imported copy."""
+    for nt in col.models.all():
+        for tmpl in nt.get("tmpls", []):
+            for side in ("qfmt", "afmt"):
+                cfg = parse_block(tmpl.get(side, ""))
+                if cfg and cfg.get("playOut") is True:
+                    return True
     return False
 
 

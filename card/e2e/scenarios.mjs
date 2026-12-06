@@ -23,6 +23,9 @@ function goodMove(fen) {
     const sf = spawn('stockfish');
     let out = '';
     const t = setTimeout(() => (sf.kill('SIGKILL'), bad(new Error('Stockfish did not answer'))), 30000);
+    // no stockfish on PATH: this scenario fails, not the whole run
+    sf.on('error', e => (clearTimeout(t), bad(e)));
+    sf.stdin.on('error', () => undefined); // EPIPE when it never started; the 'error' above says why
     sf.stdout.on('data', d => {
       out += d;
       const m = /bestmove (\S+)/.exec(out);
