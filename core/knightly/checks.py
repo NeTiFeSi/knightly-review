@@ -1,0 +1,409 @@
+"""Engine checks with the project's own definitions: what the MCP server (mcp_server.py) answers, as plain functions.
+
+- `analyse`: a position's best lines, with the win rate (WDL) each keeps, as the product judges them.
+- `grade`: every legal move graded by `select.grade_position` (win-rate loss, NAG, accepted or not).
+- `card`: a note's cards as the collection has them (root, candidates, NAGs, tree size), and optionally the same
+  root graded again at a chosen depth, with the differences.
+
+One Stockfish pool is kept warm across calls, searches go through the cache like the add-on's, and every call holds
+the machine-wide Stockfish lock (locks.py): when another process (the add-on) is searching, a call waits up to
+`wait` seconds, then says who is busy instead of hanging.
+
+By default the add-on's cache is only read (`Overlay`): what the checks compute goes into a cache of their own.
+"""
+
+from __future__ import annotations
+
+import io
+import sqlite3
+import threading
+from collections.abc import Callable, Iterable, Iterator
+from contextlib import ExitStack, contextmanager
+from dataclasses import dataclass, replace
+from pathlib import Path
+from typing import Any
+
+import chess
+import chess.pgn
+
+from . import locks
+from .cache import SqliteCache, fen_key
+from .config import Config
+from .engine.analyse import Analyser
+from .engine.broker import INTERACTIVE, Pool
+from .http import Cancelled
+from .model import Eval, Line
+from .notes import KR_TAG
+from .select import ACCEPTED, NAG_SYMBOL, grade_position
+
+DEFAULT_THREADS = 2  # Stockfish threads of the checks: few, so the add-on keeps the CPU
+DEFAULT_WAIT = 60.0  # seconds a call waits for another process's search before saying the engine is busy
+NOTE_KIND = "note"  # outbox items that are notes (supervisor.NOTE)
+
+
+class Busy(RuntimeError):
+    """Another process is using Stockfish (the add-on, most likely)."""
+
+
+class ReadOnlyCache(SqliteCache):
+    """A cache file opened read-only: never created, migrated or written (SQLite refuses every write)."""
+
+    def __init__(self, path: str | Path):
+        self.path = str(path)
+        if not Path(self.path).is_file():
+            raise FileNotFoundError(f"no cache at {self.path}")
+        self._local = threading.local()
+
+    def _conn(self) -> sqlite3.Connection:
+        c = getattr(self._local, "conn", None)
+        if c is None:
+            c = sqlite3.connect(f"{Path(self.path).resolve().as_uri()}?mode=ro", uri=True, timeout=30)
+            c.execute("PRAGMA busy_timeout=30000")
+            self._local.conn = c
+        return c
+
+
+class Overlay:
+    """Reads from `own` first, then from `shared` (read-only); every write goes to `own`. The checks' cache over the
+    add-on's: they reuse its searches without ever writing into it."""
+
+    _READS = ("get_eval", "get_game_eval", "get_tree_eval", "get_materials")
+
+    def __init__(self, own: SqliteCache, shared: SqliteCache):
+        self.own, self.shared = own, shared
+        self.path = own.path
+
+    def __getattr__(self, name: str) -> Any:
+        if name in self._READS:
+            mine, theirs = getattr(self.own, name), getattr(self.shared, name)
+            return lambda *a, **kw: _first(mine(*a, **kw), lambda: theirs(*a, **kw))
+        return getattr(self.own, name)
+
+    def get_scan(self, key: str, names: Iterable[str], min_effort: int) -> dict[str, Eval]:
+        names = list(names)
+        return {**self.shared.get_scan(key, names, min_effort), **self.own.get_scan(key, names, min_effort)}
+
+    def get(self, key: str, default: Any = None) -> Any:
+        got = self.own.get(key)
+        return got if got is not None else self.shared.get(key, default)
+
+    def published_notes(self) -> dict[str, str] | None:
+        return self.shared.published_notes()
+
+    def outbox(self) -> list[tuple[int, str, Any]]:
+        return self.shared.outbox()
+
+    def close(self) -> None:
+        self.own.close()
+        self.shared.close()
+
+
+def _first(found: Any, otherwise: Callable[[], Any]) -> Any:
+    return found if found is not None else otherwise()
+
+
+# ---------------------------------------------------------------- answers
+
+
+def _board(fen: str) -> chess.Board:
+    try:
+        board = chess.Board(fen.strip())
+    except ValueError as e:
+        raise ValueError(f"not a FEN: {fen!r} ({e})") from None
+    status = board.status()
+    if status != chess.STATUS_VALID:
+        raise ValueError(f"not a legal position: {fen!r} ({status!r})")
+    return board
+
+
+def _san_line(board: chess.Board, moves: list[str]) -> list[str]:
+    b, out = board.copy(stack=False), []
+    for u in moves:
+        m = chess.Move.from_uci(u)
+        if m not in b.legal_moves:
+            break
+        out.append(b.san(m))
+        b.push(m)
+    return out
+
+
+def _line(board: chess.Board, line: Line) -> dict[str, Any]:
+    """One line as the checks show it: the side to move's win rate and WDL, the eval as a PGN shows it (White's
+    view), the PV in SAN."""
+    white = board.turn == chess.WHITE
+    w, d, l = line.score.wdl or (0, 0, 0)
+    out: dict[str, Any] = {
+        "move": _san_line(board, line.moves[:1])[0] if line.moves else None,
+        "uci": line.moves[0] if line.moves else None,
+        "win": round(line.score.win_pct(white), 2) if line.score.wdl else None,
+        "wdl": [w, d, l] if white else [l, d, w],
+        "eval": line.score.pgn(),
+        "pv": _san_line(board, line.moves),
+    }
+    if line.depth is not None:
+        out["depth"] = line.depth
+    return out
+
+
+def _over(board: chess.Board) -> dict[str, Any]:
+    outcome = board.outcome(claim_draw=False)
+    return {"fen": board.fen(), "over": outcome.termination.name.lower() if outcome else "over", "lines": []}
+
+
+@dataclass
+class Card:
+    """One card of a note: the position before the `[%kr N]` move, and its candidate moves."""
+
+    number: int
+    fen: str
+    candidates: list[dict[str, Any]]
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "card": self.number,
+            "fen": self.fen,
+            "candidates": self.candidates,
+            "accepted": [c["move"] for c in self.candidates if c["accepted"]],
+            "tree_nodes": sum(c["tree_nodes"] for c in self.candidates),
+        }
+
+
+def _size(node: chess.pgn.GameNode) -> int:
+    return 1 + sum(_size(v) for v in node.variations)
+
+
+def cards_of(pgn: str) -> list[Card]:
+    """The cards of a note's PGN (card/README.md, "PGN contract"): each mainline move tagged `[%kr N]` is card N; the
+    candidates are that move and its sibling variations, with their NAGs. `tree_nodes` of a candidate: the moves
+    of its solution tree below it (the played move's own line is the game, not a tree: 0)."""
+    game = chess.pgn.read_game(io.StringIO(pgn))
+    out: list[Card] = []
+    node: chess.pgn.GameNode | None = game
+    while node is not None and node.variations:
+        played = node.variations[0]
+        tag = KR_TAG.search(played.comment)
+        if tag:
+            board = node.board()
+            cands = []
+            for v in node.variations:
+                nag = next((n for n in v.nags if n in NAG_SYMBOL), 0)
+                cands.append(
+                    {
+                        "move": board.san(v.move),
+                        "uci": v.move.uci(),
+                        "nag": nag,
+                        "symbol": NAG_SYMBOL.get(nag, ""),
+                        "accepted": nag in ACCEPTED,
+                        "played": v is played,
+                        "tree_nodes": 0 if v is played else _size(v) - 1,
+                    }
+                )
+            out.append(Card(int(tag[1]), board.fen(), cands))
+        node = played
+    return out
+
+
+class Checker:
+    """The checks over one cache and one warm Stockfish pool. Not thread-safe: the server calls it from one thread."""
+
+    def __init__(
+        self,
+        cfg: Config,
+        cache,
+        *,
+        pool: Pool | None = None,
+        wait: float = DEFAULT_WAIT,
+        analyser_factory: Callable[[Config], Any] | None = None,
+    ):
+        """`cache`: a SqliteCache, or an `Overlay` over the add-on's; `pool`: the Stockfish processes (default: one
+        process, no lease: the machine-wide lock is what keeps the checks and the add-on apart); `analyser_factory`
+        (tests): an analyser for a config, instead of the real one over the pool."""
+        self.cfg, self.cache, self.wait = cfg, cache, wait
+        self.pool = pool if pool is not None else Pool(cfg)
+        self._factory = analyser_factory or (
+            lambda c: Analyser(c, self.cache, pool=self.pool, priority=INTERACTIVE, scan_priority=INTERACTIVE)
+        )
+        self._memo: dict[tuple, dict[str, Any]] = {}
+
+    def close(self) -> None:
+        self.pool.close()
+
+    def _cfg(self, depth: int | None) -> Config:
+        if depth is None:
+            return self.cfg
+        if not 1 <= depth <= 60:
+            raise ValueError("depth must be between 1 and 60")
+        return replace(self.cfg, annotate=replace(self.cfg.annotate, sf_depth=depth))
+
+    @contextmanager
+    def _engine(self) -> Iterator[None]:
+        """Hold the machine-wide Stockfish lock for the call (the searches inside take it again for free), waiting
+        at most `wait` seconds for another process's search."""
+        cancel = threading.Event()
+        holder: dict = {}
+        timer: threading.Timer | None = None
+
+        def waiting(h: dict) -> None:
+            nonlocal timer
+            holder.update(h)
+            timer = threading.Timer(self.wait, cancel.set)
+            timer.daemon = True
+            timer.start()
+
+        stack = ExitStack()
+        try:
+            stack.enter_context(locks.hold(locks.STOCKFISH, cancel, poll=0.2, on_wait=waiting))
+        except Cancelled:
+            who = f"process {holder.get('pid', '?')} ({holder.get('command') or holder.get('cwd') or '?'})"
+            raise Busy(
+                f"Stockfish is busy: {who} has been searching for more than {self.wait:.0f} s. Cached answers still "
+                "work; try again when it is done."
+            ) from None
+        finally:
+            if timer is not None:
+                timer.cancel()
+        with stack:
+            yield
+
+    # ------------------------------------------------------------ the tools
+
+    def analyse(self, fen: str, depth: int | None = None, nodes: int | None = None, multipv: int = 1) -> dict[str, Any]:
+        """The `multipv` best lines of `fen`, searched to `depth` (default: the full search's) or `nodes`. A depth
+        search the cache has (a full search at least that deep) answers for free; a repeated call is answered
+        from memory."""
+        board = _board(fen)
+        if board.is_game_over():
+            return _over(board)
+        if nodes is not None and nodes < 1:
+            raise ValueError("nodes must be positive")
+        if depth is None and nodes is None:
+            depth = self.cfg.annotate.sf_depth
+        self._cfg(depth)  # checks the range
+        legal = board.legal_moves.count()
+        n = max(1, min(multipv, legal))
+        memo_key = ("analyse", fen_key(board.fen()), depth, nodes, n)
+        if memo_key in self._memo:
+            return {**self._memo[memo_key], "from": "memory"}
+        source = "cache"
+        ev = self.cache.get_eval(fen_key(board.fen()), min_effort=depth) if nodes is None and depth else None
+        if not (ev and ev.lines):
+            source = "stockfish"
+            with self._engine(), self._factory(self.cfg) as an:
+                ev = an.sf.lines(board, n, depth=depth, nodes=nodes)
+                if n == legal and nodes is None:  # a full search: the grade and the add-on can use it
+                    self.cache.put_eval(fen_key(board.fen()), Eval(ev.depth, ev.lines, "stockfish"))
+        out = {
+            "fen": board.fen(),
+            "turn": "white" if board.turn else "black",
+            "depth": ev.depth,
+            "lines": [_line(board, l) for l in ev.lines[:n]],
+            "from": source,
+        }
+        self._memo[memo_key] = out
+        return out
+
+    def grade(self, fen: str, depth: int | None = None) -> dict[str, Any]:
+        """Every legal move of `fen` graded as a puzzle position's moves are (`select.grade_position`, the full
+        search at `depth`, default the settings' `sf_depth`): its win-rate loss against the best move, its NAG,
+        and whether a card accepts it by default. Best first."""
+        board = _board(fen)
+        if board.is_game_over():
+            return _over(board)
+        cfg = self._cfg(depth)
+        with self._engine(), self._factory(cfg) as an:
+            graded, by_move = grade_position(board, an, cfg)
+            searched = an.cached(board)
+        white = board.turn == chess.WHITE
+        moves = []
+        for g in sorted(graded, key=lambda g: g.loss):
+            line = by_move[g.move]
+            moves.append(
+                {
+                    "move": board.san(chess.Move.from_uci(g.move)),
+                    "uci": g.move,
+                    "loss": round(g.loss, 2),
+                    "nag": g.nag,
+                    "symbol": NAG_SYMBOL.get(g.nag, ""),
+                    "accepted": g.nag in ACCEPTED,
+                    "win": round(line.score.win_pct(white), 2),
+                    "eval": line.score.pgn(),
+                    "mate": g.mate,
+                    "material": g.material,
+                    "pv": _san_line(board, line.moves),
+                }
+            )
+        return {
+            "fen": board.fen(),
+            "turn": "white" if white else "black",
+            "depth": searched.depth if searched else cfg.annotate.sf_depth,
+            "rules": {
+                "good_move": cfg.annotate.good_move,
+                "inaccuracy": cfg.annotate.inaccuracy,
+                "sacrifice_points": cfg.annotate.sacrifice_points,
+            },
+            "moves": moves,
+        }
+
+    def notes(self) -> dict[str, str]:
+        """key → PGN of every note: the collection's as the add-on published them, then the ones still waiting in
+        the outbox (newer)."""
+        out = dict(self.cache.published_notes() or {})
+        for _seq, kind, data in self.cache.outbox():
+            if kind == NOTE_KIND and isinstance(data, dict) and data.get("key") and data.get("pgn"):
+                out[data["key"]] = data["pgn"]  # NoteSpec.to_json
+        return out
+
+    def card(self, ref: str, depth: int | None = None) -> dict[str, Any]:
+        """The cards of a note, found by its key (`puzzle:…`, `guess:…`) or by the FEN of a card's position. With
+        `depth`, each card's position is graded again (`grade`) and the differences listed: a candidate whose NAG
+        changes, one that is no longer accepted or now is, and good moves the card doesn't have."""
+        notes = self.notes()
+        ref = ref.strip()
+        found: list[tuple[str, Card]] = []
+        if ref in notes:
+            found = [(ref, c) for c in cards_of(notes[ref])]
+        else:
+            want = fen_key(_board(ref).fen())
+            for key, pgn in notes.items():
+                found += [(key, c) for c in cards_of(pgn) if fen_key(c.fen) == want]
+        if not found:
+            where = "published by the add-on or waiting in its outbox"
+            raise ValueError(f"no card for {ref!r} among the {len(notes)} notes {where}")
+        cards = []
+        for key, c in found:
+            out = {"note": key, **c.to_json()}
+            if depth is not None:
+                out["recheck"] = self._recheck(c, depth)
+            cards.append(out)
+        return {"cards": cards}
+
+    def _recheck(self, card: Card, depth: int) -> dict[str, Any]:
+        graded = self.grade(card.fen, depth)
+        now = {m["uci"]: m for m in graded["moves"]}
+        changes = []
+        for c in card.candidates:
+            g = now.get(c["uci"])
+            if g is None:
+                continue
+            if g["nag"] != c["nag"]:
+                what = "changed"
+                if c["accepted"] and not g["accepted"]:
+                    what = "no longer accepted"
+                elif g["accepted"] and not c["accepted"]:
+                    what = "now accepted"
+                changes.append(
+                    {"move": c["move"], "card": c["symbol"], "now": g["symbol"], "loss": g["loss"], "what": what}
+                )
+        known = {c["uci"] for c in card.candidates}
+        missing = [
+            {"move": m["move"], "now": m["symbol"], "loss": m["loss"]}
+            for m in graded["moves"]
+            if m["accepted"] and m["uci"] not in known
+        ]
+        return {
+            "depth": graded["depth"],
+            "same": not changes and not missing,
+            "changes": changes,
+            "accepted_not_on_card": missing,
+            "moves": graded["moves"],
+        }

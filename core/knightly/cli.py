@@ -104,6 +104,14 @@ def main(argv: list[str] | None = None) -> int:
     bn.add_argument("--out", default="", help="report folder (default: docs/bench in the repository)")
     bn.add_argument("--busy-ok", action="store_true", help="run even if another Stockfish is running (timings off)")
 
+    mc = sub.add_parser("mcp", help="engine checks with the project's definitions, as an MCP server over stdio")
+    mc.add_argument("--addon", help="the add-on's folder: its settings, and its cache read (not written)")
+    mc.add_argument("--cache", default=os.path.join(os.path.dirname(default_cache()), "checks.sqlite"))
+    mc.add_argument("--write-cache", action="store_true", help="write searches into the add-on's cache too")
+    mc.add_argument("--stockfish", default="", help="Stockfish path (default: the settings', else the first found)")
+    mc.add_argument("--threads", type=int, default=2, help="Stockfish threads (default 2: the add-on keeps the CPU)")
+    mc.add_argument("--wait", type=float, default=60, help="seconds to wait for another process's search")
+
     eng = sub.add_parser("engines", help="list the Stockfish builds found on this computer")
     eng.add_argument("--dir", help="extra folder with downloaded engines")
 
@@ -145,6 +153,8 @@ def main(argv: list[str] | None = None) -> int:
         return 0
     if args.cmd == "bench":
         return _bench(args)
+    if args.cmd == "mcp":
+        return _mcp(args)
     if args.cmd == "engines":
         from .engine.discover import discover
 
@@ -283,6 +293,34 @@ def _bench(args: argparse.Namespace) -> int:
         json_path, md_path = bench.write_report(results, meta, out_dir)
     print(md_path.read_text())
     print(json_path, file=sys.stderr)
+    return 0
+
+
+def _mcp(args: argparse.Namespace) -> int:
+    from . import checks, mcp_server
+    from .engine.discover import discover
+
+    cfg, cache = Config(), SqliteCache(args.cache)
+    if args.addon:
+        from . import daemon as daemon_mod
+
+        try:
+            addon = daemon_mod.AddonFolder(args.addon)
+            cfg = addon.config()
+            if args.write_cache:
+                cache.close()
+                cache = SqliteCache(addon.cache_path)
+            else:
+                cache = checks.Overlay(cache, checks.ReadOnlyCache(addon.cache_path))
+        except (ValueError, FileNotFoundError) as e:
+            print(e, file=sys.stderr)
+            return 2
+    cfg.engine.stockfish_path = args.stockfish or cfg.engine.stockfish_path or next((e.path for e in discover()), "")
+    if not cfg.engine.stockfish_path:
+        print("Stockfish not found; pass --stockfish", file=sys.stderr)
+        return 2
+    cfg.engine.threads = max(1, args.threads)
+    mcp_server.serve(checks.Checker(cfg, cache, wait=args.wait))
     return 0
 
 
