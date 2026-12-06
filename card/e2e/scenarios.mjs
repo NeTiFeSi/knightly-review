@@ -2,7 +2,27 @@
 // one thing the way a person would, and checks what the card shows.
 // t: target (desktop | android), ctx: { shot(name), solution(page), errors }
 import * as card from './lib/card.mjs';
-import { expect, until, wait } from './lib/common.mjs';
+import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { CARD_DIR, expect, until, wait } from './lib/common.mjs';
+
+/** The play-out engines (#87), put in the test collection's media by the play-out scenario. */
+const ENGINE_MEDIA = ['_kr_playout.js', '_kr_sf_lite.js', '_kr_sf_lite.wasm', '_kr_maia3_5m.onnx', '_kr_ort.wasm'];
+
+async function putEngines(t) {
+  for (const f of ENGINE_MEDIA) {
+    if (t.name === 'desktop') await t.ac('storeMediaFile', { filename: f, data: readFileSync(CARD_DIR + 'dist/' + f).toString('base64') });
+    else t.pushMedia(CARD_DIR + 'dist/' + f, f);
+  }
+}
+
+/** A good move at `fen` from this machine's Stockfish (to play the play-out the way a decent player would). */
+function goodMove(fen) {
+  const out = execFileSync('stockfish', { input: `position fen ${fen}\ngo depth 10\n`, encoding: 'utf8', timeout: 20000, killSignal: 'SIGKILL' }).toString();
+  const m = /bestmove (\S+)/.exec(out);
+  if (!m) throw new Error('no move from Stockfish');
+  return m[1];
+}
 
 /** Per-device settings used unless a scenario sets its own. */
 const BASE = { intro: 'lastMove', afterAnswer: 'stay', autoReplyDelay: 300, hints: true, showEval: true };
@@ -63,6 +83,38 @@ async function multiMoveCard(page, ctx) {
 const TIMED = { ...BASE, timed: true, timeLimit: 60, timeAffects: 'nothing', showClock: true };
 
 export const scenarios = [
+  {
+    name: 'play-out',
+    about: 'After a correct first move the position is played out against Maia-3, judged by Stockfish lite (#87)',
+    async run(t, ctx) {
+      await putEngines(t);
+      const settings = { ...BASE, playOut: true, playOutMoves: 4, afterAnswer: 'flip', flipDelay: 1500 };
+      const page = await fresh(t, ctx, settings);
+      const sol = await ctx.solution(page);
+      await card.play(page, sol.line[0].uci, t.pointer);
+      const final = /^[✓✗] (?!Good)/;
+      let moves = 1;
+      for (;;) {
+        const s = await until(async () => {
+          const r = await card.read(page);
+          if (r.side === 'back') return r;
+          return /thinking|Loading/.test(r.status) ? null : r;
+        }, 'the opponent', 60000, 300);
+        if (s.side === 'back' || final.test(s.status)) break;
+        expect(moves < 12, 'the play-out should have ended: ' + s.status);
+        const fen = await page.evaluate(() => document.getElementById('kr-root').getAttribute('data-fen'));
+        await card.play(page, goodMove(fen), t.pointer);
+        moves++;
+        await wait(200);
+      }
+      await ctx.shot('front-end');
+      const back = await waitBack(t, 20000);
+      const r = await card.read(back);
+      expect(/played it out/.test(r.status), 'the back should tell how the play-out went: ' + r.status);
+      await ctx.shot('back');
+      return 'moves ' + moves + ': ' + r.status.split(' | ').slice(0, 2).join(' — ');
+    },
+  },
   {
     name: 'loads',
     about: 'The front mounts with board, controls and ⚙, and no errors',

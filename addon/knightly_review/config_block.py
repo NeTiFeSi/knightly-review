@@ -33,6 +33,9 @@ SCHEMA: dict[str, tuple] = {
     "timeAffects": ("choice", ("nothing", "fail", "grade")),
     "gradeSlow": ("num", 1, 4, True),
     "showClock": ("bool",),
+    "playOut": ("bool",),
+    "playOutMoves": ("num", 2, 30, True),
+    "playOutRange": ("num", 2, 50, False),
 }
 
 BLOCK_RE = re.compile(r"window\.KR_CONFIG\s*=\s*\{[^{}]*\}\s*;?")

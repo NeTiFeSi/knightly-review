@@ -17,6 +17,7 @@ import {
   evalHidden,
   shapesHidden,
   findNode,
+  positionOf,
   findPuzzle,
   KGame,
   KNode,
@@ -26,6 +27,9 @@ import {
   visibleChildren,
 } from './pgn';
 import { acceptedMoves, MateMiss, mateMiss, Outcome, PuzzleRun } from './puzzle';
+import { End, lineUcis, PlayOut, replayLine, Step } from './playout';
+import { loadEngines } from './engines';
+import type { Engines } from './playout';
 import { cardVisits } from './visits';
 import { acceptList, isAccepted } from './nag';
 import { cardKey, clearResult, loadResult, saveResult, StoredResult } from './state';
@@ -183,6 +187,13 @@ export class App {
   private timeoutTimer?: number;
   private readonly onVisibility = () => this.syncClock();
   private board!: Board;
+  /** Play-out (#87): the engines (loading from the card's start), and the play-out once the first move is in. */
+  private engines?: Promise<Engines | undefined>;
+  private playout?: PlayOut;
+  /** Front, play-out: what the card is waiting for ("The opponent is thinking…"). */
+  private waiting?: string;
+  /** Back: the play-out's moves after the first, rebuilt from the stored result. */
+  private playoutLine: KNode[] = [];
   private exportEl?: HTMLElement;
   private els!: {
     evalFill: HTMLElement;
@@ -238,8 +249,17 @@ export class App {
       clearResult(this.key);
       this.run = new PuzzleRun(puzzle.position, acceptList(cfg), puzzle.gameMove.hint, cfg.strictMate, cardVisits(this.key));
       this.run.onlyLine = puzzle.game.headers.get('KRKind') === 'guess' && cfg.guessOnlyGameMove;
+      // Load the play-out engines while the user thinks about the first move.
+      if (cfg.playOut && !this.run.onlyLine)
+        this.engines = loadEngines().catch(e => {
+          console.warn('Knightly Review: no play-out —', e);
+          return undefined;
+        });
     } else {
       this.result = loadResult(this.key);
+      const r = this.result;
+      const first = r && r.playout && r.played.length ? findNode(games, r.played[0]) : undefined;
+      if (first && r!.playout) this.playoutLine = replayLine(first, r!.playout);
     }
     this.cursor = puzzle.position;
     this.build();
@@ -654,6 +674,8 @@ export class App {
 
   /** Where "Back to puzzle" goes: the position to answer, or where it ended. */
   private homeNode(): KNode {
+    const p = this.playout;
+    if (p) return p.status === 'playing' ? p.cur : p.line[p.line.length - 1] || p.first;
     if (this.run && this.run.status === 'playing') return this.run.cur;
     if (this.run && this.run.failure) return this.run.failure.at;
     return this.puzzle.position;
@@ -677,8 +699,13 @@ export class App {
   }
 
   private onUserMove(move: Move): void {
+    if (this.playout) {
+      this.onPlayOutMove(move);
+      return;
+    }
     const run = this.run;
     if (!run || run.status !== 'playing' || this.busy) return;
+    const first = run.isFirst;
     let out: Outcome;
     try {
       out = run.play(move);
@@ -697,7 +724,16 @@ export class App {
     this.view.revealed.add(out.played.id);
     this.cursor = out.played;
     this.busy = true;
+    if (first && this.engines) {
+      this.startPlayOut(out);
+      return;
+    }
     this.render();
+    this.continueTree(out);
+  }
+
+  /** The tree's own reply to an accepted move (the card without a play-out). */
+  private continueTree(out: Extract<Outcome, { kind: 'continue' | 'solved' }>): void {
     const reply = out.reply;
     if (!reply) {
       this.busy = false;
@@ -716,7 +752,95 @@ export class App {
     }, this.cfg.autoReplyDelay);
   }
 
+  // -------------------------------------------------------------------------
+  // Play-out (#87)
+
+  /** After the accepted first move: play on with the engines, or (when they can't load) go on with the tree. */
+  private startPlayOut(out: Extract<Outcome, { kind: 'continue' | 'solved' }>): void {
+    this.waiting = 'Loading the opponent…';
+    this.render();
+    void this.engines!.then(engines => {
+      if (!engines) {
+        this.waiting = undefined;
+        this.continueTree(out);
+        return;
+      }
+      const hd = this.puzzle.game.headers;
+      const elo = (c: string) => parseInt(hd.get(c + 'Elo') || '', 10);
+      const me = this.run!.userColor === 'white' ? 'White' : 'Black';
+      const them = me === 'White' ? 'Black' : 'White';
+      const userElo = elo(me) || elo(them) || 1500;
+      this.playout = new PlayOut(out.played, {
+        engines,
+        range: this.cfg.playOutRange / 100,
+        moves: this.cfg.playOutMoves,
+        userElo,
+        opponentElo: elo(them) || userElo,
+      });
+      this.waiting = 'The opponent is thinking…';
+      this.render();
+      this.playOutStep(this.playout.begin());
+    });
+  }
+
+  private onPlayOutMove(move: Move): void {
+    const p = this.playout!;
+    if (p.status !== 'playing' || this.busy) return;
+    if (!positionOf(p.cur).isLegal(move)) {
+      this.render();
+      return;
+    }
+    this.busy = true;
+    this.waiting = 'The opponent is thinking…';
+    const step = p.play(move);
+    const played = p.line[p.line.length - 1];
+    this.view.revealed.add(played.id);
+    this.cursor = played;
+    this.render();
+    this.playOutStep(step);
+  }
+
+  /** Show the opponent's reply, or the end of the play-out. */
+  private playOutStep(step: Promise<Step>): void {
+    const started = Date.now();
+    step.then(
+      s => {
+        // the reply waits at least autoReplyDelay, like the tree's replies
+        this.later(() => {
+          this.busy = false;
+          this.waiting = undefined;
+          if (s.kind === 'reply' || s.reply) {
+            const r = s.kind === 'reply' ? s.reply : s.reply!;
+            this.view.revealed.add(r.id);
+            this.cursor = r;
+          }
+          if (s.kind === 'end') this.persist();
+          this.render();
+          if (s.kind === 'end') this.finish();
+        }, Math.max(0, this.cfg.autoReplyDelay - (Date.now() - started)));
+      },
+      e => {
+        console.warn('Knightly Review: the play-out stopped —', e);
+        this.busy = false;
+        this.waiting = undefined;
+        this.playout!.giveUp();
+        this.manualNote = 'The engines stopped (' + String((e && e.message) || e) + ').';
+        this.persist();
+        this.render();
+        this.finish();
+      },
+    );
+  }
+
   private giveUp(): void {
+    if (this.playout) {
+      if (this.playout.status !== 'playing' || this.busy) return;
+      this.playout.giveUp();
+      this.persist();
+      this.render();
+      this.finish();
+      return;
+    }
     const run = this.run;
     if (!run || run.status !== 'playing') return;
     const out = run.giveUp();
@@ -728,23 +852,27 @@ export class App {
 
   private persist(): void {
     const run = this.run;
-    if (!run || run.status === 'playing') return;
+    const p = this.playout;
+    if (!run || (p ? p.status === 'playing' : run.status === 'playing')) return;
     this.syncClock(); // stops the clock
     this.stopClockTimers();
     this.drawClock();
     const f = run.failure;
     const timed = this.timed && this.clockArmed;
     const elapsedMs = timed ? Math.round(this.elapsed) : undefined;
+    const end = p && p.end;
     saveResult({
       key: this.key,
-      status: run.status,
+      status: (p ? p.status : run.status) as 'solved' | 'failed',
+      playout: p ? lineUcis(p) : undefined,
+      playoutEnd: end ? { why: end.why, best: end.best, now: end.now, maia: end.maia, draw: end.draw } : undefined,
       played: run.played.map(n => n.id),
       reason: f && f.reason,
       failAt: f && f.at.id,
       failSan: f && f.san,
       failNode: f && f.node && f.node.id,
       failUci: this.failMove && makeUci(this.failMove),
-      draw: run.draw,
+      draw: p ? end && end.draw : run.draw,
       hints: run.hintsUsed,
       elapsedMs,
       limitMs: timed ? this.cfg.timeLimit * 1000 : undefined,
@@ -758,7 +886,11 @@ export class App {
   private render(showBoard = true): void {
     const node = this.cursor;
     const run = this.run;
-    const movable = !!run && run.status === 'playing' && !this.busy && !this.replaying && node === run.cur;
+    const p = this.playout;
+    const movable = p
+      ? p.status === 'playing' && !this.busy && node === p.cur
+      : !!run && run.status === 'playing' && !this.busy && !this.replaying && node === run.cur;
+    const playing = p ? p.status === 'playing' : !!run && run.status === 'playing';
     if (showBoard) this.board.show(node, { movable, shapes: this.shapesFor(node) });
     this.root.setAttribute('data-fen', node.fen); // for tests and debugging
     if (this.exportEl) {
@@ -773,9 +905,10 @@ export class App {
     this.els.prevBtn.disabled = !node.parent;
     this.els.nextBtn.disabled = !visibleChildren(node, this.view).length;
     this.syncClock();
-    if (this.els.giveUpBtn) this.els.giveUpBtn.style.display = run && run.status === 'playing' ? '' : 'none';
+    if (this.els.giveUpBtn) this.els.giveUpBtn.style.display = playing ? '' : 'none';
     if (this.els.hintBtn) {
-      this.els.hintBtn.style.display = run && run.status === 'playing' ? '' : 'none';
+      // hints are for the first move; the play-out has none (#87, open question 5)
+      this.els.hintBtn.style.display = playing && !p ? '' : 'none';
       this.els.hintBtn.disabled = !run || !run.hasMoreHints() || this.busy;
     }
   }
@@ -890,6 +1023,11 @@ export class App {
     const note = () => this.manualNote && line('kr-status-sub kr-status-note', this.manualNote);
     const hintCount = (n: number) => n + (n === 1 ? ' hint' : ' hints');
 
+    if (run && (this.playout || this.waiting)) {
+      this.playOutStatus(line);
+      note();
+      return;
+    }
     if (run) {
       if (this.replaying) {
         line('kr-status-main', 'Replaying the game…');
@@ -949,7 +1087,12 @@ export class App {
     // Back
     const r = this.result;
     const mine = this.userFirstMove();
-    if (r) {
+    if (r && r.playoutEnd && mine && mine.node) {
+      el.classList.add(r.status === 'solved' ? 'kr-good' : 'kr-bad');
+      line('kr-status-main', (r.status === 'solved' ? '✓ ' : '✗ ') + 'You played ', this.moveBadge(mine.node), ', then played it out:');
+      line('kr-status-sub', this.endText(r.playoutEnd, r.playout ? r.playout.length : 0));
+      if (r.hints) line('kr-status-sub', 'Used ' + hintCount(r.hints) + '.');
+    } else if (r) {
       el.classList.add(r.status === 'solved' ? 'kr-good' : 'kr-bad');
       const mark = r.status === 'solved' ? '✓ Solved — you played ' : '✗ You played ';
       if (r.status === 'failed' && r.reason === 'gaveup' && !r.played.length) line('kr-status-main', '✗ Answer shown.');
@@ -994,6 +1137,45 @@ export class App {
     if (this.gradePending)
       line('kr-status-sub kr-status-note', 'Marking as ' + this.gradePending.label + '… tap anywhere to cancel.');
     note();
+  }
+
+  /** Front: the play-out's status line. */
+  private playOutStatus(line: (cls: string, ...parts: (string | Node)[]) => HTMLElement): void {
+    const el = this.els.status;
+    const p = this.playout;
+    if (!p || p.status === 'playing') {
+      el.classList.add('kr-good');
+      line('kr-status-main', p && p.played > 1 ? 'Keep your advantage.' : '✓ Good — now play it out.');
+      if (p) line('kr-status-sub', 'Move ' + Math.min(p.played + 1, this.cfg.playOutMoves) + ' of ' + this.cfg.playOutMoves + '.');
+      if (this.waiting) line('kr-status-sub', this.waiting);
+      return;
+    }
+    el.classList.add(p.status === 'solved' ? 'kr-good' : 'kr-bad');
+    line('kr-status-main', (p.status === 'solved' ? '✓ ' : '✗ ') + this.endText(p.end!, p.line.length));
+  }
+
+  /** How a play-out ended, in words. `plies`: half-moves after the first move. */
+  private endText(end: Pick<End, 'best' | 'now' | 'maia' | 'draw'> & { why: string }, plies: number): string {
+    const pct = (x: number) => Math.round(x * 100) + '%';
+    const moves = 1 + Math.ceil(plies / 2);
+    switch (end.why) {
+      case 'length':
+        return 'Kept your advantage for ' + moves + ' moves.';
+      case 'decided':
+        return 'Decided: a player of this rating wins this ' + pct(end.maia || 0) + ' of the time.';
+      case 'mate':
+        return 'Checkmate.';
+      case 'mated':
+        return 'Checkmated.';
+      case 'draw':
+        return (end.draw || 'Drawn.') + (end.best - 0.5 > this.cfg.playOutRange / 100 ? ' You had ' + pct(end.best) + '.' : '');
+      case 'lost':
+        return 'The advantage slipped: from ' + pct(end.best) + ' to ' + pct(end.now) + '.';
+      case 'gaveup':
+        return 'Stopped.';
+      default:
+        return '';
+    }
   }
 
   /**

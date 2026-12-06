@@ -45,6 +45,8 @@ export interface KNode {
    * like it. Set while parsing on leaves, and on the copies `expandAlias` makes.
    */
   alias?: KNode;
+  /** Made on the card during a play-out (#87): not in the note's PGN. */
+  live?: boolean;
   parent?: KNode;
   children: KNode[];
 }
@@ -167,6 +169,39 @@ function build(src: PgnNode<PgnNodeData>, parent: KNode, pos: Position): void {
     parent.children.push(node);
     build(child, node, p);
   });
+}
+
+/**
+ * The child of `parent` reached by `move`: the one in the PGN when there is one, else a new node added after the
+ * PGN's own children (a play-out move, #87). The same moves in the same order give the same ids.
+ */
+export function childFor(parent: KNode, move: Move): KNode {
+  expandAlias(parent);
+  const uci = makeUci(move);
+  const known = parent.children.find(c => c.uci === uci);
+  if (known) return known;
+  const p = positionOf(parent);
+  const san = makeSanAndPlay(p, move);
+  const node: KNode = {
+    id: parent.id + '.' + parent.children.length,
+    fen: makeFen(p.toSetup()),
+    turn: p.turn,
+    ply: parent.ply + 1,
+    mainline: false,
+    check: p.isCheck(),
+    san,
+    uci,
+    move,
+    nags: [],
+    comment: '',
+    startingComment: '',
+    shapes: [],
+    live: true,
+    parent,
+    children: [],
+  };
+  parent.children.push(node);
+  return node;
 }
 
 /** FEN without the move counters: positions equal whatever move order reached them. */

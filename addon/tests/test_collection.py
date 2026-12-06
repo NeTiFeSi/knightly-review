@@ -69,6 +69,22 @@ class CollectionTest(unittest.TestCase):
         media = pathlib.Path(self.col.media.dir()) / "_knightly.js"
         self.assertEqual(media.read_bytes(), b"// v2")
 
+    def test_the_play_out_engines_go_in_only_when_the_settings_turn_it_on(self):
+        for n in self.kc.ENGINE_MEDIA:
+            (self.card_dir / n).write_bytes(b"engine " + n.encode())
+        self.kc.ensure_installed(self.col, self.card_dir)
+        media = pathlib.Path(self.col.media.dir())
+        self.assertFalse(any((media / n).exists() for n in self.kc.ENGINE_MEDIA))
+        nt = self.col.models.by_name(self.kc.MODEL)
+        for t in nt["tmpls"]:
+            for side in ("qfmt", "afmt"):
+                t[side] = t[side].replace("playOut: false", "playOut: true")
+        self.col.models.update_dict(nt)
+        self.assertTrue(self.kc.play_out_on(self.col))
+        self.assertEqual(self.kc.ensure_engines(self.col, self.card_dir), [n + " updated" for n in self.kc.ENGINE_MEDIA])
+        self.assertEqual(self.kc.ensure_installed(self.col, self.card_dir), [])
+        self.assertEqual((media / "_kr_ort.wasm").read_bytes(), b"engine _kr_ort.wasm")
+
     def test_answer_settings_are_read_and_written_in_every_block(self):
         self.assertIsNone(self.kc.answer_settings(self.col))  # no note type yet
         self.kc.ensure_installed(self.col, self.card_dir)

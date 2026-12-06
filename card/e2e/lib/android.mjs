@@ -32,6 +32,11 @@ export class AndroidTarget {
     this.serial = device || ANDROID.serial;
   }
 
+  /** Copy a file into the test app's collection media. */
+  pushMedia(src, name) {
+    this.adb('push', src, ANDROID.media + '/' + name);
+  }
+
   adb(...args) {
     const full = this.serial ? ['-s', this.serial, ...args] : args;
     try {

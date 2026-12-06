@@ -19,6 +19,9 @@ MODEL = "Knightly Review"
 FIELDS = ("PGN", "Cards", "Notes", "Visits")  # Visits: which replies each card showed (synced; see __init__.py)
 BUNDLE = "_knightly.js"
 MEDIA = (BUNDLE,)  # the card bundle
+# The play-out engines (#87): ~39 MB, put in the media only once the note type's settings turn playOut on, so a
+# collection that never uses it doesn't sync them.
+ENGINE_MEDIA = ("_kr_playout.js", "_kr_sf_lite.js", "_kr_sf_lite.wasm", "_kr_maia3_5m.onnx", "_kr_ort.wasm")
 CARD_DIR = Path(__file__).resolve().parent / "card"
 
 
@@ -82,6 +85,44 @@ def set_answer_settings(col: Collection, values: dict[str, Any]) -> int:
     return changed
 
 
+def _write_media(col: Collection, files: dict[str, bytes]) -> list[str]:
+    """Write `files` into the collection media where they differ. Returns what changed."""
+    media, changes = col.media, []
+    for fname, data in files.items():
+        path = Path(media.dir()) / fname
+        if path.exists() and path.stat().st_size == len(data) and path.read_bytes() == data:
+            continue
+        if path.exists():
+            media.trash_files([fname])  # write_data would otherwise rename instead of replacing
+        name = media.write_data(fname, data)
+        if name != fname:
+            raise RuntimeError(f"could not write {fname} (Anki saved it as {name})")
+        changes.append(f"{fname} updated")
+    return changes
+
+
+def play_out_on(col: Collection) -> bool:
+    """Whether the note type's settings (its templates' config block) turn the play-out on."""
+    nt = col.models.by_name(MODEL)
+    for tmpl in (nt or {}).get("tmpls", []):
+        for side in ("qfmt", "afmt"):
+            cfg = parse_block(tmpl[side])
+            if cfg and cfg.get("playOut") is True:
+                return True
+    return False
+
+
+def ensure_engines(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:
+    """Put the play-out engines in the media when the settings turn the play-out on. Returns what changed."""
+    if not play_out_on(col):
+        return []
+    files = {n: (card_dir / n).read_bytes() for n in ENGINE_MEDIA if (card_dir / n).exists()}
+    missing = [n for n in ENGINE_MEDIA if n not in files]
+    if missing:
+        raise RuntimeError("the add-on lacks the play-out files: " + ", ".join(missing))
+    return _write_media(col, files)
+
+
 def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:
     """Create or update the note type and the card bundle. Returns what changed, for the log."""
     a = _assets(card_dir)
@@ -90,16 +131,7 @@ def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:
     media = col.media
     if BUNDLE not in a["media"]:
         raise RuntimeError(f"{BUNDLE} is missing from the add-on")
-    for fname, data in a["media"].items():
-        path = Path(media.dir()) / fname
-        if path.exists() and path.read_bytes() == data:
-            continue
-        if path.exists():
-            media.trash_files([fname])  # write_data would otherwise rename instead of replacing
-        name = media.write_data(fname, data)
-        if name != fname:
-            raise RuntimeError(f"could not write {fname} (Anki saved it as {name})")
-        changes.append(f"{fname} updated")
+    changes += _write_media(col, a["media"])
 
     mm = col.models
     nt = mm.by_name(MODEL)
@@ -136,7 +168,7 @@ def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:
     if dirty:
         mm.update_dict(nt)
         changes.append("note type updated (your card settings kept)")
-    return changes
+    return changes + ensure_engines(col, card_dir)
 
 
 def key_from_tags(tags: list[str]) -> str | None:

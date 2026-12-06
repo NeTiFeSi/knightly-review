@@ -61,6 +61,10 @@ def _save(card, cfg: dict[str, Any]) -> dict[str, Any]:
     if not replaced:
         return {"ok": False, "error": "no window.KR_CONFIG block in this note type's templates"}
     mw.col.models.update_dict(nt)
+    if cfg.get("playOut"):  # the play-out needs its engines in the media (#87)
+        from . import collection as kc
+
+        kc.ensure_engines(mw.col)
     # The reviewer renders the back from the output cached when the front was shown;
     # re-render so this card's back already uses the new settings.
     try:
