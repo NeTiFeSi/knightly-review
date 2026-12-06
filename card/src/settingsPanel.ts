@@ -263,7 +263,9 @@ export class SettingsPanel {
         this.overrides = {};
         clearOverrides();
         this.changed = true;
-        this.message = { text: 'Saved to the card template. It syncs to your other devices.' };
+        this.message = r.warning
+          ? { text: 'Saved to the card template, but ' + r.warning + '.', bad: true }
+          : { text: 'Saved to the card template. It syncs to your other devices.' };
       } else this.message = { text: 'Could not save: ' + r.error, bad: true };
       this.render();
     });

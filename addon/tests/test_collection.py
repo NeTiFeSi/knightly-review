@@ -7,6 +7,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+import unittest.mock
 from types import SimpleNamespace
 
 ADDON = pathlib.Path(__file__).resolve().parents[1]
@@ -84,6 +85,27 @@ class CollectionTest(unittest.TestCase):
         self.assertEqual(self.kc.ensure_engines(self.col, self.card_dir), [n + " updated" for n in self.kc.ENGINE_MEDIA])
         self.assertEqual(self.kc.ensure_installed(self.col, self.card_dir), [])
         self.assertEqual((media / "_kr_ort.wasm").read_bytes(), b"engine _kr_ort.wasm")
+
+    def test_the_engines_are_not_read_again_while_nothing_changed(self):
+        for n in self.kc.ENGINE_MEDIA:
+            (self.card_dir / n).write_bytes(b"engine " + n.encode())
+        self.kc.ensure_installed(self.col, self.card_dir)
+        nt = self.col.models.by_name(self.kc.MODEL)
+        for t in nt["tmpls"]:
+            for side in ("qfmt", "afmt"):
+                t[side] = t[side].replace("playOut: false", "playOut: true")
+        self.col.models.update_dict(nt)
+        self.assertEqual(len(self.kc.ensure_engines(self.col, self.card_dir)), len(self.kc.ENGINE_MEDIA))
+        read = []
+        orig = pathlib.Path.read_bytes
+        with unittest.mock.patch.object(pathlib.Path, "read_bytes", lambda p: read.append(p.name) or orig(p)):
+            self.assertEqual(self.kc.ensure_engines(self.col, self.card_dir), [])
+        self.assertEqual(read, [])
+        # a new add-on build: that file is compared and written again
+        (self.card_dir / "_kr_ort.wasm").write_bytes(b"engine v2")
+        self.assertEqual(self.kc.ensure_engines(self.col, self.card_dir), ["_kr_ort.wasm updated"])
+        media = pathlib.Path(self.col.media.dir())
+        self.assertEqual((media / "_kr_ort.wasm").read_bytes(), b"engine v2")
 
     def test_answer_settings_are_read_and_written_in_every_block(self):
         self.assertIsNone(self.kc.answer_settings(self.col))  # no note type yet

@@ -139,12 +139,17 @@ export function addonAvailable(): Promise<boolean> {
 export interface SaveReply {
   ok: boolean;
   error?: string;
+  /** Saved, but something the settings need is missing (the play-out's engines). */
+  warning?: string;
 }
 
 /** Ask the add-on to write `cfg` into this card's note type (front and back). */
 export function saveToTemplate(cfg: Config): Promise<SaveReply> {
   return call('kr:config:' + JSON.stringify(cfg), 5000).then(r => {
-    if (r && typeof r === 'object' && (r as SaveReply).ok === true) return { ok: true };
+    if (r && typeof r === 'object' && (r as SaveReply).ok === true) {
+      const w = (r as SaveReply).warning;
+      return typeof w === 'string' ? { ok: true, warning: w } : { ok: true };
+    }
     const err = r && typeof r === 'object' ? (r as SaveReply).error : undefined;
     return { ok: false, error: err || 'The add-on did not answer.' };
   });

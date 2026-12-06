@@ -23,6 +23,8 @@ async function bytes(name: string): Promise<ArrayBuffer> {
 class Lite {
   private queue: Promise<unknown> = Promise.resolve();
   private listeners: ((line: string) => void)[] = [];
+  /** Set when a search timed out: the worker was stopped, and every later judgement fails. */
+  private dead?: Error;
 
   private constructor(private readonly w: Worker) {
     w.onmessage = e => this.listeners.slice().forEach(f => f(String(e.data)));
@@ -45,12 +47,22 @@ class Lite {
 
   private until(send: () => void, re: RegExp, timeout: number, lines?: string[]): Promise<string> {
     return new Promise((ok, bad) => {
-      const t = setTimeout(() => bad(new Error('Stockfish lite did not answer')), timeout);
+      const drop = () => {
+        const i = this.listeners.indexOf(f);
+        if (i >= 0) this.listeners.splice(i, 1);
+      };
+      const t = setTimeout(() => {
+        // The worker may still be searching: its late answer must not reach a later search, so it goes.
+        drop();
+        this.w.terminate();
+        this.dead = new Error('Stockfish lite did not answer');
+        bad(this.dead);
+      }, timeout);
       const f = (l: string) => {
         if (lines) lines.push(l);
         if (!re.test(l)) return;
         clearTimeout(t);
-        this.listeners.splice(this.listeners.indexOf(f), 1);
+        drop();
         ok(l);
       };
       this.listeners.push(f);
@@ -61,6 +73,7 @@ class Lite {
   /** The side to move's expected score at `fen` (lite's WDL, win + draw / 2). One search at a time. */
   judge(fen: string): Promise<number> {
     const run = async () => {
+      if (this.dead) throw this.dead;
       const lines: string[] = [];
       await this.until(() => {
         this.w.postMessage('position fen ' + fen);

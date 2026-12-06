@@ -110,14 +110,17 @@ export class PlayOut {
     return { kind: 'end', end, reply };
   }
 
-  /** A drawn or decided game after a move to `node` (by either side), or undefined if it goes on. */
-  private over(node: KNode, now: number): Step | undefined {
+  /**
+   * A drawn or decided game after a move to `node` (by either side), or undefined if it goes on. Checked before
+   * lite judges `node`: with no legal moves (mate, stalemate) Stockfish gives no WDL to read.
+   */
+  private over(node: KNode): Step | undefined {
     const t = terminal(node, this.userColor, this.seen);
     if (!t) return undefined;
     if (t.score === 1) return this.finish({ status: 'solved', why: 'mate', best: this.best, now: 1 });
     if (t.score === 0) return this.finish({ status: 'failed', why: 'mated', best: this.best, now: 0 });
     const ok = this.best - 0.5 <= this.o.range;
-    return this.finish({ status: ok ? 'solved' : 'failed', why: 'draw', best: this.best, now: Math.min(now, 0.5), draw: t.draw });
+    return this.finish({ status: ok ? 'solved' : 'failed', why: 'draw', best: this.best, now: 0.5, draw: t.draw });
   }
 
   /** The user gives up: the play-out fails where it stands. */
@@ -128,9 +131,9 @@ export class PlayOut {
 
   /** Start: judge the position after the first move, then the opponent's reply. */
   async begin(): Promise<Step> {
-    this.best = 1 - (await this.o.engines.judge(this.first.fen));
-    const done = this.over(this.first, this.best);
+    const done = this.over(this.first);
     if (done) return done;
+    this.best = 1 - (await this.o.engines.judge(this.first.fen));
     if (this.played >= this.o.moves) return this.finish({ status: 'solved', why: 'length', best: this.best, now: this.best });
     return this.opponent(this.first, this.best);
   }
@@ -144,9 +147,9 @@ export class PlayOut {
     this.line.push(node);
     this.count(node);
     this.played++;
-    const now = 1 - (await this.o.engines.judge(node.fen));
-    const done = this.over(node, now);
+    const done = this.over(node);
     if (done) return done;
+    const now = 1 - (await this.o.engines.judge(node.fen));
     if (this.best - now > this.o.range) {
       this.strikes++;
       if (this.strikes >= 2) return this.finish({ status: 'failed', why: 'lost', best: this.best, now });
@@ -168,9 +171,9 @@ export class PlayOut {
     const reply = childFor(node, move);
     this.line.push(reply);
     this.count(reply);
-    const after = await this.o.engines.judge(reply.fen);
-    const done = this.over(reply, after);
+    const done = this.over(reply);
     if (done) return { ...done, reply } as Step;
+    const after = await this.o.engines.judge(reply.fen);
     this.best = Math.max(this.best, after); // a gift raises the bar: the user has to punish it
     this.cur = reply;
     return { kind: 'reply', reply };

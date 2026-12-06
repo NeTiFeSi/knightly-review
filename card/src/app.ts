@@ -192,8 +192,6 @@ export class App {
   private playout?: PlayOut;
   /** Front, play-out: what the card is waiting for ("The opponent is thinking…"). */
   private waiting?: string;
-  /** Back: the play-out's moves after the first, rebuilt from the stored result. */
-  private playoutLine: KNode[] = [];
   private exportEl?: HTMLElement;
   private els!: {
     evalFill: HTMLElement;
@@ -259,7 +257,8 @@ export class App {
       this.result = loadResult(this.key);
       const r = this.result;
       const first = r && r.playout && r.played.length ? findNode(games, r.played[0]) : undefined;
-      if (first && r!.playout) this.playoutLine = replayLine(first, r!.playout);
+      // Rebuild the play-out's moves as live nodes of the tree, so the back shows them.
+      if (first && r!.playout) replayLine(first, r!.playout);
     }
     this.cursor = puzzle.position;
     this.build();
@@ -507,6 +506,14 @@ export class App {
     return !!this.run && this.cfg.timed;
   }
 
+  /**
+   * The user is still answering the puzzle's first move, the move the clock times. The play-out after it is
+   * untimed (#87): the clock stops at the accepted first move, as it would on a card without a play-out.
+   */
+  private get answering(): boolean {
+    return !!this.run && this.run.status === 'playing' && !this.playout && !this.waiting;
+  }
+
   private elapsedNow(): number {
     return this.elapsed + (this.runningSince === undefined ? 0 : Date.now() - this.runningSince);
   }
@@ -523,8 +530,7 @@ export class App {
   /** Run the clock exactly while the user is to move, and arm or clear the timeout. */
   private syncClock(): void {
     if (!this.timed || !this.clockArmed) return;
-    const run = this.run!;
-    const should = run.status === 'playing' && !this.busy && !this.replaying && !this.paused && !document.hidden;
+    const should = this.answering && !this.busy && !this.replaying && !this.paused && !document.hidden;
     if (should && this.runningSince === undefined) {
       this.runningSince = Date.now();
     } else if (!should && this.runningSince !== undefined) {
@@ -555,13 +561,13 @@ export class App {
     clockBar.style.width = Math.max(0, Math.min(100, (left / limit) * 100)).toFixed(1) + '%';
     clock.classList.toggle('kr-clock-low', left >= 0 && left <= limit * 0.2);
     clock.classList.toggle('kr-clock-over', left < 0);
-    clock.classList.toggle('kr-clock-paused', this.runningSince === undefined && this.run!.status === 'playing');
+    clock.classList.toggle('kr-clock-paused', this.runningSince === undefined && this.answering);
   }
 
   private onTimeout(): void {
     this.timeoutTimer = undefined;
     const run = this.run;
-    if (!run || run.status !== 'playing' || this.busy) return;
+    if (!run || !this.answering || this.busy) return;
     this.elapsed = this.cfg.timeLimit * 1000;
     this.runningSince = undefined;
     const out = run.timeout();
@@ -593,7 +599,9 @@ export class App {
 
   /** Thinking time worth carrying into a re-mounted attempt: none once this one is over. */
   carriedElapsedMs(): number | undefined {
-    return this.run && this.run.status === 'playing' ? this.elapsedNow() : undefined;
+    const p = this.playout;
+    const on = p ? p.status === 'playing' : !!this.run && this.run.status === 'playing';
+    return on ? this.elapsedNow() : undefined;
   }
 
   private skipIntro(): void {
@@ -1146,7 +1154,11 @@ export class App {
     if (!p || p.status === 'playing') {
       el.classList.add('kr-good');
       line('kr-status-main', p && p.played > 1 ? 'Keep your advantage.' : '✓ Good — now play it out.');
-      if (p) line('kr-status-sub', 'Move ' + Math.min(p.played + 1, this.cfg.playOutMoves) + ' of ' + this.cfg.playOutMoves + '.');
+      // `played` counts the user's moves made: while one is being answered, it is the move shown
+      if (p) {
+        const n = this.busy ? p.played : p.played + 1;
+        line('kr-status-sub', 'Move ' + Math.min(n, this.cfg.playOutMoves) + ' of ' + this.cfg.playOutMoves + '.');
+      }
       if (this.waiting) line('kr-status-sub', this.waiting);
       return;
     }

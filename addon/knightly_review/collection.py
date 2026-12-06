@@ -5,6 +5,7 @@ Only `anki` (pylib) imports, no Qt, so it can be tested against a temporary coll
 
 from __future__ import annotations
 
+import json
 from pathlib import Path
 from typing import Any
 
@@ -112,15 +113,39 @@ def play_out_on(col: Collection) -> bool:
     return False
 
 
+# Which engine files were last found equal to the media copy, by size and mtime of both: a start of Anki or a
+# settings save then checks ~39 MB with a few stat() calls instead of reading it all. It lives in the add-on's card
+# folder, which an update or a build replaces, so a new add-on always compares again.
+ENGINE_STAMP = ".engines_stamp.json"
+
+
+def _stamp(src: Path, dst: Path) -> list[int]:
+    a, b = src.stat(), dst.stat()
+    return [a.st_size, a.st_mtime_ns, b.st_size, b.st_mtime_ns]
+
+
 def ensure_engines(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:
     """Put the play-out engines in the media when the settings turn the play-out on. Returns what changed."""
     if not play_out_on(col):
         return []
-    files = {n: (card_dir / n).read_bytes() for n in ENGINE_MEDIA if (card_dir / n).exists()}
-    missing = [n for n in ENGINE_MEDIA if n not in files]
+    missing = [n for n in ENGINE_MEDIA if not (card_dir / n).exists()]
     if missing:
         raise RuntimeError("the add-on lacks the play-out files: " + ", ".join(missing))
-    return _write_media(col, files)
+    media = Path(col.media.dir())
+    stamp_path = card_dir / ENGINE_STAMP
+    try:
+        stamps = json.loads(stamp_path.read_text())
+    except (OSError, ValueError):
+        stamps = {}
+    stale = [n for n in ENGINE_MEDIA if not (media / n).exists() or stamps.get(n) != _stamp(card_dir / n, media / n)]
+    if not stale:
+        return []
+    changes = _write_media(col, {n: (card_dir / n).read_bytes() for n in stale})
+    try:
+        stamp_path.write_text(json.dumps({n: _stamp(card_dir / n, media / n) for n in ENGINE_MEDIA}))
+    except OSError:
+        pass  # a read-only add-on folder: compare in full next time
+    return changes
 
 
 def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:

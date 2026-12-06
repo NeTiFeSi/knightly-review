@@ -11,12 +11,18 @@ const first = (pgn = '1. e4 e5 2. Nf3 *'): KNode => {
   return n;
 };
 
-/** Engines whose answers come from scripts: lite's score for the side to move, Maia's move and value. */
+/**
+ * Engines whose answers come from scripts: lite's score for the side to move, Maia's move and value. Like
+ * Stockfish, the judge has no WDL to give where the side to move has no legal move (mate, stalemate).
+ */
 function fake(judge: (fen: string, i: number) => number, maiaWin = 0.5, pick?: (fen: string) => string): Engines & { judged: string[] } {
   const judged: string[] = [];
   return {
     judged,
-    judge: async fen => judge(fen, judged.push(fen) - 1),
+    judge: async fen => {
+      if (![...positionOf({ fen } as KNode).allDests()].some(([, tos]) => tos.nonEmpty())) throw new Error('Stockfish lite gave no WDL');
+      return judge(fen, judged.push(fen) - 1);
+    },
     maia: async fen => {
       const pos = positionOf({ fen } as KNode);
       const legal = [...pos.allDests()].flatMap(([from, tos]) => [...tos].map(to => makeUci({ from, to })));
@@ -108,6 +114,31 @@ describe('PlayOut', () => {
     });
     await p.begin();
     expect(await p.play(mv(p.cur, 'h5f7'))).toMatchObject({ kind: 'end', end: { status: 'solved', why: 'mate' } });
+  });
+
+  it("ends solved when the puzzle's first move is itself mate", async () => {
+    const p = new PlayOut(first('1. e4 e5 2. Bc4 Nc6 3. Qh5 Nf6 4. Qxf7# *'), {
+      engines: fake(forUser(0.6)),
+      range: 0.1,
+      moves: 10,
+      userElo: 1500,
+      opponentElo: 1500,
+    });
+    expect(await p.begin()).toMatchObject({ kind: 'end', end: { status: 'solved', why: 'mate' } });
+  });
+
+  it('ends failed when Maia-3 mates the user', async () => {
+    // Fool's mate: the user (White) played 2. g4??; Maia answers Qh4#.
+    const p = new PlayOut(first('1. f3 e5 2. g4 *'), {
+      engines: fake(forUser(0.6), 0.5, () => 'd8h4'),
+      range: 0.1,
+      moves: 10,
+      userElo: 1500,
+      opponentElo: 1500,
+    });
+    const s = await p.begin();
+    expect(s).toMatchObject({ kind: 'end', end: { status: 'failed', why: 'mated' } });
+    expect(s.kind === 'end' && s.reply && s.reply.uci).toBe('d8h4');
   });
 
   it('a line rebuilt from its UCI moves has the same nodes and ids', async () => {
