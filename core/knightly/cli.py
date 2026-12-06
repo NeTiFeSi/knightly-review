@@ -311,8 +311,13 @@ def _mcp(args: argparse.Namespace) -> int:
         print("the MCP server needs the mcp package: pip install 'knightly[mcp]'", file=sys.stderr)
         return 2
 
-    cfg, cache = Config(), SqliteCache(args.cache)
-    if args.addon:
+    if args.write_cache and not args.addon:
+        print("--write-cache writes into the add-on's cache: give --addon", file=sys.stderr)
+        return 2
+    cfg, cache = Config(), None
+    if not args.addon:
+        cache = SqliteCache(args.cache)
+    else:
         from . import daemon as daemon_mod
 
         try:
@@ -322,7 +327,6 @@ def _mcp(args: argparse.Namespace) -> int:
                 # SqliteCache migrates (and drops searches) when its schema differs: never do that to the add-on's.
                 found = checks.schema_of(addon.cache_path)
                 if found != SCHEMA_VERSION:
-                    cache.close()
                     print(
                         f"--write-cache needs the add-on's cache at schema {SCHEMA_VERSION}; "
                         f"{addon.cache_path} has {found if found is not None else 'none (missing)'}. "
@@ -330,16 +334,19 @@ def _mcp(args: argparse.Namespace) -> int:
                         file=sys.stderr,
                     )
                     return 2
-                cache.close()
                 cache = SqliteCache(addon.cache_path)
             else:
-                cache = checks.Overlay(cache, checks.ReadOnlyCache(addon.cache_path))
+                found = checks.schema_of(addon.cache_path)
+                if found != SCHEMA_VERSION:
+                    what = "no add-on cache yet" if found is None else f"the add-on's cache is at schema {found}"
+                    print(
+                        f"note: {what} ({addon.cache_path}); it is read once it is at schema {SCHEMA_VERSION}",
+                        file=sys.stderr,
+                    )
+                cache = checks.Overlay(SqliteCache(args.cache), checks.ReadOnlyCache(addon.cache_path))
         except ValueError as e:
-            cache.close()
             print(e, file=sys.stderr)
             return 2
-        if not args.write_cache and not addon.cache_path.is_file():
-            print(f"note: no add-on cache yet at {addon.cache_path}; read once the add-on makes it", file=sys.stderr)
     cfg.engine.stockfish_path = args.stockfish or cfg.engine.stockfish_path or next((e.path for e in discover()), "")
     if not cfg.engine.stockfish_path:
         cache.close()

@@ -139,15 +139,19 @@ class ReadOnlyTest(unittest.TestCase):
 
     def test_a_missing_cache_is_not_created(self):
         missing = tmpdir(self) / "none.sqlite"
-        with self.assertRaises(FileNotFoundError):
+        with self.assertRaises(checks.Unusable):
             checks.ReadOnlyCache(missing).get_eval("x")
         self.assertFalse(missing.exists())
 
     def test_a_missing_or_older_shared_cache_answers_nothing(self):
         d = tmpdir(self)
         old = d / "old.sqlite"
-        db = sqlite3.connect(old)  # an older add-on's cache: evals and kv, no outbox
-        db.executescript("CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);")
+        db = sqlite3.connect(old)  # an older add-on's cache: another schema, evals in another shape
+        db.executescript(
+            "CREATE TABLE kv (key TEXT PRIMARY KEY, value TEXT NOT NULL); INSERT INTO kv VALUES ('schema', '3');"
+            "CREATE TABLE evals (fen_key TEXT, engine TEXT, data TEXT); INSERT INTO evals VALUES ('x', 'sf', '{}');"
+        )
+        db.commit()
         db.close()
         for shared in (d / "none.sqlite", old):
             overlay = checks.Overlay(cache_at(self, d / f"own-{shared.stem}.sqlite"), checks.ReadOnlyCache(shared))
@@ -210,6 +214,21 @@ class AnalyseTest(unittest.TestCase):
         out = checker(self, cache=c, proc=proc).analyse(chess.STARTING_FEN, depth=12, multipv=3)
         self.assertEqual((out["from"], len(out["lines"]), len(proc.searches)), ("stockfish", 3, 1))
 
+    def test_a_search_cut_short_is_neither_saved_nor_remembered(self):
+        c = cache_at(self, tmpdir(self) / "c.sqlite")
+
+        class Cut(Proc):  # stopped by the time cap: fewer lines than asked, a depth short
+            def analysis(self, board, limit, multipv, root_moves=None):
+                a = Proc.analysis(self, board, limit, multipv)
+                return FakeAnalysis(a.infos[: multipv - 2])
+
+        proc = Cut(depth=9)
+        ch = checker(self, cache=c, proc=proc)
+        ch.analyse(chess.STARTING_FEN, depth=12, multipv=99)
+        self.assertIsNone(c.get_eval(fen_key(chess.STARTING_FEN)))
+        ch.analyse(chess.STARTING_FEN, depth=12, multipv=99)
+        self.assertEqual(len(proc.searches), 2)
+
     def test_a_line_without_wdl_has_none(self):
         line = checks._line(chess.Board(), Line(chess_score_cp(20), ["e2e4"]))
         self.assertEqual((line["wdl"], line["win"]), (None, None))
@@ -246,6 +265,19 @@ class GradeTest(unittest.TestCase):
         cut = dataclasses.replace(PUZZLE_EVAL, depth=9)  # a search cut short by the time cap
         out = checker(self, table={fen_key(PUZZLE.fen()): cut}).grade(PUZZLE.fen(), depth=20)
         self.assertEqual((out["depth"], out["depth_asked"]), (9, 20))
+
+    def test_a_shallower_depth_is_searched_though_a_deeper_search_is_cached(self):
+        c = cache_at(self, tmpdir(self) / "c.sqlite")
+        deep = Eval(18, [Line(S(25, 300, 650, 50), [m.uci()], 18) for m in chess.Board().legal_moves])
+        c.put_eval(fen_key(chess.STARTING_FEN), deep)
+        proc = Proc(depth=10)
+        ch = checker(self, cache=c, proc=proc)
+        self.assertEqual(ch.grade(chess.STARTING_FEN, depth=10)["depth"], 10)
+        self.assertEqual([(lim.depth, n) for lim, n in proc.searches], [(10, 20)])
+        self.assertEqual(ch.grade(chess.STARTING_FEN, depth=18)["depth"], 18)  # the cached one, as asked
+        self.assertEqual(ch.grade(chess.STARTING_FEN)["depth"], 18)  # the settings' depth: deeper is fine
+        self.assertEqual(len(proc.searches), 1)
+        self.assertEqual(c.get_eval(fen_key(chess.STARTING_FEN)).depth, 18)  # the deeper search is kept
 
     def test_the_depth_asked_is_the_search_depth(self):
         seen = []
@@ -358,6 +390,17 @@ class CloseTest(unittest.TestCase):
         self.assertLess(time.monotonic() - t0, 3)
         with self.assertRaises(checks.Cancelled):
             fut.result()
+
+    def test_an_interrupt_between_start_and_running_is_kept(self):
+        from concurrent.futures import Future
+
+        ch = checker(self, proc=Proc())
+        self.addCleanup(ch.close)
+        fut = Future()
+        fut.set_running_or_notify_cancel()  # the worker took it, the call hasn't said so yet
+        fut.knightly_call = token = object()
+        ch.interrupt(fut)
+        self.assertIn(token, ch._interrupted)
 
     def test_interrupt_stops_the_running_call_only(self):
         started = threading.Event()
@@ -489,6 +532,14 @@ class CliTest(unittest.TestCase):
             db.commit()
             db.close()
         return d
+
+    def test_write_cache_needs_the_addon(self):
+        from knightly import cli
+
+        own = tmpdir(self) / "own.sqlite"
+        with mock.patch("sys.stderr"):
+            self.assertEqual(cli.main(["mcp", "--cache", str(own), "--write-cache", "--stockfish", "x"]), 2)
+        self.assertFalse(own.exists())
 
     def test_write_cache_refuses_another_schema(self):
         from knightly import cli

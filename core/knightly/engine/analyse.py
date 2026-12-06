@@ -236,8 +236,8 @@ class Engine:
 
     def lines(self, board: chess.Board, lines: int, depth: int | None = None, nodes: int | None = None) -> Eval:
         """The `lines` best lines of `board`, best first, searched to `depth` and/or `nodes` as asked (a hash
-        cleared first, as for a full search), never from the cache and never saved to it: a search of the
-        caller's choosing, for tools that inspect positions (checks.py)."""
+        cleared first, as for a full search), never from the cache and not saved by it (the caller may save a whole
+        full search): a search of the caller's choosing, for tools that inspect positions (checks.py)."""
         t0 = time.monotonic()
         infos = self._search(board, depth, lines, t0, priority=self.priority, nodes=nodes)
         self.calls += 1

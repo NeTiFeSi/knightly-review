@@ -29,7 +29,7 @@ import chess
 import chess.pgn
 
 from . import locks
-from .cache import SqliteCache, fen_key
+from .cache import SCHEMA_VERSION, SqliteCache, fen_key
 from .config import Config
 from .engine.analyse import Analyser
 from .engine.broker import INTERACTIVE, Pool
@@ -63,9 +63,14 @@ class Busy(RuntimeError):
     """Another process is using Stockfish (the add-on, most likely)."""
 
 
+class Unusable(LookupError):
+    """A shared cache that can't answer: not made yet, or at another schema than this core's."""
+
+
 class ReadOnlyCache(SqliteCache):
     """A cache file opened read-only: never created, migrated or written (SQLite refuses every write). Opened at
-    the first read, so a cache the add-on hasn't made yet is not an error until then (`FileNotFoundError`)."""
+    the first read, and only at this core's schema (`SCHEMA_VERSION`): a cache the add-on hasn't made yet, or made
+    by another version, raises `Unusable` (checked again at the next read, so an updated add-on is picked up)."""
 
     def __init__(self, path: str | Path):
         self.path = str(path)
@@ -75,7 +80,10 @@ class ReadOnlyCache(SqliteCache):
         c = getattr(self._local, "conn", None)
         if c is None:
             if not Path(self.path).is_file():
-                raise FileNotFoundError(f"no cache at {self.path}")
+                raise Unusable(f"no cache at {self.path}")
+            found = schema_of(self.path)
+            if found != SCHEMA_VERSION:
+                raise Unusable(f"{self.path} is at schema {found}, not {SCHEMA_VERSION}")
             c = sqlite3.connect(f"{Path(self.path).resolve().as_uri()}?mode=ro", uri=True, timeout=30)
             c.execute("PRAGMA busy_timeout=30000")
             self._local.conn = c
@@ -83,9 +91,8 @@ class ReadOnlyCache(SqliteCache):
 
 
 def _absent(e: Exception) -> bool:
-    """A shared cache that has no answer rather than a broken one: not made yet, or made by an older add-on
-    without that table."""
-    return isinstance(e, FileNotFoundError) or (isinstance(e, sqlite3.OperationalError) and "no such table" in str(e))
+    """A shared cache that has no answer rather than a broken one: not made yet, or at another schema."""
+    return isinstance(e, Unusable) or (isinstance(e, sqlite3.OperationalError) and "no such table" in str(e))
 
 
 class Overlay:
@@ -102,7 +109,7 @@ class Overlay:
     def _theirs(self, name: str, *a, empty: Any = None, **kw) -> Any:
         try:
             return getattr(self.shared, name)(*a, **kw)
-        except (FileNotFoundError, sqlite3.OperationalError) as e:
+        except (Unusable, sqlite3.OperationalError) as e:
             if _absent(e):
                 return empty
             raise
@@ -274,6 +281,7 @@ class Checker:
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="knightly-checks")
         self._closed = False
         self._running: object | None = None  # the token of the call running now
+        self._interrupted: set[object] = set()  # calls interrupted between starting and saying so
         self._waits: set[threading.Event] = set()  # lock waits in progress (`_engine`), stopped by `interrupt`
         self._guard = threading.Lock()
 
@@ -283,7 +291,8 @@ class Checker:
 
         def call() -> Any:
             with self._guard:
-                if self._closed:
+                if self._closed or token in self._interrupted:
+                    self._interrupted.discard(token)
                     raise Cancelled()
                 self.cancel.clear()
                 self._running = token
@@ -300,8 +309,10 @@ class Checker:
     def interrupt(self, fut: Future | None = None) -> None:
         """Stop the call running now (only if it is `fut`, when given): its search, or its wait for the lock."""
         with self._guard:
-            if fut is not None and self._running is not getattr(fut, "knightly_call", None):
-                fut.cancel()  # not started yet: it never runs
+            token = getattr(fut, "knightly_call", None)
+            if fut is not None and self._running is not token:
+                if not fut.cancel() and not fut.done():  # started, not running its search yet
+                    self._interrupted.add(token)
                 return
             self.cancel.set()
             for ev in self._waits:
@@ -394,7 +405,7 @@ class Checker:
             source = "stockfish"
             with self._engine(), self._factory(self.cfg) as an:
                 ev = an.sf.lines(board, n, depth=depth, nodes=nodes)
-                if n == legal and nodes is None:  # a full search: the grade and the add-on can use it
+                if len(ev.lines) == legal and nodes is None:  # a whole full search: the grade can use it
                     self.cache.put_eval(fen_key(board.fen()), Eval(ev.depth, ev.lines, "stockfish"))
         out = {
             "fen": board.fen(),
@@ -403,7 +414,8 @@ class Checker:
             "lines": [_line(board, l) for l in ev.lines[:n]],
             "from": source,
         }
-        self._memo[memo_key] = out
+        if nodes is not None or (depth is not None and ev.depth >= depth):  # not a search cut short
+            self._memo[memo_key] = out
         while len(self._memo) > MEMO_SIZE:
             self._memo.popitem(last=False)
         return out
@@ -416,11 +428,20 @@ class Checker:
         if board.is_game_over():
             return _over(board)
         cfg = self._cfg(depth)
-        # A full search in the cache answers without the engine (so while the add-on searches too); else the depth
-        # reported is the one the search REACHED (a search cut by the time cap is shallower than asked).
-        cached = self.cache.get_eval(fen_key(board.fen()), min_effort=cfg.annotate.sf_depth)
-        with ExitStack() if cached else self._engine(), self._factory(cfg) as an:
-            ev = cached if cached and cached.lines else an.evaluate(board)
+        asked = cfg.annotate.sf_depth
+        # A full search in the cache answers without the engine (so while the add-on searches too): one at least as
+        # deep for the settings' depth, as the cards are made; the very depth when one is asked (the cache keeps
+        # the deepest search of a position, so a shallower depth is searched without it). The depth reported is the
+        # one REACHED: a search cut by the time cap is shallower than asked.
+        cached = self.cache.get_eval(fen_key(board.fen()), min_effort=asked)
+        usable = cached if cached and cached.lines and (depth is None or cached.depth == asked) else None
+        with ExitStack() if usable else self._engine(), self._factory(cfg) as an:
+            if usable:
+                ev = usable
+            elif cached and hasattr(an, "sf"):  # deeper in the cache: search this depth apart
+                ev = an.sf.lines(board, board.legal_moves.count(), depth=asked)
+            else:
+                ev = an.evaluate(board)
             graded, by_move = grade_eval(board, ev, an, cfg)
         white = board.turn == chess.WHITE
         moves = []
