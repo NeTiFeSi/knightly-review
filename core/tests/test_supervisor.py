@@ -386,6 +386,7 @@ class ChainTest(unittest.TestCase):
             self.assertFalse(th.is_alive())
         time.sleep(0.1)
         self.assertEqual(ran, [])  # stop() woke every thread to end it: the new ones were not asked for anything
+        self.assertFalse(sup.ctx.cancel.is_set())  # stop() cancelled the old runs, not the new ones
         self.assertTrue(sup.idle)
         sup.trigger("annotate")
         end = time.monotonic() + 5

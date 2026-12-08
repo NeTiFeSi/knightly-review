@@ -70,6 +70,7 @@ class PlayerResult:
     mistakes: int = 0  # notes whose first card is a move of the game
     tree_notes: int = 0
     games_with_notes: int = 0
+    stuck: bool = False  # a stage didn't stop: it may still search, so later timings would not compare
     events: list[NoteEvent] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
@@ -212,6 +213,7 @@ def run_player(
                 finished, warnings, cancelled, seconds = _threaded(cfg, cache, budget_minutes, cancel, analyser_factory)
             except Stuck as e:
                 state["run"] = "stuck"  # its notes, if any come, are no run's
+                res.stuck = True
                 res.warnings.append(f"{run}: {e}; the player's runs stop here")
                 break
             res.warnings += [f"{run}: {w}" for w in warnings]
@@ -269,7 +271,7 @@ def _threaded(
         cfg, cache, pool, threading.Event(), existing=lambda: _remembered(cache), analyser_factory=analyser_factory
     )
     warnings: list[str] = []
-    failed: list[str] = []
+    failed: set[str] = set()
 
     def on_done(name: str, out: Any, error: str) -> None:
         # every run's: a stage may run several times in one update
@@ -277,7 +279,9 @@ def _threaded(
             warnings.extend(out.warnings)
         if error and error != "cancelled":  # a cancel is the stop below: out of time or cancelled, told there
             warnings.append(f"{name} failed: {error}")
-            failed.append(name)
+            failed.add(name)
+        elif not error:
+            failed.discard(name)  # a later run of it went through
 
     cfg.annotate.keep_annotating = False  # no annotating on at low priority: the run ends when the update's work does
     sup = Supervisor(ctx, on_done=on_done)
@@ -291,15 +295,17 @@ def _threaded(
             if cancel is not None and cancel.is_set():
                 cancelled = True
                 break
-            if deadline is not None and time.monotonic() >= deadline:
-                out_of_time = True
-                break
+            again: list[str] = []
             if sup.idle:
                 # A run can leave work (an annotation pass a few positions, as the other stages' searches fill some
                 # meanwhile): run again what left work and moved on, as the one-shot update's rounds do.
                 again = [n for n in WORK if (o := sup.state[n].last) is not None and o.more and o.progressed]
                 if not again:
-                    break
+                    break  # done (checked before the deadline: work over just in time is not out of time)
+            if deadline is not None and time.monotonic() >= deadline:
+                out_of_time = True
+                break
+            if again:
                 if deadline is not None:  # each stage's budget: what is left of the run, as the rounds give it
                     cfg.annotate.annotate_minutes = cfg.build.analysis_minutes = (deadline - time.monotonic()) / 60
                 for name in again:

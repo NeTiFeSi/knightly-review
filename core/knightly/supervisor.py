@@ -727,11 +727,12 @@ class Supervisor:
         if self._threads:
             return
         # The threads of an earlier start end first (stop() woke them; a stage stops at its next search): two
-        # threads never share a stage's state. Each start has its own stop event and generation; the wakes stop()
+        # threads never share a stage's state. (The add-on makes a new Supervisor instead of starting one again.) Each start has its own stop event and generation; the wakes stop()
         # set are cleared, so nothing runs unasked.
         for th in self._stopped:
             th.join()
         self._stopped = []
+        self.ctx.cancel = threading.Event()  # stop() set the old one: the new runs would end at their first search
         self._generation += 1
         self._stopping = stopping = threading.Event()
         with self._pending_lock:

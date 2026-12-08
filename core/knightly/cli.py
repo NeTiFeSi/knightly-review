@@ -294,6 +294,9 @@ def _bench(args: argparse.Namespace) -> int:
         )
         # written after every player, so a long run shows its results as they come
         json_path, md_path = bench.write_report(results, meta, out_dir)
+        if results[-1].stuck:
+            print(f"{label}: a stage did not stop; the other players are not run", file=sys.stderr)
+            break
     print(md_path.read_text())
     print(json_path, file=sys.stderr)
     return 0
