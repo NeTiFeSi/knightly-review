@@ -1197,10 +1197,16 @@ export class App {
     if (!p || p.status === 'playing') {
       el.classList.add('kr-good');
       const slip = this.slip;
+      // a miss: the next move must win the advantage back (to within the range of the best), or the card fails
+      const back = 'Win it back with your next move, or the play-out ends.';
       if (slip && !this.busy) {
         el.classList.remove('kr-good');
         line('kr-status-main', 'That let your advantage slip (' + pctOf(slip.was) + ' → ' + pctOf(slip.now) + ').');
-        line('kr-status-sub', this.slipText(slip) + ' Another slip right away ends it.');
+        line('kr-status-sub', this.slipText(slip) + ' ' + back);
+      } else if (p && p.strikes && !this.busy) {
+        el.classList.remove('kr-good'); // a miss with no move to show (the reply cost it, or older engines)
+        line('kr-status-main', 'Your advantage is down (' + pctOf(p.best) + ' → ' + pctOf(p.now) + ').');
+        line('kr-status-sub', back);
       } else line('kr-status-main', p && p.played > 1 ? 'Keep your advantage.' : '✓ Good — now play it out.');
       // `played` counts the user's moves made: while one is being answered, it is the move shown
       if (p) {

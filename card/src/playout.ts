@@ -102,6 +102,8 @@ export class PlayOut {
   played = 1;
   /** Judgements in a row that found the user below the range. */
   strikes = 0;
+  /** The user's win% after their last move (lite's). */
+  now = 0;
   /** The slips a hint was shown for (each counts as a hint). */
   readonly slips: Slip[] = [];
   /** Lite's best move for the user at `cur` and the user's win% there, from judging the opponent's reply. */
@@ -192,6 +194,7 @@ export class PlayOut {
     const done = this.over(node);
     if (done) return done;
     const now = 1 - scoreOf(await this.o.engines.judge(node.fen));
+    this.now = now;
     let slip: Slip | undefined;
     if (this.best - now > this.o.range) {
       this.strikes++;
