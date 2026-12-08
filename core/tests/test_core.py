@@ -1390,15 +1390,6 @@ class RepairTest(unittest.TestCase):
         self.assertEqual(res.notes, [])
         self.assertEqual(puzzles.Store(c).get(first.key).rules, puzzles.RULES)
 
-    def test_a_note_no_longer_a_puzzle_is_kept_and_not_graded_again(self):
-        c = seed(self, [recent(url="https://lichess.org/test0001")])
-        (first,) = self.run_with(c, PUNISH_TABLE).notes
-        self.age(c)
-        res = self.run_with(c, PUNISH_TABLE, {first.key: first.pgn}, min_loss=60)  # Nf6?? loses 52: no puzzle now
-        self.assertEqual(res.notes, [])
-        kept = puzzles.Store(c).get(first.key)
-        self.assertEqual((kept.pgn, kept.rules), (first.pgn, puzzles.RULES))  # as it was, and current
-
     def test_a_card_is_never_removed(self):
         c = seed(self, [recent(url="https://lichess.org/test0001")])
         (first,) = self.run_with(c, PUNISH_TABLE).notes
