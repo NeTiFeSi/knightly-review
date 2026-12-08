@@ -8,6 +8,7 @@ screen capture and no window decorations).
 
 import logging
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -55,6 +56,11 @@ def _make(what: str):
             settings.load = real
     if what == "engine":
         return ui.EngineDialog(mw)
+    if what == "samples":  # the progress window of a profile with no cards yet, its stages set up (an account
+        # configured): it offers the sample puzzles
+        ui.show_progress()
+        ui._progress._update_offer()
+        return ui._progress
     if what == "live":  # a real update on the test profile's settings, grabbed while it runs
         ui.start_update()
         return ui._progress
@@ -134,10 +140,28 @@ def _grab(what: str, file: str, done: dict, wait: int = 1500) -> None:
         done["event"].set()
 
 
+def _on_main(fn):
+    """`fn()` on the main thread, waited for."""
+    box = {"event": threading.Event()}
+
+    def run() -> None:
+        try:
+            box["value"] = fn()
+        finally:
+            box["event"].set()
+
+    mw.taskman.run_on_main(run)
+    box["event"].wait(10)
+    return box.get("value")
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        if u.path == "/click" and q.get("what") == "samples":
+            self._click_samples()
+            return
         if u.path != "/shot" or "what" not in q or "file" not in q:
             self.send_response(404)
             self.end_headers()
@@ -150,6 +174,37 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200 if done.get("ok") else 500)
         self.end_headers()
         self.wfile.write(body)
+
+    def _click_samples(self) -> None:
+        """Press the progress window's sample button, as a new user would (`offered`: it was shown)."""
+        done = {"event": threading.Event()}
+
+        def click() -> None:
+            try:
+                from knightly_review import ui
+
+                ui.show_progress()
+                ui._progress._update_offer()
+                btn = ui._progress.sample_btn
+                done["offered"] = btn.isVisible()
+                if done["offered"]:
+                    btn.click()
+            finally:
+                done["event"].set()
+
+        mw.taskman.run_on_main(click)
+        done["event"].wait(30)
+        if done.get("offered"):  # the click starts a background op: answer once the samples are there
+            from knightly_review import collection
+
+            end = time.monotonic() + 30
+            while time.monotonic() < end and not _on_main(
+                lambda: mw.col is not None and collection.has_samples(mw.col)
+            ):
+                time.sleep(0.2)
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"offered" if done.get("offered") else b"not offered")
 
     def log_message(self, *a) -> None:
         pass

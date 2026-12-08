@@ -7,6 +7,9 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Sample puzzles while you wait (#92).** During the first update, the progress window offers "Play sample puzzles
+  while you wait". It adds ten puzzles from anonymised games of players at several levels, all play-out cards, to the
+  deck "Knightly Review (sample)" and opens it. The updates never touch that deck; delete it whenever you like.
 - **Engine checks over MCP (#115), for developers.** `python -m knightly mcp` (with `pip install knightly[mcp]`) answers
   `analyse`, `grade` and `card` from an MCP client with the project's own definitions: win rate from WDL, the NAGs of
   the cards, a card's position graded again at another depth with the differences. It reads the add-on's cache

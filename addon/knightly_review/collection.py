@@ -10,7 +10,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
-from anki.collection import Collection, OpChanges
+from anki.collection import Collection, OpChanges, OpChangesWithId
 from anki.consts import MODEL_CLOZE
 
 from .config_block import ANSWER_KEYS, BLOCK_RE, parse_block, rewrite, validate
@@ -436,6 +436,40 @@ def new_queue(col: Collection, deck: str) -> Queue:
     day, n = (d.get("newToday") or [0, 0])[:2]
     waiting = len(col.find_cards(f"did:{did} is:new -is:suspended -is:buried"))
     return Queue(per_day=per_day, studied=int(n) if day == today else 0, waiting=waiting)
+
+
+SAMPLE_DECK = "Knightly Review (sample)"
+SAMPLE_TAG = "knightly-sample"  # not under `knightly::` (and no `_`, a wildcard in searches): the updates never see these notes (existing_notes, …)
+SAMPLES = Path(__file__).resolve().parent / "samples.json"
+
+
+def has_samples(col: Collection) -> bool:
+    return bool(col.find_notes(f'"note:{MODEL}" "tag:{SAMPLE_TAG}"'))
+
+
+def add_samples(col: Collection, path: Path = SAMPLES, card_dir: Path = CARD_DIR) -> OpChangesWithId:
+    """The sample puzzles (#92: something to play while the first update runs), in their own deck, as one undo
+    step: the ones missing are added, the others left as they are. Returns the changes and the deck's id."""
+    ensure_installed(col, card_dir)  # (a note type made here stays: the updates need it too)
+    nt = _note_type(col)
+    missing = [
+        s
+        for s in json.loads(path.read_text(encoding="utf-8"))
+        if not col.find_notes(f'"note:{MODEL}" "tag:{SAMPLE_TAG}::{s["key"]}"')
+    ]
+    if not missing:  # (a deck the user deleted is not made again: 0, nothing to open)
+        return OpChangesWithId(changes=OpChanges(), id=col.decks.id_for_name(SAMPLE_DECK) or 0)
+    pos = col.add_custom_undo_entry("Knightly Review: sample puzzles")  # the deck too: an undo takes it away
+    did = col.decks.id(SAMPLE_DECK)
+    for s in missing:
+        tag = f"{SAMPLE_TAG}::{s['key']}"
+        note = col.new_note(nt)
+        note["PGN"] = kn.pgn_to_field(s["pgn"])
+        note["Cards"] = s["cards"]
+        note["Notes"] = s["notes"]
+        note.tags = [SAMPLE_TAG, tag]
+        col.add_note(note, did)
+    return OpChangesWithId(changes=col.merge_undo_entries(pos), id=did)
 
 
 def count_notes(col: Collection) -> int:
