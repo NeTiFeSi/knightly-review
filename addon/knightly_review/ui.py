@@ -60,6 +60,14 @@ from .vendor.knightly.stages import extract as kextract
 log = logging.getLogger(__name__)
 
 
+def _number(value, default: float) -> float:
+    """A setting read as a number: the default when a hand-edited config holds something else."""
+    try:
+        return float(value if value is not None else default)
+    except (TypeError, ValueError):
+        return default
+
+
 def _bg(work, done, fail=None) -> None:
     """Run `work()` in a thread, then `done(result)` or `fail(exc)` on the main thread."""
 
@@ -744,7 +752,7 @@ class SettingsDialog(QDialog):
             + (
                 " A puzzle also needs a clear answer: no other move may lose between a good move and "
                 f"{gap:g} points (clear_gap, in the add-on's config; 0 turns it off)."
-                if (gap := float(self.cfg.get("clear_gap") or 0))
+                if (gap := _number(self.cfg.get("clear_gap"), 10.0))
                 else ""
             ),
         )
