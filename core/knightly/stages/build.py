@@ -267,8 +267,10 @@ class Builder:
         def lost(c) -> float:
             return max(0.0, best.score.win_pct(white) - c.score.win_pct(white))
 
-        def bad(c) -> bool:  # not followed (the tree's 1 %), nor a good move by the user's own `good_move`
-            return c.move not in d.good and lost(c) > good
+        mates = any(c.score.mate is not None and (c.score.mate > 0) == white for c in d.choices)  # White's view
+
+        def bad(c) -> bool:  # not followed (the tree's 1 %), nor a good move by `good_move` (in a mate: not mating)
+            return c.move not in d.good and (mates or lost(c) > good)
 
         mistake = next((c for c in d.choices if bad(c)), None)  # the best move that is not good
         if (key in self.ledger.claimed and not rebuild) or mistake is None:
@@ -280,7 +282,6 @@ class Builder:
                 mistake = max(played, key=lambda c: seen.moves[c.move].games)
         if rebuild:  # the note keeps asking about its own mistake, whatever the games played since
             mistake = next((c for c in d.choices if c.move == old.played and bad(c)), mistake)
-        mates = any(c.score.mate is not None and (c.score.mate > 0) == white for c in d.choices)  # White's view
         # No clear answer (select.clear's rule): a move loses between good_move and the gap. The note's own mistake
         # counts too: on a card from a game the played move always loses more than min_loss (10, the gap), but
         # here it is the best move that is not good, often within the gap (and the move picked would decide).
