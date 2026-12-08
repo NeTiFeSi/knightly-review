@@ -85,15 +85,22 @@ class CollectionTest(unittest.TestCase):
     def play_out_off_by_default(self):
         self.set_default_play_out(False)
 
-    def test_before_the_note_type_is_made_the_add_on_templates_decide(self):
-        self.kc.CARD_DIR, old = self.card_dir, self.kc.CARD_DIR
-        self.addCleanup(setattr, self.kc, "CARD_DIR", old)
-        for n in self.kc.ENGINE_MEDIA:
-            (self.card_dir / n).write_bytes(b"engine")
+    def test_a_renamed_note_type_gives_its_settings_to_the_new_one(self):
         self.set_default_play_out(True)
-        self.assertTrue(self.kc.new_notes_play_out(self.col))  # the first update grows no trees
-        self.set_default_play_out(False)
-        self.assertFalse(self.kc.new_notes_play_out(self.col))
+        self.kc.ensure_installed(self.col, self.card_dir)
+        mm = self.col.models
+        nt = mm.by_name(self.kc.MODEL)
+        for t in nt["tmpls"]:
+            for side in ("qfmt", "afmt"):
+                t[side] = t[side].replace("playOut: true", "playOut: false")
+        nt["name"] = "My puzzles"
+        mm.update_dict(nt)
+        self.kc.ensure_installed(self.col, self.card_dir)
+        self.assertIn("playOut: false", mm.by_name(self.kc.MODEL)["tmpls"][0]["afmt"])
+        self.assertFalse(self.kc.play_out_on(self.col))
+
+    def test_no_play_out_before_the_note_type_is_made(self):
+        self.assertFalse(self.kc.new_notes_play_out(self.col))  # the first update's notes get trees
 
     def test_without_the_engines_the_new_notes_get_trees(self):
         self.set_default_play_out(True)

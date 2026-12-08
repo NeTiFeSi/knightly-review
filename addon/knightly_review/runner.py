@@ -248,6 +248,10 @@ class Host:
         asks for (or against) solution trees, the running stages get it. Nothing else is reset."""
         if mw.col is None:
             return
+        try:  # a sync may have turned the play-out on: its engines go in now, so the trees can stop
+            kc.ensure_engines(mw.col)
+        except Exception:
+            log.exception("could not put the play-out engines in the media")
         core = _core_config(settings.load())  # stores the play-out's choice for the daemon, stages running or not
         sup = self.sup
         if sup is not None and sup.ctx.cfg.build.solution_trees != core.build.solution_trees:

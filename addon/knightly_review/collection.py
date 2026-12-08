@@ -124,13 +124,9 @@ def new_notes_play_out(col: Collection) -> bool:
     doesn't take the trees from the main one's notes. Without the engines in the media (they couldn't be put
     there) the cards can't play out: trees then."""
     nt = col.models.by_name(MODEL)
-    if not nt:  # made with the first notes, from the add-on's templates: the play-out is on there if it has the engines
-        return (
-            all((CARD_DIR / n).exists() for n in ENGINE_MEDIA)
-            and (parse_block((CARD_DIR / "front.html").read_text(encoding="utf-8")) or {}).get("playOut") is True
-        )
     media = Path(col.media.dir())
-    if not all((media / n).exists() for n in ENGINE_MEDIA):
+    # Not made yet (the first update's notes get trees), or no engines in this media: no play-out.
+    if not nt or not all((media / n).exists() for n in ENGINE_MEDIA):
         return False
     for tmpl in nt.get("tmpls", []):
         for side in ("qfmt", "afmt"):
@@ -199,7 +195,9 @@ def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:
         for f in FIELDS:
             mm.add_field(nt, mm.new_field(f))
         t = mm.new_template("Puzzle")
-        t["qfmt"], t["afmt"] = a["front"], a["back"]
+        # A copy under another name (the user renamed ours) gives its settings: the play-out stays as they chose.
+        kept = _settings_template(col)
+        t["qfmt"], t["afmt"] = _keep_config(a["front"], kept), _keep_config(a["back"], kept)
         mm.add_template(nt, t)
         nt["css"] = a["css"]
         mm.add_dict(nt)
@@ -227,6 +225,15 @@ def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:
         mm.update_dict(nt)
         changes.append("note type updated (your card settings kept)")
     return changes + _engines(col, card_dir)
+
+
+def _settings_template(col: Collection) -> str:
+    """The front of another note type with a card settings block (a renamed copy of ours), or "": none."""
+    for nt in col.models.all():
+        for tmpl in nt.get("tmpls", []):
+            if parse_block(tmpl.get("qfmt", "")) is not None:
+                return tmpl["qfmt"]
+    return ""
 
 
 def _engines(col: Collection, card_dir: Path) -> list[str]:
