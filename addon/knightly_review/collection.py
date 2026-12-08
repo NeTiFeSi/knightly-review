@@ -23,7 +23,7 @@ FIELDS = ("PGN", "Cards", "Notes", "Visits")  # Visits: which replies each card 
 BUNDLE = "_knightly.js"
 MEDIA = (BUNDLE,)  # the card bundle
 # The play-out engines (#87): ~39 MB, put in the media only while the note type's settings have playOut on (on by
-# default: a new collection gets them when its note type is made), so a collection with it off doesn't sync them.
+# default: a new collection gets them when its note type is made). Turning it off later leaves them there.
 ENGINE_MEDIA = ("_kr_playout.js", "_kr_sf_lite.js", "_kr_sf_lite.wasm", "_kr_maia3_5m.onnx", "_kr_ort.wasm")
 CARD_DIR = Path(__file__).resolve().parent / "card"
 
@@ -118,15 +118,17 @@ def play_out_on(col: Collection) -> bool:
     return False
 
 
-def new_notes_play_out(col: Collection, card_dir: Path = CARD_DIR) -> bool:
+def new_notes_play_out(col: Collection, card_dir: Path = CARD_DIR, playing: bool = False) -> bool:
     """Whether the note type the update writes new notes into (MODEL) plays them out (#87): then they need no
     solution trees. Unlike `play_out_on`, only that note type counts: an imported copy with the play-out on
     doesn't take the trees from the main one's notes. Without the engines in the media (they couldn't be put
-    there) the cards can't play out: trees then."""
+    there) the cards can't play out: trees then. Once `playing` (the trees already off), only the settings turn
+    them back on: engines missing for a while (a sync not yet done, a file being replaced) must not rebuild every
+    play-out note with trees."""
     nt = col.models.by_name(MODEL)
     media = Path(col.media.dir())
     # Not made yet (the first update's notes get trees), or no whole engines in this media: no play-out.
-    if not nt or not all(_engine_in(media, card_dir, n) for n in ENGINE_MEDIA):
+    if not nt or (not playing and not all(_engine_in(media, card_dir, n) for n in ENGINE_MEDIA)):
         return False
     for tmpl in nt.get("tmpls", []):
         for side in ("qfmt", "afmt"):
@@ -259,8 +261,14 @@ def _engines(col: Collection, card_dir: Path) -> list[str]:
     try:
         return ensure_engines(col, card_dir)
     except Exception as e:
-        log.exception("could not put the play-out engines in the media")
+        msg = str(e)
+        if msg not in _engine_errors:  # once per error a session: it comes back at every start and every drain
+            _engine_errors.add(msg)
+            log.exception("could not put the play-out engines in the media")
         return [f"play-out engines not in the media ({e})"]
+
+
+_engine_errors: set[str] = set()
 
 
 def key_from_tags(tags: list[str]) -> str | None:

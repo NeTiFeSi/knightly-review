@@ -121,6 +121,10 @@ class CollectionTest(unittest.TestCase):
         self.assertTrue(self.kc.new_notes_play_out(self.col, self.card_dir))
         (media / "_kr_ort.wasm").write_bytes(b"cut")  # a write cut off: the cards can't play out
         self.assertFalse(self.kc.new_notes_play_out(self.col, self.card_dir))
+        # already playing out: a file missing for a while doesn't bring the trees (and their rebuilds) back
+        self.assertTrue(self.kc.new_notes_play_out(self.col, self.card_dir, playing=True))
+        self.turn_play_out_off()
+        self.assertFalse(self.kc.new_notes_play_out(self.col, self.card_dir, playing=True))
 
     def test_the_play_out_engines_go_in_only_when_the_settings_turn_it_on(self):
         self.play_out_off_by_default()
@@ -163,6 +167,13 @@ class CollectionTest(unittest.TestCase):
         media = pathlib.Path(self.col.media.dir())
         self.assertEqual((media / "_kr_ort.wasm").read_bytes(), b"engine v2")
 
+    def turn_play_out_off(self):
+        nt = self.col.models.by_name(self.kc.MODEL)
+        for t in nt["tmpls"]:
+            for side in ("qfmt", "afmt"):
+                t[side] = t[side].replace("playOut: true", "playOut: false")
+        self.col.models.update_dict(nt)
+
     def turn_play_out_on(self):
         nt = self.col.models.by_name(self.kc.MODEL)
         for t in nt["tmpls"]:
@@ -198,8 +209,11 @@ class CollectionTest(unittest.TestCase):
         self.turn_play_out_on()
         for n in self.kc.ENGINE_MEDIA:
             (self.card_dir / n).unlink(missing_ok=True)
+        self.kc._engine_errors.clear()
         with self.assertLogs(self.kc.log, "ERROR"):
             changes = self.kc.ensure_installed(self.col, self.card_dir)
+        with self.assertNoLogs(self.kc.log, "ERROR"):  # logged once
+            self.kc.ensure_installed(self.col, self.card_dir)
         self.assertEqual(len(changes), 1)
         self.assertIn("play-out engines not in the media", changes[0])
 
