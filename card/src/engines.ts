@@ -5,7 +5,7 @@ import type { Engines } from './playout';
 const SCRIPT = '_kr_playout.js';
 
 /** The engines as the bundle makes them: `close` frees them; `alive` is false once they can't be used. */
-type Loaded = Engines & { close?: () => void; alive?: () => boolean };
+type Loaded = Engines & { close?: () => void; alive?: () => boolean; judgeBest?: Engines['judge'] };
 
 /**
  * Longest wait for the engines to load (about 39 MB to read, two WASM modules to compile): past it the card goes on
@@ -111,7 +111,8 @@ export function loadEngines(): Held {
       throw err;
     };
     return {
-      judge: fen => e.judge(fen).catch(forget),
+      // engines from before the hints have no judgeBest: their judgement gives no move
+      judge: fen => (e.judgeBest ? e.judgeBest(fen) : e.judge(fen)).catch(forget),
       maia: (fen, prior, selfElo, oppoElo) => e.maia(fen, prior, selfElo, oppoElo).catch(forget),
     };
   });
