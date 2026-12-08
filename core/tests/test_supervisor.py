@@ -371,6 +371,29 @@ class ChainTest(unittest.TestCase):
         sup.trigger("annotate")  # no thread to run it: not pending
         self.assertTrue(sup.idle)
 
+    def test_a_restart_runs_nothing_unasked_and_the_old_threads_end(self):
+        ran: list[str] = []
+        sup = Supervisor(
+            context(seed(self, []), Config.from_dict(CFG), None),
+            workers={n: (lambda ctx, tr, m, n=n: ran.append(n) or Outcome()) for n in STAGES},
+        )
+        sup.start(fetch=False)
+        old = list(sup._threads)
+        sup.stop(wait=0)
+        sup.start(fetch=False)
+        for th in old:
+            th.join(5)
+            self.assertFalse(th.is_alive())
+        time.sleep(0.1)
+        self.assertEqual(ran, [])  # stop() woke every thread to end it: the new ones were not asked for anything
+        self.assertTrue(sup.idle)
+        sup.trigger("annotate")
+        end = time.monotonic() + 5
+        while not sup.idle and time.monotonic() < end:
+            time.sleep(0.01)
+        sup.stop(wait=None)
+        self.assertEqual(ran.count("annotate"), 1)  # one thread serves it, not the old one too
+
     def test_select_runs_while_annotate_is_still_running(self):
         selected = threading.Event()
         seen: list[bool] = []

@@ -182,6 +182,8 @@ def run_player(
     state = {"run": "cold", "t0": 0.0}
 
     def on_note(data: dict[str, Any]) -> None:
+        if state["run"] == "stuck":
+            return
         date, kind = note_shape(data.get("pgn", ""))
         ev = NoteEvent(
             t=round(time.monotonic() - state["t0"], 2),
@@ -206,7 +208,12 @@ def run_player(
                 configure(cfg)
             state["run"], state["t0"] = run, time.monotonic()
             log(f"{label} {run}: {len(subset)} games")
-            finished, warnings, cancelled = _threaded(cfg, cache, budget_minutes, cancel, analyser_factory)
+            try:
+                finished, warnings, cancelled = _threaded(cfg, cache, budget_minutes, cancel, analyser_factory)
+            except Stuck as e:
+                state["run"] = "stuck"  # its notes, if any come, are no run's
+                res.warnings.append(f"{run}: {e}; the player's runs stop here")
+                break
             seconds = round(time.monotonic() - state["t0"], 1)
             res.warnings += [f"{run}: {w}" for w in warnings]
             if run == "cold":
@@ -217,7 +224,8 @@ def run_player(
                 res.warnings.append(f"{run}: cancelled")
                 break
     finally:
-        cache.close()
+        if state["run"] != "stuck":
+            cache.close()  # (a stage still running keeps it, as it keeps the pool)
 
     cold = [e for e in res.events if e.run == "cold"]
     # The notes of the last-game run come from the newest game when the cold run left nothing to do; otherwise only
@@ -232,6 +240,10 @@ def run_player(
     res.tree_notes = res.notes - res.mistakes
     res.games_with_notes = len({e.date for e in res.events if e.kind == "mistake"})
     return res
+
+
+class Stuck(RuntimeError):
+    """A stage went on after its run was over: the player's other runs would share the cache with it."""
 
 
 WORK = ("annotate", "select", "build")  # the stages whose work a run is finished with
@@ -293,9 +305,13 @@ def _threaded(
             time.sleep(0.2)
     finally:
         sup.stop(wait=STOP_SECONDS)  # every thread ended: none goes on into the next run, or with the pool closed
-        if not sup.idle:
-            warnings.append(f"a stage did not stop within {STOP_SECONDS} s")
-        pool.close()
+        stuck = sup.busy
+        if not stuck:
+            pool.close()  # (a stage still running keeps it: its search would fail under it)
+    if stuck:
+        raise Stuck(f"a stage did not stop within {STOP_SECONDS} s")
+    if out_of_time:
+        warnings.append("out of time")
     work = [sup.state[n] for n in WORK]
     # finished: no stage failed, and the last run of each left nothing (a stage with nothing to do never ran)
     more = bool(failed) or any(st.last is not None and st.last.more for st in work)

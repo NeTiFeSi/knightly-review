@@ -675,6 +675,7 @@ class Supervisor:
         self.state = {name: StageState(name) for name in self.stages}
         self._wake = {name: threading.Event() for name in self.stages}
         self._pending: set[str] = set()  # asked for or running (see `idle`)
+        self._alive: set[str] = set()  # the stages whose thread (of the current start) serves
         self._pending_lock = threading.Lock()
         self._manual = dict.fromkeys(self.stages, False)
         self._threads: list[threading.Thread] = []
@@ -724,17 +725,25 @@ class Supervisor:
         """One thread per stage, plus the timer that fetches games (`fetch`: now too, with `update_on_startup`)."""
         if self._threads:
             return
+        # A new generation: threads of an earlier start that have not ended yet keep their own (set) stop event, so
+        # they end instead of serving beside the new ones; the wakes stop() set are cleared, so nothing runs unasked.
         self._generation += 1
-        self._stopping.clear()
+        self._stopping = stopping = threading.Event()
+        with self._pending_lock:
+            for e in self._wake.values():
+                e.clear()
+            self._manual = dict.fromkeys(self.stages, False)
+            self._pending.clear()
+            self._alive = set(self.stages)
         if self.turn is not None:
             self.turn.renew()  # the add-on asks for the turn from now on, not only when a stage first runs
         for name in self.stages:
             th = threading.Thread(
-                target=self._loop, args=(name, self._generation), name=f"knightly-{name}", daemon=True
+                target=self._loop, args=(name, self._generation, stopping), name=f"knightly-{name}", daemon=True
             )
             th.start()
             self._threads.append(th)
-        th = threading.Thread(target=self._timer, name="knightly-timer", daemon=True)
+        th = threading.Thread(target=self._timer, args=(stopping,), name="knightly-timer", daemon=True)
         th.start()
         self._threads.append(th)
         if fetch and self.ctx.cfg.extract.update_on_startup:
@@ -798,9 +807,9 @@ class Supervisor:
         """Run `name` as soon as its thread is free (a run already asked for is not repeated)."""
         if name not in self._wake:
             return
-        self._manual[name] = self._manual[name] or manual
         with self._pending_lock:
-            if self._threads and not self._stopping.is_set():  # pending only while a thread will run it
+            self._manual[name] = self._manual[name] or manual
+            if name in self._alive and not self._stopping.is_set():  # pending only while a thread will run it
                 self._pending.add(name)
             self._wake[name].set()
 
@@ -856,23 +865,24 @@ class Supervisor:
         with self._pending_lock:
             return not self._pending and not self.busy
 
-    def _loop(self, name: str, generation: int) -> None:
+    def _loop(self, name: str, generation: int, stopping: threading.Event) -> None:
         try:
-            self._serve(name)
+            self._serve(name, stopping)
         finally:
             with self._pending_lock:
-                if generation == self._generation:
-                    self._pending.discard(name)  # the thread is gone: nothing it was asked for will run
+                if generation == self._generation:  # the thread is gone: nothing asked of it will run
+                    self._alive.discard(name)
+                    self._pending.discard(name)
             _close_cache(self.ctx.cache)  # this thread's connection: an open file can't be removed on Windows
 
-    def _serve(self, name: str) -> None:
+    def _serve(self, name: str, stopping: threading.Event) -> None:
         wake = self._wake[name]
-        while not self._stopping.is_set():
+        while not stopping.is_set():
             wake.wait()
-            if self._stopping.is_set():
+            if stopping.is_set():
                 return
             wake.clear()
-            if self.turn is not None and not self.turn.take(self._stopping):
+            if self.turn is not None and not self.turn.take(stopping):
                 return
             try:
                 self._step(name)
@@ -881,7 +891,8 @@ class Supervisor:
 
     def _step(self, name: str) -> None:
         """One run of `name`, and the runs it sets off."""
-        manual, self._manual[name] = self._manual[name], False
+        with self._pending_lock:
+            manual, self._manual[name] = self._manual[name], False
         self.ctx.background = name == "annotate" and self.state[name].last is not None and not manual
         out = self.run_stage(name, manual, guard=True)
         if out is None:
@@ -902,15 +913,15 @@ class Supervisor:
             if not self._wake[name].is_set():
                 self._pending.discard(name)
 
-    def _timer(self) -> None:
+    def _timer(self, stopping: threading.Event) -> None:
         try:
-            self._tick()
+            self._tick(stopping)
         finally:
             _close_cache(self.ctx.cache)
 
-    def _tick(self) -> None:
+    def _tick(self, stopping: threading.Event) -> None:
         last = self.clock()
-        while not self._stopping.wait(self.tick):
+        while not stopping.wait(self.tick):
             if self.turn is not None:
                 if self.turn.yield_now():
                     self.hand_over()
