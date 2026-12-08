@@ -369,7 +369,7 @@ class Host:
                 self._publish_queue()  # the notes written are in the deck now, not in the outbox
             except Exception:
                 log.exception("could not read the deck's new cards")
-            try:  # the note type or the engines may be in place now (written here, or by a media sync)
+            try:  # the note type may have been made now, or its settings synced
                 self.card_settings_changed()
             except Exception:
                 log.exception("could not read the card's settings")
@@ -429,13 +429,14 @@ def _on_profile_open() -> None:
 
 
 def _on_profile_close() -> None:
+    kc.forget_engine_errors()  # another profile reports its own
     updater.publish_now()
     updater.shutdown(wait=5)
 
 
 def _on_sync() -> None:
-    """The play-out may have been turned on or off on another device. Its engines come with the media sync (that
-    device put them in): until they are here the trees stay, and the next update decides again."""
+    """The play-out may have been turned on or off on another device: the trees follow the note type's settings
+    (and the add-on's engine files; this device puts them in its media at the next start or write of notes)."""
     try:
         updater.card_settings_changed()
     except Exception:

@@ -50,8 +50,8 @@ def _keep_config(fresh: str, current: str) -> str:
     generator marks as singular ($8) keep counting as correct.
     """
     kept = BLOCK_RE.search(current or "")
-    if not kept:
-        return fresh
+    if not kept:  # none to keep: the new defaults, but the play-out only for a note type made now (#87)
+        return fresh.replace("playOut: true,", "playOut: false,") if current else fresh
     block = kept.group(0).replace(OLD_DEFAULT_ACCEPT, NEW_DEFAULT_ACCEPT)
     return BLOCK_RE.sub(lambda _m: block, fresh)
 
@@ -206,7 +206,9 @@ def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:
         nt["css"] = a["css"]
         mm.add_dict(nt)
         changes.append("note type created")
-        return changes + _engines(col, card_dir)  # the play-out is on by default (#87): its engines from the start
+        if all((card_dir / n).exists() for n in ENGINE_MEDIA):  # without them (a dev build) the trees stay
+            changes += _engines(col, card_dir)  # the play-out is on by default (#87): its engines from the start
+        return changes
 
     names = [f["name"] for f in nt["flds"]]
     if names[:3] != list(FIELDS[:3]) or nt.get("type") != MODEL_CLOZE:
@@ -262,6 +264,10 @@ def _engines(col: Collection, card_dir: Path) -> list[str]:
 
 
 _engine_errors: set[str] = set()
+
+
+def forget_engine_errors() -> None:
+    _engine_errors.clear()
 
 
 def key_from_tags(tags: list[str]) -> str | None:
