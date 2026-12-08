@@ -9,6 +9,9 @@
 // - failed: two judgements in a row found the user more than `range` below the best win% so far (one miss is
 //   forgiven, as lite's false alarms come from tactics just past its horizon); or the user is mated; or a draw
 //   the best win% doesn't allow.
+//
+// On the first miss the card shows the move that kept the advantage (lite's best move where the user slipped), and
+// the play-out goes on: a hint, as the first move's hints are (#87, open question 5).
 import type { Color, Move } from 'chessops/types';
 import { parseUci } from 'chessops/util';
 import { normalizeMove } from 'chessops/chess';
@@ -17,9 +20,18 @@ import { childFor, fenKey, KNode, positionOf } from './pgn';
 /** Maia-3's value for the user at or above this: the game is decided for humans (spike of #87). */
 export const DECIDED = 0.9;
 
+/** Lite's verdict at a position: the side to move's expected score (0..1), and its best move there (UCI). */
+export interface Judgement {
+  score: number;
+  best?: string;
+}
+
 export interface Engines {
-  /** Stockfish lite at a fixed node count: the side to move's expected score (WDL: win + draw / 2), 0..1. */
-  judge(fen: string): Promise<number>;
+  /**
+   * Stockfish lite at a fixed node count: the side to move's expected score (WDL: win + draw / 2), 0..1, with its
+   * best move. A bare number (engines from before the hints) has no move to show.
+   */
+  judge(fen: string): Promise<number | Judgement>;
   /**
    * Maia-3 for the side to move at `fen`: a move picked the way a human of `selfElo` would against `oppoElo`,
    * and its value head's expected score for that side. `prior`: earlier FENs, oldest first (up to 7 are used).
@@ -42,9 +54,21 @@ export interface End {
   draw?: string;
 }
 
+/** A slip the card showed a hint for: at `at` the user played `played`; `best` (UCI) kept the advantage. */
+export interface Slip {
+  at: KNode;
+  played: KNode;
+  best: string;
+  /** The user's win% before and after the slip (lite's). */
+  was: number;
+  now: number;
+}
+
 export type Step =
-  | { kind: 'reply'; reply: KNode }
-  | { kind: 'end'; end: End; reply?: KNode };
+  | { kind: 'reply'; reply: KNode; slip?: Slip }
+  | { kind: 'end'; end: End; reply?: KNode; slip?: Slip };
+
+const scoreOf = (j: number | Judgement): number => (typeof j === 'number' ? j : j.score);
 
 export interface PlayOutOptions {
   engines: Engines;
@@ -78,6 +102,10 @@ export class PlayOut {
   played = 1;
   /** Judgements in a row that found the user below the range. */
   strikes = 0;
+  /** The slips a hint was shown for (each counts as a hint). */
+  readonly slips: Slip[] = [];
+  /** Lite's best move for the user at `cur`, from judging the opponent's reply. */
+  private keep?: string;
   /** Every node of the play-out after the first move, in order (replies and user moves). */
   readonly line: KNode[] = [];
   readonly userColor: Color;
@@ -140,7 +168,7 @@ export class PlayOut {
   async begin(): Promise<Step> {
     const done = this.over(this.first);
     if (done) return done;
-    this.best = 1 - (await this.o.engines.judge(this.first.fen));
+    this.best = 1 - scoreOf(await this.o.engines.judge(this.first.fen));
     if (this.played >= this.o.moves) return this.finish({ status: 'solved', why: 'length', best: this.best, now: this.best });
     return this.opponent(this.first, this.best);
   }
@@ -150,19 +178,27 @@ export class PlayOut {
     if (this.status !== 'playing') throw new Error('play-out is over');
     const pos = positionOf(this.cur);
     if (!pos.isLegal(move)) throw new Error('illegal move');
-    const node = childFor(this.cur, move);
+    const at = this.cur;
+    const keep = this.keep;
+    const node = childFor(at, move);
     this.line.push(node);
     this.count(node);
     this.played++;
     const done = this.over(node);
     if (done) return done;
-    const now = 1 - (await this.o.engines.judge(node.fen));
+    const now = 1 - scoreOf(await this.o.engines.judge(node.fen));
+    let slip: Slip | undefined;
     if (this.best - now > this.o.range) {
       this.strikes++;
       if (this.strikes >= 2) return this.finish({ status: 'failed', why: 'lost', best: this.best, now });
+      if (keep && keep !== node.uci) {
+        slip = { at, played: node, best: keep, was: this.best, now };
+        this.slips.push(slip);
+      }
     } else this.strikes = 0;
     if (this.played >= this.o.moves && !this.strikes) return this.finish({ status: 'solved', why: 'length', best: this.best, now });
-    return this.opponent(node, now);
+    const step = await this.opponent(node, now);
+    return slip ? { ...step, slip } : step;
   }
 
   /** The opponent (Maia-3) to move at `node`, where lite gives the user `now`. */
@@ -180,7 +216,9 @@ export class PlayOut {
     this.count(reply);
     const done = this.over(reply);
     if (done) return { ...done, reply } as Step;
-    const after = await this.o.engines.judge(reply.fen);
+    const judged = await this.o.engines.judge(reply.fen);
+    const after = scoreOf(judged);
+    this.keep = typeof judged === 'number' ? undefined : judged.best;
     this.best = Math.max(this.best, after); // a gift raises the bar: the user has to punish it
     this.cur = reply;
     return { kind: 'reply', reply };

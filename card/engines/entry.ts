@@ -87,8 +87,8 @@ class Lite {
     });
   }
 
-  /** The side to move's expected score at `fen` (lite's WDL, win + draw / 2). One search at a time. */
-  judge(fen: string): Promise<number> {
+  /** The side to move's expected score at `fen` (lite's WDL, win + draw / 2), and its best move. One search at a time. */
+  judge(fen: string): Promise<{ score: number; best?: string }> {
     const run = async () => {
       if (this.dead) throw this.dead;
       const lines: string[] = [];
@@ -96,9 +96,11 @@ class Lite {
         this.w.postMessage('position fen ' + fen);
         this.w.postMessage('go nodes ' + NODES);
       }, /^bestmove/, 60000, lines);
+      const bm = /^bestmove (\S+)/.exec(lines[lines.length - 1] || '');
+      const best = bm && bm[1] !== '(none)' ? bm[1] : undefined;
       for (let i = lines.length - 1; i >= 0; i--) {
         const m = / wdl (\d+) (\d+) (\d+)/.exec(lines[i]);
-        if (m && !/ (lower|upper)bound/.test(lines[i])) return (+m[1] + +m[2] / 2) / 1000;
+        if (m && !/ (lower|upper)bound/.test(lines[i])) return { score: (+m[1] + +m[2] / 2) / 1000, best };
       }
       throw new Error('Stockfish lite gave no WDL');
     };
@@ -120,7 +122,7 @@ class Lite {
 }
 
 export interface PlayoutEngines {
-  judge(fen: string): Promise<number>;
+  judge(fen: string): Promise<{ score: number; best?: string }>;
   maia(fen: string, prior: string[], selfElo: number, oppoElo: number): Promise<{ uci: string; win: number }>;
   /** Free the engines (lite's worker, Maia-3's session): the card drops engines that failed and loads new ones. */
   close(): void;

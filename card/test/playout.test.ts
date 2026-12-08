@@ -65,6 +65,41 @@ describe('PlayOut', () => {
     expect(s).toMatchObject({ kind: 'end', end: { status: 'failed', why: 'lost' } });
   });
 
+  it('shows the move that kept the advantage on a slip, as a hint', async () => {
+    let user = 0.6;
+    const base = fake(fen => forUser(user)(fen));
+    // lite's best move for the side to move: the last legal move in UCI order (anyMove plays the first)
+    const engines: Engines = {
+      ...base,
+      judge: async fen => {
+        const score = (await base.judge(fen)) as number;
+        const pos = positionOf({ fen } as KNode);
+        const ucis = [...pos.allDests()].flatMap(([from, tos]) => [...tos].map(to => makeUci({ from, to }))).sort();
+        return { score, best: ucis[ucis.length - 1] };
+      },
+    };
+    const p = make(engines, 10);
+    await p.begin();
+    const at = p.cur;
+    user = 0.4;
+    const s = await p.play(anyMove(p));
+    expect(s.kind).toBe('reply');
+    expect(s.slip).toMatchObject({ at, was: 0.6, now: 0.4 });
+    expect(s.slip!.best).not.toBe(s.slip!.played.uci);
+    expect(p.slips).toHaveLength(1);
+    user = 0.58; // back within the range: no hint
+    expect((await p.play(anyMove(p))).slip).toBeUndefined();
+  });
+
+  it('shows no move on a slip when the engines give none', async () => {
+    let user = 0.6;
+    const p = make(fake(fen => forUser(user)(fen)), 10);
+    await p.begin();
+    user = 0.4;
+    expect((await p.play(anyMove(p))).slip).toBeUndefined();
+    expect(p.slips).toHaveLength(0);
+  });
+
   it('clears the miss when the next move is back within the range', async () => {
     let user = 0.6;
     const p = make(fake(fen => forUser(user)(fen)), 10);

@@ -27,7 +27,8 @@ import {
   visibleChildren,
 } from './pgn';
 import { acceptedMoves, MateMiss, mateMiss, Outcome, PuzzleRun } from './puzzle';
-import { End, lineUcis, PlayOut, replayLine, Step } from './playout';
+import { End, lineUcis, PlayOut, replayLine, Slip, Step } from './playout';
+import { makeSan } from 'chessops/san';
 import { loadEngines } from './engines';
 import type { Engines } from './playout';
 import { cardVisits } from './visits';
@@ -86,6 +87,8 @@ function clampEase(n: number): Ease {
  * never grades better than gradeSlow, nor than the hint/solved ease. `slow`: the time
  * lowered the grade.
  */
+const pctOf = (x: number) => Math.round(x * 100) + '%';
+
 export function pickEase(r: Pick<StoredResult, 'status' | 'hints' | 'timedOut'>, cfg: Config): { ease: Ease; slow: boolean } {
   if (r.status === 'failed') return { ease: clampEase(cfg.gradeFailed), slow: false };
   const base = clampEase(r.hints ? cfg.gradeHinted : cfg.gradeSolved);
@@ -194,6 +197,8 @@ export class App {
   private playout?: PlayOut;
   /** Front, play-out: what the card is waiting for ("The opponent is thinking…"). */
   private waiting?: string;
+  /** The play-out's last slip, shown (as a hint) until the user's next move. */
+  private slip?: Slip;
   /** Set by destroy(): a re-mount or the next card replaced this App. */
   private destroyed = false;
   private exportEl?: HTMLElement;
@@ -814,6 +819,7 @@ export class App {
     }
     this.busy = true;
     this.waiting = 'The opponent is thinking…';
+    this.slip = undefined;
     const step = p.play(move);
     const played = p.line[p.line.length - 1];
     this.view.revealed.add(played.id);
@@ -837,6 +843,7 @@ export class App {
             this.view.revealed.add(r.id);
             this.cursor = r;
           }
+          if (s.slip && s.kind === 'reply') this.slip = s.slip;
           if (s.kind === 'end') this.persist();
           this.render();
           if (s.kind === 'end') this.finish();
@@ -899,7 +906,7 @@ export class App {
       failNode: f && f.node && f.node.id,
       failUci: this.failMove && makeUci(this.failMove),
       draw: p ? end && end.draw : run.draw,
-      hints: run.hintsUsed,
+      hints: run.hintsUsed + (p ? p.slips.length : 0), // a slip's shown move is a hint (#87)
       elapsedMs,
       limitMs: timed ? this.cfg.timeLimit * 1000 : undefined,
       timedOut: timed ? (f && f.reason === 'timeout') || elapsedMs! > this.cfg.timeLimit * 1000 : undefined,
@@ -919,6 +926,7 @@ export class App {
     const playing = p ? p.status === 'playing' : !!run && run.status === 'playing';
     if (showBoard) this.board.show(node, { movable, shapes: this.shapesFor(node) });
     this.root.setAttribute('data-fen', node.fen); // for tests and debugging
+    if (p) this.root.setAttribute('data-playout', p.strikes + ' strikes, ' + p.slips.length + ' slips, best ' + p.best.toFixed(3)); // for tests
     if (this.exportEl) {
       const m = this.exportEl.querySelector('.kr-export-menu');
       if (m) m.remove();
@@ -936,7 +944,7 @@ export class App {
       this.els.giveUpBtn.disabled = !!this.waiting;
     }
     if (this.els.hintBtn) {
-      // hints are for the first move; the play-out has none (#87, open question 5)
+      // the button is for the first move; in the play-out a slip shows its hint by itself (#87)
       this.els.hintBtn.style.display = playing && !p ? '' : 'none';
       this.els.hintBtn.disabled = !run || !run.hasMoreHints() || this.busy;
     }
@@ -976,7 +984,13 @@ export class App {
     };
     const run = this.run;
 
-    if (run && run.status === 'playing' && node === run.cur && !this.replaying) {
+    const p = this.playout;
+    // a slip's better move: while it is the last one, and once the play-out is over
+    const shown = p && p.slips.find(s => s.at === node);
+    if (shown && (shown === this.slip || p!.status !== 'playing')) {
+      push(this.moveArrow(parseUci(shown.best)!, 'green'));
+      push(this.moveArrow(parseUci(shown.played.uci!)!, 'red'));
+    } else if (run && run.status === 'playing' && node === run.cur && !this.replaying) {
       run.hints.forEach(hint => {
         if (hint.kind === 'piece') hint.squares.forEach(sq => push({ orig: makeSquare(sq) as Key, brush: 'yellow' }));
       });
@@ -1181,7 +1195,12 @@ export class App {
     const p = this.playout;
     if (!p || p.status === 'playing') {
       el.classList.add('kr-good');
-      line('kr-status-main', p && p.played > 1 ? 'Keep your advantage.' : '✓ Good — now play it out.');
+      const slip = this.slip;
+      if (slip && !this.busy) {
+        el.classList.remove('kr-good');
+        line('kr-status-main', 'That let your advantage slip (' + pctOf(slip.was) + ' → ' + pctOf(slip.now) + ').');
+        line('kr-status-sub', this.slipText(slip) + ' One more slip ends it.');
+      } else line('kr-status-main', p && p.played > 1 ? 'Keep your advantage.' : '✓ Good — now play it out.');
       // `played` counts the user's moves made: while one is being answered, it is the move shown
       if (p) {
         const n = this.busy ? p.played : p.played + 1;
@@ -1192,6 +1211,16 @@ export class App {
     }
     el.classList.add(p.status === 'solved' ? 'kr-good' : 'kr-bad');
     line('kr-status-main', (p.status === 'solved' ? '✓ ' : '✗ ') + this.endText(p.end!, p.line.length));
+    const hints = (this.run ? this.run.hintsUsed : 0) + p.slips.length;
+    if (hints) line('kr-status-sub', 'Used ' + hints + (hints === 1 ? ' hint' : ' hints') + '.');
+  }
+
+  /** The move that kept the advantage at a slip, in words. */
+  private slipText(slip: Slip): string {
+    const move = parseUci(slip.best);
+    const pos = positionOf(slip.at);
+    const san = move && pos.isLegal(move) ? makeSan(pos, move) : slip.best;
+    return 'Better was ' + san + ' (green arrow, one move back).';
   }
 
   /** How a play-out ended, in words. `plies`: half-moves after the first move. */

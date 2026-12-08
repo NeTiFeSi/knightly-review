@@ -16,6 +16,28 @@ async function putEngines(t) {
   }
 }
 
+/** The move Stockfish likes least at `fen` (at a low depth): a slip to play on purpose. */
+function worstMove(fen) {
+  return new Promise((ok, bad) => {
+    const sf = spawn('stockfish');
+    let out = '';
+    const t = setTimeout(() => (sf.kill('SIGKILL'), bad(new Error('Stockfish did not answer'))), 30000);
+    sf.on('error', e => (clearTimeout(t), bad(e)));
+    sf.stdin.on('error', () => undefined);
+    sf.stdout.on('data', d => {
+      out += d;
+      if (!/bestmove/.test(out)) return;
+      clearTimeout(t);
+      sf.stdin.end('quit\n');
+      const last = new Map(); // multipv → [score, move], the deepest line of each
+      for (const m of out.matchAll(/multipv (\d+) score (cp|mate) (-?\d+).* pv (\S+)/g))
+        last.set(m[1], [m[2] === 'mate' ? (+m[3] > 0 ? 1e5 : -1e5) - +m[3] : +m[3], m[4]]);
+      ok([...last.values()].sort((a, b) => a[0] - b[0])[0][1]);
+    });
+    sf.stdin.write(`setoption name MultiPV value 256\nposition fen ${fen}\ngo depth 8\n`);
+  });
+}
+
 /** A good move at `fen` from this machine's Stockfish (to play the play-out the way a decent player would). */
 function goodMove(fen) {
   // stdin stays open until the search is done: at end of input Stockfish quits with whatever it has so far
@@ -129,6 +151,81 @@ export const scenarios = [
       expect(/First move in [\d.]+ s of 300 s/.test(r.status), 'the back should give the first move\'s time: ' + r.status);
       await ctx.shot('back');
       return 'moves ' + moves + ': ' + r.status.split(' | ').slice(0, 2).join(' — ');
+    },
+  },
+  {
+    name: 'play-out-slip',
+    about: 'A slip in the play-out shows the move that kept the advantage, and the card counts it as a hint (#87)',
+    async run(t, ctx) {
+      await putEngines(t);
+      // the smallest range: a bad move slips even where the game stays won
+      // 'stay': the switched card is only in the page, so Anki's back would be the deck's own card
+      const settings = { ...BASE, playOut: true, playOutMoves: 8, playOutRange: 2 };
+      const page = await fresh(t, ctx, settings);
+      const settle = () =>
+        until(async () => {
+          const r = await card.read(page);
+          return r.side === 'back' || !/thinking|Loading/.test(r.status) ? r : null;
+        }, 'the opponent', 60000, 300);
+      const best = async () => {
+        const m = / best ([\d.]+)/.exec((await page.evaluate(() => document.getElementById('kr-root').getAttribute('data-playout'))) || '');
+        return m ? +m[1] : 0;
+      };
+      // a card whose first move leaves an advantage to lose (lite's best win% for the user), among the sample's
+      let s;
+      for (let n = 1; ; n++) {
+        if (n > 6) return 'skipped: no card in the sample deck leaves an advantage to lose';
+        const ok = await page.evaluate(n => {
+          const el = document.querySelector('#kr-cloze .cloze');
+          if (!el) return false;
+          el.setAttribute('data-ordinal', String(n));
+          el.textContent = '[' + n + ']';
+          window.KnightlyReview.mount();
+          return !document.querySelector('.kr-error');
+        }, n);
+        if (!ok) continue;
+        await wait(500);
+        const sol = await ctx.solution(page).catch(() => null);
+        if (!sol) continue;
+        await card.play(page, sol.line[0].uci, t.pointer);
+        s = await settle();
+        if (s.side !== 'back' && !/^[✓✗] (?!Good)/.test(s.status) && (await best()) >= 0.6) break;
+      }
+      // the worst move, until one is a slip (a good move between, so a miss never makes two in a row)
+      const fenNow = () => page.evaluate(() => document.getElementById('kr-root').getAttribute('data-fen'));
+      for (let tries = 0; ; tries++) {
+        await card.play(page, await worstMove(await fenNow()), t.pointer);
+        s = await settle();
+        if (/slip/.test(s.status)) break;
+        if (tries >= 2 || s.side === 'back' || /^[✓✗] (?!Good)/.test(s.status))
+          return 'skipped: no slip after ' + (tries + 1) + ' bad moves (' + (await page.evaluate(() => document.getElementById('kr-root').getAttribute('data-playout'))) + '): ' + s.status;
+        await card.play(page, await goodMove(await fenNow()), t.pointer);
+        s = await settle();
+        if (s.side === 'back' || /^[✓✗] (?!Good)/.test(s.status)) return 'skipped: the play-out ended: ' + s.status;
+      }
+      expect(/Better was \S+/.test(s.status), 'the slip should name the better move: ' + s.status);
+      await ctx.shot('slip');
+      // one move back (the slip, then where it was played): the green arrow of the better move
+      await card.click(page, '.kr-prev');
+      await card.click(page, '.kr-prev');
+      await wait(300);
+      const arrows = await page.evaluate(() => document.querySelectorAll('.cg-shapes g, svg.cg-shapes line').length);
+      expect(arrows > 0, 'the board should show the better move one move back');
+      await ctx.shot('slip-arrow');
+      await card.click(page, '.kr-back-to-puzzle'); // back to the position to answer
+      for (let moves = 0; ; moves++) {
+        s = await settle();
+        if (s.side === 'back' || /^[✓✗] (?!Good)/.test(s.status)) break;
+        expect(moves < 12, 'the play-out should have ended: ' + s.status);
+        const at = await page.evaluate(() => document.getElementById('kr-root').getAttribute('data-fen'));
+        await card.play(page, await goodMove(at), t.pointer);
+        await wait(200);
+      }
+      // the worst move may lose too much to win back: solved or failed, the end counts the hint
+      expect(s.side === 'front', 'the card should stay on the front: ' + s.side);
+      expect(/Used 1 hint/.test(s.status), 'the end should count the slip as a hint: ' + s.status);
+      await ctx.shot('end');
+      return s.status;
     },
   },
   {
