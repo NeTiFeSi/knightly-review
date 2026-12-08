@@ -1,7 +1,7 @@
 {
  "meta": {
   "date": "2026-12-08",
-  "revision": "v0.2.1-93-ge716e74-dirty",
+  "revision": "v0.2.1-94-g7a489fe-dirty",
   "machine": {
    "host": "netisefi",
    "cpu": "AMD Ryzen 5 5600GT with Radeon Graphics",
@@ -25,45 +25,45 @@
   "clear": {
    "All levels": {
     "10": {
-     "roots": 133,
-     "kept": 78,
-     "teaching_agreement": 92.3
+     "roots": 134,
+     "kept": 79,
+     "teaching_agreement": 92.4
     },
     "13": {
-     "roots": 133,
-     "kept": 80,
-     "teaching_agreement": 98.8
-    },
-    "16": {
-     "roots": 133,
+     "roots": 134,
      "kept": 81,
      "teaching_agreement": 98.8
     },
+    "16": {
+     "roots": 134,
+     "kept": 82,
+     "teaching_agreement": 98.8
+    },
     "20": {
-     "roots": 133,
-     "kept": 77,
+     "roots": 134,
+     "kept": 78,
      "teaching_agreement": 100.0
     }
    },
    "bench-850": {
     "10": {
-     "roots": 41,
-     "kept": 28,
-     "teaching_agreement": 92.9
+     "roots": 42,
+     "kept": 29,
+     "teaching_agreement": 93.1
     },
     "13": {
-     "roots": 41,
-     "kept": 25,
+     "roots": 42,
+     "kept": 26,
      "teaching_agreement": 100.0
     },
     "16": {
-     "roots": 41,
-     "kept": 29,
+     "roots": 42,
+     "kept": 30,
      "teaching_agreement": 100.0
     },
     "20": {
-     "roots": 41,
-     "kept": 27,
+     "roots": 42,
+     "kept": 28,
      "teaching_agreement": 100.0
     }
    },
@@ -114,79 +114,79 @@
   },
   "all": {
    "10": {
-    "roots": 133,
-    "root_agreement": 64.7,
-    "teaching_agreement": 88.0,
-    "played_nag_agreement": 91.7,
-    "best_nag_agreement": 78.2,
+    "roots": 134,
+    "root_agreement": 64.9,
+    "teaching_agreement": 88.1,
+    "played_nag_agreement": 91.8,
+    "best_nag_agreement": 78.4,
     "mean_seconds": null,
     "timed": 0
    },
    "13": {
-    "roots": 133,
-    "root_agreement": 72.9,
+    "roots": 134,
+    "root_agreement": 73.1,
     "teaching_agreement": 95.5,
     "played_nag_agreement": 95.5,
-    "best_nag_agreement": 87.2,
-    "mean_seconds": null,
-    "timed": 0
+    "best_nag_agreement": 87.3,
+    "mean_seconds": 10.51,
+    "timed": 1
    },
    "16": {
-    "roots": 133,
-    "root_agreement": 78.2,
-    "teaching_agreement": 97.7,
+    "roots": 134,
+    "root_agreement": 78.4,
+    "teaching_agreement": 97.8,
     "played_nag_agreement": 98.5,
-    "best_nag_agreement": 86.5,
+    "best_nag_agreement": 86.6,
     "mean_seconds": null,
     "timed": 0
    },
    "20": {
-    "roots": 133,
+    "roots": 134,
     "root_agreement": 100.0,
     "teaching_agreement": 100.0,
     "played_nag_agreement": 100.0,
     "best_nag_agreement": 100.0,
-    "mean_seconds": null,
-    "timed": 0
+    "mean_seconds": 41.69,
+    "timed": 1
    }
   },
   "levels": {
    "bench-850": {
     "10": {
-     "roots": 41,
-     "root_agreement": 70.7,
-     "teaching_agreement": 90.2,
+     "roots": 42,
+     "root_agreement": 71.4,
+     "teaching_agreement": 90.5,
      "played_nag_agreement": 100.0,
-     "best_nag_agreement": 87.8,
+     "best_nag_agreement": 88.1,
      "mean_seconds": null,
      "timed": 0
     },
     "13": {
-     "roots": 41,
-     "root_agreement": 75.6,
-     "teaching_agreement": 95.1,
+     "roots": 42,
+     "root_agreement": 76.2,
+     "teaching_agreement": 95.2,
      "played_nag_agreement": 100.0,
-     "best_nag_agreement": 87.8,
-     "mean_seconds": null,
-     "timed": 0
+     "best_nag_agreement": 88.1,
+     "mean_seconds": 10.51,
+     "timed": 1
     },
     "16": {
-     "roots": 41,
-     "root_agreement": 85.4,
+     "roots": 42,
+     "root_agreement": 85.7,
      "teaching_agreement": 97.6,
      "played_nag_agreement": 100.0,
-     "best_nag_agreement": 90.2,
+     "best_nag_agreement": 90.5,
      "mean_seconds": null,
      "timed": 0
     },
     "20": {
-     "roots": 41,
+     "roots": 42,
      "root_agreement": 100.0,
      "teaching_agreement": 100.0,
      "played_nag_agreement": 100.0,
      "best_nag_agreement": 100.0,
-     "mean_seconds": null,
-     "timed": 0
+     "mean_seconds": 41.69,
+     "timed": 1
     }
    },
    "bench-1500": {
@@ -307,40 +307,40 @@
    },
    "bench-850 middlegame": {
     "10": {
-     "roots": 14,
-     "root_agreement": 85.7,
-     "teaching_agreement": 92.9,
+     "roots": 15,
+     "root_agreement": 86.7,
+     "teaching_agreement": 93.3,
      "played_nag_agreement": 100.0,
-     "best_nag_agreement": 92.9,
+     "best_nag_agreement": 93.3,
      "mean_seconds": null,
      "timed": 0
     },
     "13": {
-     "roots": 14,
-     "root_agreement": 85.7,
+     "roots": 15,
+     "root_agreement": 86.7,
      "teaching_agreement": 100.0,
      "played_nag_agreement": 100.0,
-     "best_nag_agreement": 92.9,
-     "mean_seconds": null,
-     "timed": 0
+     "best_nag_agreement": 93.3,
+     "mean_seconds": 10.51,
+     "timed": 1
     },
     "16": {
-     "roots": 14,
-     "root_agreement": 92.9,
+     "roots": 15,
+     "root_agreement": 93.3,
      "teaching_agreement": 100.0,
      "played_nag_agreement": 100.0,
-     "best_nag_agreement": 92.9,
+     "best_nag_agreement": 93.3,
      "mean_seconds": null,
      "timed": 0
     },
     "20": {
-     "roots": 14,
+     "roots": 15,
      "root_agreement": 100.0,
      "teaching_agreement": 100.0,
      "played_nag_agreement": 100.0,
      "best_nag_agreement": 100.0,
-     "mean_seconds": null,
-     "timed": 0
+     "mean_seconds": 41.69,
+     "timed": 1
     }
    },
    "bench-850 endgame": {
@@ -2482,9 +2482,7 @@
     ]
    }
   ],
-  "left_out": [
-   "1k1r3r/pb1p2b1/3P3q/1PP1p1p1/Q5Pp/P3P3/6PR/2R1KB2 b - - 0 29"
-  ]
+  "left_out": []
  },
  "results": {
   "10": {
@@ -16375,70 +16373,70 @@
     "nags": {
      "d8c8": 8,
      "d8f8": 4,
-     "h6g6": 4,
      "h8f8": 4,
+     "h6g6": 4,
      "h6f6": 4,
-     "h6e6": 4,
      "h4h3": 4,
      "e5e4": 4,
-     "a7a6": 4,
      "h6h7": 4,
+     "a7a6": 4,
+     "h6e6": 4,
      "h6d6": 4,
      "a7a5": 4,
      "b8c8": 4,
      "h6h5": 4,
-     "b7f3": 4,
-     "d8g8": 4,
      "b7c8": 4,
-     "h8h7": 4,
-     "h8e8": 4,
-     "d8e8": 4,
      "b8a8": 4,
+     "b7f3": 4,
+     "b7c6": 4,
+     "h8h7": 4,
      "g7f6": 4,
+     "d8e8": 4,
+     "d8g8": 4,
+     "h8e8": 4,
      "h8g8": 4,
      "g7f8": 4,
-     "b7c6": 4,
      "b7g2": 4,
-     "b7d5": 4,
      "b7e4": 4,
+     "b7d5": 4,
      "b7a8": 4,
      "b7a6": 4
     },
     "losses": {
      "d8c8": 0.0,
-     "d8f8": 30.7,
-     "h6g6": 50.65,
+     "d8f8": 26.75,
      "h8f8": 50.75,
-     "h6f6": 94.25,
-     "h6e6": 97.7,
-     "h4h3": 98.45,
-     "e5e4": 98.6,
-     "a7a6": 98.6,
-     "h6h7": 98.6,
-     "h6d6": 98.6,
-     "a7a5": 98.6,
-     "b8c8": 98.6,
-     "h6h5": 98.6,
-     "b7f3": 98.6,
-     "d8g8": 98.6,
-     "b7c8": 98.6,
-     "h8h7": 98.6,
-     "h8e8": 98.6,
-     "d8e8": 98.6,
-     "b8a8": 98.6,
-     "g7f6": 98.6,
-     "h8g8": 98.6,
-     "g7f8": 98.6,
-     "b7c6": 98.6,
-     "b7g2": 98.6,
-     "b7d5": 98.6,
-     "b7e4": 98.6,
-     "b7a8": 98.6,
-     "b7a6": 98.6
+     "h6g6": 52.0,
+     "h6f6": 98.45,
+     "h4h3": 98.75,
+     "e5e4": 98.75,
+     "h6h7": 98.75,
+     "a7a6": 98.75,
+     "h6e6": 98.75,
+     "h6d6": 98.75,
+     "a7a5": 98.75,
+     "b8c8": 98.75,
+     "h6h5": 98.75,
+     "b7c8": 98.75,
+     "b8a8": 98.75,
+     "b7f3": 98.75,
+     "b7c6": 98.75,
+     "h8h7": 98.75,
+     "g7f6": 98.75,
+     "d8e8": 98.75,
+     "d8g8": 98.75,
+     "h8e8": 98.75,
+     "h8g8": 98.75,
+     "g7f8": 98.75,
+     "b7g2": 98.75,
+     "b7e4": 98.75,
+     "b7d5": 98.75,
+     "b7a8": 98.75,
+     "b7a6": 98.75
     },
     "best": "d8c8",
-    "depth": 12,
-    "seconds": 64.27
+    "depth": 13,
+    "seconds": 10.51
    },
    "4r2r/5k2/1p1q1p2/pP5p/R1P1B2P/3P3P/4KP1n/2Q3R1 w - - 0 34": {
     "accepted": [
@@ -38563,31 +38561,31 @@
     ],
     "nags": {
      "d8c8": 8,
-     "d8f8": 2,
-     "h6g6": 4,
+     "d8f8": 4,
      "h8f8": 4,
+     "h6g6": 4,
      "h6f6": 4,
      "h4h3": 4,
      "e5e4": 4,
-     "a7a6": 4,
      "h6h7": 4,
+     "a7a6": 4,
      "h6e6": 4,
      "h6d6": 4,
      "a7a5": 4,
-     "b8c8": 4,
-     "g7f6": 4,
-     "h6h5": 4,
-     "b7f3": 4,
-     "h8g8": 4,
-     "g7f8": 4,
-     "b7c8": 4,
-     "d8e8": 4,
-     "h8h7": 4,
-     "b8a8": 4,
-     "h8e8": 4,
-     "b7c6": 4,
      "d8g8": 4,
+     "b8c8": 4,
+     "h8g8": 4,
+     "h6h5": 4,
+     "g7f8": 4,
+     "h8e8": 4,
+     "d8e8": 4,
+     "g7f6": 4,
+     "h8h7": 4,
+     "b7c8": 4,
+     "b8a8": 4,
+     "b7c6": 4,
      "b7e4": 4,
+     "b7f3": 4,
      "b7g2": 4,
      "b7a8": 4,
      "b7d5": 4,
@@ -38595,39 +38593,39 @@
     },
     "losses": {
      "d8c8": 0.0,
-     "d8f8": 17.6,
-     "h6g6": 38.7,
-     "h8f8": 46.05,
-     "h6f6": 61.5,
-     "h4h3": 86.4,
-     "e5e4": 86.45,
-     "a7a6": 86.45,
-     "h6h7": 86.45,
-     "h6e6": 86.45,
-     "h6d6": 86.45,
-     "a7a5": 86.45,
-     "b8c8": 86.45,
-     "g7f6": 86.45,
-     "h6h5": 86.45,
-     "b7f3": 86.45,
-     "h8g8": 86.45,
-     "g7f8": 86.45,
-     "b7c8": 86.45,
-     "d8e8": 86.45,
-     "h8h7": 86.45,
-     "b8a8": 86.45,
-     "h8e8": 86.45,
-     "b7c6": 86.45,
-     "d8g8": 86.45,
-     "b7e4": 86.45,
-     "b7g2": 86.45,
-     "b7a8": 86.45,
-     "b7d5": 86.45,
-     "b7a6": 86.45
+     "d8f8": 27.1,
+     "h8f8": 52.25,
+     "h6g6": 60.65,
+     "h6f6": 98.45,
+     "h4h3": 98.65,
+     "e5e4": 98.7,
+     "h6h7": 98.7,
+     "a7a6": 98.7,
+     "h6e6": 98.7,
+     "h6d6": 98.7,
+     "a7a5": 98.7,
+     "d8g8": 98.7,
+     "b8c8": 98.7,
+     "h8g8": 98.7,
+     "h6h5": 98.7,
+     "g7f8": 98.7,
+     "h8e8": 98.7,
+     "d8e8": 98.7,
+     "g7f6": 98.7,
+     "h8h7": 98.7,
+     "b7c8": 98.7,
+     "b8a8": 98.7,
+     "b7c6": 98.7,
+     "b7e4": 98.7,
+     "b7f3": 98.7,
+     "b7g2": 98.7,
+     "b7a8": 98.7,
+     "b7d5": 98.7,
+     "b7a6": 98.7
     },
     "best": "d8c8",
-    "depth": 13,
-    "seconds": 88.28
+    "depth": 20,
+    "seconds": 41.69
    },
    "4r2r/5k2/1p1q1p2/pP5p/R1P1B2P/3P3P/4KP1n/2Q3R1 w - - 0 34": {
     "accepted": [

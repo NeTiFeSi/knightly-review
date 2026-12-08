@@ -95,7 +95,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - **Clear puzzles only, from bigger mistakes (#93).** A move must lose more than 10 points of win rate to become a
   puzzle (`min_loss`, was 3; a setting left at the old default takes the new one), and a puzzle needs a clear answer:
   no other move may lose more than a good move but less than 10 points (`clear_gap`, new; 0 turns it off). The
-  punishment card follows the same rule. Near the good-move line the grades change with the depth and the engine:
+  punishment card and the notes inside a solution tree follow the same rule; notes made before stay as they are.
+  Near the good-move line the grades change with the depth and the engine:
   depth 13 accepts exactly depth 20's moves on 73 % of the bench's card positions, and depth 20 depth 24's on 67 %.
   On the clear ones, depth 13 teaches what depth 20 does on 98.7 % (as does Lc0), so `sf_depth` stays 13. About 6 in
   10 of the candidates stay. Report: docs/bench/accuracy-budget.md.

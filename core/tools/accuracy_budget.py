@@ -55,8 +55,10 @@ def extract(runs: Path) -> list[dict]:
     roots = []
     for label in LEVELS:
         db = sqlite3.connect(f"file:{runs / (label + '.sqlite')}?mode=ro", uri=True)
+        cols = {r[1] for r in db.execute("PRAGMA table_info(candidates)")}
+        move = "move" if "move" in cols else "json_extract(tries, '$[0][0]')"  # bench-81b's caches predate #85
         rows = db.execute(
-            "SELECT fen_key, ply, tries FROM candidates WHERE status='made' AND mine=1 ORDER BY ply, fen_key"
+            f"SELECT fen_key, ply, {move} FROM candidates WHERE status='made' AND mine=1 ORDER BY ply, fen_key"
         ).fetchall()
         db.close()
         where: dict[tuple[str, int], str] = {}  # (fen key, ply) → phase, from the fixture games
@@ -67,8 +69,7 @@ def extract(runs: Path) -> list[dict]:
             for ply, u in enumerate(moves):
                 where.setdefault((fen_key(b.fen()), ply), phases.phase_at(division, ply))
                 b.push_uci(u)
-        for key, ply, tries in rows:
-            played = json.loads(tries)[0][0]
+        for key, ply, played in rows:
             roots.append(
                 {
                     "level": label,
@@ -125,7 +126,9 @@ def is_clear(got: dict, played: str, cfg: Config) -> bool:
     """A card at this depth: the played move loses more than `min_loss`, and the answers are clear (`select.clear`)."""
     gm, gap = cfg.annotate.good_move, cfg.select.clear_gap
     losses = got["losses"]
-    return losses[played] > cfg.select.min_loss and not any(u != played and gm < v < gap for u, v in losses.items())
+    if losses[played] <= cfg.select.min_loss or not got["accepted"] or played in got["accepted"]:
+        return False  # no puzzle at all (build_card); `decided` positions aren't told apart here
+    return not any(u != played and gm < v < gap for u, v in losses.items())
 
 
 def summarise(roots: list[dict], results: dict[int, dict[str, dict]], depths=DEPTHS, reference=REFERENCE) -> dict:

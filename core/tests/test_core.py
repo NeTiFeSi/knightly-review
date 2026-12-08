@@ -1217,6 +1217,7 @@ class SubNoteTest(unittest.TestCase):
     def go(self, games=None, existing=None, **kw):
         c = seed(self, games or [recent()])
         table = self.table()
+        kw.setdefault("clear_gap", 0)  # b6 loses 8 %: these tests are about the tree, not about clear answers
         return c, update.run(
             Config.from_dict(dict(**CFG, **kw)),
             c,
@@ -1224,6 +1225,11 @@ class SubNoteTest(unittest.TestCase):
             existing=existing or {},
             analyser_factory=lambda *a: FakeAnalyser(table=table),
         )
+
+    def test_no_note_without_a_clear_answer(self):
+        # b6 loses 8 %: neither good nor clearly bad (clear_gap, 10), so the decision position makes no note.
+        _, res = self.go(clear_gap=10)
+        self.assertEqual([n.key for n in res.notes], [puzzles.puzzle_key(PUZZLE_FEN, 5)])
 
     def test_a_sub_note_explains_its_moves(self):
         # The decision position's card (g6 and h6 good, b6 the mistake) gets a [%why] on each of its moves.
@@ -1272,7 +1278,7 @@ class SubNoteTest(unittest.TestCase):
         )
         c = seed(self, [recent(), g2])
         res = update.run(
-            Config.from_dict(dict(**CFG, max_new_cards=40)),
+            Config.from_dict(dict(**CFG, max_new_cards=40, clear_gap=0)),
             c,
             fetch=False,
             analyser_factory=lambda *a: FakeAnalyser(table=table),
@@ -1384,11 +1390,11 @@ class RepairTest(unittest.TestCase):
         tree = SubNoteTest("pos")
         table = tree.table()
         c = seed(self, [recent(url="https://lichess.org/test0001")])
-        made = self.run_with(c, table, max_new_cards=40).notes
+        made = self.run_with(c, table, max_new_cards=40, clear_gap=0).notes
         sub_note, root = made
         self.age(c)
         # The sub note is gone, as if the old rules had cut the line before it: the repair makes it.
-        res = self.run_with(c, table, {root.key: root.pgn}, max_new_cards=40)
+        res = self.run_with(c, table, {root.key: root.pgn}, max_new_cards=40, clear_gap=0)
         self.assertEqual([(n.key, n.new_cards) for n in res.notes], [(sub_note.key, 2)])
         # Both there, the sub note with a stale PGN: it is rewritten with no new card.
         self.age(c)
@@ -1396,11 +1402,11 @@ class RepairTest(unittest.TestCase):
         p = store.get(sub_note.key)
         p.pgn = p.pgn.replace("[%kr 1]", "[%kr 1] The game is decided: White is winning.")
         store.put(p)
-        res = self.run_with(c, table, {sub_note.key: p.pgn, root.key: root.pgn}, max_new_cards=40)
+        res = self.run_with(c, table, {sub_note.key: p.pgn, root.key: root.pgn}, max_new_cards=40, clear_gap=0)
         self.assertEqual([(n.key, n.new_cards) for n in res.notes], [(sub_note.key, 0)])
         self.assertNotIn("decided", res.notes[0].pgn)
         # Only text changed: the run is still not "finished", so one with the same inputs offers it again.
-        res = self.run_with(c, table, {sub_note.key: p.pgn, root.key: root.pgn}, max_new_cards=40)
+        res = self.run_with(c, table, {sub_note.key: p.pgn, root.key: root.pgn}, max_new_cards=40, clear_gap=0)
         self.assertEqual([n.key for n in res.notes], [sub_note.key])
 
     def test_a_tree_note_without_its_mistakes_note_is_rebuilt_on_its_own(self):

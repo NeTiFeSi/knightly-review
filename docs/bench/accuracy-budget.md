@@ -1,8 +1,6 @@
-# Accuracy budget (#93), 2026-12-08 (v0.2.1-93-ge716e74-dirty)
+# Accuracy budget (#93), 2026-12-08 (v0.2.1-94-g7a489fe-dirty)
 
 Machine: AMD Ryzen 5 5600GT with Radeon Graphics, 6 engine threads, Stockfish 19. Card roots of the bench fixtures (#91), graded by the project's rules at each depth; depth 20 is the reference. ✓: at least 98 % (the criterion decided in #93).
-
-1 root(s) left out: the reference search stopped short of its depth.
 
 ## Clear puzzles (no other move loses between good_move and 10 points)
 
@@ -10,8 +8,8 @@ As each depth sees them: the cards it would make, and how often they teach what 
 
 | Level | Depth 10 | Depth 13 | Depth 16 | Depth 20 |
 |---|---|---|---|---|
-| All levels | 78/133 kept, 92.3 % ✗ | 80/133 kept, 98.8 % ✓ | 81/133 kept, 98.8 % ✓ | 77/133 kept, 100.0 % |
-| bench-850 | 28/41 kept, 92.9 % ✗ | 25/41 kept, 100.0 % ✓ | 29/41 kept, 100.0 % ✓ | 27/41 kept, 100.0 % |
+| All levels | 79/134 kept, 92.4 % ✗ | 81/134 kept, 98.8 % ✓ | 82/134 kept, 98.8 % ✓ | 78/134 kept, 100.0 % |
+| bench-850 | 29/42 kept, 93.1 % ✗ | 26/42 kept, 100.0 % ✓ | 30/42 kept, 100.0 % ✓ | 28/42 kept, 100.0 % |
 | bench-1500 | 23/43 kept, 91.3 % ✗ | 27/43 kept, 100.0 % ✓ | 24/43 kept, 100.0 % ✓ | 23/43 kept, 100.0 % |
 | bench-2200 | 27/49 kept, 92.6 % ✗ | 28/49 kept, 96.4 % ✗ | 28/49 kept, 96.4 % ✗ | 27/49 kept, 100.0 % |
 
@@ -21,19 +19,19 @@ As each depth sees them: the cards it would make, and how often they teach what 
 
 | Depth | Roots | Same accepted set | Same teaching | Played move's NAG | Best move's NAG | Mean time |
 |---|---|---|---|---|---|---|
-| 10 | 133 | 64.7 % ✗ | 88.0 % ✗ | 91.7 % | 78.2 % | — |
-| 13 | 133 | 72.9 % ✗ | 95.5 % ✗ | 95.5 % | 87.2 % | — |
-| 16 | 133 | 78.2 % ✗ | 97.7 % ✗ | 98.5 % | 86.5 % | — |
-| 20 (reference) | 133 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | — |
+| 10 | 134 | 64.9 % ✗ | 88.1 % ✗ | 91.8 % | 78.4 % | — |
+| 13 | 134 | 73.1 % ✗ | 95.5 % ✗ | 95.5 % | 87.3 % | 10.51 s |
+| 16 | 134 | 78.4 % ✗ | 97.8 % ✗ | 98.5 % | 86.6 % | — |
+| 20 (reference) | 134 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 41.69 s |
 
 **bench-850**
 
 | Depth | Roots | Same accepted set | Same teaching | Played move's NAG | Best move's NAG | Mean time |
 |---|---|---|---|---|---|---|
-| 10 | 41 | 70.7 % ✗ | 90.2 % ✗ | 100.0 % | 87.8 % | — |
-| 13 | 41 | 75.6 % ✗ | 95.1 % ✗ | 100.0 % | 87.8 % | — |
-| 16 | 41 | 85.4 % ✗ | 97.6 % ✗ | 100.0 % | 90.2 % | — |
-| 20 (reference) | 41 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | — |
+| 10 | 42 | 71.4 % ✗ | 90.5 % ✗ | 100.0 % | 88.1 % | — |
+| 13 | 42 | 76.2 % ✗ | 95.2 % ✗ | 100.0 % | 88.1 % | 10.51 s |
+| 16 | 42 | 85.7 % ✗ | 97.6 % ✗ | 100.0 % | 90.5 % | — |
+| 20 (reference) | 42 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 41.69 s |
 
 **bench-1500**
 
@@ -68,10 +66,10 @@ As each depth sees them: the cards it would make, and how often they teach what 
 
 | Depth | Roots | Same accepted set | Same teaching | Played move's NAG | Best move's NAG | Mean time |
 |---|---|---|---|---|---|---|
-| 10 | 14 | 85.7 % ✗ | 92.9 % ✗ | 100.0 % | 92.9 % | — |
-| 13 | 14 | 85.7 % ✗ | 100.0 % ✓ | 100.0 % | 92.9 % | — |
-| 16 | 14 | 92.9 % ✗ | 100.0 % ✓ | 100.0 % | 92.9 % | — |
-| 20 (reference) | 14 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | — |
+| 10 | 15 | 86.7 % ✗ | 93.3 % ✗ | 100.0 % | 93.3 % | — |
+| 13 | 15 | 86.7 % ✗ | 100.0 % ✓ | 100.0 % | 93.3 % | 10.51 s |
+| 16 | 15 | 93.3 % ✗ | 100.0 % ✓ | 100.0 % | 93.3 % | — |
+| 20 (reference) | 15 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 41.69 s |
 
 **bench-850 endgame**
 
