@@ -679,6 +679,7 @@ class Supervisor:
         self._pending_lock = threading.Lock()
         self._manual = dict.fromkeys(self.stages, False)
         self._threads: list[threading.Thread] = []
+        self._stopped: list[threading.Thread] = []  # threads stop() woke that had not ended: start() waits for them
         self._generation = 0  # one per start(): a thread of an earlier one leaves the pending runs alone
         self._stopping = threading.Event()
         self.keep_until = 0.0  # keep annotating until this time (monotonic); 0 = not keeping on
@@ -693,9 +694,9 @@ class Supervisor:
         st = self.state[name]
         st.running, st.error = True, ""
         st.tracker = Tracker()
-        call(self.on_start, name, st.tracker)
         out: Outcome | None = None
         try:
+            call(self.on_start, name, st.tracker)
             out = self.workers[name](self.ctx, st.tracker, manual)
         except http.Cancelled:
             st.error = "cancelled"
@@ -725,8 +726,12 @@ class Supervisor:
         """One thread per stage, plus the timer that fetches games (`fetch`: now too, with `update_on_startup`)."""
         if self._threads:
             return
-        # A new generation: threads of an earlier start that have not ended yet keep their own (set) stop event, so
-        # they end instead of serving beside the new ones; the wakes stop() set are cleared, so nothing runs unasked.
+        # The threads of an earlier start end first (stop() woke them; a stage stops at its next search): two
+        # threads never share a stage's state. Each start has its own stop event and generation; the wakes stop()
+        # set are cleared, so nothing runs unasked.
+        for th in self._stopped:
+            th.join()
+        self._stopped = []
         self._generation += 1
         self._stopping = stopping = threading.Event()
         with self._pending_lock:
@@ -848,6 +853,7 @@ class Supervisor:
             end = time.monotonic() + wait
             for th in self._threads:
                 th.join(max(0.0, end - time.monotonic()))
+        self._stopped += [th for th in self._threads if th.is_alive()]
         self._threads = []
         if wait is None:
             with self._pending_lock:

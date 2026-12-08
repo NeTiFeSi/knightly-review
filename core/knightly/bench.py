@@ -209,12 +209,11 @@ def run_player(
             state["run"], state["t0"] = run, time.monotonic()
             log(f"{label} {run}: {len(subset)} games")
             try:
-                finished, warnings, cancelled = _threaded(cfg, cache, budget_minutes, cancel, analyser_factory)
+                finished, warnings, cancelled, seconds = _threaded(cfg, cache, budget_minutes, cancel, analyser_factory)
             except Stuck as e:
                 state["run"] = "stuck"  # its notes, if any come, are no run's
                 res.warnings.append(f"{run}: {e}; the player's runs stop here")
                 break
-            seconds = round(time.monotonic() - state["t0"], 1)
             res.warnings += [f"{run}: {w}" for w in warnings]
             if run == "cold":
                 res.cold_seconds, res.cold_finished = seconds, finished
@@ -256,10 +255,10 @@ def _threaded(
     budget_minutes: float,
     cancel: threading.Event | None,
     analyser_factory: Callable[..., Any] | None,
-) -> tuple[bool, list[str], bool]:
+) -> tuple[bool, list[str], bool, float]:
     """One update the way the add-on runs it: the stages' threads, set off by an update, until none runs or is
     asked for, or `budget_minutes` (0: no limit) is over. Returns (finished: nothing left to do, warnings,
-    cancelled). The notes stay in the outbox (the cache's puzzle records stand for the collection). As in the
+    cancelled, seconds). The notes stay in the outbox (the cache's puzzle records stand for the collection). As in the
     add-on, `build.max_new_cards` limits each build run, not the whole update."""
     from .engine.broker import Pool
     from .supervisor import Context, Supervisor
@@ -280,13 +279,14 @@ def _threaded(
             warnings.append(f"{name} failed: {error}")
             failed.append(name)
 
+    cfg.annotate.keep_annotating = False  # no annotating on at low priority: the run ends when the update's work does
     sup = Supervisor(ctx, on_done=on_done)
-    deadline = time.monotonic() + budget_minutes * 60 if budget_minutes > 0 else None
+    t0 = time.monotonic()
+    deadline = t0 + budget_minutes * 60 if budget_minutes > 0 else None
     cancelled = out_of_time = False
     try:
         sup.start(fetch=False)
         sup.update()
-        sup.keep_until = 0.0  # no annotating on at low priority: the run ends when the update's work does
         while True:
             if cancel is not None and cancel.is_set():
                 cancelled = True
@@ -300,10 +300,13 @@ def _threaded(
                 again = [n for n in WORK if (o := sup.state[n].last) is not None and o.more and o.progressed]
                 if not again:
                     break
+                if deadline is not None:  # each stage's budget: what is left of the run, as the rounds give it
+                    cfg.annotate.annotate_minutes = cfg.build.analysis_minutes = (deadline - time.monotonic()) / 60
                 for name in again:
                     sup.trigger(name, manual=True)
             time.sleep(0.2)
     finally:
+        elapsed = time.monotonic() - t0  # the run's time, not the stop's
         sup.stop(wait=STOP_SECONDS)  # every thread ended: none goes on into the next run, or with the pool closed
         stuck = sup.busy
         if not stuck:
@@ -315,7 +318,7 @@ def _threaded(
     work = [sup.state[n] for n in WORK]
     # finished: no stage failed, and the last run of each left nothing (a stage with nothing to do never ran)
     more = bool(failed) or any(st.last is not None and st.last.more for st in work)
-    return not (cancelled or out_of_time or more), warnings, cancelled
+    return not (cancelled or out_of_time or more), warnings, cancelled, round(elapsed, 1)
 
 
 def machine(stockfish: str, threads: int) -> dict[str, Any]:
