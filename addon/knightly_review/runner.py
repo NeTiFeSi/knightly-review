@@ -336,10 +336,9 @@ class Host:
         deck = settings.load().get("deck") or kc.MODEL
         written: list[int] = []
         dropped: dict[int, str] = {}  # seq → what was given up on
-        installed: list[str] = []
 
         def write(col):
-            installed.extend(kc.ensure_installed(col))
+            kc.ensure_installed(col)
             writer = kc.RunWriter(col, deck)
             for seq, kind, data in items:
                 try:
@@ -370,12 +369,10 @@ class Host:
                 self._publish_queue()  # the notes written are in the deck now, not in the outbox
             except Exception:
                 log.exception("could not read the deck's new cards")
-            if any(not c.startswith("play-out engines not") for c in installed):
-                # the note type made, or its engines put in: the play-out may now take the trees away
-                try:
-                    self.card_settings_changed()
-                except Exception:
-                    log.exception("could not read the card's settings")
+            try:  # the note type or the engines may be in place now (written here, or by a media sync)
+                self.card_settings_changed()
+            except Exception:
+                log.exception("could not read the card's settings")
             for d in dropped.values():
                 self._emit("error", 0, 0, f"Gave up on writing a note ({d}); it will be made again.", force=True)
             new_cards = sum(d.get("new_cards", 0) for seq, kind, d in items if kind == NOTE and seq in written)

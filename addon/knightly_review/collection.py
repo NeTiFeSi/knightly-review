@@ -196,8 +196,8 @@ def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:
             mm.add_field(nt, mm.new_field(f))
         t = mm.new_template("Puzzle")
         # A copy under another name (the user renamed ours) gives its settings: the play-out stays as they chose.
-        front, back = _settings_template(col)
-        t["qfmt"], t["afmt"] = _keep_config(a["front"], front), _keep_config(a["back"], back)
+        kept = _settings_template(col)
+        t["qfmt"], t["afmt"] = _keep_config(a["front"], kept), _keep_config(a["back"], kept)
         mm.add_template(nt, t)
         nt["css"] = a["css"]
         mm.add_dict(nt)
@@ -236,20 +236,20 @@ def _engine_in(media: Path, card_dir: Path, name: str) -> bool:
     try:
         return size == (card_dir / name).stat().st_size
     except OSError:
-        return size > 0
+        return False  # the add-on lacks it: the play-out can't be put in, nor this file checked
 
 
-def _settings_template(col: Collection) -> tuple[str, str]:
-    """The front and back of the copy of our note type (same fields and loader: a renamed one) changed last that
-    has a card settings block, or ("", ""): none."""
-    best, mod = ("", ""), -1
+def _settings_template(col: Collection) -> str:
+    """The front of the copy of our note type (same fields and loader: a renamed one) changed last that has a
+    card settings block, or "": none. Its block goes on both sides."""
+    best, mod = "", -1
     for nt in col.models.all():
         if [f["name"] for f in nt.get("flds", [])][:3] != list(FIELDS[:3]) or nt.get("type") != MODEL_CLOZE:
             continue
         for tmpl in nt.get("tmpls", []):
             q = tmpl.get("qfmt", "")
             if BUNDLE in q and parse_block(q) is not None and nt.get("mod", 0) > mod:
-                best, mod = (q, tmpl.get("afmt", "")), nt.get("mod", 0)
+                best, mod = q, nt.get("mod", 0)
                 break
     return best
 
