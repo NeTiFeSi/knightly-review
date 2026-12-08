@@ -24,15 +24,19 @@ function worstMove(fen) {
     const t = setTimeout(() => (sf.kill('SIGKILL'), bad(new Error('Stockfish did not answer'))), 30000);
     sf.on('error', e => (clearTimeout(t), bad(e)));
     sf.stdin.on('error', () => undefined);
+    let done = false;
     sf.stdout.on('data', d => {
       out += d;
-      if (!/bestmove/.test(out)) return;
+      if (done || !/bestmove/.test(out)) return;
+      done = true;
       clearTimeout(t);
       sf.stdin.end('quit\n');
       const last = new Map(); // multipv → [score, move], the deepest line of each
       for (const m of out.matchAll(/multipv (\d+) score (cp|mate) (-?\d+).* pv (\S+)/g))
         last.set(m[1], [m[2] === 'mate' ? (+m[3] > 0 ? 1e5 : -1e5) - +m[3] : +m[3], m[4]]);
-      ok([...last.values()].sort((a, b) => a[0] - b[0])[0][1]);
+      const worst = [...last.values()].sort((a, b) => a[0] - b[0])[0];
+      if (worst) ok(worst[1]);
+      else bad(new Error('Stockfish gave no move at ' + fen));
     });
     sf.stdin.write(`setoption name MultiPV value 256\nposition fen ${fen}\ngo depth 8\n`);
   });

@@ -83,6 +83,7 @@ function clampEase(n: number): Ease {
 }
 
 const pctOf = (x: number) => Math.round(x * 100) + '%';
+const hintCount = (n: number) => n + (n === 1 ? ' hint' : ' hints');
 
 /**
  * The ease for an automatic grade. A solve over the time limit (timeAffects 'grade')
@@ -843,7 +844,7 @@ export class App {
             this.view.revealed.add(r.id);
             this.cursor = r;
           }
-          if (s.slip && s.kind === 'reply') this.slip = s.slip;
+          if (s.kind === 'reply' && s.slip) this.slip = s.slip;
           if (s.kind === 'end') this.persist();
           this.render();
           if (s.kind === 'end') this.finish();
@@ -1064,7 +1065,6 @@ export class App {
     const run = this.run;
 
     const note = () => this.manualNote && line('kr-status-sub kr-status-note', this.manualNote);
-    const hintCount = (n: number) => n + (n === 1 ? ' hint' : ' hints');
 
     if (run && (this.playout || this.waiting)) {
       this.playOutStatus(line);
@@ -1212,7 +1212,7 @@ export class App {
     el.classList.add(p.status === 'solved' ? 'kr-good' : 'kr-bad');
     line('kr-status-main', (p.status === 'solved' ? '✓ ' : '✗ ') + this.endText(p.end!, p.line.length));
     const hints = (this.run ? this.run.hintsUsed : 0) + p.slips.length;
-    if (hints) line('kr-status-sub', 'Used ' + hints + (hints === 1 ? ' hint' : ' hints') + '.');
+    if (hints) line('kr-status-sub', 'Used ' + hintCount(hints) + '.');
   }
 
   /** The move that kept the advantage at a slip, in words. */
@@ -1220,7 +1220,7 @@ export class App {
     const move = parseUci(slip.best);
     const pos = positionOf(slip.at);
     const san = move && pos.isLegal(move) ? makeSan(pos, move) : slip.best;
-    return 'Better was ' + san + ' (green arrow, one move back).';
+    return 'Better was ' + san + ' (green arrow, before your last move).';
   }
 
   /** How a play-out ended, in words. `plies`: half-moves after the first move. */

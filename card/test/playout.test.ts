@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseGames, positionOf, KNode } from '../src/pgn';
-import { DECIDED, Engines, PlayOut, replayLine, lineUcis } from '../src/playout';
+import { DECIDED, Engines, PlayOut, replayLine, lineUcis, Step } from '../src/playout';
 import { makeUci } from 'chessops/util';
 import { mv } from './helpers';
 
@@ -33,6 +33,8 @@ function fake(judge: (fen: string, i: number) => number, maiaWin = 0.5, pick?: (
 
 /** The user's score at a FEN: the judge reports for the side to move. */
 const forUser = (user: number) => (fen: string) => (fen.split(' ')[1] === 'w' ? user : 1 - user);
+
+const slipOf = (s: Step) => (s.kind === 'reply' ? s.slip : undefined);
 
 const make = (engines: Engines, moves = 4, range = 0.1) =>
   new PlayOut(first(), { engines, range, moves, userElo: 1500, opponentElo: 1500 });
@@ -84,11 +86,11 @@ describe('PlayOut', () => {
     user = 0.4;
     const s = await p.play(anyMove(p));
     expect(s.kind).toBe('reply');
-    expect(s.slip).toMatchObject({ at, was: 0.6, now: 0.4 });
-    expect(s.slip!.best).not.toBe(s.slip!.played.uci);
+    expect(slipOf(s)).toMatchObject({ at, was: 0.6, now: 0.4 });
+    expect(slipOf(s)!.best).not.toBe(slipOf(s)!.played.uci);
     expect(p.slips).toHaveLength(1);
     user = 0.58; // back within the range: no hint
-    expect((await p.play(anyMove(p))).slip).toBeUndefined();
+    expect(slipOf(await p.play(anyMove(p)))).toBeUndefined();
   });
 
   it('reads lite\'s castling as the board writes it, king takes rook', async () => {
@@ -104,13 +106,25 @@ describe('PlayOut', () => {
     await p.begin();
     user = 0.4;
     const s = await p.play(mv(p.cur, 'h2h3'));
-    expect(s.slip!.best).toBe('e1h1');
+    expect(slipOf(s)!.best).toBe('e1h1');
+  });
+
+  it('shows no hint when the reply had cost the advantage already, and the move made it no worse', async () => {
+    // lite: 0.6 for the user after the first move, 0.4 from the reply on
+    const base = fake((fen, i) => forUser(i === 0 ? 0.6 : 0.4)(fen));
+    const engines: Engines = { ...base, judge: async fen => ({ score: (await base.judge(fen)) as number, best: 'h2h3' }) };
+    const p = make(engines, 10);
+    await p.begin();
+    expect(p.best).toBeCloseTo(0.6);
+    const s = await p.play(anyMove(p)); // a miss (0.2 below the best), but from 0.4 to 0.4
+    expect(p.strikes).toBe(1);
+    expect(slipOf(s)).toBeUndefined();
   });
 
   it('counts no hint for a slip the card never showed (the play-out ended with the reply)', async () => {
     let user = 0.6;
     const base = fake(fen => forUser(user)(fen));
-    const engines: Engines = { ...base, judge: async fen => ({ score: (await base.judge(fen)) as number, best: 'a2a3' }) };
+    const engines: Engines = { ...base, judge: async fen => ({ score: (await base.judge(fen)) as number, best: 'h2h3' }) };
     const p = make(engines, 10);
     await p.begin();
     user = 0.4;
@@ -126,7 +140,7 @@ describe('PlayOut', () => {
     const p = make(fake(fen => forUser(user)(fen)), 10);
     await p.begin();
     user = 0.4;
-    expect((await p.play(anyMove(p))).slip).toBeUndefined();
+    expect(slipOf(await p.play(anyMove(p)))).toBeUndefined();
     expect(p.slips).toHaveLength(0);
   });
 
