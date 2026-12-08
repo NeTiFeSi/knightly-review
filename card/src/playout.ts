@@ -13,7 +13,7 @@
 // On the first miss the card shows the move that kept the advantage (lite's best move where the user slipped), and
 // the play-out goes on: a hint, as the first move's hints are (#87, open question 5).
 import type { Color, Move } from 'chessops/types';
-import { parseUci } from 'chessops/util';
+import { makeUci, parseUci } from 'chessops/util';
 import { normalizeMove } from 'chessops/chess';
 import { childFor, fenKey, KNode, positionOf } from './pgn';
 
@@ -59,7 +59,7 @@ export interface Slip {
   at: KNode;
   played: KNode;
   best: string;
-  /** The user's win% before and after the slip (lite's). */
+  /** The user's win% where the slip was played, and after it (lite's). */
   was: number;
   now: number;
 }
@@ -104,8 +104,9 @@ export class PlayOut {
   strikes = 0;
   /** The slips a hint was shown for (each counts as a hint). */
   readonly slips: Slip[] = [];
-  /** Lite's best move for the user at `cur`, from judging the opponent's reply. */
+  /** Lite's best move for the user at `cur` and the user's win% there, from judging the opponent's reply. */
   private keep?: string;
+  private atCur = 0;
   /** Every node of the play-out after the first move, in order (replies and user moves). */
   readonly line: KNode[] = [];
   readonly userColor: Color;
@@ -179,7 +180,11 @@ export class PlayOut {
     const pos = positionOf(this.cur);
     if (!pos.isLegal(move)) throw new Error('illegal move');
     const at = this.cur;
-    const keep = this.keep;
+    const was = this.atCur;
+    // lite's UCI castles e1g1; the tree's and the board's moves are king-takes-rook (e1h1)
+    const kept = this.keep ? parseUci(this.keep) : undefined;
+    const keepMove = kept && normalizeMove(positionOf(at), kept);
+    const keep = keepMove && positionOf(at).isLegal(keepMove) ? makeUci(keepMove) : undefined;
     const node = childFor(at, move);
     this.line.push(node);
     this.count(node);
@@ -191,14 +196,14 @@ export class PlayOut {
     if (this.best - now > this.o.range) {
       this.strikes++;
       if (this.strikes >= 2) return this.finish({ status: 'failed', why: 'lost', best: this.best, now });
-      if (keep && keep !== node.uci) {
-        slip = { at, played: node, best: keep, was: this.best, now };
-        this.slips.push(slip);
-      }
+      if (keep && keep !== node.uci) slip = { at, played: node, best: keep, was, now };
     } else this.strikes = 0;
     if (this.played >= this.o.moves && !this.strikes) return this.finish({ status: 'solved', why: 'length', best: this.best, now });
     const step = await this.opponent(node, now);
-    return slip ? { ...step, slip } : step;
+    // a hint only once shown: the card shows it with the reply, not when the play-out ends (or stops) there
+    if (!slip || step.kind !== 'reply') return step;
+    this.slips.push(slip);
+    return { ...step, slip };
   }
 
   /** The opponent (Maia-3) to move at `node`, where lite gives the user `now`. */
@@ -219,6 +224,7 @@ export class PlayOut {
     const judged = await this.o.engines.judge(reply.fen);
     const after = scoreOf(judged);
     this.keep = typeof judged === 'number' ? undefined : judged.best;
+    this.atCur = after;
     this.best = Math.max(this.best, after); // a gift raises the bar: the user has to punish it
     this.cur = reply;
     return { kind: 'reply', reply };

@@ -82,13 +82,13 @@ function clampEase(n: number): Ease {
   return Math.max(1, Math.min(4, Math.round(n))) as Ease;
 }
 
+const pctOf = (x: number) => Math.round(x * 100) + '%';
+
 /**
  * The ease for an automatic grade. A solve over the time limit (timeAffects 'grade')
  * never grades better than gradeSlow, nor than the hint/solved ease. `slow`: the time
  * lowered the grade.
  */
-const pctOf = (x: number) => Math.round(x * 100) + '%';
-
 export function pickEase(r: Pick<StoredResult, 'status' | 'hints' | 'timedOut'>, cfg: Config): { ease: Ease; slow: boolean } {
   if (r.status === 'failed') return { ease: clampEase(cfg.gradeFailed), slow: false };
   const base = clampEase(r.hints ? cfg.gradeHinted : cfg.gradeSolved);
@@ -1199,7 +1199,7 @@ export class App {
       if (slip && !this.busy) {
         el.classList.remove('kr-good');
         line('kr-status-main', 'That let your advantage slip (' + pctOf(slip.was) + ' → ' + pctOf(slip.now) + ').');
-        line('kr-status-sub', this.slipText(slip) + ' One more slip ends it.');
+        line('kr-status-sub', this.slipText(slip) + ' Another slip right away ends it.');
       } else line('kr-status-main', p && p.played > 1 ? 'Keep your advantage.' : '✓ Good — now play it out.');
       // `played` counts the user's moves made: while one is being answered, it is the move shown
       if (p) {
@@ -1225,7 +1225,7 @@ export class App {
 
   /** How a play-out ended, in words. `plies`: half-moves after the first move. */
   private endText(end: Pick<End, 'best' | 'now' | 'maia' | 'draw'> & { why: string }, plies: number): string {
-    const pct = (x: number) => Math.round(x * 100) + '%';
+    const pct = pctOf;
     const moves = 1 + Math.ceil(plies / 2);
     switch (end.why) {
       case 'length':

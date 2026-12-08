@@ -209,7 +209,8 @@ export const scenarios = [
       await card.click(page, '.kr-prev');
       await card.click(page, '.kr-prev');
       await wait(300);
-      const arrows = await page.evaluate(() => document.querySelectorAll('.cg-shapes g, svg.cg-shapes line').length);
+      // chessground's green brush
+      const arrows = await page.evaluate(() => document.querySelectorAll('.cg-shapes [stroke="#15781B"]').length);
       expect(arrows > 0, 'the board should show the better move one move back');
       await ctx.shot('slip-arrow');
       await card.click(page, '.kr-back-to-puzzle'); // back to the position to answer

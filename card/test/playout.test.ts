@@ -91,6 +91,36 @@ describe('PlayOut', () => {
     expect((await p.play(anyMove(p))).slip).toBeUndefined();
   });
 
+  it('reads lite\'s castling as the board writes it, king takes rook', async () => {
+    // White to castle: lite says e1g1, the board's move (and node.uci) is e1h1
+    const start = first('1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 4. d3 *'); // Black (the opponent) to move
+    let user = 0.6;
+    const base = fake(fen => forUser(user)(fen), 0.5, fen => (fen.startsWith('r1bqk1nr') ? 'g8f6' : 'a7a6'));
+    const engines: Engines = {
+      ...base,
+      judge: async fen => ({ score: (await base.judge(fen)) as number, best: fen.split(' ')[1] === 'w' ? 'e1g1' : undefined }),
+    };
+    const p = new PlayOut(start, { engines, range: 0.1, moves: 10, userElo: 1500, opponentElo: 1500 });
+    await p.begin();
+    user = 0.4;
+    const s = await p.play(mv(p.cur, 'h2h3'));
+    expect(s.slip!.best).toBe('e1h1');
+  });
+
+  it('counts no hint for a slip the card never showed (the play-out ended with the reply)', async () => {
+    let user = 0.6;
+    const base = fake(fen => forUser(user)(fen));
+    const engines: Engines = { ...base, judge: async fen => ({ score: (await base.judge(fen)) as number, best: 'a2a3' }) };
+    const p = make(engines, 10);
+    await p.begin();
+    user = 0.4;
+    engines.maia = async () => {
+      throw new Error('Maia-3 stopped');
+    };
+    await expect(p.play(anyMove(p))).rejects.toThrow('stopped');
+    expect(p.slips).toHaveLength(0);
+  });
+
   it('shows no move on a slip when the engines give none', async () => {
     let user = 0.6;
     const p = make(fake(fen => forUser(user)(fen)), 10);
