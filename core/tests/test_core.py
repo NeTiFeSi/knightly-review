@@ -1252,6 +1252,9 @@ class SubNoteTest(unittest.TestCase):
         self.assertTrue(others)
         for answer in others:  # the moves of card 1: the punishment line goes on, the others stop
             self.assertEqual(answer.variations, [], answer.san())
+        # the punishment's play-out length (#87): where its main line settles, plus 2, at least 3
+        second = next(n for n in first.mainline() if "[%kr 2]" in n.comment)
+        self.assertIn("[%krt 3]", second.comment)
 
     def test_a_note_made_without_trees_gets_them_back(self):
         c, res = self.go(solution_trees=False)

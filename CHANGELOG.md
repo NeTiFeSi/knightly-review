@@ -12,6 +12,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
   the cards, a card's position graded again at another depth with the differences. It reads the add-on's cache
   without writing to it, runs Stockfish on 2 threads, and says so when the add-on's engine is busy. The add-on
   doesn't need it.
+- **A play-out length for each card (#87).** The update walks Stockfish's main line from each card's position until
+  it settles: two plies in a row with no capture, check or promotion, over which the win% moves less than 3 points
+  (or a mate). The card's play-out then asks for your moves up to there plus 2, between 3 and 10 (`[%krt N]` in the
+  note). Positional puzzles get 3 moves, and long combinations or attacks up to 10. The "Your moves" setting
+  (`playOutMoves`) is for notes without one, such as those made before this version.
 - **A hint on a slip in the play-out (#87).** When a move lets the advantage slip (the first of the two verdicts
   that fail a play-out), the card says so and names the move that kept it, with a green arrow before your last move.
   The play-out goes on, and the next move must win the advantage back. That counts as a hint: a solved card grades

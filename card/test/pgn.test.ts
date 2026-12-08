@@ -87,6 +87,16 @@ describe('findPuzzle', () => {
   });
 });
 
+describe('play-out target', () => {
+  it('reads a card\'s [%krt N], and keeps it out of the comment', () => {
+    const gs = parseGames('1. e4 e5 2. Nf3 { [%kr 1] [%krt 5] Develops. } Nc6 3. Bb5 { [%kr 2] } *');
+    const p1 = findPuzzle(gs, 1)!;
+    expect(p1.gameMove.playOutMoves).toBe(5);
+    expect(p1.gameMove.comment).toBe('Develops.');
+    expect(findPuzzle(gs, 2)!.gameMove.playOutMoves).toBeUndefined();
+  });
+});
+
 describe('visibility', () => {
   it('front shows the mainline only up to the puzzle position', () => {
     const o = view('front', 1);

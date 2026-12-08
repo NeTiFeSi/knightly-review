@@ -118,7 +118,16 @@ const GROUPS: Group[] = [
         kind: 'toggle',
         help: 'After a correct first move, keep playing against a human-like opponent of the game’s rating (Maia-3), judged by Stockfish. Needs the engine files in the collection; without them the card plays as before, with its own replies.',
       },
-      { key: 'playOutMoves', label: 'Your moves', kind: 'range', min: 2, max: 30, step: 1, when: c => c.playOut },
+      {
+        key: 'playOutMoves',
+        label: 'Your moves',
+        kind: 'range',
+        min: 2,
+        max: 30,
+        step: 1,
+        when: c => c.playOut,
+        help: "For cards whose note doesn't set its own: newer notes ask for the moves until the combination is over, plus 2 (3 to 10).",
+      },
       {
         key: 'playOutRange',
         label: 'Advantage you may give away',
