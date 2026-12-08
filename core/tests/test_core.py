@@ -496,6 +496,10 @@ class SelectTest(unittest.TestCase):
         self.assertEqual((card.played.nag, round(card.loss)), (NEUTRAL, 4))  # the played move may be in the gap
         self.assertIsNone(build_card(board_at(SCHOLAR_MOVES, 5), 5, "g8f6", FakeAnalyser(table=table), self.cfg))
 
+    def test_a_hand_edited_clear_gap(self):
+        self.assertEqual(Config.from_dict({"clear_gap": "5"}).select.clear_gap, 5.0)
+        self.assertEqual(Config.from_dict({"clear_gap": "10%"}).select.clear_gap, 10.0)
+
     def test_a_forced_mate_is_always_clear(self):
         from knightly.select import clear
 

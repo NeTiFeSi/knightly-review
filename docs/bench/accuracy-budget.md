@@ -1,4 +1,4 @@
-# Accuracy budget (#93), 2026-12-08 (v0.2.1-97-gfd65ba6-dirty)
+# Accuracy budget (#93), 2026-12-08 (v0.2.1-104-gd8e6ddb-dirty)
 
 Machine: AMD Ryzen 5 5600GT with Radeon Graphics, 6 engine threads, Stockfish 19. Card roots of the bench fixtures (#91), graded by the project's rules at each depth; depth 20 is the reference. ✓: at least 98 % (the criterion decided in #93).
 
@@ -20,18 +20,18 @@ As each depth sees them: the cards it would make, and how often they teach what 
 | Depth | Roots | Same accepted set | Same teaching | Played move's NAG | Best move's NAG | Mean time |
 |---|---|---|---|---|---|---|
 | 10 | 134 | 64.9 % ✗ | 88.1 % ✗ | 91.8 % | 78.4 % | — |
-| 13 | 134 | 73.1 % ✗ | 95.5 % ✗ | 95.5 % | 87.3 % | 10.51 s |
+| 13 | 134 | 73.1 % ✗ | 95.5 % ✗ | 95.5 % | 87.3 % | 10.51 s (1 timed) |
 | 16 | 134 | 78.4 % ✗ | 97.8 % ✗ | 98.5 % | 86.6 % | — |
-| 20 (reference) | 134 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 41.69 s |
+| 20 (reference) | 134 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 41.69 s (1 timed) |
 
 **bench-850**
 
 | Depth | Roots | Same accepted set | Same teaching | Played move's NAG | Best move's NAG | Mean time |
 |---|---|---|---|---|---|---|
 | 10 | 42 | 71.4 % ✗ | 90.5 % ✗ | 100.0 % | 88.1 % | — |
-| 13 | 42 | 76.2 % ✗ | 95.2 % ✗ | 100.0 % | 88.1 % | 10.51 s |
+| 13 | 42 | 76.2 % ✗ | 95.2 % ✗ | 100.0 % | 88.1 % | 10.51 s (1 timed) |
 | 16 | 42 | 85.7 % ✗ | 97.6 % ✗ | 100.0 % | 90.5 % | — |
-| 20 (reference) | 42 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 41.69 s |
+| 20 (reference) | 42 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 41.69 s (1 timed) |
 
 **bench-1500**
 
@@ -67,9 +67,9 @@ As each depth sees them: the cards it would make, and how often they teach what 
 | Depth | Roots | Same accepted set | Same teaching | Played move's NAG | Best move's NAG | Mean time |
 |---|---|---|---|---|---|---|
 | 10 | 15 | 86.7 % ✗ | 93.3 % ✗ | 100.0 % | 93.3 % | — |
-| 13 | 15 | 86.7 % ✗ | 100.0 % ✓ | 100.0 % | 93.3 % | 10.51 s |
+| 13 | 15 | 86.7 % ✗ | 100.0 % ✓ | 100.0 % | 93.3 % | 10.51 s (1 timed) |
 | 16 | 15 | 93.3 % ✗ | 100.0 % ✓ | 100.0 % | 93.3 % | — |
-| 20 (reference) | 15 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 41.69 s |
+| 20 (reference) | 15 | 100.0 % | 100.0 % | 100.0 % | 100.0 % | 41.69 s (1 timed) |
 
 **bench-850 endgame**
 

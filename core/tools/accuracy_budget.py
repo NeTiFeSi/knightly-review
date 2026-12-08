@@ -226,7 +226,7 @@ def markdown(summary: dict, meta: dict, reference=REFERENCE) -> str:
             "|---|---|---|---|---|---|---|",
         ]
         for d, r in rows.items():
-            t = f"{r['mean_seconds']} s" if r["mean_seconds"] is not None else "—"
+            t = f"{r['mean_seconds']} s ({r['timed']} timed)" if r["mean_seconds"] is not None else "—"
             out.append(
                 f"| {d}{' (reference)' if d == reference else ''} | {r['roots']} "
                 f"| {r['root_agreement']} %{mark(d, r['root_agreement'])} "

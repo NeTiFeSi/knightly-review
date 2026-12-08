@@ -271,9 +271,12 @@ class Builder:
             return c.score.mate is not None and (c.score.mate > 0) == white  # the score is White's view
 
         mates = any(mating(c) for c in d.choices)
+        mated = all(c.score.mate is not None and not mating(c) for c in d.choices)  # every move is mated
 
         def bad(c) -> bool:  # not followed (the tree's 1 %), nor a good move by `good_move` (in a mate: not mating)
-            return c.move not in d.good and (not mating(c) if mates else lost(c) > good)
+            if mates:
+                return c.move not in d.good and not mating(c)
+            return c.move not in d.good and (mated or lost(c) > good)  # mated: every loss is 0, a shorter mate
 
         mistake = next((c for c in d.choices if bad(c)), None)  # the best move that is not good
         if (key in self.ledger.claimed and not rebuild) or mistake is None:

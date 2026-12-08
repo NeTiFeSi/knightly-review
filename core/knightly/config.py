@@ -140,6 +140,13 @@ class Select:
     # answers stand apart from the rest. Close to `good_move` the engine's grades change from one depth (or engine)
     # to the next; with the gap, the depth-13 search teaches what a depth-20 one would (#93). 0 = no gap asked.
     clear_gap: float = 10.0
+
+    def __post_init__(self) -> None:
+        try:  # only editable by hand (the add-on's config): a value that isn't a number takes the default
+            self.clear_gap = float(self.clear_gap)
+        except (TypeError, ValueError):
+            self.clear_gap = 10.0
+
     include_opponent: bool = False  # also make candidates from the opponent's mistakes (after ours, at each ply)
     # Puzzles per game, biggest mistake first: at most `max_puzzles_per_game` in all, and at most so many in each
     # game phase (0: none of that phase; -1: no limit). The total wins when the phases add up to more.
