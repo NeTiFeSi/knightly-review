@@ -674,21 +674,32 @@ class Supervisor:
         self.turn = turn
         self.state = {name: StageState(name) for name in self.stages}
         self._wake = {name: threading.Event() for name in self.stages}
+        self._pending: set[str] = set()  # asked for or running (see `idle`)
+        self._alive: set[str] = set()  # the stages whose thread (of the current start) serves
+        self._pending_lock = threading.Lock()
         self._manual = dict.fromkeys(self.stages, False)
         self._threads: list[threading.Thread] = []
+        self._stopped: list[threading.Thread] = []  # threads stop() woke that had not ended: start() waits for them
+        self._generation = 0  # one per start(): a thread of an earlier one leaves the pending runs alone
         self._stopping = threading.Event()
         self.keep_until = 0.0  # keep annotating until this time (monotonic); 0 = not keeping on
         self.tick = TICK  # seconds between the timer's checks (tests make it shorter)
         ctx.progressed = self._progressed
 
     # --- running one stage
-    def run_stage(self, name: str, manual: bool = False) -> Outcome | None:
-        """Run one stage now, on this thread. Returns None when it failed or was cancelled."""
+    def run_stage(self, name: str, manual: bool = False, *, guard: bool = False) -> Outcome | None:
+        """Run one stage now, on this thread. Returns None when it failed or was cancelled. `guard`: a callback
+        that fails is logged, not raised (a stage's thread goes on serving)."""
+        call = self._call if guard else (lambda callback, *args: callback(*args))
         st = self.state[name]
         st.running, st.error = True, ""
         st.tracker = Tracker()
-        self.on_start(name, st.tracker)
         out: Outcome | None = None
+        try:
+            call(self.on_start, name, st.tracker)
+        except BaseException:
+            st.running = False  # the caller's callback failed: raised to it, the stage not marked running for good
+            raise
         try:
             out = self.workers[name](self.ctx, st.tracker, manual)
         except http.Cancelled:
@@ -699,8 +710,16 @@ class Supervisor:
             traceback.print_exc()
         finally:
             st.running, st.last, st.finished_at = False, out, self.clock()
-        self.on_done(name, out, st.error)
+        call(self.on_done, name, out, st.error)
         return out
+
+    @staticmethod
+    def _call(callback: Callable, *args) -> None:
+        """A caller's callback: one that fails is logged, and the stage's thread goes on serving."""
+        try:
+            callback(*args)
+        except Exception:
+            log.exception("a stage callback failed")
 
     def run_all(self, manual: bool = False) -> dict[str, Outcome | None]:
         """Every stage once, in order (no threads)."""
@@ -711,14 +730,35 @@ class Supervisor:
         """One thread per stage, plus the timer that fetches games (`fetch`: now too, with `update_on_startup`)."""
         if self._threads:
             return
-        self._stopping.clear()
+        # The threads of an earlier start end first (stop() woke them; a stage stops at its next search): two
+        # threads never share a stage's state. (The add-on makes a new Supervisor instead of starting one again.)
+        # Each start has its own stop event and generation; on a restart the wakes stop() set are cleared, so
+        # nothing runs unasked.
+        restart = self._generation > 0
+        for th in self._stopped:
+            th.join()
+        self._stopped = []
+        if restart:
+            # stop() set the old cancel event: the new runs would end at their first search
+            self.ctx.cancel = threading.Event()
+        self._generation += 1
+        self._stopping = stopping = threading.Event()
+        with self._pending_lock:
+            if restart:  # the wakes stop() set; a first start keeps what was asked for before it
+                for e in self._wake.values():
+                    e.clear()
+                self._manual = dict.fromkeys(self.stages, False)
+            self._pending = {n for n, e in self._wake.items() if e.is_set()}
+            self._alive = set(self.stages)
         if self.turn is not None:
             self.turn.renew()  # the add-on asks for the turn from now on, not only when a stage first runs
         for name in self.stages:
-            th = threading.Thread(target=self._loop, args=(name,), name=f"knightly-{name}", daemon=True)
+            th = threading.Thread(
+                target=self._loop, args=(name, self._generation, stopping), name=f"knightly-{name}", daemon=True
+            )
             th.start()
             self._threads.append(th)
-        th = threading.Thread(target=self._timer, name="knightly-timer", daemon=True)
+        th = threading.Thread(target=self._timer, args=(stopping,), name="knightly-timer", daemon=True)
         th.start()
         self._threads.append(th)
         if fetch and self.ctx.cfg.extract.update_on_startup:
@@ -782,8 +822,11 @@ class Supervisor:
         """Run `name` as soon as its thread is free (a run already asked for is not repeated)."""
         if name not in self._wake:
             return
-        self._manual[name] = self._manual[name] or manual
-        self._wake[name].set()
+        with self._pending_lock:
+            self._manual[name] = self._manual[name] or manual
+            if name in self._alive and not self._stopping.is_set():  # pending only while a thread will run it
+                self._pending.add(name)
+            self._wake[name].set()
 
     def _progressed(self, name: str) -> None:
         """`name`, still running, wrote something: the stages after it may run now."""
@@ -806,17 +849,25 @@ class Supervisor:
             time.sleep(0.05)
         self.ctx.cancel = threading.Event()
 
-    def stop(self, wait: float = 0) -> None:
-        """Stop the threads; a running stage stops at its next search or download."""
+    def stop(self, wait: float | None = 0) -> None:
+        """Stop the threads; a running stage stops at its next search or download. `wait`: seconds to wait for
+        them (None: until they ended)."""
         self._stopping.set()
         self.ctx.cancel.set()
         for e in self._wake.values():
             e.set()
-        if wait:
+        if wait is None:
+            for th in self._threads:
+                th.join()
+        elif wait:
             end = time.monotonic() + wait
             for th in self._threads:
                 th.join(max(0.0, end - time.monotonic()))
+        self._stopped += [th for th in self._threads if th.is_alive()]
         self._threads = []
+        if wait is None:
+            with self._pending_lock:
+                self._pending.clear()  # the threads have ended: nothing asked for will run
         if self.turn is not None and not self.busy:
             self.turn.release()
 
@@ -824,45 +875,80 @@ class Supervisor:
     def busy(self) -> bool:
         return any(s.running for s in self.state.values())
 
-    def _loop(self, name: str) -> None:
+    @property
+    def lingering(self) -> bool:
+        """A thread a stop() woke has not ended yet."""
+        self._stopped = [th for th in self._stopped if th.is_alive()]
+        return bool(self._stopped)
+
+    def alive(self, name: str) -> bool:
+        """`name` has a thread serving it."""
+        with self._pending_lock:
+            return name in self._alive
+
+    @property
+    def idle(self) -> bool:
+        """No stage runs and none is asked for: what an update set off is over (the threads wait for the next)."""
+        with self._pending_lock:
+            return not self._pending and not self.busy
+
+    def _loop(self, name: str, generation: int, stopping: threading.Event) -> None:
         try:
-            self._serve(name)
+            self._serve(name, stopping)
         finally:
+            with self._pending_lock:
+                if generation == self._generation:  # the thread is gone: nothing asked of it will run
+                    self._alive.discard(name)
+                    self._pending.discard(name)
             _close_cache(self.ctx.cache)  # this thread's connection: an open file can't be removed on Windows
 
-    def _serve(self, name: str) -> None:
+    def _serve(self, name: str, stopping: threading.Event) -> None:
         wake = self._wake[name]
-        while not self._stopping.is_set():
+        while not stopping.is_set():
             wake.wait()
-            if self._stopping.is_set():
+            if stopping.is_set():
                 return
             wake.clear()
-            if self.turn is not None and not self.turn.take(self._stopping):
+            if self.turn is not None and not self.turn.take(stopping):
                 return
-            manual, self._manual[name] = self._manual[name], False
-            self.ctx.background = name == "annotate" and self.state[name].last is not None and not manual
-            out = self.run_stage(name, manual)
-            if out is None:
-                continue
-            # select also runs once a session after annotate, with or without new annotations: the candidates of
-            # the last session (a select stopped as Anki closed, a build that ran out of budget) go on
-            select = self.state.get("select")
-            first = name == "annotate" and select is not None and select.last is None
-            if name == "extract" or out.progressed or first:
-                for nxt in NEXT.get(name, ()):
-                    self.trigger(nxt)
-            if name == "annotate" and out.more and self.clock() < self.keep_until:
-                self.trigger("annotate")  # keep annotating, at low priority
+            try:
+                self._step(name)
+            finally:
+                self._settle(name)
 
-    def _timer(self) -> None:
+    def _step(self, name: str) -> None:
+        """One run of `name`, and the runs it sets off."""
+        with self._pending_lock:
+            manual, self._manual[name] = self._manual[name], False
+        self.ctx.background = name == "annotate" and self.state[name].last is not None and not manual
+        out = self.run_stage(name, manual, guard=True)
+        if out is None:
+            return
+        # select also runs once a session after annotate, with or without new annotations: the candidates of
+        # the last session (a select stopped as Anki closed, a build that ran out of budget) go on
+        select = self.state.get("select")
+        first = name == "annotate" and select is not None and select.last is None
+        if name == "extract" or out.progressed or first:
+            for nxt in NEXT.get(name, ()):
+                self.trigger(nxt)
+        if name == "annotate" and out.more and self.clock() < self.keep_until:
+            self.trigger("annotate")  # keep annotating, at low priority
+
+    def _settle(self, name: str) -> None:
+        """`name` ran, and the runs it asked for are pending: it is no longer pending, unless asked for again."""
+        with self._pending_lock:
+            if not self._wake[name].is_set():
+                self._pending.discard(name)
+
+    def _timer(self, stopping: threading.Event) -> None:
         try:
-            self._tick()
+            self._tick(stopping)
         finally:
             _close_cache(self.ctx.cache)
 
-    def _tick(self) -> None:
+    def _tick(self, stopping: threading.Event) -> None:
         last = self.clock()
-        while not self._stopping.wait(self.tick):
+        while not stopping.wait(self.tick):
             if self.turn is not None:
                 if self.turn.yield_now():
                     self.hand_over()

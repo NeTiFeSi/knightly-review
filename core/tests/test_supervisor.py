@@ -327,6 +327,74 @@ class ChainTest(unittest.TestCase):
         self.assertIn("manage", ran)
         self.assertEqual(NEXT["extract"], ("manage", "annotate", "study"))
 
+    def test_idle_once_the_chain_an_update_set_off_is_over(self):
+        ran: list[str] = []
+
+        def worker(name):
+            def run(ctx, tracker, manual):
+                time.sleep(0.02)  # a gap a poll of `idle` could fall into, between one stage and the next
+                ran.append(name)
+                return Outcome(True)
+
+            return run
+
+        sup = Supervisor(context(seed(self, []), Config.from_dict(CFG), None), workers={n: worker(n) for n in STAGES})
+        self.assertTrue(sup.idle)
+        sup.start(fetch=False)
+        sup.update()
+        self.assertFalse(sup.idle)
+        end = time.monotonic() + 5
+        while not sup.idle and time.monotonic() < end:
+            time.sleep(0.001)
+        sup.stop(wait=5)
+        self.assertTrue(sup.idle)
+        self.assertEqual(set(ran), set(STAGES))  # idle only after the last stage of the chain, build
+
+    def test_a_failing_callback_leaves_nothing_pending(self):
+        def on_done(name, out, error):
+            if name == "annotate":
+                raise RuntimeError("callback")
+
+        sup = Supervisor(
+            context(seed(self, []), Config.from_dict(CFG), None),
+            workers={n: (lambda *a: Outcome(True)) for n in STAGES},
+            on_done=on_done,
+        )
+        sup.start(fetch=False)
+        for _ in range(2):  # the thread goes on serving: a second run ends too
+            sup.trigger("annotate")
+            end = time.monotonic() + 5
+            while not sup.idle and time.monotonic() < end:
+                time.sleep(0.01)
+            self.assertTrue(sup.idle)
+        sup.stop(wait=None)
+        sup.trigger("annotate")  # no thread to run it: not pending
+        self.assertTrue(sup.idle)
+
+    def test_a_restart_runs_nothing_unasked_and_the_old_threads_end(self):
+        ran: list[str] = []
+        sup = Supervisor(
+            context(seed(self, []), Config.from_dict(CFG), None),
+            workers={n: (lambda ctx, tr, m, n=n: ran.append(n) or Outcome()) for n in STAGES},
+        )
+        sup.start(fetch=False)
+        old = list(sup._threads)
+        sup.stop(wait=0)
+        sup.start(fetch=False)
+        for th in old:
+            th.join(5)
+            self.assertFalse(th.is_alive())
+        time.sleep(0.1)
+        self.assertEqual(ran, [])  # stop() woke every thread to end it: the new ones were not asked for anything
+        self.assertFalse(sup.ctx.cancel.is_set())  # stop() cancelled the old runs, not the new ones
+        self.assertTrue(sup.idle)
+        sup.trigger("annotate")
+        end = time.monotonic() + 5
+        while not sup.idle and time.monotonic() < end:
+            time.sleep(0.01)
+        sup.stop(wait=None)
+        self.assertEqual(ran.count("annotate"), 1)  # one thread serves it, not the old one too
+
     def test_select_runs_while_annotate_is_still_running(self):
         selected = threading.Event()
         seen: list[bool] = []

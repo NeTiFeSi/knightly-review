@@ -85,6 +85,12 @@ def _game(moves: list[str], date: str, black: str, result: str) -> chess.pgn.Gam
     return g
 
 
+class ConfigTest(unittest.TestCase):
+    def test_a_new_users_settings_build_no_trees(self):
+        # the play-out is on in a new user's cards (#87): the add-on builds no solution trees for them
+        self.assertFalse(bench.default_config("bench-1", Path("x.pgn"), "stockfish").build.solution_trees)
+
+
 class RunTest(unittest.TestCase):
     """Both runs, with scripted evals (the scholar's mate, a mistake of the player's with Black)."""
 
@@ -116,6 +122,27 @@ class RunTest(unittest.TestCase):
             md = md_path.read_text(encoding="utf-8")
             self.assertIn("| bench-1 | 2 | — |", md)
             self.assertIsNone(re.search(r"opponent", md))
+
+    def test_a_run_out_of_time_is_not_a_cancel(self):
+        label = "bench-1"
+        games = [
+            _game(SCHOLAR_MOVES, "2000.01.01", label, "1-0"),
+            _game(["d2d4", "d7d5", "c2c4", "e7e6"], "2000.01.02", label, "1/2-1/2"),
+        ]
+        logged: list[str] = []
+        with tempfile.TemporaryDirectory() as tmp:
+            res = bench.run_player(
+                label,
+                games,
+                Path(tmp),
+                "stockfish",
+                budget_minutes=0.00001,  # under a millisecond: over before the stages are
+                log=logged.append,
+                analyser_factory=lambda *a: FakeAnalyser(table=PUNISH_TABLE),
+            )
+        self.assertFalse(res.cold_finished)
+        self.assertNotIn("cold: cancelled", res.warnings)
+        self.assertIn(f"{label} last: 2 games", logged)  # the last-game run still ran
 
     def test_a_newest_game_without_a_puzzle_has_no_last_game_time(self):
         label = "bench-1"

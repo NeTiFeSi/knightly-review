@@ -1,8 +1,9 @@
 """The benchmark of purpose metrics (#91): how long a player waits for cards, and how many cards a game costs.
 
-It runs the real one-shot update (`update.run`: the same stages, broker and cache as the add-on) on frozen,
-anonymised PGN fixtures (`tests/fixtures/bench/<label>.pgn`, one file per player, the player named `<label>`),
-with the default settings of a new user, and times the notes as they enter the outbox.
+It runs the stages as the add-on does (the `Supervisor`'s threads: a game's puzzles are made as soon as it is
+annotated, not after every game is; the same stages, broker and cache) on frozen, anonymised PGN fixtures
+(`tests/fixtures/bench/<label>.pgn`, one file per player, the player named `<label>`), with the default settings of
+a new user, and times the notes as they enter the outbox.
 
 Per player, two runs on one cache, which starts empty:
 
@@ -69,6 +70,7 @@ class PlayerResult:
     mistakes: int = 0  # notes whose first card is a move of the game
     tree_notes: int = 0
     games_with_notes: int = 0
+    stuck: bool = False  # a stage didn't stop: it may still search, so later timings would not compare
     events: list[NoteEvent] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
 
@@ -133,8 +135,10 @@ class _TimedCache(SqliteCache):
 
 def default_config(label: str, pgn_path: Path, stockfish: str) -> Config:
     """A new user's settings, with the fixture as their games: all of them (no look-back), no card cap and no
-    time limit (the run goes until nothing is left)."""
+    time limit (the run goes until nothing is left). The play-out is on in a new user's cards (#87), so the add-on
+    builds no solution trees."""
     cfg = Config()
+    cfg.build.solution_trees = False
     cfg.extract.accounts = [Account("pgn", label)]
     cfg.extract.__post_init__()
     cfg.extract.pgn_paths = [str(pgn_path)]
@@ -164,9 +168,7 @@ def run_player(
 ) -> PlayerResult:
     """The two runs for one player (see the module's docstring). `budget_minutes` limits each run (0 = none);
     `configure` changes the settings before both runs (an experiment); the cache is `workdir/<label>.sqlite`,
-    started empty. `analyser_factory`: tests only (see `update.run`)."""
-    from . import update
-
+    started empty. `analyser_factory`: tests only (see `supervisor.Context`)."""
     res = PlayerResult(label=label, games=len(games))
     if len(games) < 2:
         res.warnings.append("needs at least two games")
@@ -181,6 +183,8 @@ def run_player(
     state = {"run": "cold", "t0": 0.0}
 
     def on_note(data: dict[str, Any]) -> None:
+        if state["run"] == "stuck":
+            return
         date, kind = note_shape(data.get("pgn", ""))
         ev = NoteEvent(
             t=round(time.monotonic() - state["t0"], 2),
@@ -205,31 +209,125 @@ def run_player(
                 configure(cfg)
             state["run"], state["t0"] = run, time.monotonic()
             log(f"{label} {run}: {len(subset)} games")
-            out = update.run(cfg, cache, cancel=cancel, analyser_factory=analyser_factory)
-            seconds = round(time.monotonic() - state["t0"], 1)
-            res.warnings += [f"{run}: {w}" for w in out.warnings]
+            try:
+                finished, warnings, cancelled, seconds = _threaded(cfg, cache, budget_minutes, cancel, analyser_factory)
+            except Stuck as e:
+                state["run"] = "stuck"  # its notes, if any come, are no run's
+                res.stuck = True
+                res.warnings.append(f"{run}: {e}; the player's runs stop here")
+                break
+            res.warnings += [f"{run}: {w}" for w in warnings]
             if run == "cold":
-                res.cold_seconds, res.cold_finished = seconds, out.finished
+                res.cold_seconds, res.cold_finished = seconds, finished
             else:
                 res.last_seconds = seconds
-            if out.cancelled:
+            if cancelled:
                 res.warnings.append(f"{run}: cancelled")
                 break
     finally:
-        cache.close()
+        if state["run"] != "stuck":
+            cache.close()  # (a stage still running keeps it, as it keeps the pool)
 
     cold = [e for e in res.events if e.run == "cold"]
     # The notes of the last-game run come from the newest game when the cold run left nothing to do; otherwise only
     # its mistake notes (dated) can be told apart, since a tree note carries no date.
     last_game = [e for e in res.events if e.run == "last" and (res.cold_finished or e.date == newest_date)]
-    res.ttfc_cold = cold[0].t if cold else None
-    res.ttfc_last = last_game[0].t if last_game else None
+    # notes come from several threads: the events need not be in time order
+    res.ttfc_cold = min(e.t for e in cold) if cold else None
+    res.ttfc_last = min(e.t for e in last_game) if last_game else None
     res.notes = len(res.events)
     res.cards = sum(e.new_cards for e in res.events)
     res.mistakes = sum(e.kind == "mistake" for e in res.events)
     res.tree_notes = res.notes - res.mistakes
     res.games_with_notes = len({e.date for e in res.events if e.kind == "mistake"})
     return res
+
+
+class Stuck(RuntimeError):
+    """A stage went on after its run was over: the player's other runs would share the cache with it."""
+
+
+WORK = ("annotate", "select", "build")  # the stages whose work a run is finished with
+STOP_SECONDS = 120  # for the stages to stop once a run is over
+
+
+def _threaded(
+    cfg: Config,
+    cache: SqliteCache,
+    budget_minutes: float,
+    cancel: threading.Event | None,
+    analyser_factory: Callable[..., Any] | None,
+) -> tuple[bool, list[str], bool, float]:
+    """One update the way the add-on runs it: the stages' threads, set off by an update, until none runs or is
+    asked for, or `budget_minutes` (0: no limit) is over. Returns (finished: nothing left to do, warnings,
+    cancelled, seconds). The notes stay in the outbox (the cache's puzzle records stand for the collection). As in the
+    add-on, `build.max_new_cards` limits each build run, not the whole update."""
+    from .engine.broker import Pool
+    from .supervisor import Context, Supervisor
+    from .update import _remembered
+
+    pool = Pool(cfg)
+    ctx = Context(
+        cfg, cache, pool, threading.Event(), existing=lambda: _remembered(cache), analyser_factory=analyser_factory
+    )
+    warnings: list[str] = []
+    failed: set[str] = set()
+
+    def on_done(name: str, out: Any, error: str) -> None:
+        # every run's: a stage may run several times in one update
+        if out is not None:
+            warnings.extend(out.warnings)
+        if error and error != "cancelled":  # a cancel is the stop below: out of time or cancelled, told there
+            warnings.append(f"{name} failed: {error}")
+            failed.add(name)
+        elif not error:
+            failed.discard(name)  # a later run of it went through
+
+    cfg.annotate.keep_annotating = False  # no annotating on at low priority: the run ends when the update's work does
+    sup = Supervisor(ctx, on_done=on_done)
+    t0 = time.monotonic()
+    deadline = t0 + budget_minutes * 60 if budget_minutes > 0 else None
+    cancelled = out_of_time = False
+    try:
+        sup.start(fetch=False)
+        sup.update()
+        while True:
+            if cancel is not None and cancel.is_set():
+                cancelled = True
+                break
+            again: list[str] = []
+            if sup.idle:
+                # A run can leave work (an annotation pass a few positions, as the other stages' searches fill some
+                # meanwhile): run again what left work and moved on, as the one-shot update's rounds do.
+                again = [n for n in WORK if (o := sup.state[n].last) is not None and o.more and o.progressed]
+                if any(not sup.alive(n) for n in again):
+                    warnings.append(f"a stage's thread ended: {', '.join(n for n in again if not sup.alive(n))}")
+                    again = []
+                if not again:
+                    break  # done (checked before the deadline: work over just in time is not out of time)
+            if deadline is not None and time.monotonic() >= deadline:
+                out_of_time = True
+                break
+            if again:
+                if deadline is not None:  # each stage's budget: what is left of the run, as the rounds give it
+                    cfg.annotate.annotate_minutes = cfg.build.analysis_minutes = (deadline - time.monotonic()) / 60
+                for name in again:
+                    sup.trigger(name, manual=True)
+            time.sleep(0.2)
+    finally:
+        elapsed = time.monotonic() - t0  # the run's time, not the stop's
+        sup.stop(wait=STOP_SECONDS)  # every thread ended: none goes on into the next run, or with the pool closed
+        stuck = sup.busy or sup.lingering
+        if not stuck:
+            pool.close()  # (a stage still running keeps it: its search would fail under it)
+    if stuck:
+        raise Stuck(f"a stage did not stop within {STOP_SECONDS} s")
+    if out_of_time:
+        warnings.append("out of time")
+    work = [sup.state[n] for n in WORK]
+    # finished: no stage failed, and the last run of each left nothing (a stage with nothing to do never ran)
+    more = bool(failed) or any(st.last is not None and st.last.more for st in work)
+    return not (cancelled or out_of_time or more), warnings, cancelled, round(elapsed, 1)
 
 
 def machine(stockfish: str, threads: int) -> dict[str, Any]:
