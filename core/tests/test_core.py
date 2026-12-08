@@ -1239,8 +1239,22 @@ class SubNoteTest(unittest.TestCase):
         )
 
     def test_no_note_without_a_clear_answer(self):
-        # b6 loses 8 %: neither good nor clearly bad (clear_gap, 10), so the decision position makes no note.
+        # b6, the note's mistake, may lose 8 % (as a played move may); a6 losing 9 % too leaves the answer unclear.
+        x1 = fen_key(self.pos("d8e7", "b1c3").fen())
         _, res = self.go(clear_gap=10)
+        self.assertEqual(len(res.notes), 2)
+        unclear = self.table()
+        unclear[x1] = _ev(
+            ("g7g6", score_for(48)), ("h7h6", score_for(48.5)), ("b7b6", score_for(56)), ("a7a6", score_for(57))
+        )
+        c = seed(self, [recent()])
+        res = update.run(
+            Config.from_dict(dict(**CFG, clear_gap=10)),
+            c,
+            fetch=False,
+            existing={},
+            analyser_factory=lambda *a: FakeAnalyser(table=unclear),
+        )
         self.assertEqual([n.key for n in res.notes], [puzzles.puzzle_key(PUZZLE_FEN, 5)])
 
     def test_a_sub_note_explains_its_moves(self):

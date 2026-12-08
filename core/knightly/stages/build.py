@@ -277,8 +277,8 @@ class Builder:
             return max(0.0, best.score.win_pct(white) - c.score.win_pct(white))
 
         gap, good = self.cfg.select.clear_gap, self.cfg.annotate.good_move
-        mates = best.score.mate is not None and best.score.mate > 0
-        if gap and not mates and any(good < lost(c) < gap for c in d.choices):
+        mates = best.score.mate is not None and (best.score.mate > 0) == white  # the score is White's view
+        if gap and not mates and any(c is not mistake and good < lost(c) < gap for c in d.choices):
             return  # no clear answer (select.clear, the same rule): a move loses between good_move and the gap
         loss = lost(mistake)
         best_san = board.san(chess.Move.from_uci(best.move))
