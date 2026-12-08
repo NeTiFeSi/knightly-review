@@ -194,9 +194,9 @@ class Builder:
         # must not be rewritten for them.
         if not self.cfg.build.solution_trees:
             kept = target_mod.written(self.existing.get(key, ""))
-            card.target = kept.get(1) or target_mod.of(root, card, self.an)
+            card.target = kept[1] if 1 in kept else target_mod.of(root, card, self.an)
             if second is not None:
-                second.target = kept.get(2) or target_mod.of(after, second, self.an)
+                second.target = kept[2] if 2 in kept else target_mod.of(after, second, self.an)
         # A card is a move and the reply to it: what the trees hold below is the notes of its own.
         card.alternatives = [trimmed(c, 1) for c in card.alternatives]
         if second is not None:

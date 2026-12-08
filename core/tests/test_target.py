@@ -71,6 +71,10 @@ class SettlesTest(unittest.TestCase):
         ]
         self.assertEqual(target.settles(b, pv, lambda _b: (next(scores), [])), target.HIGH - target.EXTRA)
 
+    def test_a_draw_on_the_opponents_move_settles_it_too(self):
+        b = chess.Board("7k/8/2b5/8/4P3/8/8/K7 w - - 0 1")  # 1. Kb1 Bxe4+: only the kings and a bishop left
+        self.assertEqual(target.settles(b, ["a1b1", "c6e4"], flat(50.0)), 1)
+
     def test_a_short_line_gives_none(self):
         self.assertIsNone(target.settles(chess.Board(), ["e2e4"], flat(50.0)))
 
@@ -85,6 +89,7 @@ class SettlesTest(unittest.TestCase):
             return 50.0, rest.get(board.ply(), [])
 
         self.assertEqual(target.settles(b, ["e2e4"], look), 1)
+        self.assertEqual(calls, [1, 2, 3])  # past the stored line, on the quick search's
 
     def test_a_drawn_end_on_the_users_move_settles_it(self):
         b = chess.Board("7k/5Q2/6K1/8/8/8/8/8 w - - 0 1")  # 1. Kh6 stalemates: a draw on the user's move
@@ -93,8 +98,8 @@ class SettlesTest(unittest.TestCase):
 
 class WrittenTest(unittest.TestCase):
     def test_reads_the_targets_of_a_note(self):
-        pgn = "1. e4 { [%eval 0.3] [%kr 1] [%krt 4] Good. } e5 { [%kr 2] [%krt 7] } 2. Nf3 { [%kr 3] } *"
-        self.assertEqual(target.written(pgn), {1: 4, 2: 7})
+        pgn = "1. e4 { [%eval 0.3] [%kr 1] [%krt 4] Good. } e5 { [%krt 0]  [%kr 2] } 2. Nf3 { [%kr 3] } *"
+        self.assertEqual(target.written(pgn), {1: 4, 2: 0})
         self.assertEqual(target.written(""), {})
 
 

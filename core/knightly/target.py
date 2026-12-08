@@ -59,8 +59,8 @@ def settles(board: chess.Board, pv: list[str], look) -> int | None:
         quiet.append(not (b.is_capture(move) or b.gives_check(move) or move.promotion))
         b.push(move)
         if b.is_game_over() or b.is_repetition(3) or b.is_fifty_moves():  # reached, not merely claimable
-            # the game ends: on the user's move (a mate, or a draw the line asked for) it settles there
-            return i // 2 + 1 if i % 2 == 0 else None
+            # the game ends: the user's mate, or a draw, settles it (their moves to it); the user mated, nothing
+            return None if b.is_checkmate() and i % 2 == 1 else i // 2 + 1
         win, line = look(b)
         scores.append(win)
         if not ahead:
@@ -70,23 +70,31 @@ def settles(board: chess.Board, pv: list[str], look) -> int | None:
     return None
 
 
-TARGETS = re.compile(r"\[%kr (\d+)\] \[%krt (\d+)\]")
+COMMENT = re.compile(r"\{[^}]*\}")
+KR = re.compile(r"\[%kr\s+(\d+)\s*\]")
+KRT = re.compile(r"\[%krt\s+(\d+)\s*\]")
 
 
 def written(pgn: str) -> dict[int, int]:
-    """The targets a note's PGN holds, by card number (`[%kr N] [%krt M]`, as notes.py writes them)."""
-    return {int(n): int(m) for n, m in TARGETS.findall(pgn or "")}
+    """The targets a note's PGN holds, by card number: a comment with `[%kr N]` and `[%krt M]` (0: the card was
+    given none)."""
+    out = {}
+    for c in COMMENT.findall(pgn or ""):
+        n, m = KR.search(c), KRT.search(c)
+        if n and m:
+            out[int(n.group(1))] = int(m.group(1))
+    return out
 
 
 def of(board: chess.Board, card: CardSpec, analyser) -> int:
-    """The play-out target of the card at `board` (0: none, the card's setting decides). The positions of the line
+    """The play-out target of the card at `board` (0: none, the card's setting decides; written as `[%krt 0]` so a
+    rebuild doesn't search again). The positions of the line
     get a quick search each (`analyser.quick`, depth `DEPTH`): the target needs a trend, not a verdict."""
     best = _best_answer(board, card)
     if best is None:
         return 0
-    pv = list(best.pv)
-    if not pv or pv[0] != best.move:
-        pv = [best.move, *pv]
+    # the answer's own line; one that starts elsewhere is no line of it (the quick search's goes on from the move)
+    pv = list(best.pv) if best.pv and best.pv[0] == best.move else [best.move]
     me = board.turn == chess.WHITE
 
     def look(b: chess.Board) -> tuple[float, list[str]]:
@@ -97,7 +105,15 @@ def of(board: chess.Board, card: CardSpec, analyser) -> int:
         n = settles(board, pv, look)
     except Cancelled:
         raise
-    except (NoWdl, IndexError, chess.engine.EngineError, chess.engine.EngineTerminatedError, OSError, TimeoutError):
+    except (
+        NoWdl,
+        IndexError,
+        ValueError,  # a move that doesn't parse
+        chess.engine.EngineError,
+        chess.engine.EngineTerminatedError,
+        OSError,
+        TimeoutError,
+    ):
         # no WDL, no line, an engine that failed: the target is optional, the card's setting decides
         log.warning("no play-out target for %s", board.fen(), exc_info=True)
         return 0

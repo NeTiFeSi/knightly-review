@@ -108,7 +108,7 @@ def _why(ch: Choice) -> str:
 
 def _target(card: CardSpec) -> str:
     """The `[%krt N]` command of a card: how many moves its play-out asks for (target.py), or nothing."""
-    return f"[%krt {card.target}]" if card.target else ""
+    return "" if card.target is None else f"[%krt {card.target}]"
 
 
 def _write_choice(parent: chess.pgn.GameNode, ch: Choice) -> chess.pgn.GameNode:
