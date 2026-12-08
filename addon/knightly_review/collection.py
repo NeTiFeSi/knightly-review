@@ -22,8 +22,8 @@ MODEL = "Knightly Review"
 FIELDS = ("PGN", "Cards", "Notes", "Visits")  # Visits: which replies each card showed (synced; see __init__.py)
 BUNDLE = "_knightly.js"
 MEDIA = (BUNDLE,)  # the card bundle
-# The play-out engines (#87): ~39 MB, put in the media only once the note type's settings turn playOut on, so a
-# collection that never uses it doesn't sync them.
+# The play-out engines (#87): ~39 MB, put in the media only while the note type's settings have playOut on (on by
+# default: a new collection gets them when its note type is made), so a collection with it off doesn't sync them.
 ENGINE_MEDIA = ("_kr_playout.js", "_kr_sf_lite.js", "_kr_sf_lite.wasm", "_kr_maia3_5m.onnx", "_kr_ort.wasm")
 CARD_DIR = Path(__file__).resolve().parent / "card"
 
@@ -52,8 +52,20 @@ def _keep_config(fresh: str, current: str) -> str:
     kept = BLOCK_RE.search(current or "")
     if not kept:
         return fresh
-    block = kept.group(0).replace(OLD_DEFAULT_ACCEPT, NEW_DEFAULT_ACCEPT)
+    block = _play_out_kept_off(kept.group(0).replace(OLD_DEFAULT_ACCEPT, NEW_DEFAULT_ACCEPT))
     return BLOCK_RE.sub(lambda _m: block, fresh)
+
+
+def _play_out_kept_off(block: str) -> str:
+    """A block from before the play-out was on by default (#87) that doesn't name it: `playOut: false` is written
+    in, as it meant, so the card's new default doesn't turn it on (nor a save for all devices)."""
+    cfg = parse_block(block)
+    if cfg is None or "playOut" in cfg:
+        return block
+    end = block.rindex("}")
+    head = block[:end].rstrip()
+    sep = "" if head.endswith(("{", ",")) else ","
+    return head + sep + "\n  playOut: false\n" + block[end:]
 
 
 def answer_settings(col: Collection) -> dict[str, Any] | None:
@@ -121,9 +133,11 @@ def play_out_on(col: Collection) -> bool:
 def new_notes_play_out(col: Collection) -> bool:
     """Whether the note type the update writes new notes into (MODEL) plays them out (#87): then they need no
     solution trees. Unlike `play_out_on`, only that note type counts: an imported copy with the play-out on
-    doesn't take the trees from the main one's notes."""
+    doesn't take the trees from the main one's notes. Without the engines in the media (they couldn't be put
+    there) the cards can't play out: trees then."""
     nt = col.models.by_name(MODEL)
-    if not nt:
+    media = Path(col.media.dir())
+    if not nt or not all((media / n).exists() for n in ENGINE_MEDIA):
         return False
     for tmpl in nt.get("tmpls", []):
         for side in ("qfmt", "afmt"):

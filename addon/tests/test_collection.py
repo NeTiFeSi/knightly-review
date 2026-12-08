@@ -48,6 +48,7 @@ class CollectionTest(unittest.TestCase):
         )
 
     def test_install_is_idempotent_and_keeps_config(self):
+        self.set_default_play_out(True)
         engines = [f"{n} updated" for n in self.kc.ENGINE_MEDIA]  # the play-out is on by default
         self.assertEqual(
             self.kc.ensure_installed(self.col, self.card_dir), ["_knightly.js updated", "note type created", *engines]
@@ -72,12 +73,44 @@ class CollectionTest(unittest.TestCase):
         media = pathlib.Path(self.col.media.dir()) / "_knightly.js"
         self.assertEqual(media.read_bytes(), b"// v2")
 
-    def play_out_off_by_default(self):
-        """Templates whose default block has the play-out off, as before it was on by default."""
+    def set_default_play_out(self, on):
+        """The add-on's templates with their default block's play-out set (the dev build may be older)."""
+        a, b = ("playOut: false", "playOut: true") if on else ("playOut: true", "playOut: false")
         for f in self.card_dir.glob("*.html"):
-            f.write_text(f.read_text(encoding="utf-8").replace("playOut: true", "playOut: false"), encoding="utf-8")
+            text = f.read_text(encoding="utf-8")
+            if "window.KR_CONFIG = {" in text:
+                self.assertIn("playOut: ", text)
+                f.write_text(text.replace(a, b), encoding="utf-8")
+
+    def play_out_off_by_default(self):
+        self.set_default_play_out(False)
+
+    def test_an_old_block_without_the_play_out_keeps_it_off(self):
+        self.set_default_play_out(True)
+        self.kc.ensure_installed(self.col, self.card_dir)
+        nt = self.col.models.by_name(self.kc.MODEL)
+        for t in nt["tmpls"]:
+            for side in ("qfmt", "afmt"):  # a block saved before #87: no playOut key
+                t[side] = self.kc.BLOCK_RE.sub("window.KR_CONFIG = {\n  hints: false\n};", t[side])
+        self.col.models.update_dict(nt)
+        self.kc.ensure_installed(self.col, self.card_dir)
+        nt = self.col.models.by_name(self.kc.MODEL)
+        cfg = self.kc.parse_block(nt["tmpls"][0]["qfmt"])
+        self.assertEqual(cfg, {"hints": False, "playOut": False})
+        self.assertEqual(
+            self.kc._play_out_kept_off("window.KR_CONFIG = { hints: false, };"),
+            "window.KR_CONFIG = { hints: false,\n  playOut: false\n};",
+        )
+
+    def test_without_the_engines_the_new_notes_get_trees(self):
+        self.set_default_play_out(True)
+        for n in self.kc.ENGINE_MEDIA:
+            (self.card_dir / n).unlink(missing_ok=True)
+        self.kc.ensure_installed(self.col, self.card_dir)
+        self.assertFalse(self.kc.new_notes_play_out(self.col))
 
     def test_a_new_collection_gets_the_engines_at_once(self):
+        self.set_default_play_out(True)
         for n in self.kc.ENGINE_MEDIA:
             (self.card_dir / n).write_bytes(b"engine " + n.encode())
         self.kc.ensure_installed(self.col, self.card_dir)
