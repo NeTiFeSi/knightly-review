@@ -927,7 +927,8 @@ export class App {
     const playing = p ? p.status === 'playing' : !!run && run.status === 'playing';
     if (showBoard) this.board.show(node, { movable, shapes: this.shapesFor(node) });
     this.root.setAttribute('data-fen', node.fen); // for tests and debugging
-    if (p) this.root.setAttribute('data-playout', p.strikes + ' strikes, ' + p.slips.length + ' slips, best ' + p.best.toFixed(3)); // for tests
+    if (!p) this.root.removeAttribute('data-playout');
+    else this.root.setAttribute('data-playout', p.strikes + ' strikes, ' + p.slips.length + ' slips, best ' + p.best.toFixed(3)); // for tests
     if (this.exportEl) {
       const m = this.exportEl.querySelector('.kr-export-menu');
       if (m) m.remove();

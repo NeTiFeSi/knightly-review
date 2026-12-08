@@ -122,7 +122,8 @@ class Lite {
 }
 
 export interface PlayoutEngines {
-  judge(fen: string): Promise<{ score: number; best?: string }>;
+  judge(fen: string): Promise<number>;
+  judgeBest(fen: string): Promise<{ score: number; best?: string }>;
   maia(fen: string, prior: string[], selfElo: number, oppoElo: number): Promise<{ uci: string; win: number }>;
   /** Free the engines (lite's worker, Maia-3's session): the card drops engines that failed and loads new ones. */
   close(): void;
@@ -156,7 +157,9 @@ async function create(): Promise<PlayoutEngines> {
     throw e;
   }
   return {
-    judge: fen => lite.judge(fen),
+    // a number, as cards from before the hints read it; `judgeBest` adds lite's best move
+    judge: fen => lite.judge(fen).then(j => j.score),
+    judgeBest: fen => lite.judge(fen),
     async maia(fen, prior, selfElo, oppoElo) {
       // temperature 1: the move is drawn from the policy, the way humans of this rating choose
       const r = await within(

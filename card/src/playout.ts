@@ -196,8 +196,9 @@ export class PlayOut {
     if (this.best - now > this.o.range) {
       this.strikes++;
       if (this.strikes >= 2) return this.finish({ status: 'failed', why: 'lost', best: this.best, now });
-      // this move's own doing (the reply may have cost it already): it left the user worse than it found them
-      if (keep && keep !== node.uci && now < was) slip = { at, played: node, best: keep, was, now };
+      // this move's own doing, by more than the range (the reply may have cost the advantage already, and lite's
+      // noise is no slip)
+      if (keep && keep !== node.uci && was - now > this.o.range) slip = { at, played: node, best: keep, was, now };
     } else this.strikes = 0;
     if (this.played >= this.o.moves && !this.strikes) return this.finish({ status: 'solved', why: 'length', best: this.best, now });
     const step = await this.opponent(node, now);

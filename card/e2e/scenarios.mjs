@@ -32,7 +32,7 @@ function worstMove(fen) {
       clearTimeout(t);
       sf.stdin.end('quit\n');
       const last = new Map(); // multipv → [score, move], the deepest line of each
-      for (const m of out.matchAll(/multipv (\d+) score (cp|mate) (-?\d+).* pv (\S+)/g))
+      for (const m of out.matchAll(/multipv (\d+) score (cp|mate) (-?\d+)\b(?! (?:lower|upper)bound).* pv (\S+)/g))
         last.set(m[1], [m[2] === 'mate' ? (+m[3] > 0 ? 1e5 : -1e5) - +m[3] : +m[3], m[4]]);
       const worst = [...last.values()].sort((a, b) => a[0] - b[0])[0];
       if (worst) ok(worst[1]);
