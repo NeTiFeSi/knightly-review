@@ -118,24 +118,26 @@ def play_out_on(col: Collection) -> bool:
     return False
 
 
-def new_notes_play_out(col: Collection, card_dir: Path = CARD_DIR, playing: bool = False) -> bool:
+def new_notes_play_out(col: Collection, card_dir: Path = CARD_DIR) -> bool:
     """Whether the note type the update writes new notes into (MODEL) plays them out (#87): then they need no
     solution trees. Unlike `play_out_on`, only that note type counts: an imported copy with the play-out on
-    doesn't take the trees from the main one's notes. Without the engines in the media (they couldn't be put
-    there) the cards can't play out: trees then. Once `playing` (the trees already off), only the settings turn
-    them back on: engines missing for a while (a sync not yet done, a file being replaced) must not rebuild every
-    play-out note with trees."""
-    nt = col.models.by_name(MODEL)
-    media = Path(col.media.dir())
-    # Not made yet (the first update's notes get trees), or no whole engines in this media: no play-out.
-    if not nt or (not playing and not all(_engine_in(media, card_dir, n) for n in ENGINE_MEDIA)):
+    doesn't take the trees from the main one's notes. Before it is made, the add-on's templates (what it will be
+    made from) say. An add-on without the engines can't play out: trees then.
+
+    Whether this media holds the engines right now doesn't count: they come late with a media sync, are replaced
+    file by file, and a profile's media is not another's; trees that came and went with it would rebuild every
+    play-out note. A copy that fails is tried again at every start and every write of notes (and logged)."""
+    if not all((card_dir / n).exists() for n in ENGINE_MEDIA):
         return False
-    for tmpl in nt.get("tmpls", []):
-        for side in ("qfmt", "afmt"):
-            cfg = parse_block(tmpl.get(side, ""))
-            if cfg and cfg.get("playOut") is True:
-                return True
-    return False
+    nt = col.models.by_name(MODEL)
+    if not nt:
+        try:
+            sides = [(card_dir / "front.html").read_text(encoding="utf-8")]
+        except OSError:
+            return False
+    else:
+        sides = [tmpl.get(side, "") for tmpl in nt.get("tmpls", []) for side in ("qfmt", "afmt")]
+    return any((parse_block(t) or {}).get("playOut") is True for t in sides)
 
 
 # Which engine files were last found equal to the media copy, by size and mtime of both: a start of Anki or a
@@ -227,18 +229,6 @@ def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:
         mm.update_dict(nt)
         changes.append("note type updated (your card settings kept)")
     return changes + _engines(col, card_dir)
-
-
-def _engine_in(media: Path, card_dir: Path, name: str) -> bool:
-    """The engine file is in the media, whole: the add-on's size when it has the file (a cut-off write doesn't count)."""
-    try:
-        size = (media / name).stat().st_size
-    except OSError:
-        return False
-    try:
-        return size == (card_dir / name).stat().st_size
-    except OSError:
-        return False  # the add-on lacks it: the play-out can't be put in, nor this file checked
 
 
 def _settings_template(col: Collection) -> str:

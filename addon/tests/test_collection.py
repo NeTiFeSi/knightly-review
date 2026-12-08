@@ -101,8 +101,13 @@ class CollectionTest(unittest.TestCase):
         self.assertIn("playOut: false", mm.by_name(self.kc.MODEL)["tmpls"][0]["afmt"])
         self.assertFalse(self.kc.play_out_on(self.col))
 
-    def test_no_play_out_before_the_note_type_is_made(self):
-        self.assertFalse(self.kc.new_notes_play_out(self.col, self.card_dir))  # the first update's notes get trees
+    def test_before_the_note_type_is_made_the_add_on_templates_decide(self):
+        for n in self.kc.ENGINE_MEDIA:
+            (self.card_dir / n).write_bytes(b"engine")
+        self.set_default_play_out(True)
+        self.assertTrue(self.kc.new_notes_play_out(self.col, self.card_dir))  # the first update grows no trees
+        self.set_default_play_out(False)
+        self.assertFalse(self.kc.new_notes_play_out(self.col, self.card_dir))
 
     def test_without_the_engines_the_new_notes_get_trees(self):
         self.set_default_play_out(True)
@@ -119,12 +124,10 @@ class CollectionTest(unittest.TestCase):
         media = pathlib.Path(self.col.media.dir())
         self.assertTrue(all((media / n).exists() for n in self.kc.ENGINE_MEDIA))
         self.assertTrue(self.kc.new_notes_play_out(self.col, self.card_dir))
-        (media / "_kr_ort.wasm").write_bytes(b"cut")  # a write cut off: the cards can't play out
-        self.assertFalse(self.kc.new_notes_play_out(self.col, self.card_dir))
-        # already playing out: a file missing for a while doesn't bring the trees (and their rebuilds) back
-        self.assertTrue(self.kc.new_notes_play_out(self.col, self.card_dir, playing=True))
+        (media / "_kr_ort.wasm").unlink()  # gone for a while (a sync, a file replaced): no trees and rebuilds back
+        self.assertTrue(self.kc.new_notes_play_out(self.col, self.card_dir))
         self.turn_play_out_off()
-        self.assertFalse(self.kc.new_notes_play_out(self.col, self.card_dir, playing=True))
+        self.assertFalse(self.kc.new_notes_play_out(self.col, self.card_dir))
 
     def test_the_play_out_engines_go_in_only_when_the_settings_turn_it_on(self):
         self.play_out_off_by_default()
