@@ -439,7 +439,7 @@ def new_queue(col: Collection, deck: str) -> Queue:
 
 
 SAMPLE_DECK = "Knightly Review (sample)"
-SAMPLE_TAG = "knightly_sample"  # not under `knightly::`: the updates never see these notes (existing_notes, …)
+SAMPLE_TAG = "knightly-sample"  # not under `knightly::` (and no `_`, a wildcard in searches): the updates never see these notes (existing_notes, …)
 SAMPLES = Path(__file__).resolve().parent / "samples.json"
 
 
@@ -457,8 +457,8 @@ def add_samples(col: Collection, path: Path = SAMPLES, card_dir: Path = CARD_DIR
         for s in json.loads(path.read_text(encoding="utf-8"))
         if not col.find_notes(f'"note:{MODEL}" "tag:{SAMPLE_TAG}::{s["key"]}"')
     ]
-    if not missing:
-        return OpChangesWithId(changes=OpChanges(), id=col.decks.id(SAMPLE_DECK))
+    if not missing:  # (a deck the user deleted is not made again: 0, nothing to open)
+        return OpChangesWithId(changes=OpChanges(), id=col.decks.id_for_name(SAMPLE_DECK) or 0)
     pos = col.add_custom_undo_entry("Knightly Review: sample puzzles")  # the deck too: an undo takes it away
     did = col.decks.id(SAMPLE_DECK)
     for s in missing:

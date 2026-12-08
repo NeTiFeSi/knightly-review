@@ -335,6 +335,10 @@ class Host:
 
         def ok(changes) -> None:
             self._draining = False
+            try:  # the note type may be new: as after a drain
+                self.card_settings_changed()
+            except Exception:
+                log.exception("could not apply the card settings")
             done(changes.id)
 
         def fail(e: Exception) -> None:

@@ -1338,12 +1338,21 @@ class ProgressWindow(QDialog):
         self._offer.start(5000)
         self._update_offer()
 
+    def showEvent(self, e) -> None:
+        super().showEvent(e)
+        self._update_offer()  # at once, not at the next check
+
     def _update_offer(self) -> None:
         if not self.isVisible():
             return
         col = mw.col
         try:
-            show = col is not None and not collection.has_samples(col) and collection.count_notes(col) == 0
+            show = (
+                (updater.running or updater.keeping)  # while you wait: an update is under way
+                and col is not None
+                and not collection.has_samples(col)
+                and collection.count_notes(col) == 0
+            )
         except Exception:
             log.exception("could not check for sample puzzles")
             show = False
@@ -1355,7 +1364,7 @@ class ProgressWindow(QDialog):
         def done(did: int) -> None:
             self.sample_btn.setEnabled(True)
             self._update_offer()
-            if mw.col is None:  # the profile closed meanwhile
+            if mw.col is None or not did:  # the profile closed meanwhile; or the samples were there, their deck gone
                 return
             mw.col.decks.select(did)
             mw.moveToState("overview")

@@ -197,7 +197,9 @@ class Handler(BaseHTTPRequestHandler):
             from knightly_review import collection
 
             end = time.monotonic() + 30
-            while time.monotonic() < end and not _on_main(lambda: collection.has_samples(mw.col)):
+            while time.monotonic() < end and not _on_main(
+                lambda: mw.col is not None and collection.has_samples(mw.col)
+            ):
                 time.sleep(0.2)
         self.send_response(200)
         self.end_headers()
