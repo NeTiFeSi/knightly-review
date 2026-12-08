@@ -324,6 +324,25 @@ class Host:
             self.drainer.start(DRAIN_MS)
         self.drain()
 
+    def add_samples(self, done: Callable[[int], None], failed: Callable[[Exception], None]) -> None:
+        """The sample puzzles (#92), written as a drain would be: never at the same time as one (both make the note
+        type on a new profile, and each merges the undo entries since its own start), so a drain under way first
+        ends. `done(deck id)` / `failed(error)`: on the main thread."""
+        if self._draining:
+            QTimer.singleShot(300, lambda: self.add_samples(done, failed))
+            return
+        self._draining = True
+
+        def ok(changes) -> None:
+            self._draining = False
+            done(changes.id)
+
+        def fail(e: Exception) -> None:
+            self._draining = False
+            failed(e)
+
+        CollectionOp(parent=mw, op=kc.add_samples).success(ok).failure(fail).run_in_background()
+
     def drain(self) -> None:
         """Write what waits in the outbox into the collection, as one undo step (main thread)."""
         cache = self.cache

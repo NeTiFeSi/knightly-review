@@ -1339,6 +1339,8 @@ class ProgressWindow(QDialog):
         self._update_offer()
 
     def _update_offer(self) -> None:
+        if not self.isVisible():
+            return
         col = mw.col
         try:
             show = col is not None and not collection.has_samples(col) and collection.count_notes(col) == 0
@@ -1348,13 +1350,13 @@ class ProgressWindow(QDialog):
         self.sample_btn.setVisible(show)
 
     def _play_samples(self) -> None:
-        from aqt.operations import CollectionOp
-
         self.sample_btn.setEnabled(False)
 
         def done(did: int) -> None:
             self.sample_btn.setEnabled(True)
             self._update_offer()
+            if mw.col is None:  # the profile closed meanwhile
+                return
             mw.col.decks.select(did)
             mw.moveToState("overview")
             mw.activateWindow()
@@ -1363,9 +1365,7 @@ class ProgressWindow(QDialog):
             self.sample_btn.setEnabled(True)
             showWarning(f"Could not add the sample puzzles: {e}", parent=self)
 
-        CollectionOp(parent=self, op=collection.add_samples).success(lambda ch: done(ch.id)).failure(
-            failed
-        ).run_in_background()
+        updater.add_samples(done, failed)
 
     def update_progress(self, stage: str, done: int, total: int, msg: str) -> None:
         self.label.setText(msg)

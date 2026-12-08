@@ -36,6 +36,12 @@ def _anonymous(pgn: str, label: str) -> str:
     return re.sub(r'\[(Site|Link|GameId) "[^"]*"\]\n?', "", pgn)
 
 
+def _level(label: str) -> tuple[int, str]:
+    """`bench-1500` → 1500; a label with no level last."""
+    tail = label.rsplit("-", 1)[-1]
+    return (int(tail), label) if tail.isdigit() else (10**9, label)
+
+
 def pick(players: dict[str, list[puzzles.Puzzle]], count: int = COUNT) -> list[tuple[str, puzzles.Puzzle]]:
     """`count` puzzles, a level at a time in turn (lowest first), each time the phase seen least so far, two-card
     notes and the colour seen least first; ties by key, so the same caches give the same samples."""
@@ -43,7 +49,7 @@ def pick(players: dict[str, list[puzzles.Puzzle]], count: int = COUNT) -> list[t
     pools = {label: sorted(ps, key=lambda p: p.key) for label, ps in players.items()}
     seen = {"phase": dict.fromkeys(PHASES, 0), "color": {"white": 0, "black": 0}}
     while len(chosen) < count and any(pools.values()):
-        for label in sorted(pools, key=lambda s: int(s.rsplit("-", 1)[-1])):
+        for label in sorted(pools, key=_level):
             if len(chosen) >= count or not pools[label]:
                 continue
 

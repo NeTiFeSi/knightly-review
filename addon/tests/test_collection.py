@@ -326,6 +326,10 @@ class CollectionTest(unittest.TestCase):
         self.assertEqual(self.kc.add_samples(self.col, card_dir=self.card_dir).id, did)
         self.assertEqual(self.col.card_count(), cards)
         self.assertEqual(self.col.undo_status().undo, "Knightly Review: sample puzzles")
+        # one undo step takes the notes and the deck away
+        self.col.undo()
+        self.assertEqual(self.col.note_count(), 0)
+        self.assertNotIn(self.kc.SAMPLE_DECK, [d.name for d in self.col.decks.all_names_and_ids()])
         for s in samples:  # each a play-out card with its own target
             self.assertIn("[%krt ", s["pgn"])
             self.assertNotIn("bench-", s["pgn"])

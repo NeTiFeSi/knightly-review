@@ -450,14 +450,19 @@ def has_samples(col: Collection) -> bool:
 def add_samples(col: Collection, path: Path = SAMPLES, card_dir: Path = CARD_DIR) -> OpChangesWithId:
     """The sample puzzles (#92: something to play while the first update runs), in their own deck, as one undo
     step: the ones missing are added, the others left as they are. Returns the changes and the deck's id."""
-    ensure_installed(col, card_dir)
+    ensure_installed(col, card_dir)  # (a note type made here stays: the updates need it too)
     nt = _note_type(col)
+    missing = [
+        s
+        for s in json.loads(path.read_text(encoding="utf-8"))
+        if not col.find_notes(f'"note:{MODEL}" "tag:{SAMPLE_TAG}::{s["key"]}"')
+    ]
+    if not missing:
+        return OpChangesWithId(changes=OpChanges(), id=col.decks.id(SAMPLE_DECK))
+    pos = col.add_custom_undo_entry("Knightly Review: sample puzzles")  # the deck too: an undo takes it away
     did = col.decks.id(SAMPLE_DECK)
-    pos = col.add_custom_undo_entry("Knightly Review: sample puzzles")
-    for s in json.loads(path.read_text(encoding="utf-8")):
+    for s in missing:
         tag = f"{SAMPLE_TAG}::{s['key']}"
-        if col.find_notes(f'"note:{MODEL}" "tag:{tag}"'):
-            continue
         note = col.new_note(nt)
         note["PGN"] = kn.pgn_to_field(s["pgn"])
         note["Cards"] = s["cards"]

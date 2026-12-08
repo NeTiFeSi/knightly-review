@@ -8,6 +8,7 @@ screen capture and no window decorations).
 
 import logging
 import threading
+import time
 from http.server import BaseHTTPRequestHandler, HTTPServer
 from urllib.parse import parse_qs, urlparse
 
@@ -138,6 +139,21 @@ def _grab(what: str, file: str, done: dict, wait: int = 1500) -> None:
         done["event"].set()
 
 
+def _on_main(fn):
+    """`fn()` on the main thread, waited for."""
+    box = {"event": threading.Event()}
+
+    def run() -> None:
+        try:
+            box["value"] = fn()
+        finally:
+            box["event"].set()
+
+    mw.taskman.run_on_main(run)
+    box["event"].wait(10)
+    return box.get("value")
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         u = urlparse(self.path)
@@ -177,6 +193,12 @@ class Handler(BaseHTTPRequestHandler):
 
         mw.taskman.run_on_main(click)
         done["event"].wait(30)
+        if done.get("offered"):  # the click starts a background op: answer once the samples are there
+            from knightly_review import collection
+
+            end = time.monotonic() + 30
+            while time.monotonic() < end and not _on_main(lambda: collection.has_samples(mw.col)):
+                time.sleep(0.2)
         self.send_response(200)
         self.end_headers()
         self.wfile.write(b"offered" if done.get("offered") else b"not offered")
