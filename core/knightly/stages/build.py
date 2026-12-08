@@ -281,8 +281,9 @@ class Builder:
         # No clear answer (select.clear's rule): a move loses between good_move and the gap. The note's own mistake
         # counts too: on a card from a game the played move always loses more than min_loss (10, the gap), but
         # here it is the best move that is not good, often within the gap (and the move picked would decide).
-        # A mistake within good_move would be a good move by the user's own setting (the tree's is 1 %).
-        if gap and not mates and (lost(mistake) <= good or any(good < lost(c) < gap for c in d.choices)):
+        if lost(mistake) <= good:  # a good move by the user's own setting (the tree's is 1 %): no mistake to ask
+            return
+        if gap and not mates and any(good < lost(c) < gap for c in d.choices):
             return
         loss = lost(mistake)
         best_san = board.san(chess.Move.from_uci(best.move))

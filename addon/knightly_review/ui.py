@@ -740,9 +740,13 @@ class SettingsDialog(QDialog):
             0.1,
             50,
             "A move you played must lose more than this much win rate, against the best move, to become a puzzle. "
-            "Among those, each game gets its biggest mistakes, up to its limits. A puzzle also needs a clear answer: "
-            f"no other move may lose between a good move and {self.cfg.get('clear_gap', 10.0):g} points "
-            "(clear_gap, in the add-on's config; 0 turns it off).",
+            "Among those, each game gets its biggest mistakes, up to its limits."
+            + (
+                " A puzzle also needs a clear answer: no other move may lose between a good move and "
+                f"{gap:g} points (clear_gap, in the add-on's config; 0 turns it off)."
+                if (gap := float(self.cfg.get("clear_gap") or 0))
+                else ""
+            ),
         )
         f.addRow("A puzzle loses more than:", self.min_loss)
         self.opponent = QCheckBox("Also my opponents' mistakes (played from their side)")
