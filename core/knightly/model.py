@@ -180,6 +180,9 @@ class CardSpec:
     mine: bool = True
     motifs: list[str] = field(default_factory=list)  # tactical motifs of the best move, main one first
     mate: bool = False  # the best move mates by force (the tree follows mates to the end, see follow.py)
+    target: int | None = (
+        None  # the play-out's moves (target.py, written as [%krt N]; 0: the card's setting); None: not sought
+    )
 
 
 @dataclass

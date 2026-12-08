@@ -37,6 +37,8 @@ that simulates AnkiMobile and AnkiWeb. Use the browser's device mode to check ph
 - **`[%kr N]`** goes in the comment of the *mainline* move that the game actually played. That move
   becomes card N, and the position before it is the puzzle. Keep N stable for a given position, because
   Anki keeps the scheduling history per cloze number.
+- **`[%krt N]`** (optional), next to a `[%kr N]`: how many of the user's moves that card's play-out asks
+  for (#87), from where Stockfish's main line settles. Without it the card uses `playOutMoves`.
 - **Candidates** are the mainline move plus its variations. Each candidate gets a move NAG
   (`!!` `!` `!?` `?!` `?` `??` `□`, i.e. `$1`–`$6` and `$8`). By default `!!`, `□`, `!` and `!?` are
   accepted. The `acceptNags` setting in the templates' `KR_CONFIG` changes that. The generator uses

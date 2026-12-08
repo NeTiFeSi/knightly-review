@@ -40,6 +40,8 @@ export interface KNode {
   why?: string;
   /** `[%kr N]` tag on this move. */
   puzzleId?: number;
+  /** `[%krt N]` on a card's tagged move: how many user moves its play-out asks for (#87); else the setting's. */
+  playOutMoves?: number;
   /**
    * A position written elsewhere in the note (the same fen key, with moves under it): this node continues
    * like it. Set while parsing on leaves, and on the copies `expandAlias` makes.
@@ -67,6 +69,7 @@ export interface PuzzleRef {
 }
 
 const KR_TAG = /\[%kr\s+(\d+)\s*\]/;
+const TARGET_TAG = /\[%krt\s+(\d+)\s*\]/;
 const HINT_TAG = /\[%hint\s+([^\]]*)\]/;
 const WHY_TAG = /\[%why\s+([^\]]*)\]/;
 
@@ -143,6 +146,7 @@ function build(src: PgnNode<PgnNodeData>, parent: KNode, pos: Position): void {
     const raw = (child.data.comments || []).join(' ');
     const parsed = parseComment(raw);
     const tag = KR_TAG.exec(raw);
+    const target = TARGET_TAG.exec(raw);
     const hint = HINT_TAG.exec(raw);
     const why = WHY_TAG.exec(raw);
     const node: KNode = {
@@ -161,6 +165,7 @@ function build(src: PgnNode<PgnNodeData>, parent: KNode, pos: Position): void {
       eval: parsed.evaluation,
       shapes: parsed.shapes,
       puzzleId: tag ? parseInt(tag[1], 10) : undefined,
+      playOutMoves: target ? parseInt(target[1], 10) : undefined,
       hint: hint ? hint[1].trim() : undefined,
       why: why ? why[1].trim() : undefined,
       parent,

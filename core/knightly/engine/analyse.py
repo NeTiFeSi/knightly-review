@@ -516,6 +516,11 @@ class Analyser:
             return Eval(depth=99, lines=[Line(terminal(board), [])], source="rules")
         return self.sf.top(board, lines)
 
+    def quick(self, board: chess.Board, depth: int) -> Eval:
+        """The best line of `board` from a search to `depth`, uncached: a cheap look (target.py)."""
+        self._check()
+        return self.sf.lines(board, 1, depth=depth)
+
     def probe(self, board: chess.Board, good: float, gap: float | None = None) -> Eval:
         """The good moves of `board` and the first other one (see `Engine.probe`); a finished game has one empty
         line."""

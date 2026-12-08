@@ -801,7 +801,7 @@ export class App {
       this.playout = new PlayOut(out.played, {
         engines,
         range: this.cfg.playOutRange / 100,
-        moves: this.cfg.playOutMoves,
+        moves: this.playOutMoves(),
         hints: this.cfg.hints, // hints off: a slip is only warned about
         userElo,
         opponentElo: elo(them) || userElo,
@@ -1191,6 +1191,12 @@ export class App {
     note();
   }
 
+  /** The play-out's length: the card's own target (`[%krt N]`, from the note), else the setting's. */
+  private playOutMoves(): number {
+    const n = this.puzzle.gameMove.playOutMoves;
+    return n ? Math.min(30, Math.max(2, n)) : this.cfg.playOutMoves; // the setting's bounds, for a note edited by hand
+  }
+
   /** Front: the play-out's status line. */
   private playOutStatus(line: (cls: string, ...parts: (string | Node)[]) => HTMLElement): void {
     const el = this.els.status;
@@ -1212,7 +1218,8 @@ export class App {
       // `played` counts the user's moves made: while one is being answered, it is the move shown
       if (p) {
         const n = this.busy ? p.played : p.played + 1;
-        line('kr-status-sub', 'Move ' + Math.min(n, this.cfg.playOutMoves) + ' of ' + this.cfg.playOutMoves + '.');
+        const of = this.playOutMoves();
+        line('kr-status-sub', 'Move ' + Math.min(n, of) + ' of ' + of + '.');
       }
       if (this.waiting) line('kr-status-sub', this.waiting);
       return;

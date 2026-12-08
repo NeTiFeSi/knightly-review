@@ -106,6 +106,11 @@ def _why(ch: Choice) -> str:
     return f"[%why {ch.why}]" if ch.why else ""
 
 
+def _target(card: CardSpec) -> str:
+    """The `[%krt N]` command of a card: how many moves its play-out asks for (target.py), or nothing."""
+    return "" if card.target is None else f"[%krt {card.target}]"
+
+
 def _write_choice(parent: chess.pgn.GameNode, ch: Choice) -> chess.pgn.GameNode:
     """`ch` as a move after `parent`, with the moves that follow it (the first one is the main line)."""
     v = parent.add_variation(chess.Move.from_uci(ch.move))
@@ -123,7 +128,12 @@ def write_card(
     and what follows the played move (the punishment) as its continuation."""
     node.nags = {card.played.nag} - {0}
     node.comment = _join(
-        _eval(card.played.score or after), f"[%kr {number}]", card.comment, card.played.comment, _why(card.played)
+        _eval(card.played.score or after),
+        f"[%kr {number}]",
+        _target(card),
+        card.comment,
+        card.played.comment,
+        _why(card.played),
     )
     for alt in card.alternatives:
         _write_choice(parent, alt)
@@ -270,7 +280,7 @@ def build_puzzle(
         ids[second.fen_key] = 2
         cards.append(second)
         second.played.tag = 2
-        second.played.comment = _join(second.comment, second.played.comment)
+        second.played.comment = _join(_target(second), second.comment, second.played.comment)
         first.played.children = [second.played, *second.alternatives]
     return NoteSpec(
         key=key,
