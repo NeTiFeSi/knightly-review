@@ -196,8 +196,8 @@ def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:
             mm.add_field(nt, mm.new_field(f))
         t = mm.new_template("Puzzle")
         # A copy under another name (the user renamed ours) gives its settings: the play-out stays as they chose.
-        kept = _settings_template(col)
-        t["qfmt"], t["afmt"] = _keep_config(a["front"], kept), _keep_config(a["back"], kept)
+        front, back = _settings_template(col)
+        t["qfmt"], t["afmt"] = _keep_config(a["front"], front), _keep_config(a["back"], back)
         mm.add_template(nt, t)
         nt["css"] = a["css"]
         mm.add_dict(nt)
@@ -239,16 +239,17 @@ def _engine_in(media: Path, card_dir: Path, name: str) -> bool:
         return size > 0
 
 
-def _settings_template(col: Collection) -> str:
-    """The front of the copy of our note type (same fields, a renamed one) changed last that has a card settings
-    block, or "": none."""
-    best, mod = "", -1
+def _settings_template(col: Collection) -> tuple[str, str]:
+    """The front and back of the copy of our note type (same fields and loader: a renamed one) changed last that
+    has a card settings block, or ("", ""): none."""
+    best, mod = ("", ""), -1
     for nt in col.models.all():
         if [f["name"] for f in nt.get("flds", [])][:3] != list(FIELDS[:3]) or nt.get("type") != MODEL_CLOZE:
             continue
         for tmpl in nt.get("tmpls", []):
-            if parse_block(tmpl.get("qfmt", "")) is not None and nt.get("mod", 0) > mod:
-                best, mod = tmpl["qfmt"], nt.get("mod", 0)
+            q = tmpl.get("qfmt", "")
+            if BUNDLE in q and parse_block(q) is not None and nt.get("mod", 0) > mod:
+                best, mod = (q, tmpl.get("afmt", "")), nt.get("mod", 0)
                 break
     return best
 

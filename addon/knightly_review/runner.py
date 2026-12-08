@@ -24,7 +24,7 @@ from collections import deque
 from collections.abc import Callable
 
 from aqt import gui_hooks, mw
-from aqt.operations import CollectionOp, QueryOp
+from aqt.operations import CollectionOp
 from aqt.qt import QTimer
 from aqt.utils import showWarning, tooltip
 
@@ -370,7 +370,8 @@ class Host:
                 self._publish_queue()  # the notes written are in the deck now, not in the outbox
             except Exception:
                 log.exception("could not read the deck's new cards")
-            if installed:  # the note type made, or its engines put in: the play-out may now take the trees away
+            if any(not c.startswith("play-out engines not") for c in installed):
+                # the note type made, or its engines put in: the play-out may now take the trees away
                 try:
                     self.card_settings_changed()
                 except Exception:
@@ -436,21 +437,12 @@ def _on_profile_close() -> None:
 
 
 def _on_sync() -> None:
-    """The play-out may have been turned on or off on another device: its engines go in (~39 MB, off the main
-    thread), then the trees are decided."""
-
-    def changed(_=None) -> None:
-        try:
-            updater.card_settings_changed()
-        except Exception:
-            log.exception("could not read the card's settings after a sync")
-
-    def failed(e: Exception) -> None:
-        log.error("could not put the play-out engines in the media: %s", e)
-        changed()
-
-    if mw.col is not None:
-        QueryOp(parent=mw, op=kc.ensure_engines, success=changed).failure(failed).run_in_background()
+    """The play-out may have been turned on or off on another device. Its engines come with the media sync (that
+    device put them in): until they are here the trees stay, and the next update decides again."""
+    try:
+        updater.card_settings_changed()
+    except Exception:
+        log.exception("could not read the card's settings after a sync")
 
 
 def setup() -> None:
