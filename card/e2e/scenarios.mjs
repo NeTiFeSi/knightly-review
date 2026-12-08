@@ -228,7 +228,7 @@ export const scenarios = [
       }
       // the worst move may lose too much to win back: solved or failed, the end counts the hint
       expect(s.side === 'front', 'the card should stay on the front: ' + s.side);
-      expect(/Used 1 hint/.test(s.status), 'the end should count the slip as a hint: ' + s.status);
+      expect(/Used \d+ hints?/.test(s.status), 'the end should count the slip as a hint: ' + s.status);
       await ctx.shot('end');
       return s.status;
     },

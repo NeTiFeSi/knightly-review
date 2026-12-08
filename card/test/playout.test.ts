@@ -135,6 +135,17 @@ describe('PlayOut', () => {
     expect(p.slips).toHaveLength(0);
   });
 
+  it('shows no move on a slip with hints off', async () => {
+    let user = 0.6;
+    const base = fake(fen => forUser(user)(fen));
+    const engines: Engines = { ...base, judge: async fen => ({ score: (await base.judge(fen)) as number, best: 'h2h3' }) };
+    const p = new PlayOut(first(), { engines, range: 0.1, moves: 10, userElo: 1500, opponentElo: 1500, hints: false });
+    await p.begin();
+    user = 0.4;
+    expect(slipOf(await p.play(anyMove(p)))).toBeUndefined();
+    expect(p.strikes).toBe(1);
+  });
+
   it('shows no move on a slip when the engines give none', async () => {
     let user = 0.6;
     const p = make(fake(fen => forUser(user)(fen)), 10);

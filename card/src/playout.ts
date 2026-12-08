@@ -78,6 +78,8 @@ export interface PlayOutOptions {
   moves: number;
   userElo: number;
   opponentElo: number;
+  /** Show (and count) the better move on a slip: the card's `hints` setting. Default on. */
+  hints?: boolean;
 }
 
 /** Why the game is over at `node`, from `color`'s side: 1 won, 0.5 drawn, 0 lost; undefined if it goes on. */
@@ -201,7 +203,7 @@ export class PlayOut {
       if (this.strikes >= 2) return this.finish({ status: 'failed', why: 'lost', best: this.best, now });
       // this move's own doing, by more than the range (the reply may have cost the advantage already, and lite's
       // noise is no slip)
-      if (keep && keep !== node.uci && was - now > this.o.range) slip = { at, played: node, best: keep, was, now };
+      if (this.o.hints !== false && keep && keep !== node.uci && was - now > this.o.range) slip = { at, played: node, best: keep, was, now };
     } else this.strikes = 0;
     if (this.played >= this.o.moves && !this.strikes) return this.finish({ status: 'solved', why: 'length', best: this.best, now });
     const step = await this.opponent(node, now);

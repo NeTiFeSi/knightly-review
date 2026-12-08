@@ -802,6 +802,7 @@ export class App {
         engines,
         range: this.cfg.playOutRange / 100,
         moves: this.cfg.playOutMoves,
+        hints: this.cfg.hints, // hints off: a slip is only warned about
         userElo,
         opponentElo: elo(them) || userElo,
       });
