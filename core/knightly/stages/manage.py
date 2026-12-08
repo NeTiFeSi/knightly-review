@@ -27,7 +27,7 @@ from ..config import Config
 from ..follow import follow_puzzle
 from ..model import CardSpec, Choice, Game
 from ..progress import Tracker
-from ..puzzles import Puzzle
+from ..puzzles import RULES, Puzzle
 from ..select import GOOD, build_card, grade_position
 from .budget import Budget, Stop
 from .build import Builder, _from_a_tree
@@ -50,7 +50,9 @@ class Manager:
         self.stored_urls = stored_urls
         self.an = builder.an
         self._by_url: dict[str, Game] | None = None
-        self.old_rules = dict(builder.stale)  # the notes made under older rules, as the run starts
+        # The notes made under older rules, as the run starts (not those only waiting for their trees: they are
+        # repaired, never reported outdated).
+        self.old_rules = {k: p for k, p in builder.stale.items() if p.rules < RULES}
         if not cfg.manage.update_notes:
             builder.stale.clear()  # left as they are: no tree rebuilds them either
 

@@ -240,8 +240,8 @@ class Builder:
             spec.new_cards = len(set(spec.card_ids) - set(have))
             if spec.pgn != self.existing[p.key]:
                 # Written below, but only the next run sees whether it reached the collection: until then
-                # the record stays on the old rules.
-                p.rules = old.rules
+                # the record stays on the old rules (and without its trees).
+                p.rules, p.trees = old.rules, old.trees
                 self.unconfirmed = True
         self.store.put(p)
         self.ledger.known[p.id] = p

@@ -1267,7 +1267,28 @@ class SubNoteTest(unittest.TestCase):
         keys = [n.key for n in again.notes]
         self.assertIn(note.key, keys)  # rebuilt in place, now with its replies
         self.assertEqual(len(keys), 2)  # and the tree's note
+        self.assertFalse(puzzles.Store(c).get(note.key).trees)  # until a run sees the new note in the collection
+        rebuilt = {n.key: n.pgn for n in again.notes}
+        update.run(
+            Config.from_dict(dict(**CFG, clear_gap=0)),
+            c,
+            fetch=False,
+            existing=rebuilt,
+            analyser_factory=lambda *a: FakeAnalyser(table=self.table()),
+        )
         self.assertTrue(puzzles.Store(c).get(note.key).trees)
+
+    def test_a_note_waiting_for_its_trees_is_not_outdated(self):
+        c, res = self.go(solution_trees=False)
+        (note,) = res.notes
+        again = update.run(
+            Config.from_dict(dict(**CFG, clear_gap=0, update_notes=False, suspend_outdated=True)),
+            c,
+            fetch=False,
+            existing={note.key: note.pgn},
+            analyser_factory=lambda *a: FakeAnalyser(table=self.table()),
+        )
+        self.assertNotIn(note.key, again.outdated)
 
     def test_no_note_without_a_clear_answer(self):
         # b6, the note's mistake, loses 8 %: neither good nor clearly bad (clear_gap, 10), so the decision position
