@@ -13,10 +13,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
   without writing to it, runs Stockfish on 2 threads, and says so when the add-on's engine is busy. The add-on
   doesn't need it.
 - **A hint on a slip in the play-out (#87).** When a move lets the advantage slip (the first of the two verdicts
-  that fail a play-out), the card says so and names the move that kept it, with a green arrow one move back, and the
-  play-out goes on. That counts as a hint: a solved card grades as hinted (`gradeHinted`); with hints off the card
-  only warns. Needs the play-out
-  engines of this version (older ones give no move, and the card shows none).
+  that fail a play-out), the card says so and names the move that kept it, with a green arrow before your last move.
+  The play-out goes on, and the next move must win the advantage back. That counts as a hint: a solved card grades
+  as hinted (`gradeHinted`); with hints off the card only warns. Needs the play-out engines of this version (older
+  ones give no move, and the card only warns).
 - **Play-out cards (#87), on by default for new collections.** With "Play it out" on (⚙), a correct first move
   doesn't end the puzzle. You play the position out against Maia-3, a human-like opponent at the game's rating. Stockfish lite judges
   each of your moves against the best winning chance you have had so far: one slip is forgiven, and two in a row fail
