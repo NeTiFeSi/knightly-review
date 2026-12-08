@@ -479,7 +479,7 @@ class SelectTest(unittest.TestCase):
         self.assertIn("g6 was best", card.comment)
         self.assertIn("loses 52% win rate", card.comment)
 
-    def test_build_card_a_small_loss_still_makes_a_puzzle(self):
+    def test_build_card_a_small_loss_makes_a_puzzle_under_a_lower_min_loss(self):
         # The played move loses 4 %: not a good move (more than 3 % worse), so a puzzle; no NAG (normal play).
         table = {
             PUZZLE_FEN: Eval(
@@ -491,8 +491,37 @@ class SelectTest(unittest.TestCase):
                 ],
             )
         }
-        card = build_card(board_at(SCHOLAR_MOVES, 5), 5, "g8f6", FakeAnalyser(table=table), self.cfg)
-        self.assertEqual((card.played.nag, round(card.loss)), (NEUTRAL, 4))
+        cfg = Config.from_dict({"min_loss": 3})  # the default asks for more than 10
+        card = build_card(board_at(SCHOLAR_MOVES, 5), 5, "g8f6", FakeAnalyser(table=table), cfg)
+        self.assertEqual((card.played.nag, round(card.loss)), (NEUTRAL, 4))  # the played move may be in the gap
+        self.assertIsNone(build_card(board_at(SCHOLAR_MOVES, 5), 5, "g8f6", FakeAnalyser(table=table), self.cfg))
+
+    def test_a_hand_edited_clear_gap(self):
+        self.assertEqual(Config.from_dict({"clear_gap": "5"}).select.clear_gap, 5.0)
+        self.assertEqual(Config.from_dict({"clear_gap": "10%"}).select.clear_gap, 10.0)
+
+    def test_a_forced_mate_is_always_clear(self):
+        from knightly.select import clear
+
+        moves = [Graded("a", 0, 0, mate=2), Graded("b", 7, 0), Graded("c", 50, 0)]
+        self.assertTrue(clear(moves, self.cfg))  # b wins the queen but gives up the mate: the mate is the answer
+        moves[0].mate = None
+        self.assertFalse(clear(moves, self.cfg))
+        self.assertTrue(clear(moves, self.cfg, played="b"))  # the played move may be in the gap
+
+    def test_build_card_needs_a_clear_answer(self):
+        # d8e7 loses 6 points: neither a good move nor clearly bad (under clear_gap, 10), so no card.
+        lines = [
+            Line(S(-30, 50, 850, 100), ["g7g6"]),
+            Line(S(-10, 110, 850, 40), ["d8e7"]),
+            Line(S(500, 900, 100, 0), ["g8f6"]),
+        ]
+        an = FakeAnalyser(table={PUZZLE_FEN: Eval(20, lines)})
+        self.assertIsNone(build_card(board_at(SCHOLAR_MOVES, 5), 5, "g8f6", an, self.cfg))
+        card = build_card(board_at(SCHOLAR_MOVES, 5), 5, "g8f6", an, Config.from_dict({"clear_gap": 0}))
+        self.assertEqual([a.move for a in card.alternatives][:2], ["g7g6", "d8e7"])
+        lines[1] = Line(S(0, 150, 850, 0), ["d8e7"])  # 10.5 points: clearly worse, the answer stands apart
+        self.assertIsNotNone(build_card(board_at(SCHOLAR_MOVES, 5), 5, "g8f6", an, self.cfg))
 
     def test_build_card_a_good_move_is_no_puzzle(self):
         table = {PUZZLE_FEN: Eval(20, [Line(S(-30, 50, 850, 100), ["g7g6"]), Line(S(-29, 55, 850, 95), ["g8f6"])])}
@@ -523,6 +552,12 @@ class SelectTest(unittest.TestCase):
         self.assertEqual((card.played.move, card.ply, card.fen_key), ("h5f7", 6, fen_key(after.fen())))
         self.assertEqual(card.comment, "Nf6 is punished by Qxf7#.")
         self.assertEqual([a.move for a in card.alternatives], ["h5h4"])
+        lines = [Line(WHITE_MATES, ["h5f7"]), Line(S(200, 880, 120, 0), ["h5g4"]), Line(S(300, 700, 300, 0), ["h5h4"])]
+        table[fen_key(after.fen())] = Eval(20, lines)  # Qg4 loses 6 points, but the mate is the clear answer
+        self.assertIsNotNone(build_punish(after, 6, "Nf6", FakeAnalyser(table=table), self.cfg))
+        lines[0] = Line(S(400, 1000, 0, 0), ["h5f7"])  # no mate now: Qg4's 6 points leave the reply unclear
+        table[fen_key(after.fen())] = Eval(20, lines)
+        self.assertIsNone(build_punish(after, 6, "Nf6", FakeAnalyser(table=table), self.cfg))
         mated = board_at(SCHOLAR_MOVES, 7)
         self.assertIsNone(build_punish(mated, 7, "Qxf7#", FakeAnalyser(), self.cfg))  # the game is over
 
@@ -1198,6 +1233,7 @@ class SubNoteTest(unittest.TestCase):
     def go(self, games=None, existing=None, **kw):
         c = seed(self, games or [recent()])
         table = self.table()
+        kw.setdefault("clear_gap", 0)  # b6 loses 8 %: these tests are about the tree, not about clear answers
         return c, update.run(
             Config.from_dict(dict(**CFG, **kw)),
             c,
@@ -1205,6 +1241,12 @@ class SubNoteTest(unittest.TestCase):
             existing=existing or {},
             analyser_factory=lambda *a: FakeAnalyser(table=table),
         )
+
+    def test_no_note_without_a_clear_answer(self):
+        # b6, the note's mistake, loses 8 %: neither good nor clearly bad (clear_gap, 10), so the decision position
+        # makes no note (unlike a played move, the note's mistake is picked: it must stand apart too).
+        _, res = self.go(clear_gap=10)
+        self.assertEqual([n.key for n in res.notes], [puzzles.puzzle_key(PUZZLE_FEN, 5)])
 
     def test_a_sub_note_explains_its_moves(self):
         # The decision position's card (g6 and h6 good, b6 the mistake) gets a [%why] on each of its moves.
@@ -1253,7 +1295,7 @@ class SubNoteTest(unittest.TestCase):
         )
         c = seed(self, [recent(), g2])
         res = update.run(
-            Config.from_dict(dict(**CFG, max_new_cards=40)),
+            Config.from_dict(dict(**CFG, max_new_cards=40, clear_gap=0)),
             c,
             fetch=False,
             analyser_factory=lambda *a: FakeAnalyser(table=table),
@@ -1365,11 +1407,11 @@ class RepairTest(unittest.TestCase):
         tree = SubNoteTest("pos")
         table = tree.table()
         c = seed(self, [recent(url="https://lichess.org/test0001")])
-        made = self.run_with(c, table, max_new_cards=40).notes
+        made = self.run_with(c, table, max_new_cards=40, clear_gap=0).notes
         sub_note, root = made
         self.age(c)
         # The sub note is gone, as if the old rules had cut the line before it: the repair makes it.
-        res = self.run_with(c, table, {root.key: root.pgn}, max_new_cards=40)
+        res = self.run_with(c, table, {root.key: root.pgn}, max_new_cards=40, clear_gap=0)
         self.assertEqual([(n.key, n.new_cards) for n in res.notes], [(sub_note.key, 2)])
         # Both there, the sub note with a stale PGN: it is rewritten with no new card.
         self.age(c)
@@ -1377,11 +1419,11 @@ class RepairTest(unittest.TestCase):
         p = store.get(sub_note.key)
         p.pgn = p.pgn.replace("[%kr 1]", "[%kr 1] The game is decided: White is winning.")
         store.put(p)
-        res = self.run_with(c, table, {sub_note.key: p.pgn, root.key: root.pgn}, max_new_cards=40)
+        res = self.run_with(c, table, {sub_note.key: p.pgn, root.key: root.pgn}, max_new_cards=40, clear_gap=0)
         self.assertEqual([(n.key, n.new_cards) for n in res.notes], [(sub_note.key, 0)])
         self.assertNotIn("decided", res.notes[0].pgn)
         # Only text changed: the run is still not "finished", so one with the same inputs offers it again.
-        res = self.run_with(c, table, {sub_note.key: p.pgn, root.key: root.pgn}, max_new_cards=40)
+        res = self.run_with(c, table, {sub_note.key: p.pgn, root.key: root.pgn}, max_new_cards=40, clear_gap=0)
         self.assertEqual([n.key for n in res.notes], [sub_note.key])
 
     def test_a_tree_note_without_its_mistakes_note_is_rebuilt_on_its_own(self):

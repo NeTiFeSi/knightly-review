@@ -250,28 +250,53 @@ class Builder:
 
     def sub_note(self, d: Decision, game: Game) -> None:
         """The note of a decision position X: find the best move there (with the opponent's reply), and punish the
-        best move that is not good (the position after it). Not made when X is a card already; the second card
+        best move that is not good (the position after it). Not made when X is a card already, or when its answer
+        isn't clear (`select.clear`'s rule: a move loses between `good_move` and `clear_gap`); the second card
         is left out when its position is a card already or the game is decided there."""
         key = fen_key(d.fen)
         pkey = notes_mod.puzzle_key(key, d.ply)
         old = self.stale.get(pkey)
         rebuild = old is not None and _from_a_tree(old)
-        mistake = next((c for c in d.choices if c.move not in d.good), None)  # the best move that is not good
-        if (key in self.ledger.claimed and not rebuild) or mistake is None:
-            return
-        seen = self.by_fen.get(key)
-        if seen is not None:  # a move that is not good and that our games played there is the better mistake
-            played = [c for c in d.choices if c.move not in d.good and c.move in seen.moves]
-            if played:
-                mistake = max(played, key=lambda c: seen.moves[c.move].games)
-        if rebuild:  # the note keeps asking about its own mistake, whatever the games played since
-            mistake = next((c for c in d.choices if c.move == old.played and c.move not in d.good), mistake)
         board = chess.Board(d.fen)
         user = chess.WHITE if game.user_is_white else chess.BLACK
         mine = board.turn == user
         best = d.choices[0]
         white = board.turn == chess.WHITE
-        loss = max(0.0, best.score.win_pct(white) - mistake.score.win_pct(white))
+        gap, good = self.cfg.select.clear_gap, self.cfg.annotate.good_move
+
+        def lost(c) -> float:
+            return max(0.0, best.score.win_pct(white) - c.score.win_pct(white))
+
+        def mating(c) -> bool:
+            return c.score.mate is not None and (c.score.mate > 0) == white  # the score is White's view
+
+        mates = any(mating(c) for c in d.choices)
+        mated = all(c.score.mate is not None and not mating(c) for c in d.choices)  # every move is mated
+
+        def bad(c) -> bool:  # not followed (the tree's 1 %), nor a good move by `good_move` (in a mate: not mating)
+            if mates:
+                return c.move not in d.good and not mating(c)
+            return c.move not in d.good and (mated or lost(c) > good)  # mated: every loss is 0, a shorter mate
+
+        mistake = next((c for c in d.choices if bad(c)), None)  # the best move that is not good
+        if (key in self.ledger.claimed and not rebuild) or mistake is None:
+            return
+        seen = self.by_fen.get(key)
+        if seen is not None:  # a move that is not good and that our games played there is the better mistake
+            played = [c for c in d.choices if bad(c) and c.move in seen.moves]
+            if played:
+                mistake = max(played, key=lambda c: seen.moves[c.move].games)
+        if rebuild:  # the note keeps asking about its own mistake, whatever the games played since
+            own = next((c for c in d.choices if c.move == old.played), None)
+            if own is not None and not bad(own):
+                return  # no mistake under these rules: the note stays as it is, not turned to another move
+            mistake = own if own is not None else mistake
+        # No clear answer (select.clear's rule): a move loses between good_move and the gap. The note's own mistake
+        # counts too: on a card from a game the played move always loses more than min_loss (10, the gap), but
+        # here it is the best move that is not good, often within the gap (and the move picked would decide).
+        if gap and not mates and any(good < lost(c) < gap for c in d.choices):
+            return
+        loss = lost(mistake)
         best_san = board.san(chess.Move.from_uci(best.move))
         mistake_san = board.san(chess.Move.from_uci(mistake.move))
         comment = (

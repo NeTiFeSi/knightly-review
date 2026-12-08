@@ -135,7 +135,18 @@ class Select:
 
     # A played move must lose more than this (win rate, points) to become a puzzle; which of those a game gets is
     # up to its quotas below, biggest loss first.
-    min_loss: float = 3.0
+    min_loss: float = 10.0
+    # Clear puzzles only: no other move may lose more than a good move (`good_move`) but less than this, so the
+    # answers stand apart from the rest. Close to `good_move` the engine's grades change from one depth (or engine)
+    # to the next; with the gap, the depth-13 search teaches what a depth-20 one would (#93). 0 = no gap asked.
+    clear_gap: float = 10.0
+
+    def __post_init__(self) -> None:
+        try:  # only editable by hand (the add-on's config): a value that isn't a number takes the default
+            self.clear_gap = float(self.clear_gap)
+        except (TypeError, ValueError):
+            self.clear_gap = 10.0
+
     include_opponent: bool = False  # also make candidates from the opponent's mistakes (after ours, at each ply)
     # Puzzles per game, biggest mistake first: at most `max_puzzles_per_game` in all, and at most so many in each
     # game phase (0: none of that phase; -1: no limit). The total wins when the phases add up to more.
@@ -310,6 +321,10 @@ def upgrade(stored: dict[str, Any], defaults: dict[str, Any]) -> dict[str, Any]:
     if cfg.get("config_version", 1) < 7:
         # Version 7: the new cards a run makes follow the deck's queue (`new_card_days`), not a number per run.
         cfg.pop("max_new_cards", None)
+    if cfg.get("config_version", 1) < 8 and cfg.get("min_loss") == 3.0:
+        # Version 8: a puzzle loses more than 10 points (was 3), and needs a clear answer (`clear_gap`, #93). A
+        # min_loss left at the old default takes the new one.
+        cfg["min_loss"] = defaults.get("min_loss", Select.min_loss)
     if not cfg.get("accounts"):
         # Version 3: accounts (several per site, yours or other players') instead of one username per site.
         # Checked by the old keys, not the version: a config that never stored its version gets the default's.
