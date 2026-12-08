@@ -156,6 +156,9 @@ class FakeAnalyser:
         flat = S(0, 0, 1000, 0)  # a dead draw: every move is as good as the next
         return Eval(10, [Line(flat, [m.uci()]) for m in list(board.legal_moves)[:lines]], "fake")
 
+    def quick(self, board, depth):
+        return self.top(board, 1)
+
     def annotate(self, board, moves=(), deeper=0) -> dict:
         """The annotation's search, scripted: every line of the table (so a played move is always among them), or a
         dead draw where every legal move is as good as the next."""

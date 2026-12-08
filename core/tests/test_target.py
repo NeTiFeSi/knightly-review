@@ -2,10 +2,12 @@ import unittest
 
 import chess
 from knightly import target
+from knightly.http import Cancelled
+from knightly.model import CardSpec, Choice, Eval, Line, Score
 
 
 def flat(score):
-    return lambda board: score
+    return lambda board: (score, [])
 
 
 class SettlesTest(unittest.TestCase):
@@ -24,7 +26,7 @@ class SettlesTest(unittest.TestCase):
         scores = iter([50, 55, 60, 65, 70, 75, 75, 75])
         self.assertEqual(
             target.settles(
-                b, ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "d2d3", "d7d6"], lambda _b: next(scores)
+                b, ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5", "d2d3", "d7d6"], lambda _b: (next(scores), [])
             ),
             3,  # 75 two plies apart only at the eighth ply: three White moves before plies 7–8
         )
@@ -46,14 +48,110 @@ class SettlesTest(unittest.TestCase):
     def test_a_line_that_never_settles_gets_the_longest(self):
         b = chess.Board()
         scores = iter(range(0, 100, 5))  # always moving
-        pv = "g1f3 g8f6 b1c3 b8c6 e2e3 e7e6 f1e2 f8e7 e1g1 e8g8 d2d3 d7d6 a2a3 a7a6 h2h3 h7h6 b2b3 b7b6".split()
-        self.assertEqual(target.settles(b, pv, lambda _b: next(scores)), target.HIGH - target.EXTRA)
+        pv = [
+            "g1f3",
+            "g8f6",
+            "b1c3",
+            "b8c6",
+            "e2e3",
+            "e7e6",
+            "f1e2",
+            "f8e7",
+            "e1g1",
+            "e8g8",
+            "d2d3",
+            "d7d6",
+            "a2a3",
+            "a7a6",
+            "h2h3",
+            "h7h6",
+            "b2b3",
+            "b7b6",
+        ]
+        self.assertEqual(target.settles(b, pv, lambda _b: (next(scores), [])), target.HIGH - target.EXTRA)
 
     def test_a_short_line_gives_none(self):
         self.assertIsNone(target.settles(chess.Board(), ["e2e4"], flat(50.0)))
 
-    def test_the_target_adds_two_and_stays_in_bounds(self):
-        self.assertEqual((target.LOW, target.HIGH, target.EXTRA), (3, 10, 2))
+    def test_a_short_line_goes_on_with_the_engines_line(self):
+        b = chess.Board()
+        # the stored line stops after 1. e4; the quick search's line goes on, quiet
+        rest = {1: ["e7e5", "g1f3", "b8c6"]}
+        calls = []
+
+        def look(board):
+            calls.append(board.ply())
+            return 50.0, rest.get(board.ply(), [])
+
+        self.assertEqual(target.settles(b, ["e2e4"], look), 1)
+
+    def test_a_drawn_end_on_the_users_move_settles_it(self):
+        b = chess.Board("7k/5Q2/6K1/8/8/8/8/8 w - - 0 1")  # 1. Kh6 stalemates: a draw on the user's move
+        self.assertEqual(target.settles(b, ["g6h6"], flat(50.0)), 1)
+
+
+class Quick:
+    """An analyser whose quick look gives one score everywhere, and no line."""
+
+    def __init__(self, wdl=(500, 0, 500), fail=None):
+        self.wdl, self.fail = wdl, fail
+
+    def quick(self, board, depth):
+        if self.fail:
+            raise self.fail
+        return Eval(depth, [Line(Score(wdl=self.wdl), [])])
+
+
+def card(pv, nag=1):
+    pv = list(pv)
+    best = Choice(move=pv[0], nag=nag, score=Score(wdl=(900, 50, 50)), pv=tuple(pv))
+    mistake = Choice(move="a2a3", nag=4, score=Score(wdl=(100, 100, 800)))
+    return CardSpec(fen_key="", ply=0, played=mistake, alternatives=[best], loss=50)
+
+
+class OfTest(unittest.TestCase):
+    QUIET = ("g1f3", "g8f6", "b1c3", "b8c6", "e2e3", "e7e6")
+
+    def test_a_line_quiet_at_once_asks_for_three_moves(self):
+        self.assertEqual(target.of(chess.Board(), card(self.QUIET), Quick()), target.LOW)
+
+    def test_a_line_that_never_settles_asks_for_ten(self):
+        scores = iter(range(0, 20000, 70))  # 7 win% points a ply
+
+        class Moving(Quick):
+            def quick(self, board, depth):
+                w = next(scores) % 1000
+                return Eval(depth, [Line(Score(wdl=(w, 0, 1000 - w)), [])])
+
+        pv = [
+            "g1f3",
+            "g8f6",
+            "b1c3",
+            "b8c6",
+            "e2e3",
+            "e7e6",
+            "f1e2",
+            "f8e7",
+            "e1g1",
+            "e8g8",
+            "d2d3",
+            "d7d6",
+            "a2a3",
+            "a7a6",
+            "h2h3",
+            "h7h6",
+            "b2b3",
+            "b7b6",
+        ]
+        self.assertEqual(target.of(chess.Board(), card(pv), Moving()), target.HIGH)
+
+    def test_no_correct_answer_or_a_failing_engine_gives_none(self):
+        self.assertEqual(target.of(chess.Board(), card(self.QUIET, nag=4), Quick()), 0)
+        self.assertEqual(target.of(chess.Board(), card(self.QUIET), Quick(fail=RuntimeError("engine died"))), 0)
+
+    def test_a_cancel_goes_through(self):
+        with self.assertRaises(Cancelled):
+            target.of(chess.Board(), card(self.QUIET), Quick(fail=Cancelled()))
 
 
 if __name__ == "__main__":
