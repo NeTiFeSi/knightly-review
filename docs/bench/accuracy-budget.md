@@ -1,4 +1,4 @@
-# Accuracy budget (#93), 2026-12-08 (v0.2.1-95-g7c032b2-dirty)
+# Accuracy budget (#93), 2026-12-08 (v0.2.1-97-gfd65ba6-dirty)
 
 Machine: AMD Ryzen 5 5600GT with Radeon Graphics, 6 engine threads, Stockfish 19. Card roots of the bench fixtures (#91), graded by the project's rules at each depth; depth 20 is the reference. ✓: at least 98 % (the criterion decided in #93).
 

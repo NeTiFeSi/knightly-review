@@ -210,6 +210,7 @@ def summarise(roots: list[dict], results: dict[int, dict[str, dict]], depths=DEP
         "phases": {f"{k[0]} {k[1]}": v for k, v in by_phase.items()},
         "disagreements": differ,
         "left_out": left_out,
+        "short": sum(results[d][r["fen"]]["depth"] < d for d in depths if d != reference for r in roots),
     }
 
 
@@ -245,6 +246,14 @@ def markdown(summary: dict, meta: dict, reference=REFERENCE) -> str:
         ),
         "",
     ]
+    if summary["short"]:
+        lines += [
+            (
+                f"{summary['short']} search(es) below the reference stopped short of their depth (a mate line); they "
+                "count, as the product would use them."
+            ),
+            "",
+        ]
     if summary["left_out"]:
         lines += [f"{len(summary['left_out'])} root(s) left out: the reference search stopped short of its depth.", ""]
     lines += [

@@ -1,7 +1,7 @@
 {
  "meta": {
   "date": "2026-12-08",
-  "revision": "v0.2.1-95-g7c032b2-dirty",
+  "revision": "v0.2.1-97-gfd65ba6-dirty",
   "machine": {
    "host": "netisefi",
    "cpu": "AMD Ryzen 5 5600GT with Radeon Graphics",
@@ -2482,7 +2482,8 @@
     ]
    }
   ],
-  "left_out": []
+  "left_out": [],
+  "short": 0
  },
  "results": {
   "10": {
