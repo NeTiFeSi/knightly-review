@@ -27,7 +27,7 @@ from ..config import Config
 from ..follow import follow_puzzle
 from ..model import CardSpec, Choice, Game
 from ..progress import Tracker
-from ..puzzles import Puzzle
+from ..puzzles import RULES, Puzzle
 from ..select import GOOD, build_card, grade_position
 from .budget import Budget, Stop
 from .build import Builder, _from_a_tree
@@ -93,7 +93,8 @@ class Manager:
         """Rebuild the notes made under older rules, the mistakes from our games first: growing their trees
         again also rebuilds the notes of the positions inside them and makes the ones that were missing. The
         notes of tree positions not reached that way are then rebuilt one by one. A note that cannot be
-        rebuilt (its game is gone, or it is no puzzle under the current settings) stays."""
+        rebuilt stays: when its game is gone it is tried again next time; when it is no puzzle under the current
+        settings it is marked current (kept as it is, not graded again on every update)."""
         if not self.b.make or not self.b.stale:
             return
         todo = sorted(self.b.stale.values(), key=lambda p: (_from_a_tree(p), p.ply))
@@ -105,6 +106,9 @@ class Manager:
                 game = self._game_of(p)
                 if game is not None:
                     (self._repair_tree_note if _from_a_tree(p) else self._repair_mistake)(p, game)
+                    if p.key in self.b.stale:  # nothing rebuilt: no puzzle under these settings, the note stays
+                        del self.b.stale[p.key]
+                        self.b.store.put(dataclasses.replace(p, rules=RULES))
                 if self.b.cards >= self.budget.want:
                     raise Stop()
             self.tracker.advance()

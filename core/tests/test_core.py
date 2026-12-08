@@ -479,7 +479,7 @@ class SelectTest(unittest.TestCase):
         self.assertIn("g6 was best", card.comment)
         self.assertIn("loses 52% win rate", card.comment)
 
-    def test_build_card_a_small_loss_still_makes_a_puzzle(self):
+    def test_build_card_a_small_loss_makes_a_puzzle_under_a_lower_min_loss(self):
         # The played move loses 4 %: not a good move (more than 3 % worse), so a puzzle; no NAG (normal play).
         table = {
             PUZZLE_FEN: Eval(
@@ -1389,6 +1389,15 @@ class RepairTest(unittest.TestCase):
         res = self.run_with(c, PUNISH_TABLE, {first.key: first.pgn})
         self.assertEqual(res.notes, [])
         self.assertEqual(puzzles.Store(c).get(first.key).rules, puzzles.RULES)
+
+    def test_a_note_no_longer_a_puzzle_is_kept_and_not_graded_again(self):
+        c = seed(self, [recent(url="https://lichess.org/test0001")])
+        (first,) = self.run_with(c, PUNISH_TABLE).notes
+        self.age(c)
+        res = self.run_with(c, PUNISH_TABLE, {first.key: first.pgn}, min_loss=60)  # Nf6?? loses 52: no puzzle now
+        self.assertEqual(res.notes, [])
+        kept = puzzles.Store(c).get(first.key)
+        self.assertEqual((kept.pgn, kept.rules), (first.pgn, puzzles.RULES))  # as it was, and current
 
     def test_a_card_is_never_removed(self):
         c = seed(self, [recent(url="https://lichess.org/test0001")])

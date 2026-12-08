@@ -277,11 +277,12 @@ class Builder:
             return max(0.0, best.score.win_pct(white) - c.score.win_pct(white))
 
         gap, good = self.cfg.select.clear_gap, self.cfg.annotate.good_move
-        mates = best.score.mate is not None and (best.score.mate > 0) == white  # the score is White's view
+        mates = any(c.score.mate is not None and (c.score.mate > 0) == white for c in d.choices)  # White's view
         # No clear answer (select.clear's rule): a move loses between good_move and the gap. The note's own mistake
         # counts too: on a card from a game the played move always loses more than min_loss (10, the gap), but
         # here it is the best move that is not good, often within the gap (and the move picked would decide).
-        if gap and not mates and any(good < lost(c) < gap for c in d.choices):
+        # A mistake within good_move would be a good move by the user's own setting (the tree's is 1 %).
+        if gap and not mates and (lost(mistake) <= good or any(good < lost(c) < gap for c in d.choices)):
             return
         loss = lost(mistake)
         best_san = board.san(chess.Move.from_uci(best.move))

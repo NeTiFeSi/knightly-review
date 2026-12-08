@@ -28,8 +28,8 @@ At depth 16, 27 of the 40 moves that change sides lose 1.5 to 4.5 points at dept
 `min_loss` changes nothing here: all 133 roots already lose ≥ 10 at depth 20 (the per-game quotas take the biggest
 mistakes).
 
-On the clear puzzles every comparison agrees: depth 13 and Lc0 both teach what depth 20 does on 98.7 % (77 roots,
-clear at depth 20); applied at depth 13 itself, the rule keeps 81 of 134 roots at 98.8 % (the generated table; the
+On the clear puzzles every comparison agrees: depth 13 and Lc0 both teach what depth 20 does on 98.7 % (77 roots
+clear at depth 20 when this was measured; the root searched again since makes 78 in the table); applied at depth 13 itself, the rule keeps 81 of 134 roots at 98.8 % (the generated table; the
 one root whose depth-20 search had stopped at 14 was searched again by a later run).
 
 ## Time of the full search (first run, cold cache, 6 threads, Ryzen 5 5600GT)

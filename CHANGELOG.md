@@ -96,7 +96,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
   puzzle (`min_loss`, was 3; a stored 3 takes the new one, also one picked on purpose, as the settings page stores the
   value either way), and a puzzle needs a clear answer:
   no other move may lose more than a good move but less than 10 points (`clear_gap`, new; 0 turns it off). The
-  punishment card and the notes inside a solution tree follow the same rule; notes made before stay as they are.
+  punishment card and the notes inside a solution tree follow the same rule; notes made before stay as they are
+  (a note an update can't rebuild under the new rules is kept and no longer graded again on every update).
   Near the good-move line the grades change with the depth and the engine:
   depth 13 accepts exactly depth 20's moves on 73 % of the bench's card positions, and depth 20 depth 24's on 67 %.
   On the clear ones, depth 13 teaches what depth 20 does on 98.7 % (as does Lc0), so `sf_depth` stays 13. About 6 in
