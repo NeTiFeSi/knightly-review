@@ -246,12 +246,12 @@ class Host:
     def card_settings_changed(self) -> None:
         """The note types may have changed (the card's settings saved, or a sync): when the play-out setting now
         asks for (or against) solution trees, the running stages get it. Nothing else is reset."""
+        if mw.col is None:
+            return
+        core = _core_config(settings.load())  # stores the play-out's choice for the daemon, stages running or not
         sup = self.sup
-        if sup is None or mw.col is None:
-            return  # the next launch reads it
-        trees = not kc.play_out_on(mw.col)
-        if sup.ctx.cfg.build.solution_trees != trees:
-            sup.reconfigure(_core_config(settings.load()))
+        if sup is not None and sup.ctx.cfg.build.solution_trees != core.build.solution_trees:
+            sup.reconfigure(core)
 
     def _existing(self) -> dict[str, str] | None:
         """Stage thread: the collection's Knightly notes, read on the main thread (None: no collection)."""

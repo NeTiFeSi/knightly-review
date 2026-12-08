@@ -230,13 +230,15 @@ SCHEDULE = {
 }
 # What is written out, not how puzzles are made: left out of the fingerprints as well.
 OUTPUT = {("annotate", "export_annotations"), ("study", "compare_others")}
-# How many puzzles a game (and a day) gets, not what a candidate is: the build reads them on every run, so they keep the candidates.
+# How many puzzles a game (and a day) gets, and whether trees grow under them, not what a candidate is: the build
+# reads them on every run, so they keep the candidates (and the annotation).
 QUOTA = {
     ("select", "max_puzzles_per_game"),
     ("select", "max_opening_puzzles"),
     ("select", "max_middlegame_puzzles"),
     ("select", "max_endgame_puzzles"),
     ("build", "new_card_days"),
+    ("build", "solution_trees"),
 }
 
 

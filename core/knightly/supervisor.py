@@ -614,6 +614,7 @@ def _manage_fingerprint(cfg: Config, existing: dict[str, str], games) -> str:
         [
             puzzles.RULES,
             cfg.fingerprint("manage", "annotate", "select"),
+            cfg.build.solution_trees,  # the repair leaves tree notes alone without trees
             sorted(existing.items()),
             sorted(g.key for g in games),
         ]

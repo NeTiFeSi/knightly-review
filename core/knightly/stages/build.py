@@ -128,8 +128,8 @@ class Builder:
         return notes_mod.puzzle_notes(p.head, self._stats_sections(p), [c for cs in p.links.values() for c in cs])
 
     def _add(self, u: Unit, game: Game, card: CardSpec) -> None:
-        """The notes of a mistake: one for every decision position of its two trees, deepest first, then the
-        mistake's own. A position that is a card already is never made again. Stops between notes at the
+        """The notes of a mistake: one for every decision position of its two trees, deepest first (only with
+        `build.solution_trees`), then the mistake's own. A position that is a card already is never made again. Stops between notes at the
         card limit (the mistake is found again next time and only the missing notes are made)."""
         similar_to = self._similar(u.board)
         if similar_to is not None:
