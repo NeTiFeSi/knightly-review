@@ -88,7 +88,7 @@ def written(pgn: str) -> dict[int, int]:
 
 def of(board: chess.Board, card: CardSpec, analyser) -> int | None:
     """The play-out target of the card at `board`: 0 when it has none (written as `[%krt 0]`, so a rebuild doesn't
-    search again; the card's setting decides), None when the search failed (nothing written: tried again). The positions of the line
+    search again; the card's setting decides), None when the search failed (nothing written: tried again whenever the note is rebuilt). The positions of the line
     get a quick search each (`analyser.quick`, depth `DEPTH`): the target needs a trend, not a verdict."""
     best = _best_answer(board, card)
     if best is None:
