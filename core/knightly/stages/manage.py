@@ -27,7 +27,7 @@ from ..config import Config
 from ..follow import follow_puzzle
 from ..model import CardSpec, Choice, Game
 from ..progress import Tracker
-from ..puzzles import Puzzle
+from ..puzzles import RULES, Puzzle
 from ..select import GOOD, build_card, grade_position
 from .budget import Budget, Stop
 from .build import Builder, _from_a_tree
@@ -50,7 +50,9 @@ class Manager:
         self.stored_urls = stored_urls
         self.an = builder.an
         self._by_url: dict[str, Game] | None = None
-        self.old_rules = dict(builder.stale)  # the notes made under older rules, as the run starts
+        # The notes made under older rules, as the run starts (not those only waiting for their trees: they are
+        # repaired, never reported outdated).
+        self.old_rules = {k: p for k, p in builder.stale.items() if p.rules < RULES}
         if not cfg.manage.update_notes:
             builder.stale.clear()  # left as they are: no tree rebuilds them either
 
@@ -93,10 +95,15 @@ class Manager:
         """Rebuild the notes made under older rules, the mistakes from our games first: growing their trees
         again also rebuilds the notes of the positions inside them and makes the ones that were missing. The
         notes of tree positions not reached that way are then rebuilt one by one. A note that cannot be
-        rebuilt (its game is gone, or it is no puzzle under the current settings) stays."""
+        rebuilt (its game is gone, or it is no puzzle under the current settings) stays. Without solution trees
+        (#87's play-out) the tree notes are not rebuilt at all: they stay as they are, still stale."""
         if not self.b.make or not self.b.stale:
             return
-        todo = sorted(self.b.stale.values(), key=lambda p: (_from_a_tree(p), p.ply))
+        # Without solution trees (#87's play-out) a tree note is no longer made: it stays as it is.
+        trees = self.cfg.build.solution_trees
+        todo = sorted(
+            (p for p in self.b.stale.values() if trees or not _from_a_tree(p)), key=lambda p: (_from_a_tree(p), p.ply)
+        )
         step = "Updating the notes made by an older version"
         self.report.stage(step, len(todo), "notes", "updating notes")
         for p in todo:

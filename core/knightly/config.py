@@ -183,6 +183,10 @@ class Build:
     # (`newcards.py`). Without the deck's numbers (the command line), `max_new_cards` per run.
     new_card_days: float = 1.0
     max_new_cards: int = 10
+    # Grow a solution tree under each mistake: its decision positions become notes of their own, and each card
+    # holds the opponent's replies. Off when the cards play the position out against Maia-3 (#87: the add-on turns
+    # it off when the note type's `playOut` is on); a note is then the mistake and its punishment, graded in full.
+    solution_trees: bool = True
 
 
 @dataclass
@@ -226,13 +230,15 @@ SCHEDULE = {
 }
 # What is written out, not how puzzles are made: left out of the fingerprints as well.
 OUTPUT = {("annotate", "export_annotations"), ("study", "compare_others")}
-# How many puzzles a game (and a day) gets, not what a candidate is: the build reads them on every run, so they keep the candidates.
+# How many puzzles a game (and a day) gets, and whether trees grow under them, not what a candidate is: the build
+# reads them on every run, so they keep the candidates (and the annotation).
 QUOTA = {
     ("select", "max_puzzles_per_game"),
     ("select", "max_opening_puzzles"),
     ("select", "max_middlegame_puzzles"),
     ("select", "max_endgame_puzzles"),
     ("build", "new_card_days"),
+    ("build", "solution_trees"),
 }
 
 

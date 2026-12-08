@@ -1242,6 +1242,54 @@ class SubNoteTest(unittest.TestCase):
             analyser_factory=lambda *a: FakeAnalyser(table=table),
         )
 
+    def test_no_tree_when_the_cards_play_out(self):
+        # solution_trees off (#87's play-out): the mistake's note only, its two cards, no tree note, no replies.
+        _, res = self.go(solution_trees=False)
+        self.assertEqual([(n.key, n.new_cards) for n in res.notes], [(puzzles.puzzle_key(PUZZLE_FEN, 5), 2)])
+        game = chess.pgn.read_game(io.StringIO(res.notes[0].pgn))
+        first = next(n for n in game.mainline() if "[%kr 1]" in n.comment)
+        others = [a for a in first.parent.variations if a is not first]
+        self.assertTrue(others)
+        for answer in others:  # the moves of card 1: the punishment line goes on, the others stop
+            self.assertEqual(answer.variations, [], answer.san())
+
+    def test_a_note_made_without_trees_gets_them_back(self):
+        c, res = self.go(solution_trees=False)
+        (note,) = res.notes
+        self.assertFalse(puzzles.Store(c).get(note.key).trees)
+        again = update.run(
+            Config.from_dict(dict(**CFG, clear_gap=0)),
+            c,
+            fetch=False,
+            existing={note.key: note.pgn},
+            analyser_factory=lambda *a: FakeAnalyser(table=self.table()),
+        )
+        keys = [n.key for n in again.notes]
+        self.assertIn(note.key, keys)  # rebuilt in place, now with its replies
+        self.assertEqual(len(keys), 2)  # and the tree's note
+        self.assertFalse(puzzles.Store(c).get(note.key).trees)  # until a run sees the new note in the collection
+        rebuilt = {n.key: n.pgn for n in again.notes}
+        update.run(
+            Config.from_dict(dict(**CFG, clear_gap=0)),
+            c,
+            fetch=False,
+            existing=rebuilt,
+            analyser_factory=lambda *a: FakeAnalyser(table=self.table()),
+        )
+        self.assertTrue(puzzles.Store(c).get(note.key).trees)
+
+    def test_a_note_waiting_for_its_trees_is_not_outdated(self):
+        c, res = self.go(solution_trees=False)
+        (note,) = res.notes
+        again = update.run(
+            Config.from_dict(dict(**CFG, clear_gap=0, update_notes=False, suspend_outdated=True)),
+            c,
+            fetch=False,
+            existing={note.key: note.pgn},
+            analyser_factory=lambda *a: FakeAnalyser(table=self.table()),
+        )
+        self.assertNotIn(note.key, again.outdated)
+
     def test_no_note_without_a_clear_answer(self):
         # b6, the note's mistake, loses 8 %: neither good nor clearly bad (clear_gap, 10), so the decision position
         # makes no note (unlike a played move, the note's mistake is picked: it must stand apart too).
@@ -1393,6 +1441,17 @@ class RepairTest(unittest.TestCase):
         res = self.run_with(c, PUNISH_TABLE, {first.key: first.pgn})
         self.assertEqual(res.notes, [])
         self.assertEqual(puzzles.Store(c).get(first.key).rules, puzzles.RULES)
+
+    def test_tree_notes_are_left_alone_without_trees(self):
+        tree = SubNoteTest("pos")
+        table = tree.table()
+        c = seed(self, [recent(url="https://lichess.org/test0001")])
+        sub_note, root = self.run_with(c, table, max_new_cards=40, clear_gap=0).notes
+        self.age(c)
+        existing = {sub_note.key: sub_note.pgn, root.key: root.pgn}
+        res = self.run_with(c, table, existing, max_new_cards=40, clear_gap=0, solution_trees=False)
+        self.assertNotIn(sub_note.key, [n.key for n in res.notes])  # not rebuilt (nor removed)
+        self.assertEqual(puzzles.Store(c).get(sub_note.key).rules, 0)
 
     def test_a_card_is_never_removed(self):
         c = seed(self, [recent(url="https://lichess.org/test0001")])

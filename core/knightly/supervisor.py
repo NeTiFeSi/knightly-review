@@ -614,6 +614,7 @@ def _manage_fingerprint(cfg: Config, existing: dict[str, str], games) -> str:
         [
             puzzles.RULES,
             cfg.fingerprint("manage", "annotate", "select"),
+            cfg.build.solution_trees,  # the repair leaves tree notes alone without trees
             sorted(existing.items()),
             sorted(g.key for g in games),
         ]
@@ -755,7 +756,10 @@ class Supervisor:
                 self.trigger(name)
         elif _quotas(old) != _quotas(cfg):
             self.trigger("build")  # the capped candidates may fit now
-        if old.fingerprint("manage", "annotate", "select") != cfg.fingerprint("manage", "annotate", "select"):
+        if (
+            old.fingerprint("manage", "annotate", "select") != cfg.fingerprint("manage", "annotate", "select")
+            or old.build.solution_trees != cfg.build.solution_trees
+        ):  # the repair skips tree notes without trees
             self.trigger("manage")
         if old.fingerprint("annotate", "study") != cfg.fingerprint("annotate", "study"):
             self.trigger("study")

@@ -79,7 +79,11 @@ class Builder:
         self.on_note = on_note or (lambda spec: None)
         # Notes in the collection built under older rules, by note key, until they are rebuilt.
         self.stale = {
-            p.key: p for p in ledger.known.values() if p.stored and p.rules < RULES and p.key in self.existing
+            p.key: p
+            for p in ledger.known.values()
+            if p.stored
+            and (p.rules < RULES or (cfg.build.solution_trees and not p.trees))  # trees back on: rebuilt with them
+            and p.key in self.existing
         }
         self.by_fen = stats.collect_positions(games)  # for the Notes field: matched whatever the ply
         self.notes: list[NoteSpec] = []
@@ -128,9 +132,10 @@ class Builder:
         return notes_mod.puzzle_notes(p.head, self._stats_sections(p), [c for cs in p.links.values() for c in cs])
 
     def _add(self, u: Unit, game: Game, card: CardSpec) -> None:
-        """The notes of a mistake: one for every decision position of its two trees, deepest first, then the
-        mistake's own. A position that is a card already is never made again. Stops between notes at the
-        card limit (the mistake is found again next time and only the missing notes are made)."""
+        """The notes of a mistake: one for every decision position of its two trees, deepest first (only with
+        `build.solution_trees`), then the mistake's own. A position that is a card already is never made again.
+        Stops between notes at the card limit (the mistake is found again next time and only the missing notes
+        are made)."""
         similar_to = self._similar(u.board)
         if similar_to is not None:
             self._merge(similar_to, u, card.ply)
@@ -149,8 +154,10 @@ class Builder:
         after.push_uci(card.played.move)
         second = build_punish(after.copy(stack=False), ply + 1, played_san, self.an, self.cfg, mine=card.mine)
         seen = {fen_key(hist.fen()), fen_key(after.fen())}
-        decisions = follow_puzzle(hist, card, self.an, self.cfg, solver=hist.turn, seen=seen, tracker=self.tracker)
-        if second is not None:
+        decisions = []
+        if self.cfg.build.solution_trees:  # off: the card plays the position out (#87), no tree, no sub-notes
+            decisions = follow_puzzle(hist, card, self.an, self.cfg, solver=hist.turn, seen=seen, tracker=self.tracker)
+        if second is not None and self.cfg.build.solution_trees:
             decisions += follow_puzzle(
                 after,
                 second,
@@ -194,6 +201,7 @@ class Builder:
             after_ply=ply + 1 if second else 0,
             head=notes_mod.puzzle_head(game, card),
             after_moves=self._moves_of(second),
+            trees=self.cfg.build.solution_trees,
         )
         self._write_notes_field(p)
         spec = notes_mod.build_puzzle(
@@ -233,8 +241,8 @@ class Builder:
             spec.new_cards = len(set(spec.card_ids) - set(have))
             if spec.pgn != self.existing[p.key]:
                 # Written below, but only the next run sees whether it reached the collection: until then
-                # the record stays on the old rules.
-                p.rules = old.rules
+                # the record stays on the old rules (and without its trees).
+                p.rules, p.trees = old.rules, old.trees
                 self.unconfirmed = True
         self.store.put(p)
         self.ledger.known[p.id] = p

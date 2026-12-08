@@ -63,6 +63,7 @@ class Puzzle:
     notes: str = ""  # the Notes field as last written
     stored: bool = True  # False: rebuilt from a note's PGN only (tags and the rest unknown), not ours to rewrite
     rules: int = 0  # `RULES` when the note was last built
+    trees: bool = True  # built with solution trees (`build.solution_trees`): one built without is rebuilt with them
 
     @property
     def id(self) -> str:

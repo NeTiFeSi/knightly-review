@@ -118,6 +118,21 @@ def play_out_on(col: Collection) -> bool:
     return False
 
 
+def new_notes_play_out(col: Collection) -> bool:
+    """Whether the note type the update writes new notes into (MODEL) plays them out (#87): then they need no
+    solution trees. Unlike `play_out_on`, only that note type counts: an imported copy with the play-out on
+    doesn't take the trees from the main one's notes."""
+    nt = col.models.by_name(MODEL)
+    if not nt:
+        return False
+    for tmpl in nt.get("tmpls", []):
+        for side in ("qfmt", "afmt"):
+            cfg = parse_block(tmpl.get(side, ""))
+            if cfg and cfg.get("playOut") is True:
+                return True
+    return False
+
+
 # Which engine files were last found equal to the media copy, by size and mtime of both: a start of Anki or a
 # settings save then checks ~39 MB with a few stat() calls instead of reading it all. It lives in the add-on's card
 # folder, which an update or a build replaces, so a new add-on always compares again. The folder is shared by every

@@ -32,6 +32,7 @@ from . import collection as kc
 from . import settings
 from .vendor.knightly import newcards
 from .vendor.knightly.cache import SqliteCache
+from .vendor.knightly.config import Config
 from .vendor.knightly.engine.broker import Lease, Pool
 from .vendor.knightly.http import Cancelled
 from .vendor.knightly.model import NoteSpec
@@ -149,7 +150,7 @@ class Host:
         cfg = settings.load()
         if not settings.configured(cfg):
             return False
-        core = settings.core_config(cfg)
+        core = _core_config(cfg)
         self.open()
         assert self.cache is not None
         self.pool = Pool(core, lease=Lease(self.cache))
@@ -240,7 +241,17 @@ class Host:
         if self.sup is None:
             self.launch(fetch=False)  # the settings dialog asks whether to fetch now
         else:
-            self.sup.reconfigure(settings.core_config(cfg))
+            self.sup.reconfigure(_core_config(cfg))
+
+    def card_settings_changed(self) -> None:
+        """The note types may have changed (the card's settings saved, or a sync): when the play-out setting now
+        asks for (or against) solution trees, the running stages get it. Nothing else is reset."""
+        if mw.col is None:
+            return
+        core = _core_config(settings.load())  # stores the play-out's choice for the daemon, stages running or not
+        sup = self.sup
+        if sup is not None and sup.ctx.cfg.build.solution_trees != core.build.solution_trees:
+            sup.reconfigure(core)
 
     def _existing(self) -> dict[str, str] | None:
         """Stage thread: the collection's Knightly notes, read on the main thread (None: no collection)."""
@@ -382,6 +393,17 @@ class Host:
         CollectionOp(parent=mw, op=write).success(ok).failure(failed).run_in_background()
 
 
+def _core_config(cfg: dict) -> Config:
+    """The core's settings, plus what the card's own settings decide: with the play-out on (#87) in the note type
+    the update writes into (MODEL, synced with the collection) the cards need no solution trees."""
+    if mw.col is not None:
+        trees = not kc.new_notes_play_out(mw.col)
+        if cfg.get("solution_trees", True) != trees:
+            cfg = {**cfg, "solution_trees": trees}
+            settings.save(cfg)  # stored too: the daemon (`knightly daemon`) reads the add-on's stored settings
+    return settings.core_config(cfg)
+
+
 updater = Host()
 
 
@@ -407,6 +429,14 @@ def _on_profile_close() -> None:
     updater.shutdown(wait=5)
 
 
+def _on_sync() -> None:
+    try:
+        updater.card_settings_changed()  # the play-out may have been turned on or off on another device
+    except Exception:
+        log.exception("could not read the card's settings after a sync")
+
+
 def setup() -> None:
     gui_hooks.profile_did_open.append(_on_profile_open)
     gui_hooks.profile_will_close.append(_on_profile_close)
+    gui_hooks.sync_did_finish.append(_on_sync)

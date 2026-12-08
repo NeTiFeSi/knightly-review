@@ -71,6 +71,13 @@ def _save(card, cfg: dict[str, Any]) -> dict[str, Any]:
         except Exception as e:  # the settings are saved all the same: say why the play-out won't start
             log.exception("could not put the play-out engines in the media")
             out["warning"] = f"the play-out engines are not in the media ({e})"
+    # Whether the update grows solution trees follows the play-out setting (#87): the stages see it now.
+    try:
+        from . import runner
+
+        runner.updater.card_settings_changed()
+    except Exception:
+        log.exception("could not hand the card's settings to the update")
     # The reviewer renders the back from the output cached when the front was shown;
     # re-render so this card's back already uses the new settings.
     try:
