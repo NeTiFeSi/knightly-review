@@ -58,7 +58,7 @@ def settles(board: chess.Board, pv: list[str], look) -> int | None:
             return None
         quiet.append(not (b.is_capture(move) or b.gives_check(move) or move.promotion))
         b.push(move)
-        if b.is_game_over() or b.is_repetition(3) or b.is_fifty_moves():  # reached, not merely claimable
+        if b.is_game_over() or b.is_repetition(3) or b.is_fifty_moves():  # over, or a draw a player would claim
             # the game ends: the user's mate, or a draw, settles it (their moves to it); the user mated, nothing
             return None if b.is_checkmate() and i % 2 == 1 else i // 2 + 1
         win, line = look(b)
@@ -86,9 +86,9 @@ def written(pgn: str) -> dict[int, int]:
     return out
 
 
-def of(board: chess.Board, card: CardSpec, analyser) -> int:
-    """The play-out target of the card at `board` (0: none, the card's setting decides; written as `[%krt 0]` so a
-    rebuild doesn't search again). The positions of the line
+def of(board: chess.Board, card: CardSpec, analyser) -> int | None:
+    """The play-out target of the card at `board`: 0 when it has none (written as `[%krt 0]`, so a rebuild doesn't
+    search again; the card's setting decides), None when the search failed (nothing written: tried again). The positions of the line
     get a quick search each (`analyser.quick`, depth `DEPTH`): the target needs a trend, not a verdict."""
     best = _best_answer(board, card)
     if best is None:
@@ -103,18 +103,10 @@ def of(board: chess.Board, card: CardSpec, analyser) -> int:
 
     try:
         n = settles(board, pv, look)
-    except Cancelled:
-        raise
-    except (
-        NoWdl,
-        IndexError,
-        ValueError,  # a move that doesn't parse
-        chess.engine.EngineError,
-        chess.engine.EngineTerminatedError,
-        OSError,
-        TimeoutError,
-    ):
-        # no WDL, no line, an engine that failed: the target is optional, the card's setting decides
+    except (Cancelled, chess.engine.EngineTerminatedError):
+        raise  # a stopped update, a dead engine: as for any other search
+    except (NoWdl, IndexError, ValueError, chess.engine.EngineError, TimeoutError):
+        # no WDL, no line, a move that doesn't parse, a search that failed: the target is optional
         log.warning("no play-out target for %s", board.fen(), exc_info=True)
-        return 0
+        return None
     return 0 if n is None else min(HIGH, max(LOW, n + EXTRA))

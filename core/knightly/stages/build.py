@@ -191,7 +191,7 @@ class Builder:
         # How many moves each card's play-out asks for (#87), from the main line before it is trimmed. Only with the
         # play-out on (no trees): its searches are for nothing otherwise.
         # A note rebuilt keeps its targets: the quick searches are not exactly repeatable, and an unchanged note
-        # must not be rewritten for them.
+        # must not be rewritten for them. (Under new rules its best answer may differ; the old target stays then.)
         if not self.cfg.build.solution_trees:
             kept = target_mod.written(self.existing.get(key, ""))
             card.target = kept[1] if 1 in kept else target_mod.of(root, card, self.an)

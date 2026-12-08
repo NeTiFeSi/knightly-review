@@ -158,11 +158,16 @@ class OfTest(unittest.TestCase):
         ]
         self.assertEqual(target.of(chess.Board(), card(pv), Moving()), target.HIGH)
 
-    def test_no_correct_answer_or_a_failing_engine_gives_none(self):
+    def test_no_correct_answer_gives_none_and_a_failed_search_nothing(self):
         self.assertEqual(target.of(chess.Board(), card(self.QUIET, nag=4), Quick()), 0)
-        self.assertEqual(
-            target.of(chess.Board(), card(self.QUIET), Quick(fail=chess.engine.EngineTerminatedError("engine died"))), 0
+        # a failed search: nothing written, so a rebuild tries again
+        self.assertIsNone(
+            target.of(chess.Board(), card(self.QUIET), Quick(fail=chess.engine.EngineError("bad search")))
         )
+
+    def test_a_dead_engine_goes_through(self):
+        with self.assertRaises(chess.engine.EngineTerminatedError):
+            target.of(chess.Board(), card(self.QUIET), Quick(fail=chess.engine.EngineTerminatedError("engine died")))
 
     def test_a_cancel_goes_through(self):
         with self.assertRaises(Cancelled):
