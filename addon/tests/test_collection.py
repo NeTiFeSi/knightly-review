@@ -49,6 +49,8 @@ class CollectionTest(unittest.TestCase):
 
     def test_install_is_idempotent_and_keeps_config(self):
         self.set_default_play_out(True)
+        for n in self.kc.ENGINE_MEDIA:
+            (self.card_dir / n).write_bytes(b"engine " + n.encode())
         engines = [f"{n} updated" for n in self.kc.ENGINE_MEDIA]  # the play-out is on by default
         self.assertEqual(
             self.kc.ensure_installed(self.col, self.card_dir), ["_knightly.js updated", "note type created", *engines]
@@ -100,14 +102,14 @@ class CollectionTest(unittest.TestCase):
         self.assertFalse(self.kc.play_out_on(self.col))
 
     def test_no_play_out_before_the_note_type_is_made(self):
-        self.assertFalse(self.kc.new_notes_play_out(self.col))  # the first update's notes get trees
+        self.assertFalse(self.kc.new_notes_play_out(self.col, self.card_dir))  # the first update's notes get trees
 
     def test_without_the_engines_the_new_notes_get_trees(self):
         self.set_default_play_out(True)
         for n in self.kc.ENGINE_MEDIA:
             (self.card_dir / n).unlink(missing_ok=True)
         self.kc.ensure_installed(self.col, self.card_dir)
-        self.assertFalse(self.kc.new_notes_play_out(self.col))
+        self.assertFalse(self.kc.new_notes_play_out(self.col, self.card_dir))
 
     def test_a_new_collection_gets_the_engines_at_once(self):
         self.set_default_play_out(True)
@@ -116,7 +118,9 @@ class CollectionTest(unittest.TestCase):
         self.kc.ensure_installed(self.col, self.card_dir)
         media = pathlib.Path(self.col.media.dir())
         self.assertTrue(all((media / n).exists() for n in self.kc.ENGINE_MEDIA))
-        self.assertTrue(self.kc.new_notes_play_out(self.col))
+        self.assertTrue(self.kc.new_notes_play_out(self.col, self.card_dir))
+        (media / "_kr_ort.wasm").write_bytes(b"cut")  # a write cut off: the cards can't play out
+        self.assertFalse(self.kc.new_notes_play_out(self.col, self.card_dir))
 
     def test_the_play_out_engines_go_in_only_when_the_settings_turn_it_on(self):
         self.play_out_off_by_default()
@@ -181,9 +185,11 @@ class CollectionTest(unittest.TestCase):
         mm.add_dict(copy)
         self.assertTrue(self.kc.play_out_on(self.col))
         self.assertEqual(len(self.kc.ensure_engines(self.col, self.card_dir)), len(self.kc.ENGINE_MEDIA))
-        self.assertFalse(self.kc.new_notes_play_out(self.col))  # the update's notes go to MODEL: trees for them
+        self.assertFalse(
+            self.kc.new_notes_play_out(self.col, self.card_dir)
+        )  # the update's notes go to MODEL: trees for them
         self.turn_play_out_on()
-        self.assertTrue(self.kc.new_notes_play_out(self.col))
+        self.assertTrue(self.kc.new_notes_play_out(self.col, self.card_dir))
 
     def test_missing_engines_do_not_stop_the_install(self):
         self.play_out_off_by_default()

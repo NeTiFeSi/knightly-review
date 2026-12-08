@@ -118,15 +118,15 @@ def play_out_on(col: Collection) -> bool:
     return False
 
 
-def new_notes_play_out(col: Collection) -> bool:
+def new_notes_play_out(col: Collection, card_dir: Path = CARD_DIR) -> bool:
     """Whether the note type the update writes new notes into (MODEL) plays them out (#87): then they need no
     solution trees. Unlike `play_out_on`, only that note type counts: an imported copy with the play-out on
     doesn't take the trees from the main one's notes. Without the engines in the media (they couldn't be put
     there) the cards can't play out: trees then."""
     nt = col.models.by_name(MODEL)
     media = Path(col.media.dir())
-    # Not made yet (the first update's notes get trees), or no engines in this media: no play-out.
-    if not nt or not all((media / n).exists() for n in ENGINE_MEDIA):
+    # Not made yet (the first update's notes get trees), or no whole engines in this media: no play-out.
+    if not nt or not all(_engine_in(media, card_dir, n) for n in ENGINE_MEDIA):
         return False
     for tmpl in nt.get("tmpls", []):
         for side in ("qfmt", "afmt"):
@@ -227,13 +227,30 @@ def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:
     return changes + _engines(col, card_dir)
 
 
+def _engine_in(media: Path, card_dir: Path, name: str) -> bool:
+    """The engine file is in the media, whole: the add-on's size when it has the file (a cut-off write doesn't count)."""
+    try:
+        size = (media / name).stat().st_size
+    except OSError:
+        return False
+    try:
+        return size == (card_dir / name).stat().st_size
+    except OSError:
+        return size > 0
+
+
 def _settings_template(col: Collection) -> str:
-    """The front of another note type with a card settings block (a renamed copy of ours), or "": none."""
+    """The front of the copy of our note type (same fields, a renamed one) changed last that has a card settings
+    block, or "": none."""
+    best, mod = "", -1
     for nt in col.models.all():
+        if [f["name"] for f in nt.get("flds", [])][:3] != list(FIELDS[:3]) or nt.get("type") != MODEL_CLOZE:
+            continue
         for tmpl in nt.get("tmpls", []):
-            if parse_block(tmpl.get("qfmt", "")) is not None:
-                return tmpl["qfmt"]
-    return ""
+            if parse_block(tmpl.get("qfmt", "")) is not None and nt.get("mod", 0) > mod:
+                best, mod = tmpl["qfmt"], nt.get("mod", 0)
+                break
+    return best
 
 
 def _engines(col: Collection, card_dir: Path) -> list[str]:

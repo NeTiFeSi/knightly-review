@@ -24,7 +24,7 @@ from collections import deque
 from collections.abc import Callable
 
 from aqt import gui_hooks, mw
-from aqt.operations import CollectionOp
+from aqt.operations import CollectionOp, QueryOp
 from aqt.qt import QTimer
 from aqt.utils import showWarning, tooltip
 
@@ -248,10 +248,6 @@ class Host:
         asks for (or against) solution trees, the running stages get it. Nothing else is reset."""
         if mw.col is None:
             return
-        try:  # a sync may have turned the play-out on: its engines go in now, so the trees can stop
-            kc.ensure_engines(mw.col)
-        except Exception:
-            log.exception("could not put the play-out engines in the media")
         core = _core_config(settings.load())  # stores the play-out's choice for the daemon, stages running or not
         sup = self.sup
         if sup is not None and sup.ctx.cfg.build.solution_trees != core.build.solution_trees:
@@ -340,9 +336,10 @@ class Host:
         deck = settings.load().get("deck") or kc.MODEL
         written: list[int] = []
         dropped: dict[int, str] = {}  # seq → what was given up on
+        installed: list[str] = []
 
         def write(col):
-            kc.ensure_installed(col)
+            installed.extend(kc.ensure_installed(col))
             writer = kc.RunWriter(col, deck)
             for seq, kind, data in items:
                 try:
@@ -373,6 +370,11 @@ class Host:
                 self._publish_queue()  # the notes written are in the deck now, not in the outbox
             except Exception:
                 log.exception("could not read the deck's new cards")
+            if installed:  # the note type made, or its engines put in: the play-out may now take the trees away
+                try:
+                    self.card_settings_changed()
+                except Exception:
+                    log.exception("could not read the card's settings")
             for d in dropped.values():
                 self._emit("error", 0, 0, f"Gave up on writing a note ({d}); it will be made again.", force=True)
             new_cards = sum(d.get("new_cards", 0) for seq, kind, d in items if kind == NOTE and seq in written)
@@ -434,10 +436,21 @@ def _on_profile_close() -> None:
 
 
 def _on_sync() -> None:
-    try:
-        updater.card_settings_changed()  # the play-out may have been turned on or off on another device
-    except Exception:
-        log.exception("could not read the card's settings after a sync")
+    """The play-out may have been turned on or off on another device: its engines go in (~39 MB, off the main
+    thread), then the trees are decided."""
+
+    def changed(_=None) -> None:
+        try:
+            updater.card_settings_changed()
+        except Exception:
+            log.exception("could not read the card's settings after a sync")
+
+    def failed(e: Exception) -> None:
+        log.error("could not put the play-out engines in the media: %s", e)
+        changed()
+
+    if mw.col is not None:
+        QueryOp(parent=mw, op=kc.ensure_engines, success=changed).failure(failed).run_in_background()
 
 
 def setup() -> None:
