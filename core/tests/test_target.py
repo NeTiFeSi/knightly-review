@@ -1,6 +1,7 @@
 import unittest
 
 import chess
+import chess.engine
 from knightly import target
 from knightly.http import Cancelled
 from knightly.model import CardSpec, Choice, Eval, Line, Score
@@ -90,6 +91,13 @@ class SettlesTest(unittest.TestCase):
         self.assertEqual(target.settles(b, ["g6h6"], flat(50.0)), 1)
 
 
+class WrittenTest(unittest.TestCase):
+    def test_reads_the_targets_of_a_note(self):
+        pgn = "1. e4 { [%eval 0.3] [%kr 1] [%krt 4] Good. } e5 { [%kr 2] [%krt 7] } 2. Nf3 { [%kr 3] } *"
+        self.assertEqual(target.written(pgn), {1: 4, 2: 7})
+        self.assertEqual(target.written(""), {})
+
+
 class Quick:
     """An analyser whose quick look gives one score everywhere, and no line."""
 
@@ -147,7 +155,9 @@ class OfTest(unittest.TestCase):
 
     def test_no_correct_answer_or_a_failing_engine_gives_none(self):
         self.assertEqual(target.of(chess.Board(), card(self.QUIET, nag=4), Quick()), 0)
-        self.assertEqual(target.of(chess.Board(), card(self.QUIET), Quick(fail=RuntimeError("engine died"))), 0)
+        self.assertEqual(
+            target.of(chess.Board(), card(self.QUIET), Quick(fail=chess.engine.EngineTerminatedError("engine died"))), 0
+        )
 
     def test_a_cancel_goes_through(self):
         with self.assertRaises(Cancelled):

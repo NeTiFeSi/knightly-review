@@ -14,11 +14,13 @@ tactics to cash in), after 2–3 in a third, and after 4–8 in the rest (long c
 from __future__ import annotations
 
 import logging
+import re
 
 import chess
+import chess.engine
 
 from .http import Cancelled
-from .model import CardSpec, Choice
+from .model import CardSpec, Choice, NoWdl
 from .select import ACCEPTED
 
 log = logging.getLogger(__name__)
@@ -56,8 +58,7 @@ def settles(board: chess.Board, pv: list[str], look) -> int | None:
             return None
         quiet.append(not (b.is_capture(move) or b.gives_check(move) or move.promotion))
         b.push(move)
-        outcome = b.outcome(claim_draw=True)
-        if outcome is not None:
+        if b.is_game_over() or b.is_repetition(3) or b.is_fifty_moves():  # reached, not merely claimable
             # the game ends: on the user's move (a mate, or a draw the line asked for) it settles there
             return i // 2 + 1 if i % 2 == 0 else None
         win, line = look(b)
@@ -67,6 +68,14 @@ def settles(board: chess.Board, pv: list[str], look) -> int | None:
         if i >= 2 and quiet[i] and quiet[i - 1] and abs(scores[i] - scores[i - 2]) < SETTLE:
             return i // 2  # the user's moves before the quiet stretch (plies i-1, i) began
     return None
+
+
+TARGETS = re.compile(r"\[%kr (\d+)\] \[%krt (\d+)\]")
+
+
+def written(pgn: str) -> dict[int, int]:
+    """The targets a note's PGN holds, by card number (`[%kr N] [%krt M]`, as notes.py writes them)."""
+    return {int(n): int(m) for n, m in TARGETS.findall(pgn or "")}
 
 
 def of(board: chess.Board, card: CardSpec, analyser) -> int:
@@ -88,7 +97,8 @@ def of(board: chess.Board, card: CardSpec, analyser) -> int:
         n = settles(board, pv, look)
     except Cancelled:
         raise
-    except Exception:  # no WDL, no line, an engine that failed: the target is optional, the card's setting decides
+    except (NoWdl, IndexError, chess.engine.EngineError, chess.engine.EngineTerminatedError, OSError, TimeoutError):
+        # no WDL, no line, an engine that failed: the target is optional, the card's setting decides
         log.warning("no play-out target for %s", board.fen(), exc_info=True)
         return 0
     return 0 if n is None else min(HIGH, max(LOW, n + EXTRA))
