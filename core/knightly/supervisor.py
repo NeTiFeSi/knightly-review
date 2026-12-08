@@ -697,6 +697,10 @@ class Supervisor:
         out: Outcome | None = None
         try:
             call(self.on_start, name, st.tracker)
+        except BaseException:
+            st.running = False  # the caller's callback failed: raised to it, the stage not marked running for good
+            raise
+        try:
             out = self.workers[name](self.ctx, st.tracker, manual)
         except http.Cancelled:
             st.error = "cancelled"
@@ -727,19 +731,24 @@ class Supervisor:
         if self._threads:
             return
         # The threads of an earlier start end first (stop() woke them; a stage stops at its next search): two
-        # threads never share a stage's state. (The add-on makes a new Supervisor instead of starting one again.) Each start has its own stop event and generation; the wakes stop()
-        # set are cleared, so nothing runs unasked.
+        # threads never share a stage's state. (The add-on makes a new Supervisor instead of starting one again.)
+        # Each start has its own stop event and generation; on a restart the wakes stop() set are cleared, so
+        # nothing runs unasked.
+        restart = self._generation > 0
         for th in self._stopped:
             th.join()
         self._stopped = []
-        self.ctx.cancel = threading.Event()  # stop() set the old one: the new runs would end at their first search
+        if restart:
+            # stop() set the old cancel event: the new runs would end at their first search
+            self.ctx.cancel = threading.Event()
         self._generation += 1
         self._stopping = stopping = threading.Event()
         with self._pending_lock:
-            for e in self._wake.values():
-                e.clear()
-            self._manual = dict.fromkeys(self.stages, False)
-            self._pending.clear()
+            if restart:  # the wakes stop() set; a first start keeps what was asked for before it
+                for e in self._wake.values():
+                    e.clear()
+                self._manual = dict.fromkeys(self.stages, False)
+            self._pending = {n for n, e in self._wake.items() if e.is_set()}
             self._alive = set(self.stages)
         if self.turn is not None:
             self.turn.renew()  # the add-on asks for the turn from now on, not only when a stage first runs
@@ -865,6 +874,17 @@ class Supervisor:
     @property
     def busy(self) -> bool:
         return any(s.running for s in self.state.values())
+
+    @property
+    def lingering(self) -> bool:
+        """A thread a stop() woke has not ended yet."""
+        self._stopped = [th for th in self._stopped if th.is_alive()]
+        return bool(self._stopped)
+
+    def alive(self, name: str) -> bool:
+        """`name` has a thread serving it."""
+        with self._pending_lock:
+            return name in self._alive
 
     @property
     def idle(self) -> bool:

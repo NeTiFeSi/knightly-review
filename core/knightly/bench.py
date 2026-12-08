@@ -300,6 +300,9 @@ def _threaded(
                 # A run can leave work (an annotation pass a few positions, as the other stages' searches fill some
                 # meanwhile): run again what left work and moved on, as the one-shot update's rounds do.
                 again = [n for n in WORK if (o := sup.state[n].last) is not None and o.more and o.progressed]
+                if any(not sup.alive(n) for n in again):
+                    warnings.append(f"a stage's thread ended: {', '.join(n for n in again if not sup.alive(n))}")
+                    again = []
                 if not again:
                     break  # done (checked before the deadline: work over just in time is not out of time)
             if deadline is not None and time.monotonic() >= deadline:
@@ -314,7 +317,7 @@ def _threaded(
     finally:
         elapsed = time.monotonic() - t0  # the run's time, not the stop's
         sup.stop(wait=STOP_SECONDS)  # every thread ended: none goes on into the next run, or with the pool closed
-        stuck = sup.busy
+        stuck = sup.busy or sup.lingering
         if not stuck:
             pool.close()  # (a stage still running keeps it: its search would fail under it)
     if stuck:
