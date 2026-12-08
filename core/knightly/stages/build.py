@@ -79,7 +79,11 @@ class Builder:
         self.on_note = on_note or (lambda spec: None)
         # Notes in the collection built under older rules, by note key, until they are rebuilt.
         self.stale = {
-            p.key: p for p in ledger.known.values() if p.stored and p.rules < RULES and p.key in self.existing
+            p.key: p
+            for p in ledger.known.values()
+            if p.stored
+            and (p.rules < RULES or (cfg.build.solution_trees and not p.trees))  # trees back on: rebuilt with them
+            and p.key in self.existing
         }
         self.by_fen = stats.collect_positions(games)  # for the Notes field: matched whatever the ply
         self.notes: list[NoteSpec] = []
@@ -196,6 +200,7 @@ class Builder:
             after_ply=ply + 1 if second else 0,
             head=notes_mod.puzzle_head(game, card),
             after_moves=self._moves_of(second),
+            trees=self.cfg.build.solution_trees,
         )
         self._write_notes_field(p)
         spec = notes_mod.build_puzzle(

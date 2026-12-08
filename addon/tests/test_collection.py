@@ -131,6 +131,9 @@ class CollectionTest(unittest.TestCase):
         mm.add_dict(copy)
         self.assertTrue(self.kc.play_out_on(self.col))
         self.assertEqual(len(self.kc.ensure_engines(self.col, self.card_dir)), len(self.kc.ENGINE_MEDIA))
+        self.assertFalse(self.kc.new_notes_play_out(self.col))  # the update's notes go to MODEL: trees for them
+        self.turn_play_out_on()
+        self.assertTrue(self.kc.new_notes_play_out(self.col))
 
     def test_missing_engines_do_not_stop_the_install(self):
         # the outbox installs before it writes its notes: a missing engine file must not stop them

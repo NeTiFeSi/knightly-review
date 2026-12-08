@@ -96,8 +96,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
   longer grows a solution tree under each mistake: a note is the mistake and its punishment, every first move graded
   by the full search, and the play-out takes over after the first move. The trees' decision positions no longer
   become notes of their own, which also ends the long tree searches (#116). Tree notes made before stay as they
-  are; a mistake's note rebuilt by an update (new rules) loses its replies. The new ones hold no opponent replies, so without the engine files their cards end at the first move, and they
-  don't get trees if the play-out is turned off later. The core's
+  are; a mistake's note rebuilt by an update (new rules) loses its replies. The new ones hold no opponent replies, so without the engine files their cards end at the first move; turning the
+  play-out off rebuilds them with their trees. Only the note type the update writes into (Knightly Review) counts. The core's
   setting is `solution_trees` (on by default); the add-on sets it from the card's settings, and stores it for
   the daemon.
 
