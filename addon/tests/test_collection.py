@@ -97,6 +97,9 @@ class CollectionTest(unittest.TestCase):
                 t[side] = t[side].replace("playOut: true", "playOut: false")
         nt["name"] = "My puzzles"
         mm.update_dict(nt)
+        for n in self.kc.ENGINE_MEDIA:
+            (self.card_dir / n).write_bytes(b"engine")
+        self.assertFalse(self.kc.new_notes_play_out(self.col, self.card_dir))  # decided as it will be made
         self.kc.ensure_installed(self.col, self.card_dir)
         self.assertIn("playOut: false", mm.by_name(self.kc.MODEL)["tmpls"][0]["afmt"])
         self.assertFalse(self.kc.play_out_on(self.col))
@@ -215,8 +218,8 @@ class CollectionTest(unittest.TestCase):
         self.kc._engine_errors.clear()
         with self.assertLogs(self.kc.log, "ERROR"):
             changes = self.kc.ensure_installed(self.col, self.card_dir)
-        with self.assertNoLogs(self.kc.log, "ERROR"):  # logged once
-            self.kc.ensure_installed(self.col, self.card_dir)
+        with self.assertNoLogs(self.kc.log, "ERROR"):  # reported once
+            self.assertEqual(self.kc.ensure_installed(self.col, self.card_dir), [])
         self.assertEqual(len(changes), 1)
         self.assertIn("play-out engines not in the media", changes[0])
 

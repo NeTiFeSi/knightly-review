@@ -131,8 +131,8 @@ def new_notes_play_out(col: Collection, card_dir: Path = CARD_DIR) -> bool:
         return False
     nt = col.models.by_name(MODEL)
     if not nt:
-        try:
-            sides = [(card_dir / "front.html").read_text(encoding="utf-8")]
+        try:  # made from these, with a renamed copy's settings if there is one (as ensure_installed does)
+            sides = [_keep_config((card_dir / "front.html").read_text(encoding="utf-8"), _settings_template(col))]
         except OSError:
             return False
     else:
@@ -249,13 +249,16 @@ def _settings_template(col: Collection) -> str:
 def _engines(col: Collection, card_dir: Path) -> list[str]:
     """`ensure_engines`, whose failure must not stop the rest: the outbox writes its notes after this."""
     try:
-        return ensure_engines(col, card_dir)
+        changes = ensure_engines(col, card_dir)
     except Exception as e:
         msg = str(e)
-        if msg not in _engine_errors:  # once per error a session: it comes back at every start and every drain
-            _engine_errors.add(msg)
-            log.exception("could not put the play-out engines in the media")
+        if msg in _engine_errors:  # reported once (log and changes) until it works: it comes back at every start
+            return []
+        _engine_errors.add(msg)
+        log.exception("could not put the play-out engines in the media")
         return [f"play-out engines not in the media ({e})"]
+    _engine_errors.clear()
+    return changes
 
 
 _engine_errors: set[str] = set()
