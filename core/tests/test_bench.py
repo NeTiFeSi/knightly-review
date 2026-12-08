@@ -129,6 +129,7 @@ class RunTest(unittest.TestCase):
             _game(SCHOLAR_MOVES, "2000.01.01", label, "1-0"),
             _game(["d2d4", "d7d5", "c2c4", "e7e6"], "2000.01.02", label, "1/2-1/2"),
         ]
+        logged: list[str] = []
         with tempfile.TemporaryDirectory() as tmp:
             res = bench.run_player(
                 label,
@@ -136,11 +137,12 @@ class RunTest(unittest.TestCase):
                 Path(tmp),
                 "stockfish",
                 budget_minutes=0.00001,  # under a millisecond: over before the stages are
+                log=logged.append,
                 analyser_factory=lambda *a: FakeAnalyser(table=PUNISH_TABLE),
             )
         self.assertFalse(res.cold_finished)
         self.assertNotIn("cold: cancelled", res.warnings)
-        self.assertGreater(res.last_seconds, 0)  # the last-game run still ran
+        self.assertIn(f"{label} last: 2 games", logged)  # the last-game run still ran
 
     def test_a_newest_game_without_a_puzzle_has_no_last_game_time(self):
         label = "bench-1"

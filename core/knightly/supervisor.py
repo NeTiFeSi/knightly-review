@@ -689,7 +689,7 @@ class Supervisor:
         st = self.state[name]
         st.running, st.error = True, ""
         st.tracker = Tracker()
-        self.on_start(name, st.tracker)
+        self._call(self.on_start, name, st.tracker)
         out: Outcome | None = None
         try:
             out = self.workers[name](self.ctx, st.tracker, manual)
@@ -701,8 +701,16 @@ class Supervisor:
             traceback.print_exc()
         finally:
             st.running, st.last, st.finished_at = False, out, self.clock()
-        self.on_done(name, out, st.error)
+        self._call(self.on_done, name, out, st.error)
         return out
+
+    @staticmethod
+    def _call(callback: Callable, *args) -> None:
+        """A caller's callback: one that fails is logged, and the stage's thread goes on serving."""
+        try:
+            callback(*args)
+        except Exception:
+            log.exception("a stage callback failed")
 
     def run_all(self, manual: bool = False) -> dict[str, Outcome | None]:
         """Every stage once, in order (no threads)."""
@@ -786,7 +794,8 @@ class Supervisor:
             return
         self._manual[name] = self._manual[name] or manual
         with self._pending_lock:
-            self._pending.add(name)
+            if self._threads and not self._stopping.is_set():  # pending only while a thread will run it
+                self._pending.add(name)
             self._wake[name].set()
 
     def _progressed(self, name: str) -> None:
@@ -825,6 +834,9 @@ class Supervisor:
             for th in self._threads:
                 th.join(max(0.0, end - time.monotonic()))
         self._threads = []
+        if wait is None:
+            with self._pending_lock:
+                self._pending.clear()  # the threads have ended: nothing asked for will run
         if self.turn is not None and not self.busy:
             self.turn.release()
 

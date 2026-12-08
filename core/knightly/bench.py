@@ -246,17 +246,22 @@ def _threaded(
     cancelled). The notes stay in the outbox (the cache's puzzle records stand for the collection)."""
     from .engine.broker import Pool
     from .supervisor import Context, Supervisor
-    from .update import _remembered
+    from .update import _made, _remembered
 
     pool = Pool(cfg)
     ctx = Context(
         cfg, cache, pool, threading.Event(), existing=lambda: _remembered(cache), analyser_factory=analyser_factory
     )
     warnings: list[str] = []
+    failed: list[str] = []
 
     def on_done(name: str, out: Any, error: str) -> None:
+        # every run's: a stage may run several times in one update
         if out is not None:
-            warnings.extend(out.warnings)  # every run's: a stage may run several times in one update
+            warnings.extend(out.warnings)
+        if error and error != "cancelled":  # a cancel is the stop below: out of time or cancelled, told there
+            warnings.append(f"{name} failed: {error}")
+            failed.append(name)
 
     sup = Supervisor(ctx, on_done=on_done)
     deadline = time.monotonic() + budget_minutes * 60 if budget_minutes > 0 else None
@@ -264,6 +269,8 @@ def _threaded(
     try:
         sup.start(fetch=False)
         sup.update()
+        sup.keep_until = 0.0  # no annotating on at low priority: the run ends when the update's work does
+        cap = cfg.build.max_new_cards
         while True:
             if cancel is not None and cancel.is_set():
                 cancelled = True
@@ -271,23 +278,22 @@ def _threaded(
             if deadline is not None and time.monotonic() >= deadline:
                 out_of_time = True
                 break
+            if cap and _made(cache) >= cap:
+                break  # enough cards for this run, as the one-shot update stops
             if sup.idle:
                 # A pass can leave a few positions (the other stages' searches fill some meanwhile): annotate again
                 # while that moves on, as the one-shot update's rounds do.
                 last = sup.state["annotate"].last
                 if last is None or not (last.more and last.progressed):
                     break
-                sup.trigger("annotate")
+                sup.trigger("annotate", manual=True)
             time.sleep(0.2)
     finally:
         sup.stop(wait=None)  # every thread ended: none goes on into the next run, or with the pool closed
         pool.close()
-    more = False
-    for name, st in sup.state.items():
-        if st.error and st.error != "cancelled":  # a cancel is the stop above: out of time or cancelled, told above
-            warnings.append(f"{name} failed: {st.error}")
-        if st.last is not None:
-            more = more or (name in ("annotate", "select", "build") and st.last.more)
+    work = [sup.state[n] for n in ("annotate", "select", "build")]
+    # finished: no stage failed, and the last run of each left nothing (a stage with nothing to do never ran)
+    more = bool(failed) or any(st.last is not None and st.last.more for st in work)
     return not (cancelled or out_of_time or more), warnings, cancelled
 
 

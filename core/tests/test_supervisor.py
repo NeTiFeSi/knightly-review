@@ -350,7 +350,7 @@ class ChainTest(unittest.TestCase):
         self.assertTrue(sup.idle)
         self.assertEqual(set(ran), set(STAGES))  # idle only after the last stage of the chain, build
 
-    def test_a_stage_whose_callback_fails_is_not_left_pending(self):
+    def test_a_failing_callback_leaves_nothing_pending(self):
         def on_done(name, out, error):
             if name == "annotate":
                 raise RuntimeError("callback")
@@ -361,12 +361,15 @@ class ChainTest(unittest.TestCase):
             on_done=on_done,
         )
         sup.start(fetch=False)
-        sup.trigger("annotate")
-        end = time.monotonic() + 5
-        while not sup.idle and time.monotonic() < end:
-            time.sleep(0.01)
-        self.assertTrue(sup.idle)
+        for _ in range(2):  # the thread goes on serving: a second run ends too
+            sup.trigger("annotate")
+            end = time.monotonic() + 5
+            while not sup.idle and time.monotonic() < end:
+                time.sleep(0.01)
+            self.assertTrue(sup.idle)
         sup.stop(wait=None)
+        sup.trigger("annotate")  # no thread to run it: not pending
+        self.assertTrue(sup.idle)
 
     def test_select_runs_while_annotate_is_still_running(self):
         selected = threading.Event()
