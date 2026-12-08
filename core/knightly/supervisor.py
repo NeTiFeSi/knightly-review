@@ -674,6 +674,8 @@ class Supervisor:
         self.turn = turn
         self.state = {name: StageState(name) for name in self.stages}
         self._wake = {name: threading.Event() for name in self.stages}
+        self._pending: set[str] = set()  # asked for or running (see `idle`)
+        self._pending_lock = threading.Lock()
         self._manual = dict.fromkeys(self.stages, False)
         self._threads: list[threading.Thread] = []
         self._stopping = threading.Event()
@@ -783,7 +785,9 @@ class Supervisor:
         if name not in self._wake:
             return
         self._manual[name] = self._manual[name] or manual
-        self._wake[name].set()
+        with self._pending_lock:
+            self._pending.add(name)
+            self._wake[name].set()
 
     def _progressed(self, name: str) -> None:
         """`name`, still running, wrote something: the stages after it may run now."""
@@ -824,6 +828,12 @@ class Supervisor:
     def busy(self) -> bool:
         return any(s.running for s in self.state.values())
 
+    @property
+    def idle(self) -> bool:
+        """No stage runs and none is asked for: what an update set off is over (the threads wait for the next)."""
+        with self._pending_lock:
+            return not self._pending
+
     def _loop(self, name: str) -> None:
         try:
             self._serve(name)
@@ -843,6 +853,7 @@ class Supervisor:
             self.ctx.background = name == "annotate" and self.state[name].last is not None and not manual
             out = self.run_stage(name, manual)
             if out is None:
+                self._settle(name)
                 continue
             # select also runs once a session after annotate, with or without new annotations: the candidates of
             # the last session (a select stopped as Anki closed, a build that ran out of budget) go on
@@ -853,6 +864,13 @@ class Supervisor:
                     self.trigger(nxt)
             if name == "annotate" and out.more and self.clock() < self.keep_until:
                 self.trigger("annotate")  # keep annotating, at low priority
+            self._settle(name)
+
+    def _settle(self, name: str) -> None:
+        """`name` ran, and the runs it asked for are pending: it is no longer pending, unless asked for again."""
+        with self._pending_lock:
+            if not self._wake[name].is_set():
+                self._pending.discard(name)
 
     def _timer(self) -> None:
         try:

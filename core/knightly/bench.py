@@ -1,8 +1,9 @@
 """The benchmark of purpose metrics (#91): how long a player waits for cards, and how many cards a game costs.
 
-It runs the real one-shot update (`update.run`: the same stages, broker and cache as the add-on) on frozen,
-anonymised PGN fixtures (`tests/fixtures/bench/<label>.pgn`, one file per player, the player named `<label>`),
-with the default settings of a new user, and times the notes as they enter the outbox.
+It runs the stages as the add-on does (the `Supervisor`'s threads: a game's puzzles are made as soon as it is
+annotated, not after every game is; the same stages, broker and cache) on frozen, anonymised PGN fixtures
+(`tests/fixtures/bench/<label>.pgn`, one file per player, the player named `<label>`), with the default settings of
+a new user, and times the notes as they enter the outbox.
 
 Per player, two runs on one cache, which starts empty:
 
@@ -133,8 +134,10 @@ class _TimedCache(SqliteCache):
 
 def default_config(label: str, pgn_path: Path, stockfish: str) -> Config:
     """A new user's settings, with the fixture as their games: all of them (no look-back), no card cap and no
-    time limit (the run goes until nothing is left)."""
+    time limit (the run goes until nothing is left). The play-out is on in a new user's cards (#87), so the add-on
+    builds no solution trees."""
     cfg = Config()
+    cfg.build.solution_trees = False
     cfg.extract.accounts = [Account("pgn", label)]
     cfg.extract.__post_init__()
     cfg.extract.pgn_paths = [str(pgn_path)]
@@ -165,8 +168,6 @@ def run_player(
     """The two runs for one player (see the module's docstring). `budget_minutes` limits each run (0 = none);
     `configure` changes the settings before both runs (an experiment); the cache is `workdir/<label>.sqlite`,
     started empty. `analyser_factory`: tests only (see `update.run`)."""
-    from . import update
-
     res = PlayerResult(label=label, games=len(games))
     if len(games) < 2:
         res.warnings.append("needs at least two games")
@@ -205,14 +206,14 @@ def run_player(
                 configure(cfg)
             state["run"], state["t0"] = run, time.monotonic()
             log(f"{label} {run}: {len(subset)} games")
-            out = update.run(cfg, cache, cancel=cancel, analyser_factory=analyser_factory)
+            finished, warnings, cancelled = _threaded(cfg, cache, budget_minutes, cancel, analyser_factory)
             seconds = round(time.monotonic() - state["t0"], 1)
-            res.warnings += [f"{run}: {w}" for w in out.warnings]
+            res.warnings += [f"{run}: {w}" for w in warnings]
             if run == "cold":
-                res.cold_seconds, res.cold_finished = seconds, out.finished
+                res.cold_seconds, res.cold_finished = seconds, finished
             else:
                 res.last_seconds = seconds
-            if out.cancelled:
+            if cancelled:
                 res.warnings.append(f"{run}: cancelled")
                 break
     finally:
@@ -230,6 +231,60 @@ def run_player(
     res.tree_notes = res.notes - res.mistakes
     res.games_with_notes = len({e.date for e in res.events if e.kind == "mistake"})
     return res
+
+
+def _threaded(
+    cfg: Config,
+    cache: SqliteCache,
+    budget_minutes: float,
+    cancel: threading.Event | None,
+    analyser_factory: Callable[..., Any] | None,
+) -> tuple[bool, list[str], bool]:
+    """One update the way the add-on runs it: the stages' threads, set off by an update, until none runs or is
+    asked for, or `budget_minutes` (0: no limit) is over. Returns (finished: nothing left to do, warnings,
+    cancelled). The notes stay in the outbox (the cache's puzzle records stand for the collection)."""
+    from .engine.broker import Pool
+    from .supervisor import Context, Supervisor
+    from .update import _remembered
+
+    pool = Pool(cfg)
+    ctx = Context(
+        cfg, cache, pool, threading.Event(), existing=lambda: _remembered(cache), analyser_factory=analyser_factory
+    )
+    sup = Supervisor(ctx)
+    deadline = time.monotonic() + budget_minutes * 60 if budget_minutes > 0 else None
+    cancelled = out_of_time = False
+    try:
+        sup.start(fetch=False)
+        sup.update()
+        while True:
+            if cancel is not None and cancel.is_set():
+                cancelled = True
+                break
+            if deadline is not None and time.monotonic() >= deadline:
+                out_of_time = True
+                break
+            if sup.idle:
+                # A pass can leave a few positions (the other stages' searches fill some meanwhile): annotate again
+                # while that moves on, as the one-shot update's rounds do.
+                last = sup.state["annotate"].last
+                if last is None or not (last.more and last.progressed):
+                    break
+                sup.trigger("annotate")
+            time.sleep(0.2)
+    finally:
+        sup.stop(wait=30)
+        pool.close()
+    warnings, more = [], False
+    for name, st in sup.state.items():
+        if st.error == "cancelled":
+            cancelled = True
+        elif st.error:
+            warnings.append(f"{name} failed: {st.error}")
+        if st.last is not None:
+            warnings += st.last.warnings
+            more = more or (name in ("annotate", "select", "build") and st.last.more)
+    return not (cancelled or out_of_time or more), warnings, cancelled
 
 
 def machine(stockfish: str, threads: int) -> dict[str, Any]:

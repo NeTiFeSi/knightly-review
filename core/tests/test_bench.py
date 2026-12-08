@@ -85,6 +85,12 @@ def _game(moves: list[str], date: str, black: str, result: str) -> chess.pgn.Gam
     return g
 
 
+class ConfigTest(unittest.TestCase):
+    def test_a_new_users_settings_build_no_trees(self):
+        # the play-out is on in a new user's cards (#87): the add-on builds no solution trees for them
+        self.assertFalse(bench.default_config("bench-1", Path("x.pgn"), "stockfish").build.solution_trees)
+
+
 class RunTest(unittest.TestCase):
     """Both runs, with scripted evals (the scholar's mate, a mistake of the player's with Black)."""
 

@@ -327,6 +327,29 @@ class ChainTest(unittest.TestCase):
         self.assertIn("manage", ran)
         self.assertEqual(NEXT["extract"], ("manage", "annotate", "study"))
 
+    def test_idle_once_the_chain_an_update_set_off_is_over(self):
+        ran: list[str] = []
+
+        def worker(name):
+            def run(ctx, tracker, manual):
+                time.sleep(0.02)  # a gap a poll of `idle` could fall into, between one stage and the next
+                ran.append(name)
+                return Outcome(True)
+
+            return run
+
+        sup = Supervisor(context(seed(self, []), Config.from_dict(CFG), None), workers={n: worker(n) for n in STAGES})
+        self.assertTrue(sup.idle)
+        sup.start(fetch=False)
+        sup.update()
+        self.assertFalse(sup.idle)
+        end = time.monotonic() + 5
+        while not sup.idle and time.monotonic() < end:
+            time.sleep(0.001)
+        sup.stop(wait=5)
+        self.assertTrue(sup.idle)
+        self.assertEqual(set(ran), set(STAGES))  # idle only after the last stage of the chain, build
+
     def test_select_runs_while_annotate_is_still_running(self):
         selected = threading.Event()
         seen: list[bool] = []
