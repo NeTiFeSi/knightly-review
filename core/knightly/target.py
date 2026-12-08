@@ -3,8 +3,9 @@
 Stockfish's main line from the puzzle position is walked until it settles: two plies in a row with no capture, check
 or promotion, over which the user's win% moves less than `SETTLE` points (the tactics are over, the gain is cashed
 in). The card's target is the user's moves up to there plus `EXTRA` (to show the advantage is held), kept between
-`LOW` and `HIGH`. A line that ends in mate settles there. A line too short to settle gives no target: the card then
-plays its `playOutMoves`.
+`LOW` and `HIGH`. A line that ends in the user's mate settles there; one still unsettled after `HIGH - EXTRA` user
+moves gets `HIGH`. A line too short to settle (or one where the user is mated) gives no target: the card then plays its
+`playOutMoves`. The line is the best correct answer's: another correct answer plays out as long.
 
 Measured on the 134 roots of #91: the line settles after 1 user move in about half of them (positional puzzles: no
 tactics to cash in), after 2–3 in a third, and after 4–8 in the rest (long combinations, attacks on the king).
@@ -31,24 +32,27 @@ def _best_answer(board: chess.Board, card: CardSpec) -> Choice | None:
 
 
 def settles(board: chess.Board, pv: list[str], win_pct) -> int | None:
-    """The user's moves (the user is to move at `board`) until the line `pv` settles, or None if it doesn't.
-    `win_pct(board)`: the user's win% at a position (0..100)."""
+    """The user's moves (the user is to move at `board`, ply 0) made before the line `pv` settles, or None if it
+    doesn't. `win_pct(board)`: the user's win% at a position (0..100)."""
     b = board.copy(stack=False)
     quiet: list[bool] = []
     scores: list[float] = []
+    longest = 2 * (HIGH - EXTRA)  # plies past which the target is HIGH anyway
     for i, uci in enumerate(pv):
+        if i >= longest:
+            return HIGH - EXTRA  # still unsettled: a long combination, the longest play-out
         move = chess.Move.from_uci(uci)
         if move not in b.legal_moves:
             return None
         quiet.append(not (b.is_capture(move) or b.gives_check(move) or move.promotion))
         b.push(move)
         if b.is_checkmate():
-            return i // 2 + 1  # the mate settles it: the user's moves to it
+            return i // 2 + 1 if i % 2 == 0 else None  # the user's mate settles it: their moves to it
         if b.is_game_over():
             return None
         scores.append(win_pct(b))
         if i >= 2 and quiet[i] and quiet[i - 1] and abs(scores[i] - scores[i - 2]) < SETTLE:
-            return (i - 1) // 2 + 1  # user moves made when the quiet stretch began
+            return i // 2  # the user's moves before the quiet stretch (plies i-1, i) began
     return None
 
 

@@ -188,10 +188,12 @@ class Builder:
         _explain(root, card)
         if second is not None:
             _explain(after.copy(), second)
-        # How many moves each card's play-out asks for (#87), from the main line before it is trimmed.
-        card.target = target_mod.of(root, card, self.an)
-        if second is not None:
-            second.target = target_mod.of(after, second, self.an)
+        # How many moves each card's play-out asks for (#87), from the main line before it is trimmed. Only with the
+        # play-out on (no trees): its searches are for nothing otherwise.
+        if not self.cfg.build.solution_trees:
+            card.target = target_mod.of(root, card, self.an)
+            if second is not None:
+                second.target = target_mod.of(after, second, self.an)
         # A card is a move and the reply to it: what the trees hold below is the notes of its own.
         card.alternatives = [trimmed(c, 1) for c in card.alternatives]
         if second is not None:

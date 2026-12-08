@@ -16,7 +16,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
   it settles: two plies in a row with no capture, check or promotion, over which the win% moves less than 3 points
   (or a mate). The card's play-out then asks for your moves up to there plus 2, between 3 and 10 (`[%krt N]` in the
   note). Positional puzzles get 3 moves, and long combinations or attacks up to 10. The "Your moves" setting
-  (`playOutMoves`) is for notes without one, such as those made before this version.
+  (`playOutMoves`) is for notes without one, such as those made before this version or with solution trees on.
 - **A hint on a slip in the play-out (#87).** When a move lets the advantage slip (the first of the two verdicts
   that fail a play-out), the card says so and names the move that kept it, with a green arrow before your last move.
   The play-out goes on, and the next move must win the advantage back. That counts as a hint: a solved card grades

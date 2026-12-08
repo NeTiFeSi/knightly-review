@@ -1193,7 +1193,8 @@ export class App {
 
   /** The play-out's length: the card's own target (`[%krt N]`, from the note), else the setting's. */
   private playOutMoves(): number {
-    return this.puzzle.gameMove.playOutMoves || this.cfg.playOutMoves;
+    const n = this.puzzle.gameMove.playOutMoves;
+    return n ? Math.min(30, Math.max(2, n)) : this.cfg.playOutMoves; // the setting's bounds, for a note edited by hand
   }
 
   /** Front: the play-out's status line. */
