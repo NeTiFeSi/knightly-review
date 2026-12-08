@@ -678,18 +678,21 @@ class Supervisor:
         self._pending_lock = threading.Lock()
         self._manual = dict.fromkeys(self.stages, False)
         self._threads: list[threading.Thread] = []
+        self._generation = 0  # one per start(): a thread of an earlier one leaves the pending runs alone
         self._stopping = threading.Event()
         self.keep_until = 0.0  # keep annotating until this time (monotonic); 0 = not keeping on
         self.tick = TICK  # seconds between the timer's checks (tests make it shorter)
         ctx.progressed = self._progressed
 
     # --- running one stage
-    def run_stage(self, name: str, manual: bool = False) -> Outcome | None:
-        """Run one stage now, on this thread. Returns None when it failed or was cancelled."""
+    def run_stage(self, name: str, manual: bool = False, *, guard: bool = False) -> Outcome | None:
+        """Run one stage now, on this thread. Returns None when it failed or was cancelled. `guard`: a callback
+        that fails is logged, not raised (a stage's thread goes on serving)."""
+        call = self._call if guard else (lambda callback, *args: callback(*args))
         st = self.state[name]
         st.running, st.error = True, ""
         st.tracker = Tracker()
-        self._call(self.on_start, name, st.tracker)
+        call(self.on_start, name, st.tracker)
         out: Outcome | None = None
         try:
             out = self.workers[name](self.ctx, st.tracker, manual)
@@ -701,7 +704,7 @@ class Supervisor:
             traceback.print_exc()
         finally:
             st.running, st.last, st.finished_at = False, out, self.clock()
-        self._call(self.on_done, name, out, st.error)
+        call(self.on_done, name, out, st.error)
         return out
 
     @staticmethod
@@ -721,11 +724,14 @@ class Supervisor:
         """One thread per stage, plus the timer that fetches games (`fetch`: now too, with `update_on_startup`)."""
         if self._threads:
             return
+        self._generation += 1
         self._stopping.clear()
         if self.turn is not None:
             self.turn.renew()  # the add-on asks for the turn from now on, not only when a stage first runs
         for name in self.stages:
-            th = threading.Thread(target=self._loop, args=(name,), name=f"knightly-{name}", daemon=True)
+            th = threading.Thread(
+                target=self._loop, args=(name, self._generation), name=f"knightly-{name}", daemon=True
+            )
             th.start()
             self._threads.append(th)
         th = threading.Thread(target=self._timer, name="knightly-timer", daemon=True)
@@ -850,12 +856,13 @@ class Supervisor:
         with self._pending_lock:
             return not self._pending and not self.busy
 
-    def _loop(self, name: str) -> None:
+    def _loop(self, name: str, generation: int) -> None:
         try:
             self._serve(name)
         finally:
             with self._pending_lock:
-                self._pending.discard(name)  # the thread is gone: nothing it was asked for will run
+                if generation == self._generation:
+                    self._pending.discard(name)  # the thread is gone: nothing it was asked for will run
             _close_cache(self.ctx.cache)  # this thread's connection: an open file can't be removed on Windows
 
     def _serve(self, name: str) -> None:
@@ -876,7 +883,7 @@ class Supervisor:
         """One run of `name`, and the runs it sets off."""
         manual, self._manual[name] = self._manual[name], False
         self.ctx.background = name == "annotate" and self.state[name].last is not None and not manual
-        out = self.run_stage(name, manual)
+        out = self.run_stage(name, manual, guard=True)
         if out is None:
             return
         # select also runs once a session after annotate, with or without new annotations: the candidates of

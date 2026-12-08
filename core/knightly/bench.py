@@ -234,6 +234,10 @@ def run_player(
     return res
 
 
+WORK = ("annotate", "select", "build")  # the stages whose work a run is finished with
+STOP_SECONDS = 120  # for the stages to stop once a run is over
+
+
 def _threaded(
     cfg: Config,
     cache: SqliteCache,
@@ -243,10 +247,11 @@ def _threaded(
 ) -> tuple[bool, list[str], bool]:
     """One update the way the add-on runs it: the stages' threads, set off by an update, until none runs or is
     asked for, or `budget_minutes` (0: no limit) is over. Returns (finished: nothing left to do, warnings,
-    cancelled). The notes stay in the outbox (the cache's puzzle records stand for the collection)."""
+    cancelled). The notes stay in the outbox (the cache's puzzle records stand for the collection). As in the
+    add-on, `build.max_new_cards` limits each build run, not the whole update."""
     from .engine.broker import Pool
     from .supervisor import Context, Supervisor
-    from .update import _made, _remembered
+    from .update import _remembered
 
     pool = Pool(cfg)
     ctx = Context(
@@ -270,7 +275,6 @@ def _threaded(
         sup.start(fetch=False)
         sup.update()
         sup.keep_until = 0.0  # no annotating on at low priority: the run ends when the update's work does
-        cap = cfg.build.max_new_cards
         while True:
             if cancel is not None and cancel.is_set():
                 cancelled = True
@@ -278,20 +282,21 @@ def _threaded(
             if deadline is not None and time.monotonic() >= deadline:
                 out_of_time = True
                 break
-            if cap and _made(cache) >= cap:
-                break  # enough cards for this run, as the one-shot update stops
             if sup.idle:
-                # A pass can leave a few positions (the other stages' searches fill some meanwhile): annotate again
-                # while that moves on, as the one-shot update's rounds do.
-                last = sup.state["annotate"].last
-                if last is None or not (last.more and last.progressed):
+                # A run can leave work (an annotation pass a few positions, as the other stages' searches fill some
+                # meanwhile): run again what left work and moved on, as the one-shot update's rounds do.
+                again = [n for n in WORK if (o := sup.state[n].last) is not None and o.more and o.progressed]
+                if not again:
                     break
-                sup.trigger("annotate", manual=True)
+                for name in again:
+                    sup.trigger(name, manual=True)
             time.sleep(0.2)
     finally:
-        sup.stop(wait=None)  # every thread ended: none goes on into the next run, or with the pool closed
+        sup.stop(wait=STOP_SECONDS)  # every thread ended: none goes on into the next run, or with the pool closed
+        if not sup.idle:
+            warnings.append(f"a stage did not stop within {STOP_SECONDS} s")
         pool.close()
-    work = [sup.state[n] for n in ("annotate", "select", "build")]
+    work = [sup.state[n] for n in WORK]
     # finished: no stage failed, and the last run of each left nothing (a stage with nothing to do never ran)
     more = bool(failed) or any(st.last is not None and st.last.more for st in work)
     return not (cancelled or out_of_time or more), warnings, cancelled
