@@ -55,6 +55,10 @@ def _make(what: str):
             settings.load = real
     if what == "engine":
         return ui.EngineDialog(mw)
+    if what == "samples":  # the progress window of a profile with no cards yet: it offers the sample puzzles
+        ui.show_progress()
+        ui._progress._update_offer()
+        return ui._progress
     if what == "live":  # a real update on the test profile's settings, grabbed while it runs
         ui.start_update()
         return ui._progress
@@ -138,6 +142,9 @@ class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        if u.path == "/click" and q.get("what") == "samples":
+            self._click_samples()
+            return
         if u.path != "/shot" or "what" not in q or "file" not in q:
             self.send_response(404)
             self.end_headers()
@@ -150,6 +157,29 @@ class Handler(BaseHTTPRequestHandler):
         self.send_response(200 if done.get("ok") else 500)
         self.end_headers()
         self.wfile.write(body)
+
+    def _click_samples(self) -> None:
+        """Press the progress window's sample button, as a new user would (`offered`: it was shown)."""
+        done = {"event": threading.Event()}
+
+        def click() -> None:
+            try:
+                from knightly_review import ui
+
+                ui.show_progress()
+                ui._progress._update_offer()
+                btn = ui._progress.sample_btn
+                done["offered"] = btn.isVisible()
+                if done["offered"]:
+                    btn.click()
+            finally:
+                done["event"].set()
+
+        mw.taskman.run_on_main(click)
+        done["event"].wait(30)
+        self.send_response(200)
+        self.end_headers()
+        self.wfile.write(b"offered" if done.get("offered") else b"not offered")
 
     def log_message(self, *a) -> None:
         pass

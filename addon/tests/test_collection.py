@@ -306,6 +306,30 @@ class CollectionTest(unittest.TestCase):
         self.assertIn("Chess::Knightly", [d.name for d in self.col.decks.all_names_and_ids()])
         self.assertEqual(self.kc.count_notes(self.col), 1)
 
+    def test_the_sample_puzzles_get_their_own_deck_once_and_no_update_sees_them(self):
+        import json
+
+        self.assertFalse(self.kc.has_samples(self.col))
+        did = self.kc.add_samples(self.col, card_dir=self.card_dir).id
+        samples = json.loads(self.kc.SAMPLES.read_text(encoding="utf-8"))
+        self.assertGreaterEqual(len(samples), 10)
+        self.assertEqual(self.col.decks.name(did), self.kc.SAMPLE_DECK)
+        self.assertEqual(self.col.note_count(), len(samples))
+        cards = self.col.card_count()
+        self.assertGreater(cards, len(samples))  # most are two-card notes
+        self.assertTrue(self.kc.has_samples(self.col))
+        # the updates' view of the collection leaves them out
+        self.assertEqual(self.kc.existing_notes(self.col), {})
+        self.assertEqual(self.kc.count_notes(self.col), 0)
+        self.assertEqual(self.kc.new_queue(self.col, "").waiting, 0)
+        # again: nothing added, and one undo step each time
+        self.assertEqual(self.kc.add_samples(self.col, card_dir=self.card_dir).id, did)
+        self.assertEqual(self.col.card_count(), cards)
+        self.assertEqual(self.col.undo_status().undo, "Knightly Review: sample puzzles")
+        for s in samples:  # each a play-out card with its own target
+            self.assertIn("[%krt ", s["pgn"])
+            self.assertNotIn("bench-", s["pgn"])
+
     def test_sibling_bury_hint(self):
         self.kc.ensure_installed(self.col, self.card_dir)
         self.assertIsNone(self.kc.sibling_bury_hint(self.col, "KR", 20, 7))  # deck doesn't exist yet

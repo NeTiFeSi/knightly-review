@@ -1264,6 +1264,16 @@ class ProgressWindow(QDialog):
         self.label.setFont(f)
         lay.addWidget(self.label)
 
+        # Something to play while the first update runs (#92): shown until there are cards of the user's own.
+        self.sample_btn = QPushButton("Play sample puzzles while you wait")
+        self.sample_btn.setToolTip(
+            f"Adds a few puzzles from other players' games, in the deck “{collection.SAMPLE_DECK}”, and opens it. "
+            "Your own puzzles go in their own deck as they are made. Delete the sample deck whenever you like."
+        )
+        self.sample_btn.clicked.connect(self._play_samples)
+        self.sample_btn.setVisible(False)
+        lay.addWidget(self.sample_btn)
+
         grid = QGridLayout()
         grid.setColumnStretch(1, 1)
         self.rows: dict[str, tuple[QProgressBar, QLabel]] = {}
@@ -1323,6 +1333,39 @@ class ProgressWindow(QDialog):
         self._timer.timeout.connect(self._poll)
         self._timer.start(200)
         self._poll()
+        self._offer = QTimer(self)  # whether to offer the samples: collection searches, so not with every poll
+        self._offer.timeout.connect(self._update_offer)
+        self._offer.start(5000)
+        self._update_offer()
+
+    def _update_offer(self) -> None:
+        col = mw.col
+        try:
+            show = col is not None and not collection.has_samples(col) and collection.count_notes(col) == 0
+        except Exception:
+            log.exception("could not check for sample puzzles")
+            show = False
+        self.sample_btn.setVisible(show)
+
+    def _play_samples(self) -> None:
+        from aqt.operations import CollectionOp
+
+        self.sample_btn.setEnabled(False)
+
+        def done(did: int) -> None:
+            self.sample_btn.setEnabled(True)
+            self._update_offer()
+            mw.col.decks.select(did)
+            mw.moveToState("overview")
+            mw.activateWindow()
+
+        def failed(e: Exception) -> None:
+            self.sample_btn.setEnabled(True)
+            showWarning(f"Could not add the sample puzzles: {e}", parent=self)
+
+        CollectionOp(parent=self, op=collection.add_samples).success(lambda ch: done(ch.id)).failure(
+            failed
+        ).run_in_background()
 
     def update_progress(self, stage: str, done: int, total: int, msg: str) -> None:
         self.label.setText(msg)
