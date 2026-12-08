@@ -491,8 +491,24 @@ class SelectTest(unittest.TestCase):
                 ],
             )
         }
-        card = build_card(board_at(SCHOLAR_MOVES, 5), 5, "g8f6", FakeAnalyser(table=table), self.cfg)
-        self.assertEqual((card.played.nag, round(card.loss)), (NEUTRAL, 4))
+        cfg = Config.from_dict({"min_loss": 3})  # the default asks for more than 10
+        card = build_card(board_at(SCHOLAR_MOVES, 5), 5, "g8f6", FakeAnalyser(table=table), cfg)
+        self.assertEqual((card.played.nag, round(card.loss)), (NEUTRAL, 4))  # the played move may be in the gap
+        self.assertIsNone(build_card(board_at(SCHOLAR_MOVES, 5), 5, "g8f6", FakeAnalyser(table=table), self.cfg))
+
+    def test_build_card_needs_a_clear_answer(self):
+        # d8e7 loses 6 points: neither a good move nor clearly bad (under clear_gap, 10), so no card.
+        lines = [
+            Line(S(-30, 50, 850, 100), ["g7g6"]),
+            Line(S(-10, 110, 850, 40), ["d8e7"]),
+            Line(S(500, 900, 100, 0), ["g8f6"]),
+        ]
+        an = FakeAnalyser(table={PUZZLE_FEN: Eval(20, lines)})
+        self.assertIsNone(build_card(board_at(SCHOLAR_MOVES, 5), 5, "g8f6", an, self.cfg))
+        card = build_card(board_at(SCHOLAR_MOVES, 5), 5, "g8f6", an, Config.from_dict({"clear_gap": 0}))
+        self.assertEqual([a.move for a in card.alternatives][:2], ["g7g6", "d8e7"])
+        lines[1] = Line(S(0, 150, 850, 0), ["d8e7"])  # 10.5 points: clearly worse, the answer stands apart
+        self.assertIsNotNone(build_card(board_at(SCHOLAR_MOVES, 5), 5, "g8f6", an, self.cfg))
 
     def test_build_card_a_good_move_is_no_puzzle(self):
         table = {PUZZLE_FEN: Eval(20, [Line(S(-30, 50, 850, 100), ["g7g6"]), Line(S(-29, 55, 850, 95), ["g8f6"])])}
@@ -523,6 +539,9 @@ class SelectTest(unittest.TestCase):
         self.assertEqual((card.played.move, card.ply, card.fen_key), ("h5f7", 6, fen_key(after.fen())))
         self.assertEqual(card.comment, "Nf6 is punished by Qxf7#.")
         self.assertEqual([a.move for a in card.alternatives], ["h5h4"])
+        lines = [Line(WHITE_MATES, ["h5f7"]), Line(S(200, 880, 120, 0), ["h5g4"]), Line(S(300, 700, 300, 0), ["h5h4"])]
+        table[fen_key(after.fen())] = Eval(20, lines)  # Qg4 loses 6 points: the reply isn't clear, no second card
+        self.assertIsNone(build_punish(after, 6, "Nf6", FakeAnalyser(table=table), self.cfg))
         mated = board_at(SCHOLAR_MOVES, 7)
         self.assertIsNone(build_punish(mated, 7, "Qxf7#", FakeAnalyser(), self.cfg))  # the game is over
 

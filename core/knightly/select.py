@@ -31,6 +31,10 @@ Grading (NAGs) of the candidate moves at a puzzle position:
 | ?? ($4) | loses more than 20 points |
 
 !!, □, !? and ! count as correct answers on the card (its default acceptNags).
+
+A puzzle needs a **clear answer** (`cfg.select.clear_gap`, 10): no move other than the played one loses more
+than a good move but less than the gap. Near the good-move line the grades change from one depth (or engine) to
+the next; with the gap, what the card teaches doesn't (#93: depth 13 against 20).
 """
 
 from __future__ import annotations
@@ -242,7 +246,7 @@ def build_card(
 
     None when the position isn't a fair puzzle: only one legal move, or the deep look says the
     played move wasn't a mistake (it lost no more than `min_loss`, else `cfg.select.min_loss`), or it counts as a correct answer, or no other
-    move is a correct answer, or no move can change the result (`decided`). `opponent` is the name of the
+    move is a correct answer, or the answer isn't clear (`clear`), or no move can change the result (`decided`). `opponent` is the name of the
     player who made the move when it wasn't the user (an opponent-mistake card).
     `tag_motifs=False` skips the motif tagging (when only asking whether the position makes a card).
     """
@@ -256,6 +260,8 @@ def build_card(
     g_played = next(g for g in graded if g.move == played)
     threshold = cfg.select.min_loss if min_loss is None else min_loss
     if g_played.loss <= threshold or g_played.nag in ACCEPTED:
+        return None
+    if not clear(graded, cfg, played):
         return None
     played_choice, choices = _choices(graded, by_move, cfg, played)
     assert played_choice is not None
@@ -291,6 +297,15 @@ def build_card(
     )
 
 
+def clear(graded: list[Graded], cfg: Config, played: str = "") -> bool:
+    """No move (but `played`) loses more than a good move and less than `cfg.select.clear_gap`: the answers
+    stand apart from the rest."""
+    gap = cfg.select.clear_gap
+    return not gap or not any(
+        g.move != played and cfg.annotate.good_move < g.loss < gap for g in graded
+    )
+
+
 def _mates(graded: list[Graded], move: str) -> bool:
     g = next((g for g in graded if g.move == move), None)
     return g is not None and g.mate is not None and g.mate > 0
@@ -302,13 +317,15 @@ def build_punish(
     """The second puzzle of a mistake: `board` is the position after the bad move (`ply` half-moves played),
     and the answer is the best reply. The card's main move is that reply, the other moves are graded as usual.
 
-    None when the game is over there, the reply is forced (nothing to find), or the game is decided (no move
-    can change the result): the note then has one card.
+    None when the game is over there, the reply is forced (nothing to find), the game is decided (no move
+    can change the result), or the reply isn't clear (`clear`): the note then has one card.
     """
     if board.is_game_over() or board.legal_moves.count() < 2:
         return None
     graded, by_move = grade_position(board, analyser, cfg)
     if not graded or decided(board, by_move) is not None:  # no move can change the result: no second card
+        return None
+    if not clear(graded, cfg):  # the reply isn't clear-cut: no second card either
         return None
     best = min(graded, key=lambda g: g.loss).move
     main, others = _choices(graded, by_move, cfg, best)

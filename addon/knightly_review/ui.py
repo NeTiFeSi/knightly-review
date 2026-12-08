@@ -736,7 +736,7 @@ class SettingsDialog(QDialog):
             "the moves that lose more than the minimum.",
         )
         self.min_loss = self._percent(
-            self.cfg.get("min_loss", 3.0),
+            self.cfg.get("min_loss", 10.0),
             0.1,
             50,
             "A move you played must lose more than this much win rate, against the best move, to become a puzzle. "

@@ -63,6 +63,12 @@ class LoadTest(unittest.TestCase):
         self.assertNotIn("max_new_cards", cfg)
         self.assertEqual(cfg["new_card_days"], 1.0)
 
+    def test_the_old_default_min_loss_takes_the_new_one(self):
+        self.assertEqual(self.load({"min_loss": 3.0, "config_version": 7})["min_loss"], DEFAULTS["min_loss"])
+        self.assertEqual(self.load({"min_loss": 5.0, "config_version": 7})["min_loss"], 5.0)  # the user's own
+        self.assertEqual(self.load({"min_loss": 3.0, "config_version": 8})["min_loss"], 3.0)  # chosen after
+        self.assertEqual(DEFAULTS["clear_gap"], 10.0)
+
     def test_configured(self):
         from knightly_review import settings
 
