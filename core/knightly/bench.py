@@ -167,7 +167,7 @@ def run_player(
 ) -> PlayerResult:
     """The two runs for one player (see the module's docstring). `budget_minutes` limits each run (0 = none);
     `configure` changes the settings before both runs (an experiment); the cache is `workdir/<label>.sqlite`,
-    started empty. `analyser_factory`: tests only (see `update.run`)."""
+    started empty. `analyser_factory`: tests only (see `supervisor.Context`)."""
     res = PlayerResult(label=label, games=len(games))
     if len(games) < 2:
         res.warnings.append("needs at least two games")
@@ -223,8 +223,9 @@ def run_player(
     # The notes of the last-game run come from the newest game when the cold run left nothing to do; otherwise only
     # its mistake notes (dated) can be told apart, since a tree note carries no date.
     last_game = [e for e in res.events if e.run == "last" and (res.cold_finished or e.date == newest_date)]
-    res.ttfc_cold = cold[0].t if cold else None
-    res.ttfc_last = last_game[0].t if last_game else None
+    # notes come from several threads: the events need not be in time order
+    res.ttfc_cold = min(e.t for e in cold) if cold else None
+    res.ttfc_last = min(e.t for e in last_game) if last_game else None
     res.notes = len(res.events)
     res.cards = sum(e.new_cards for e in res.events)
     res.mistakes = sum(e.kind == "mistake" for e in res.events)
@@ -251,7 +252,13 @@ def _threaded(
     ctx = Context(
         cfg, cache, pool, threading.Event(), existing=lambda: _remembered(cache), analyser_factory=analyser_factory
     )
-    sup = Supervisor(ctx)
+    warnings: list[str] = []
+
+    def on_done(name: str, out: Any, error: str) -> None:
+        if out is not None:
+            warnings.extend(out.warnings)  # every run's: a stage may run several times in one update
+
+    sup = Supervisor(ctx, on_done=on_done)
     deadline = time.monotonic() + budget_minutes * 60 if budget_minutes > 0 else None
     cancelled = out_of_time = False
     try:
@@ -273,16 +280,13 @@ def _threaded(
                 sup.trigger("annotate")
             time.sleep(0.2)
     finally:
-        sup.stop(wait=30)
+        sup.stop(wait=None)  # every thread ended: none goes on into the next run, or with the pool closed
         pool.close()
-    warnings, more = [], False
+    more = False
     for name, st in sup.state.items():
-        if st.error == "cancelled":
-            cancelled = True
-        elif st.error:
+        if st.error and st.error != "cancelled":  # a cancel is the stop above: out of time or cancelled, told above
             warnings.append(f"{name} failed: {st.error}")
         if st.last is not None:
-            warnings += st.last.warnings
             more = more or (name in ("annotate", "select", "build") and st.last.more)
     return not (cancelled or out_of_time or more), warnings, cancelled
 

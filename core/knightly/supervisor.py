@@ -810,13 +810,17 @@ class Supervisor:
             time.sleep(0.05)
         self.ctx.cancel = threading.Event()
 
-    def stop(self, wait: float = 0) -> None:
-        """Stop the threads; a running stage stops at its next search or download."""
+    def stop(self, wait: float | None = 0) -> None:
+        """Stop the threads; a running stage stops at its next search or download. `wait`: seconds to wait for
+        them (None: until they ended)."""
         self._stopping.set()
         self.ctx.cancel.set()
         for e in self._wake.values():
             e.set()
-        if wait:
+        if wait is None:
+            for th in self._threads:
+                th.join()
+        elif wait:
             end = time.monotonic() + wait
             for th in self._threads:
                 th.join(max(0.0, end - time.monotonic()))
@@ -832,12 +836,14 @@ class Supervisor:
     def idle(self) -> bool:
         """No stage runs and none is asked for: what an update set off is over (the threads wait for the next)."""
         with self._pending_lock:
-            return not self._pending
+            return not self._pending and not self.busy
 
     def _loop(self, name: str) -> None:
         try:
             self._serve(name)
         finally:
+            with self._pending_lock:
+                self._pending.discard(name)  # the thread is gone: nothing it was asked for will run
             _close_cache(self.ctx.cache)  # this thread's connection: an open file can't be removed on Windows
 
     def _serve(self, name: str) -> None:
@@ -849,22 +855,27 @@ class Supervisor:
             wake.clear()
             if self.turn is not None and not self.turn.take(self._stopping):
                 return
-            manual, self._manual[name] = self._manual[name], False
-            self.ctx.background = name == "annotate" and self.state[name].last is not None and not manual
-            out = self.run_stage(name, manual)
-            if out is None:
+            try:
+                self._step(name)
+            finally:
                 self._settle(name)
-                continue
-            # select also runs once a session after annotate, with or without new annotations: the candidates of
-            # the last session (a select stopped as Anki closed, a build that ran out of budget) go on
-            select = self.state.get("select")
-            first = name == "annotate" and select is not None and select.last is None
-            if name == "extract" or out.progressed or first:
-                for nxt in NEXT.get(name, ()):
-                    self.trigger(nxt)
-            if name == "annotate" and out.more and self.clock() < self.keep_until:
-                self.trigger("annotate")  # keep annotating, at low priority
-            self._settle(name)
+
+    def _step(self, name: str) -> None:
+        """One run of `name`, and the runs it sets off."""
+        manual, self._manual[name] = self._manual[name], False
+        self.ctx.background = name == "annotate" and self.state[name].last is not None and not manual
+        out = self.run_stage(name, manual)
+        if out is None:
+            return
+        # select also runs once a session after annotate, with or without new annotations: the candidates of
+        # the last session (a select stopped as Anki closed, a build that ran out of budget) go on
+        select = self.state.get("select")
+        first = name == "annotate" and select is not None and select.last is None
+        if name == "extract" or out.progressed or first:
+            for nxt in NEXT.get(name, ()):
+                self.trigger(nxt)
+        if name == "annotate" and out.more and self.clock() < self.keep_until:
+            self.trigger("annotate")  # keep annotating, at low priority
 
     def _settle(self, name: str) -> None:
         """`name` ran, and the runs it asked for are pending: it is no longer pending, unless asked for again."""

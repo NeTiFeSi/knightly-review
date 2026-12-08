@@ -123,6 +123,25 @@ class RunTest(unittest.TestCase):
             self.assertIn("| bench-1 | 2 | — |", md)
             self.assertIsNone(re.search(r"opponent", md))
 
+    def test_a_run_out_of_time_is_not_a_cancel(self):
+        label = "bench-1"
+        games = [
+            _game(SCHOLAR_MOVES, "2000.01.01", label, "1-0"),
+            _game(["d2d4", "d7d5", "c2c4", "e7e6"], "2000.01.02", label, "1/2-1/2"),
+        ]
+        with tempfile.TemporaryDirectory() as tmp:
+            res = bench.run_player(
+                label,
+                games,
+                Path(tmp),
+                "stockfish",
+                budget_minutes=0.00001,  # under a millisecond: over before the stages are
+                analyser_factory=lambda *a: FakeAnalyser(table=PUNISH_TABLE),
+            )
+        self.assertFalse(res.cold_finished)
+        self.assertNotIn("cold: cancelled", res.warnings)
+        self.assertGreater(res.last_seconds, 0)  # the last-game run still ran
+
     def test_a_newest_game_without_a_puzzle_has_no_last_game_time(self):
         label = "bench-1"
         games = [
