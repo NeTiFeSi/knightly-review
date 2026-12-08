@@ -48,8 +48,9 @@ class CollectionTest(unittest.TestCase):
         )
 
     def test_install_is_idempotent_and_keeps_config(self):
+        engines = [f"{n} updated" for n in self.kc.ENGINE_MEDIA]  # the play-out is on by default
         self.assertEqual(
-            self.kc.ensure_installed(self.col, self.card_dir), ["_knightly.js updated", "note type created"]
+            self.kc.ensure_installed(self.col, self.card_dir), ["_knightly.js updated", "note type created", *engines]
         )
         self.assertEqual(self.kc.ensure_installed(self.col, self.card_dir), [])
         nt = self.col.models.by_name(self.kc.MODEL)
@@ -71,7 +72,21 @@ class CollectionTest(unittest.TestCase):
         media = pathlib.Path(self.col.media.dir()) / "_knightly.js"
         self.assertEqual(media.read_bytes(), b"// v2")
 
+    def play_out_off_by_default(self):
+        """Templates whose default block has the play-out off, as before it was on by default."""
+        for f in self.card_dir.glob("*.html"):
+            f.write_text(f.read_text(encoding="utf-8").replace("playOut: true", "playOut: false"), encoding="utf-8")
+
+    def test_a_new_collection_gets_the_engines_at_once(self):
+        for n in self.kc.ENGINE_MEDIA:
+            (self.card_dir / n).write_bytes(b"engine " + n.encode())
+        self.kc.ensure_installed(self.col, self.card_dir)
+        media = pathlib.Path(self.col.media.dir())
+        self.assertTrue(all((media / n).exists() for n in self.kc.ENGINE_MEDIA))
+        self.assertTrue(self.kc.new_notes_play_out(self.col))
+
     def test_the_play_out_engines_go_in_only_when_the_settings_turn_it_on(self):
+        self.play_out_off_by_default()
         for n in self.kc.ENGINE_MEDIA:
             (self.card_dir / n).write_bytes(b"engine " + n.encode())
         self.kc.ensure_installed(self.col, self.card_dir)
@@ -90,6 +105,7 @@ class CollectionTest(unittest.TestCase):
         self.assertEqual((media / "_kr_ort.wasm").read_bytes(), b"engine _kr_ort.wasm")
 
     def test_the_engines_are_not_read_again_while_nothing_changed(self):
+        self.play_out_off_by_default()
         for n in self.kc.ENGINE_MEDIA:
             (self.card_dir / n).write_bytes(b"engine " + n.encode())
         self.kc.ensure_installed(self.col, self.card_dir)
@@ -118,6 +134,7 @@ class CollectionTest(unittest.TestCase):
         self.col.models.update_dict(nt)
 
     def test_a_renamed_copy_of_the_note_type_turns_the_play_out_on(self):
+        self.play_out_off_by_default()
         # a card saves into its own note type, which may be a copy under another name
         for n in self.kc.ENGINE_MEDIA:
             (self.card_dir / n).write_bytes(b"engine " + n.encode())
@@ -136,6 +153,7 @@ class CollectionTest(unittest.TestCase):
         self.assertTrue(self.kc.new_notes_play_out(self.col))
 
     def test_missing_engines_do_not_stop_the_install(self):
+        self.play_out_off_by_default()
         # the outbox installs before it writes its notes: a missing engine file must not stop them
         self.kc.ensure_installed(self.col, self.card_dir)
         self.turn_play_out_on()

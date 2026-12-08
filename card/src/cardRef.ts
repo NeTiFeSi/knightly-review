@@ -78,7 +78,7 @@ export const DEFAULT_CONFIG: Config = {
   timeAffects: 'nothing',
   gradeSlow: 2,
   showClock: true,
-  playOut: false,
+  playOut: true,
   playOutMoves: 6,
   playOutRange: 10,
 };

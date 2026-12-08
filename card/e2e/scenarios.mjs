@@ -39,7 +39,7 @@ function goodMove(fen) {
 }
 
 /** Per-device settings used unless a scenario sets its own. */
-const BASE = { intro: 'lastMove', afterAnswer: 'stay', autoReplyDelay: 300, hints: true, showEval: true };
+const BASE = { intro: 'lastMove', afterAnswer: 'stay', autoReplyDelay: 300, hints: true, showEval: true, playOut: false };
 
 async function fresh(t, ctx, overrides = BASE) {
   const page = await t.openDeck();

@@ -197,7 +197,7 @@ def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:
         nt["css"] = a["css"]
         mm.add_dict(nt)
         changes.append("note type created")
-        return changes
+        return changes + _engines(col, card_dir)  # the play-out is on by default (#87): its engines from the start
 
     names = [f["name"] for f in nt["flds"]]
     if names[:3] != list(FIELDS[:3]) or nt.get("type") != MODEL_CLOZE:
@@ -219,13 +219,16 @@ def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:
     if dirty:
         mm.update_dict(nt)
         changes.append("note type updated (your card settings kept)")
-    # The play-out's engines must not stop the rest: the outbox writes its notes after this.
+    return changes + _engines(col, card_dir)
+
+
+def _engines(col: Collection, card_dir: Path) -> list[str]:
+    """`ensure_engines`, whose failure must not stop the rest: the outbox writes its notes after this."""
     try:
-        changes += ensure_engines(col, card_dir)
+        return ensure_engines(col, card_dir)
     except Exception as e:
         log.exception("could not put the play-out engines in the media")
-        changes.append(f"play-out engines not in the media ({e})")
-    return changes
+        return [f"play-out engines not in the media ({e})"]
 
 
 def key_from_tags(tags: list[str]) -> str | None:
