@@ -396,10 +396,12 @@ class Host:
 def _core_config(cfg: dict) -> Config:
     """The core's settings, plus what the card's own settings decide: with the play-out on (#87, in any note type's
     config block, synced with the collection) the cards need no solution trees."""
-    core = settings.core_config(cfg)
     if mw.col is not None:
-        core.build.solution_trees = not kc.play_out_on(mw.col)
-    return core
+        trees = not kc.play_out_on(mw.col)
+        if cfg.get("solution_trees", True) != trees:
+            cfg = {**cfg, "solution_trees": trees}
+            settings.save(cfg)  # stored too: the daemon (`knightly daemon`) reads the add-on's stored settings
+    return settings.core_config(cfg)
 
 
 updater = Host()

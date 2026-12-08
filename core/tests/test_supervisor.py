@@ -441,6 +441,11 @@ class ChainTest(unittest.TestCase):
         sup.reconfigure(Config.from_dict({**CFG, "update_on_startup": False, "max_new_cards": 3, "history_days": 9}))
         self.assertEqual(woken(), {"extract"})
         self.assertEqual(sup.ctx.cfg.extract.history_days, 9)
+        for e in sup._wake.values():
+            e.clear()
+        trees_off = {**CFG, "update_on_startup": False, "max_new_cards": 3, "history_days": 9, "solution_trees": False}
+        sup.reconfigure(Config.from_dict(trees_off))
+        self.assertEqual(woken(), {"annotate", "select", "build", "manage"})  # the repair depends on the trees too
 
 
 if __name__ == "__main__":
