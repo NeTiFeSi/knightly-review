@@ -92,14 +92,15 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- **No solution trees with the play-out on (#87).** When a note type's settings turn "Play it out" on, the update no
-  longer grows a solution tree under each mistake: a note is the mistake and its punishment, every first move graded
-  by the full search, and the play-out takes over after the first move. The trees' decision positions no longer
-  become notes of their own, which also ends the long tree searches (#116). Tree notes made before stay as they
-  are; a mistake's note rebuilt by an update (new rules) loses its replies. The new ones hold no opponent replies, so without the engine files their cards end at the first move; turning the
-  play-out off rebuilds them with their trees. Only the note type the update writes into (Knightly Review) counts. The core's
-  setting is `solution_trees` (on by default); the add-on sets it from the card's settings, and stores it for
-  the daemon.
+- **No solution trees with the play-out on (#87).** When the Knightly Review note type's settings turn "Play it out"
+  on, the update no longer grows a solution tree under each mistake: a note is the mistake and its punishment, every
+  first move graded by the full search, and the play-out takes over after the first move. The trees' decision
+  positions no longer become notes of their own, which also ends the long tree searches (#116).
+  - Tree notes made before stay as they are; a mistake's note rebuilt by an update (new rules) loses its replies.
+  - The new notes hold no opponent replies, so without the engine files their cards end at the first move. Turning
+    the play-out off rebuilds them with their trees (when `update_notes` is on).
+  - The core's setting is `solution_trees` (on by default); the add-on sets it from the card's settings and stores
+    it for the daemon.
 
 - **Clear puzzles only, from bigger mistakes (#93).** A move must lose more than 10 points of win rate to become a
   puzzle (`min_loss`, was 3; a stored 3 takes the new one, also one picked on purpose, as the settings page stores the

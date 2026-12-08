@@ -133,8 +133,9 @@ class Builder:
 
     def _add(self, u: Unit, game: Game, card: CardSpec) -> None:
         """The notes of a mistake: one for every decision position of its two trees, deepest first (only with
-        `build.solution_trees`), then the mistake's own. A position that is a card already is never made again. Stops between notes at the
-        card limit (the mistake is found again next time and only the missing notes are made)."""
+        `build.solution_trees`), then the mistake's own. A position that is a card already is never made again.
+        Stops between notes at the card limit (the mistake is found again next time and only the missing notes
+        are made)."""
         similar_to = self._similar(u.board)
         if similar_to is not None:
             self._merge(similar_to, u, card.ply)
