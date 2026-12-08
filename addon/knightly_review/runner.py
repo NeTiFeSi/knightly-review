@@ -369,6 +369,10 @@ class Host:
                 self._publish_queue()  # the notes written are in the deck now, not in the outbox
             except Exception:
                 log.exception("could not read the deck's new cards")
+            try:  # the note type may have been made now, or its settings synced
+                self.card_settings_changed()
+            except Exception:
+                log.exception("could not read the card's settings")
             for d in dropped.values():
                 self._emit("error", 0, 0, f"Gave up on writing a note ({d}); it will be made again.", force=True)
             new_cards = sum(d.get("new_cards", 0) for seq, kind, d in items if kind == NOTE and seq in written)
@@ -425,13 +429,16 @@ def _on_profile_open() -> None:
 
 
 def _on_profile_close() -> None:
+    kc.forget_engine_errors()  # another profile reports its own
     updater.publish_now()
     updater.shutdown(wait=5)
 
 
 def _on_sync() -> None:
+    """The play-out may have been turned on or off on another device: the trees follow the note type's settings
+    (and the add-on's engine files; this device puts them in its media at the next start or write of notes)."""
     try:
-        updater.card_settings_changed()  # the play-out may have been turned on or off on another device
+        updater.card_settings_changed()
     except Exception:
         log.exception("could not read the card's settings after a sync")
 

@@ -29,7 +29,7 @@ DEFAULT = {
     "timeAffects": "nothing",
     "gradeSlow": 2,
     "showClock": True,
-    "playOut": False,
+    "playOut": True,
     "playOutMoves": 6,
     "playOutRange": 10,
 }

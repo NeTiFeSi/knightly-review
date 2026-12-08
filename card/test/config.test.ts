@@ -70,7 +70,9 @@ describe('checkConfig', () => {
     expect(text).toContain("  intro: 'fullGame',");
     expect(text).toMatch(/playOutRange: 10\n\};$/);
     const loader = readFileSync(new URL('../templates/loader.html', import.meta.url), 'utf8');
-    expect(loader).toContain(formatConfig(DEFAULT_CONFIG));
+    // the play-out is on in new templates (#87), off for a block that doesn't name it (one from before)
+    expect(loader).toContain(formatConfig({ ...DEFAULT_CONFIG, playOut: true }));
+    expect(DEFAULT_CONFIG.playOut).toBe(false);
   });
   it('ignores the settings of removed features without a warning', () => {
     expect(checkConfig({ live: true, goodMove: 2, liveMaxMoves: 5, hints: false }).warnings).toEqual([]);

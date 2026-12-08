@@ -41,7 +41,7 @@ function serve() {
   return new Promise(r => server.listen(0, '127.0.0.1', () => r(server)));
 }
 
-const SETTINGS = { intro: 'lastMove', afterAnswer: 'stay', autoReplyDelay: 300, hints: true, showEval: true };
+const SETTINGS = { intro: 'lastMove', afterAnswer: 'stay', autoReplyDelay: 300, hints: true, showEval: true, playOut: false };
 
 /** Right-click drag from one square to another: chessground draws an arrow. */
 async function drawArrow(page, from, to, { shift = false } = {}) {

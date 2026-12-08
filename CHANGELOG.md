@@ -12,12 +12,15 @@ and the project follows [Semantic Versioning](https://semver.org/).
   the cards, a card's position graded again at another depth with the differences. It reads the add-on's cache
   without writing to it, runs Stockfish on 2 threads, and says so when the add-on's engine is busy. The add-on
   doesn't need it.
-- **Play-out cards (#87), off by default.** With "Play it out" on (⚙), a correct first move doesn't end the
-  puzzle. You play the position out against Maia-3, a human-like opponent at the game's rating. Stockfish lite judges
+- **Play-out cards (#87), on by default for new collections.** With "Play it out" on (⚙), a correct first move
+  doesn't end the puzzle. You play the position out against Maia-3, a human-like opponent at the game's rating. Stockfish lite judges
   each of your moves against the best winning chance you have had so far: one slip is forgiven, and two in a row fail
   the card. It is solved when you complete your moves (`playOutMoves`, 6), when Maia-3 rates the game won for a
   player of your rating, or when you mate. Both engines run inside the card, on Anki desktop and on AnkiDroid. The
-  add-on puts their files (about 39 MB) in the collection media only once the setting is saved for all devices.
+  add-on puts their files (about 39 MB) in the collection media when it creates the note type, or once the setting
+  is saved for all devices (a collection made before keeps its setting, off: a card settings block that doesn't name it means off; turn
+  it on in ⚙). An add-on without the engine files keeps growing solution trees. Turning the play-out off leaves the
+  engines in the media.
   Without those files, the card plays as it would without the setting, with its own replies. If the engines stop during the play-out, the card ends
   there and counts as solved: your first move was right, and the failure is not yours.
 - **Puzzles game by game, with limits per game.** A game gives its candidates as soon as it is annotated

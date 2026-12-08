@@ -22,8 +22,8 @@ MODEL = "Knightly Review"
 FIELDS = ("PGN", "Cards", "Notes", "Visits")  # Visits: which replies each card showed (synced; see __init__.py)
 BUNDLE = "_knightly.js"
 MEDIA = (BUNDLE,)  # the card bundle
-# The play-out engines (#87): ~39 MB, put in the media only once the note type's settings turn playOut on, so a
-# collection that never uses it doesn't sync them.
+# The play-out engines (#87): ~39 MB, put in the media only while the note type's settings have playOut on (on by
+# default: a new collection gets them when its note type is made). Turning it off later leaves them there.
 ENGINE_MEDIA = ("_kr_playout.js", "_kr_sf_lite.js", "_kr_sf_lite.wasm", "_kr_maia3_5m.onnx", "_kr_ort.wasm")
 CARD_DIR = Path(__file__).resolve().parent / "card"
 
@@ -50,8 +50,8 @@ def _keep_config(fresh: str, current: str) -> str:
     generator marks as singular ($8) keep counting as correct.
     """
     kept = BLOCK_RE.search(current or "")
-    if not kept:
-        return fresh
+    if not kept:  # none to keep: the new defaults, but the play-out only for a note type made now (#87)
+        return fresh.replace("playOut: true,", "playOut: false,") if current else fresh
     block = kept.group(0).replace(OLD_DEFAULT_ACCEPT, NEW_DEFAULT_ACCEPT)
     return BLOCK_RE.sub(lambda _m: block, fresh)
 
@@ -118,19 +118,26 @@ def play_out_on(col: Collection) -> bool:
     return False
 
 
-def new_notes_play_out(col: Collection) -> bool:
+def new_notes_play_out(col: Collection, card_dir: Path = CARD_DIR) -> bool:
     """Whether the note type the update writes new notes into (MODEL) plays them out (#87): then they need no
     solution trees. Unlike `play_out_on`, only that note type counts: an imported copy with the play-out on
-    doesn't take the trees from the main one's notes."""
+    doesn't take the trees from the main one's notes. Before it is made, the add-on's templates (what it will be
+    made from) say. An add-on without the engines can't play out: trees then.
+
+    Whether this media holds the engines right now doesn't count: they come late with a media sync, are replaced
+    file by file, and a profile's media is not another's; trees that came and went with it would rebuild every
+    play-out note. A copy that fails is tried again at every start and every write of notes (and logged)."""
+    if not all((card_dir / n).exists() for n in ENGINE_MEDIA):
+        return False
     nt = col.models.by_name(MODEL)
     if not nt:
-        return False
-    for tmpl in nt.get("tmpls", []):
-        for side in ("qfmt", "afmt"):
-            cfg = parse_block(tmpl.get(side, ""))
-            if cfg and cfg.get("playOut") is True:
-                return True
-    return False
+        try:  # made from these, with a renamed copy's settings if there is one (as ensure_installed does)
+            sides = [_keep_config((card_dir / "front.html").read_text(encoding="utf-8"), _settings_template(col))]
+        except OSError:
+            return False
+    else:
+        sides = [tmpl.get(side, "") for tmpl in nt.get("tmpls", []) for side in ("qfmt", "afmt")]
+    return any((parse_block(t) or {}).get("playOut") is True for t in sides)
 
 
 # Which engine files were last found equal to the media copy, by size and mtime of both: a start of Anki or a
@@ -192,11 +199,15 @@ def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:
         for f in FIELDS:
             mm.add_field(nt, mm.new_field(f))
         t = mm.new_template("Puzzle")
-        t["qfmt"], t["afmt"] = a["front"], a["back"]
+        # A copy under another name (the user renamed ours) gives its settings: the play-out stays as they chose.
+        kept = _settings_template(col)
+        t["qfmt"], t["afmt"] = _keep_config(a["front"], kept), _keep_config(a["back"], kept)
         mm.add_template(nt, t)
         nt["css"] = a["css"]
         mm.add_dict(nt)
         changes.append("note type created")
+        if all((card_dir / n).exists() for n in ENGINE_MEDIA):  # without them (a dev build) the trees stay
+            changes += _engines(col, card_dir)  # the play-out is on by default (#87): its engines from the start
         return changes
 
     names = [f["name"] for f in nt["flds"]]
@@ -219,13 +230,44 @@ def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:
     if dirty:
         mm.update_dict(nt)
         changes.append("note type updated (your card settings kept)")
-    # The play-out's engines must not stop the rest: the outbox writes its notes after this.
+    return changes + _engines(col, card_dir)
+
+
+def _settings_template(col: Collection) -> str:
+    """The front of the copy of our note type (same fields and loader: a renamed one) changed last that has a
+    card settings block, or "": none. Its block goes on both sides."""
+    best, mod = "", -1
+    for nt in col.models.all():
+        if [f["name"] for f in nt.get("flds", [])][:3] != list(FIELDS[:3]) or nt.get("type") != MODEL_CLOZE:
+            continue
+        for tmpl in nt.get("tmpls", []):
+            q = tmpl.get("qfmt", "")
+            if BUNDLE in q and parse_block(q) is not None and nt.get("mod", 0) > mod:
+                best, mod = q, nt.get("mod", 0)
+                break
+    return best
+
+
+def _engines(col: Collection, card_dir: Path) -> list[str]:
+    """`ensure_engines`, whose failure must not stop the rest: the outbox writes its notes after this."""
     try:
-        changes += ensure_engines(col, card_dir)
+        changes = ensure_engines(col, card_dir)
     except Exception as e:
+        msg = str(e)
+        if msg in _engine_errors:  # reported once (log and changes) until it works: it comes back at every start
+            return []
+        _engine_errors.add(msg)
         log.exception("could not put the play-out engines in the media")
-        changes.append(f"play-out engines not in the media ({e})")
+        return [f"play-out engines not in the media ({e})"]
+    _engine_errors.clear()
     return changes
+
+
+_engine_errors: set[str] = set()
+
+
+def forget_engine_errors() -> None:
+    _engine_errors.clear()
 
 
 def key_from_tags(tags: list[str]) -> str | None:
