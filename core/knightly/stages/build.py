@@ -251,7 +251,7 @@ class Builder:
     def sub_note(self, d: Decision, game: Game) -> None:
         """The note of a decision position X: find the best move there (with the opponent's reply), and punish the
         best move that is not good (the position after it). Not made when X is a card already, or when its answer
-        isn't clear (a move that is not good loses less than `clear_gap`, as `select.clear` asks); the second card
+        isn't clear (`select.clear`'s rule: a move loses between `good_move` and `clear_gap`); the second card
         is left out when its position is a card already or the game is decided there."""
         key = fen_key(d.fen)
         pkey = notes_mod.puzzle_key(key, d.ply)
@@ -276,9 +276,10 @@ class Builder:
         def lost(c) -> float:
             return max(0.0, best.score.win_pct(white) - c.score.win_pct(white))
 
-        gap = self.cfg.select.clear_gap
-        if gap and any(c.move not in d.good and lost(c) < gap for c in d.choices):
-            return  # no clear answer (select.clear): the moves that are not good don't all stand apart
+        gap, good = self.cfg.select.clear_gap, self.cfg.annotate.good_move
+        mates = best.score.mate is not None and best.score.mate > 0
+        if gap and not mates and any(good < lost(c) < gap for c in d.choices):
+            return  # no clear answer (select.clear, the same rule): a move loses between good_move and the gap
         loss = lost(mistake)
         best_san = board.san(chess.Move.from_uci(best.move))
         mistake_san = board.san(chess.Move.from_uci(mistake.move))

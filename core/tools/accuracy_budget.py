@@ -102,6 +102,7 @@ def run(roots: list[dict], workdir: Path, stockfish: str, threads: int, log, dep
                     "accepted": sorted(m["uci"] for m in g["moves"] if m["accepted"]),
                     "nags": {m["uci"]: m["nag"] for m in g["moves"]},
                     "losses": {m["uci"]: m["loss"] for m in g["moves"]},
+                    "mates": any((m.get("mate") or 0) > 0 for m in g["moves"]),
                     "best": g["moves"][0]["uci"],
                     "depth": g["depth"],
                     "seconds": timings.get(r["fen"]) if cached else round(time.monotonic() - t0, 2),
@@ -123,12 +124,13 @@ def teaches_the_same(got: dict, ref: dict) -> bool:
 
 
 def is_clear(got: dict, played: str, cfg: Config) -> bool:
-    """A card at this depth: the played move loses more than `min_loss`, and the answers are clear (`select.clear`)."""
+    """A card at this depth: the played move loses more than `min_loss`, and the answers are clear (`select.clear`'s
+    rule, a forced mate always clear). `build_card`'s `decided` check isn't applied: no root here is decided."""
     gm, gap = cfg.annotate.good_move, cfg.select.clear_gap
     losses = got["losses"]
-    if losses[played] <= cfg.select.min_loss or not got["accepted"] or played in got["accepted"]:
+    if losses.get(played, 0.0) <= cfg.select.min_loss or not got["accepted"] or played in got["accepted"]:
         return False  # no puzzle at all (build_card); `decided` positions aren't told apart here
-    return not any(u != played and gm < v < gap for u, v in losses.items())
+    return got.get("mates", False) or not any(u != played and gm < v < gap for u, v in losses.items())
 
 
 def summarise(roots: list[dict], results: dict[int, dict[str, dict]], depths=DEPTHS, reference=REFERENCE) -> dict:

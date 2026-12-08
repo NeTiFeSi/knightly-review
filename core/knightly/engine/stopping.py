@@ -179,6 +179,7 @@ class TreeStopper:
 
 
 def thresholds(cfg) -> list[float]:
-    """The losses where a grade changes: a good move, an inaccuracy, a mistake, a blunder, and a puzzle."""
+    """The losses where a grade changes: a good move, an inaccuracy, a mistake, a blunder, a puzzle, and a
+    candidate (half of min_loss, stages/candidates.py)."""
     a = cfg.annotate
-    return sorted({a.good_move, a.inaccuracy, 10.0, 20.0, cfg.select.min_loss})
+    return sorted({a.good_move, a.inaccuracy, 10.0, 20.0, cfg.select.min_loss, cfg.select.min_loss / 2})

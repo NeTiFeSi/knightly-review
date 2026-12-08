@@ -496,6 +496,15 @@ class SelectTest(unittest.TestCase):
         self.assertEqual((card.played.nag, round(card.loss)), (NEUTRAL, 4))  # the played move may be in the gap
         self.assertIsNone(build_card(board_at(SCHOLAR_MOVES, 5), 5, "g8f6", FakeAnalyser(table=table), self.cfg))
 
+    def test_a_forced_mate_is_always_clear(self):
+        from knightly.select import clear
+
+        moves = [Graded("a", 0, 0, mate=2), Graded("b", 7, 0), Graded("c", 50, 0)]
+        self.assertTrue(clear(moves, self.cfg))  # b wins the queen but gives up the mate: the mate is the answer
+        moves[0].mate = None
+        self.assertFalse(clear(moves, self.cfg))
+        self.assertTrue(clear(moves, self.cfg, played="b"))  # the played move may be in the gap
+
     def test_build_card_needs_a_clear_answer(self):
         # d8e7 loses 6 points: neither a good move nor clearly bad (under clear_gap, 10), so no card.
         lines = [
@@ -540,7 +549,10 @@ class SelectTest(unittest.TestCase):
         self.assertEqual(card.comment, "Nf6 is punished by Qxf7#.")
         self.assertEqual([a.move for a in card.alternatives], ["h5h4"])
         lines = [Line(WHITE_MATES, ["h5f7"]), Line(S(200, 880, 120, 0), ["h5g4"]), Line(S(300, 700, 300, 0), ["h5h4"])]
-        table[fen_key(after.fen())] = Eval(20, lines)  # Qg4 loses 6 points: the reply isn't clear, no second card
+        table[fen_key(after.fen())] = Eval(20, lines)  # Qg4 loses 6 points, but the mate is the clear answer
+        self.assertIsNotNone(build_punish(after, 6, "Nf6", FakeAnalyser(table=table), self.cfg))
+        lines[0] = Line(S(400, 1000, 0, 0), ["h5f7"])  # no mate now: Qg4's 6 points leave the reply unclear
+        table[fen_key(after.fen())] = Eval(20, lines)
         self.assertIsNone(build_punish(after, 6, "Nf6", FakeAnalyser(table=table), self.cfg))
         mated = board_at(SCHOLAR_MOVES, 7)
         self.assertIsNone(build_punish(mated, 7, "Qxf7#", FakeAnalyser(), self.cfg))  # the game is over

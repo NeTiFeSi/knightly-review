@@ -1,4 +1,4 @@
-# Accuracy budget (#93), 2026-12-08 (v0.2.1-94-g7a489fe-dirty)
+# Accuracy budget (#93), 2026-12-08 (v0.2.1-95-g7c032b2-dirty)
 
 Machine: AMD Ryzen 5 5600GT with Radeon Graphics, 6 engine threads, Stockfish 19. Card roots of the bench fixtures (#91), graded by the project's rules at each depth; depth 20 is the reference. ✓: at least 98 % (the criterion decided in #93).
 
@@ -8,9 +8,9 @@ As each depth sees them: the cards it would make, and how often they teach what 
 
 | Level | Depth 10 | Depth 13 | Depth 16 | Depth 20 |
 |---|---|---|---|---|
-| All levels | 79/134 kept, 92.4 % ✗ | 81/134 kept, 98.8 % ✓ | 82/134 kept, 98.8 % ✓ | 78/134 kept, 100.0 % |
+| All levels | 79/134 kept, 92.4 % ✗ | 81/134 kept, 98.8 % ✓ | 83/134 kept, 98.8 % ✓ | 78/134 kept, 100.0 % |
 | bench-850 | 29/42 kept, 93.1 % ✗ | 26/42 kept, 100.0 % ✓ | 30/42 kept, 100.0 % ✓ | 28/42 kept, 100.0 % |
-| bench-1500 | 23/43 kept, 91.3 % ✗ | 27/43 kept, 100.0 % ✓ | 24/43 kept, 100.0 % ✓ | 23/43 kept, 100.0 % |
+| bench-1500 | 23/43 kept, 91.3 % ✗ | 27/43 kept, 100.0 % ✓ | 25/43 kept, 100.0 % ✓ | 23/43 kept, 100.0 % |
 | bench-2200 | 27/49 kept, 92.6 % ✗ | 28/49 kept, 96.4 % ✗ | 28/49 kept, 96.4 % ✗ | 27/49 kept, 100.0 % |
 
 ## Every card root

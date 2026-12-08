@@ -299,11 +299,13 @@ def build_card(
 
 def clear(graded: list[Graded], cfg: Config, played: str = "") -> bool:
     """No move (but `played`) loses more than a good move and less than `cfg.select.clear_gap`: the answers
-    stand apart from the rest. By loss only, also in a forced mate: a move that wins without the mate loses
-    next to nothing there and passes (the card asks for the mate, `strictMate`); asking it to stand apart would
-    leave out most mate puzzles."""
+    stand apart from the rest. A forced mate is always clear: the card asks for the mate, and the moves that win
+    without it are graded against the mate, not by loss (asking them to stand apart would leave out most mate
+    puzzles)."""
     gap = cfg.select.clear_gap
-    return not gap or not any(g.move != played and cfg.annotate.good_move < g.loss < gap for g in graded)
+    if not gap or any(g.mate is not None and g.mate > 0 for g in graded):
+        return True
+    return not any(g.move != played and cfg.annotate.good_move < g.loss < gap for g in graded)
 
 
 def _mates(graded: list[Graded], move: str) -> bool:

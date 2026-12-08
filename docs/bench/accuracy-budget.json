@@ -1,7 +1,7 @@
 {
  "meta": {
   "date": "2026-12-08",
-  "revision": "v0.2.1-94-g7a489fe-dirty",
+  "revision": "v0.2.1-95-g7c032b2-dirty",
   "machine": {
    "host": "netisefi",
    "cpu": "AMD Ryzen 5 5600GT with Radeon Graphics",
@@ -36,7 +36,7 @@
     },
     "16": {
      "roots": 134,
-     "kept": 82,
+     "kept": 83,
      "teaching_agreement": 98.8
     },
     "20": {
@@ -80,7 +80,7 @@
     },
     "16": {
      "roots": 43,
-     "kept": 24,
+     "kept": 25,
      "teaching_agreement": 100.0
     },
     "20": {
@@ -2538,6 +2538,7 @@
      "b7b5": 45.7,
      "g7g5": 46.7
     },
+    "mates": false,
     "best": "e7e5",
     "depth": 10,
     "seconds": null
@@ -2591,6 +2592,7 @@
      "g2g4": 43.2,
      "f2f4": 43.2
     },
+    "mates": false,
     "best": "d2d4",
     "depth": 10,
     "seconds": null
@@ -2639,6 +2641,7 @@
      "b2b3": 46.8,
      "b2b4": 46.8
     },
+    "mates": false,
     "best": "b2a3",
     "depth": 10,
     "seconds": null
@@ -2692,6 +2695,7 @@
      "h6f5": 50.75,
      "h6g4": 50.75
     },
+    "mates": false,
     "best": "a6c5",
     "depth": 10,
     "seconds": null
@@ -2761,6 +2765,7 @@
      "c1h6": 36.35,
      "d1d3": 36.35
     },
+    "mates": false,
     "best": "e2e3",
     "depth": 10,
     "seconds": null
@@ -2828,6 +2833,7 @@
      "h6f5": 45.4,
      "h6g4": 45.4
     },
+    "mates": false,
     "best": "e7e6",
     "depth": 10,
     "seconds": null
@@ -2898,6 +2904,7 @@
      "c1h6": 43.2,
      "d1d3": 43.2
     },
+    "mates": false,
     "best": "g2g4",
     "depth": 10,
     "seconds": null
@@ -2974,6 +2981,7 @@
      "a3c4": 71.65,
      "f1c4": 71.65
     },
+    "mates": false,
     "best": "f1d3",
     "depth": 10,
     "seconds": null
@@ -3051,6 +3059,7 @@
      "d1d7": 48.1,
      "c2c4": 48.1
     },
+    "mates": false,
     "best": "e2e3",
     "depth": 10,
     "seconds": null
@@ -3137,6 +3146,7 @@
      "d1d3": 100.0,
      "c1h6": 100.0
     },
+    "mates": false,
     "best": "e4f5",
     "depth": 10,
     "seconds": null
@@ -3207,6 +3217,7 @@
      "g2c6": 50.7,
      "g2d5": 50.7
     },
+    "mates": false,
     "best": "e1g1",
     "depth": 10,
     "seconds": null
@@ -3268,6 +3279,7 @@
      "g7b2": 95.5,
      "g6g5": 95.5
     },
+    "mates": false,
     "best": "d7e6",
     "depth": 10,
     "seconds": null
@@ -3348,6 +3360,7 @@
      "g7e5": 45.1,
      "d8d5": 45.1
     },
+    "mates": false,
     "best": "a6b4",
     "depth": 10,
     "seconds": null
@@ -3426,6 +3439,7 @@
      "c1h6": 45.25,
      "h3g1": 45.25
     },
+    "mates": false,
     "best": "e2f3",
     "depth": 10,
     "seconds": null
@@ -3506,6 +3520,7 @@
      "e1e2": 100.0,
      "f3f4": 100.0
     },
+    "mates": false,
     "best": "e4f5",
     "depth": 10,
     "seconds": null
@@ -3528,6 +3543,7 @@
      "f7e6": 95.65,
      "f7e8": 95.65
     },
+    "mates": false,
     "best": "f7g7",
     "depth": 10,
     "seconds": null
@@ -3614,6 +3630,7 @@
      "a5a2": 45.95,
      "a5b4": 45.95
     },
+    "mates": false,
     "best": "a5c7",
     "depth": 10,
     "seconds": null
@@ -3686,6 +3703,7 @@
      "c6e5": 44.1,
      "b7a6": 44.1
     },
+    "mates": false,
     "best": "f6e5",
     "depth": 10,
     "seconds": null
@@ -3754,6 +3772,7 @@
      "f7f5": 36.1,
      "e7g5": 36.1
     },
+    "mates": false,
     "best": "e6d5",
     "depth": 10,
     "seconds": null
@@ -3770,6 +3789,7 @@
      "e4g6": 0.0,
      "f8g7": 100.0
     },
+    "mates": false,
     "best": "e4g6",
     "depth": 10,
     "seconds": null
@@ -3795,6 +3815,7 @@
      "b8c6": 52.15,
      "d8d7": 52.15
     },
+    "mates": false,
     "best": "b8d7",
     "depth": 10,
     "seconds": null
@@ -3862,6 +3883,7 @@
      "b7a6": 50.55,
      "b7c8": 50.55
     },
+    "mates": false,
     "best": "e8g8",
     "depth": 10,
     "seconds": null
@@ -3928,6 +3950,7 @@
      "e7g5": 52.5,
      "a6c7": 52.5
     },
+    "mates": false,
     "best": "d7d6",
     "depth": 10,
     "seconds": null
@@ -4023,6 +4046,7 @@
      "g7b2": 100.0,
      "g7c3": 100.0
     },
+    "mates": false,
     "best": "d8d7",
     "depth": 10,
     "seconds": null
@@ -4109,6 +4133,7 @@
      "c4b4": 100.0,
      "c4c3": 100.0
     },
+    "mates": false,
     "best": "c4c6",
     "depth": 10,
     "seconds": null
@@ -4171,6 +4196,7 @@
      "d8h4": 100.0,
      "h6h5": 100.0
     },
+    "mates": false,
     "best": "d8d7",
     "depth": 10,
     "seconds": null
@@ -4273,6 +4299,7 @@
      "e2e6": 100.0,
      "e2e4": 100.0
     },
+    "mates": false,
     "best": "e2b2",
     "depth": 10,
     "seconds": null
@@ -4371,6 +4398,7 @@
      "c4c3": 100.0,
      "c4d5": 100.0
     },
+    "mates": false,
     "best": "g4e6",
     "depth": 10,
     "seconds": null
@@ -4482,6 +4510,7 @@
      "e5g3": 48.05,
      "d4f2": 48.05
     },
+    "mates": false,
     "best": "f1c4",
     "depth": 10,
     "seconds": null
@@ -4575,6 +4604,7 @@
      "e7b4": 98.4,
      "e7a3": 98.4
     },
+    "mates": false,
     "best": "d7d5",
     "depth": 10,
     "seconds": null
@@ -4633,6 +4663,7 @@
      "g7e5": 97.15,
      "a8b8": 97.15
     },
+    "mates": false,
     "best": "a8d8",
     "depth": 10,
     "seconds": null
@@ -4790,6 +4821,7 @@
      "d3h7": 58.1,
      "d3g6": 64.45
     },
+    "mates": false,
     "best": "e1g1",
     "depth": 10,
     "seconds": null
@@ -4868,6 +4900,7 @@
      "h5g5": 99.8,
      "h5h4": 99.8
     },
+    "mates": false,
     "best": "h3e6",
     "depth": 10,
     "seconds": null
@@ -4946,6 +4979,7 @@
      "b2a3": 100.0,
      "b2b5": 100.0
     },
+    "mates": false,
     "best": "b2c1",
     "depth": 10,
     "seconds": null
@@ -5010,6 +5044,7 @@
      "g2h3": 95.95,
      "g2f3": 95.95
     },
+    "mates": false,
     "best": "c1c3",
     "depth": 10,
     "seconds": null
@@ -5090,6 +5125,7 @@
      "e7b7": 100.0,
      "e7d7": 100.0
     },
+    "mates": false,
     "best": "e8g8",
     "depth": 10,
     "seconds": null
@@ -5188,6 +5224,7 @@
      "c4b5": 100.0,
      "a8g8": 100.0
     },
+    "mates": false,
     "best": "c4e4",
     "depth": 10,
     "seconds": null
@@ -5276,6 +5313,7 @@
      "a7a6": 100.0,
      "f7f8": 100.0
     },
+    "mates": false,
     "best": "c4e4",
     "depth": 10,
     "seconds": null
@@ -5348,6 +5386,7 @@
      "b7a8": 97.25,
      "b7a6": 97.25
     },
+    "mates": false,
     "best": "d8c8",
     "depth": 10,
     "seconds": null
@@ -5445,6 +5484,7 @@
      "e2e1": 100.0,
      "c1f4": 100.0
     },
+    "mates": false,
     "best": "c4c5",
     "depth": 10,
     "seconds": null
@@ -5497,6 +5537,7 @@
      "c1c3": 49.35,
      "c1c2": 49.35
     },
+    "mates": false,
     "best": "f4e3",
     "depth": 10,
     "seconds": null
@@ -5588,6 +5629,7 @@
      "d3d4": 100.0,
      "c1f4": 100.0
     },
+    "mates": false,
     "best": "c4c5",
     "depth": 10,
     "seconds": null
@@ -5658,6 +5700,7 @@
      "f8e7": 52.75,
      "a8b8": 52.75
     },
+    "mates": false,
     "best": "g7g6",
     "depth": 10,
     "seconds": null
@@ -5725,6 +5768,7 @@
      "f8a3": 48.8,
      "f6d5": 48.8
     },
+    "mates": false,
     "best": "b8c6",
     "depth": 10,
     "seconds": null
@@ -5811,6 +5855,7 @@
      "c8f5": 41.3,
      "d8d7": 41.3
     },
+    "mates": false,
     "best": "f8d6",
     "depth": 10,
     "seconds": null
@@ -5891,6 +5936,7 @@
      "c1h6": 96.3,
      "b2b3": 96.3
     },
+    "mates": false,
     "best": "e4e5",
     "depth": 10,
     "seconds": null
@@ -5971,6 +6017,7 @@
      "d8h4": 79.1,
      "d8g5": 79.1
     },
+    "mates": false,
     "best": "f8e7",
     "depth": 10,
     "seconds": null
@@ -6059,6 +6106,7 @@
      "d8d3": 99.85,
      "d8d2": 99.85
     },
+    "mates": false,
     "best": "e5e4",
     "depth": 10,
     "seconds": null
@@ -6136,6 +6184,7 @@
      "d8d5": 41.3,
      "d8d2": 41.3
     },
+    "mates": false,
     "best": "c8f5",
     "depth": 10,
     "seconds": null
@@ -6207,6 +6256,7 @@
      "f1a6": 99.9,
      "f3d4": 99.9
     },
+    "mates": false,
     "best": "c6b7",
     "depth": 10,
     "seconds": null
@@ -6280,6 +6330,7 @@
      "f6d5": 49.75,
      "c5e3": 49.75
     },
+    "mates": false,
     "best": "d7d6",
     "depth": 10,
     "seconds": null
@@ -6364,6 +6415,7 @@
      "h1g1": 49.4,
      "f3d4": 49.4
     },
+    "mates": false,
     "best": "c4d3",
     "depth": 10,
     "seconds": null
@@ -6463,6 +6515,7 @@
      "c3b5": 98.3,
      "c1h6": 98.3
     },
+    "mates": false,
     "best": "e4d5",
     "depth": 10,
     "seconds": null
@@ -6569,6 +6622,7 @@
      "d4e3": 93.65,
      "d4e4": 93.65
     },
+    "mates": false,
     "best": "c8g4",
     "depth": 10,
     "seconds": null
@@ -6653,6 +6707,7 @@
      "c8h3": 41.95,
      "f6d5": 41.95
     },
+    "mates": false,
     "best": "e5f4",
     "depth": 10,
     "seconds": null
@@ -6733,6 +6788,7 @@
      "d8h4": 57.5,
      "d8g5": 57.5
     },
+    "mates": false,
     "best": "e5f4",
     "depth": 10,
     "seconds": null
@@ -6829,6 +6885,7 @@
      "f6h4": 100.0,
      "f6g5": 100.0
     },
+    "mates": false,
     "best": "e5e4",
     "depth": 10,
     "seconds": null
@@ -6923,6 +6980,7 @@
      "f6h4": 99.75,
      "f6g5": 99.75
     },
+    "mates": false,
     "best": "h3g4",
     "depth": 10,
     "seconds": null
@@ -7039,6 +7097,7 @@
      "d4c4": 72.15,
      "e5c4": 72.15
     },
+    "mates": false,
     "best": "e5d3",
     "depth": 10,
     "seconds": null
@@ -7129,6 +7188,7 @@
      "d1d4": 96.9,
      "d1g4": 96.9
     },
+    "mates": false,
     "best": "c1b2",
     "depth": 10,
     "seconds": null
@@ -7235,6 +7295,7 @@
      "e4h7": 48.1,
      "e4g4": 48.1
     },
+    "mates": false,
     "best": "d2d4",
     "depth": 10,
     "seconds": null
@@ -7327,6 +7388,7 @@
      "f6f5": 97.9,
      "f6f4": 97.9
     },
+    "mates": false,
     "best": "h3g4",
     "depth": 10,
     "seconds": null
@@ -7401,6 +7463,7 @@
      "d7d8": 64.2,
      "h8h3": 64.2
     },
+    "mates": false,
     "best": "d7c6",
     "depth": 10,
     "seconds": null
@@ -7478,6 +7541,7 @@
      "f6f3": 88.5,
      "f6f5": 88.5
     },
+    "mates": false,
     "best": "h3g4",
     "depth": 10,
     "seconds": null
@@ -7576,6 +7640,7 @@
      "g4f3": 78.15,
      "d7e6": 78.15
     },
+    "mates": false,
     "best": "f6h5",
     "depth": 10,
     "seconds": null
@@ -7662,6 +7727,7 @@
      "e2e4": 62.0,
      "e2e6": 62.0
     },
+    "mates": false,
     "best": "h3h4",
     "depth": 10,
     "seconds": null
@@ -7746,6 +7812,7 @@
      "f6e8": 47.65,
      "f6h5": 47.65
     },
+    "mates": false,
     "best": "b8c6",
     "depth": 10,
     "seconds": null
@@ -7849,6 +7916,7 @@
      "e4g6": 45.5,
      "e4g4": 45.5
     },
+    "mates": false,
     "best": "c1a3",
     "depth": 10,
     "seconds": null
@@ -7943,6 +8011,7 @@
      "e3h6": 63.2,
      "d3g6": 63.2
     },
+    "mates": false,
     "best": "a2a3",
     "depth": 10,
     "seconds": null
@@ -8029,6 +8098,7 @@
      "b6c6": 42.15,
      "b6b5": 42.15
     },
+    "mates": false,
     "best": "b8d7",
     "depth": 10,
     "seconds": null
@@ -8123,6 +8193,7 @@
      "e4g4": 39.65,
      "e4f5": 39.65
     },
+    "mates": false,
     "best": "d4e5",
     "depth": 10,
     "seconds": null
@@ -8186,6 +8257,7 @@
      "f6e6": 48.95,
      "f6g6": 48.95
     },
+    "mates": false,
     "best": "h8h7",
     "depth": 10,
     "seconds": null
@@ -8272,6 +8344,7 @@
      "f6f5": 99.25,
      "f6g6": 99.25
     },
+    "mates": false,
     "best": "f6h4",
     "depth": 10,
     "seconds": null
@@ -8383,6 +8456,7 @@
      "b3f7": 100.0,
      "b3b5": 100.0
     },
+    "mates": false,
     "best": "b3c4",
     "depth": 10,
     "seconds": null
@@ -8475,6 +8549,7 @@
      "h5f5": 100.0,
      "h5g5": 100.0
     },
+    "mates": false,
     "best": "h5g4",
     "depth": 10,
     "seconds": null
@@ -8563,6 +8638,7 @@
      "d7d6": 76.6,
      "d7f5": 76.6
     },
+    "mates": false,
     "best": "c6e5",
     "depth": 10,
     "seconds": null
@@ -8649,6 +8725,7 @@
      "e7f5": 100.0,
      "h5f5": 100.0
     },
+    "mates": false,
     "best": "h5g4",
     "depth": 10,
     "seconds": null
@@ -8736,6 +8813,7 @@
      "c8d8": 50.0,
      "d5f5": 50.0
     },
+    "mates": false,
     "best": "c7c6",
     "depth": 10,
     "seconds": null
@@ -8810,6 +8888,7 @@
      "h5h7": 100.0,
      "f7f5": 100.0
     },
+    "mates": false,
     "best": "h4f5",
     "depth": 10,
     "seconds": null
@@ -8905,6 +8984,7 @@
      "f5f4": 100.0,
      "f5e5": 100.0
     },
+    "mates": false,
     "best": "h7h8",
     "depth": 10,
     "seconds": null
@@ -8991,6 +9071,7 @@
      "g6g3": 100.0,
      "d6d3": 100.0
     },
+    "mates": true,
     "best": "d6f6",
     "depth": 10,
     "seconds": null
@@ -9078,6 +9159,7 @@
      "e6f6": 100.0,
      "e6b6": 100.0
     },
+    "mates": false,
     "best": "d1b3",
     "depth": 10,
     "seconds": null
@@ -9140,6 +9222,7 @@
      "c8c7": 52.75,
      "c8d8": 52.75
     },
+    "mates": false,
     "best": "c8c1",
     "depth": 10,
     "seconds": null
@@ -9228,6 +9311,7 @@
      "d2b1": 100.0,
      "d2b3": 100.0
     },
+    "mates": true,
     "best": "f4f2",
     "depth": 10,
     "seconds": null
@@ -9288,6 +9372,7 @@
      "b8e5": 100.0,
      "b8f4": 100.0
     },
+    "mates": false,
     "best": "b8g8",
     "depth": 10,
     "seconds": null
@@ -9378,6 +9463,7 @@
      "f3h2": 82.9,
      "f3d2": 82.9
     },
+    "mates": false,
     "best": "b1c3",
     "depth": 10,
     "seconds": null
@@ -9457,6 +9543,7 @@
      "b4a3": 48.35,
      "g7g5": 48.35
     },
+    "mates": false,
     "best": "c6e7",
     "depth": 10,
     "seconds": null
@@ -9510,6 +9597,7 @@
      "h7h6": 61.25,
      "g7g5": 61.25
     },
+    "mates": false,
     "best": "d8b6",
     "depth": 10,
     "seconds": null
@@ -9602,6 +9690,7 @@
      "e8d7": 53.7,
      "e8g8": 53.7
     },
+    "mates": false,
     "best": "f6d5",
     "depth": 10,
     "seconds": null
@@ -9694,6 +9783,7 @@
      "c4b5": 66.15,
      "d1d4": 66.15
     },
+    "mates": false,
     "best": "f1e1",
     "depth": 10,
     "seconds": null
@@ -9784,6 +9874,7 @@
      "e2c4": 77.4,
      "e2b5": 77.4
     },
+    "mates": false,
     "best": "e5d3",
     "depth": 10,
     "seconds": null
@@ -9872,6 +9963,7 @@
      "d8h4": 53.95,
      "d8f6": 53.95
     },
+    "mates": false,
     "best": "g8e7",
     "depth": 10,
     "seconds": null
@@ -9944,6 +10036,7 @@
      "f6e8": 45.95,
      "d8b6": 45.95
     },
+    "mates": false,
     "best": "b8d7",
     "depth": 10,
     "seconds": null
@@ -10028,6 +10121,7 @@
      "e2e4": 68.7,
      "e2d1": 68.7
     },
+    "mates": false,
     "best": "d3c2",
     "depth": 10,
     "seconds": null
@@ -10120,6 +10214,7 @@
      "d6f4": 46.45,
      "e8e5": 46.45
     },
+    "mates": false,
     "best": "d5c4",
     "depth": 10,
     "seconds": null
@@ -10214,6 +10309,7 @@
      "g4f5": 44.6,
      "g7g5": 44.6
     },
+    "mates": false,
     "best": "g4e6",
     "depth": 10,
     "seconds": null
@@ -10294,6 +10390,7 @@
      "d8g5": 41.25,
      "d8f6": 41.25
     },
+    "mates": false,
     "best": "f8e7",
     "depth": 10,
     "seconds": null
@@ -10364,6 +10461,7 @@
      "b6a6": 49.2,
      "b6b5": 49.2
     },
+    "mates": false,
     "best": "b6d4",
     "depth": 10,
     "seconds": null
@@ -10390,6 +10488,7 @@
      "c5e3": 71.35,
      "c5e5": 71.35
     },
+    "mates": false,
     "best": "c5e7",
     "depth": 10,
     "seconds": null
@@ -10476,6 +10575,7 @@
      "e2a6": 60.55,
      "e2c4": 60.55
     },
+    "mates": false,
     "best": "e1g1",
     "depth": 10,
     "seconds": null
@@ -10572,6 +10672,7 @@
      "g4h3": 42.0,
      "b6c7": 42.0
     },
+    "mates": false,
     "best": "g4f3",
     "depth": 10,
     "seconds": null
@@ -10665,6 +10766,7 @@
      "e2g4": 51.05,
      "e2c4": 51.05
     },
+    "mates": false,
     "best": "f2f4",
     "depth": 10,
     "seconds": null
@@ -10750,6 +10852,7 @@
      "c1h6": 63.1,
      "d1b3": 63.1
     },
+    "mates": false,
     "best": "d3b1",
     "depth": 10,
     "seconds": null
@@ -10856,6 +10959,7 @@
      "f3d4": 90.0,
      "d1d4": 90.0
     },
+    "mates": false,
     "best": "a5a6",
     "depth": 10,
     "seconds": null
@@ -10932,6 +11036,7 @@
      "a1a3": 66.65,
      "c2c3": 66.65
     },
+    "mates": false,
     "best": "d5e6",
     "depth": 10,
     "seconds": null
@@ -11001,6 +11106,7 @@
      "a3d6": 51.7,
      "d1c2": 51.7
     },
+    "mates": false,
     "best": "a2b3",
     "depth": 10,
     "seconds": null
@@ -11109,6 +11215,7 @@
      "c7g3": 100.0,
      "c7f4": 100.0
     },
+    "mates": false,
     "best": "h3g2",
     "depth": 10,
     "seconds": null
@@ -11204,6 +11311,7 @@
      "f3h2": 51.05,
      "f3h4": 51.05
     },
+    "mates": false,
     "best": "g2g4",
     "depth": 10,
     "seconds": null
@@ -11307,6 +11415,7 @@
      "g8h8": 47.05,
      "d8h4": 47.05
     },
+    "mates": false,
     "best": "c6e5",
     "depth": 10,
     "seconds": null
@@ -11405,6 +11514,7 @@
      "a5a2": 100.0,
      "a5h5": 100.0
     },
+    "mates": false,
     "best": "d8d4",
     "depth": 10,
     "seconds": null
@@ -11497,6 +11607,7 @@
      "c3b5": 97.4,
      "d1d4": 97.4
     },
+    "mates": false,
     "best": "e4e5",
     "depth": 10,
     "seconds": null
@@ -11592,6 +11703,7 @@
      "h8g8": 99.95,
      "e5h5": 99.95
     },
+    "mates": false,
     "best": "f7f5",
     "depth": 10,
     "seconds": null
@@ -11678,6 +11790,7 @@
      "d1h5": 47.65,
      "d1g4": 47.65
     },
+    "mates": false,
     "best": "d1e2",
     "depth": 10,
     "seconds": null
@@ -11778,6 +11891,7 @@
      "a5a3": 86.9,
      "a5c3": 86.9
     },
+    "mates": false,
     "best": "a5b4",
     "depth": 10,
     "seconds": null
@@ -11868,6 +11982,7 @@
      "f3d4": 65.6,
      "e2e3": 65.6
     },
+    "mates": false,
     "best": "c4b5",
     "depth": 10,
     "seconds": null
@@ -11994,6 +12109,7 @@
      "g4e6": 61.5,
      "g1h1": 61.5
     },
+    "mates": false,
     "best": "g3h5",
     "depth": 10,
     "seconds": null
@@ -12086,6 +12202,7 @@
      "a1a5": 53.75,
      "e2e3": 53.75
     },
+    "mates": false,
     "best": "b5c6",
     "depth": 10,
     "seconds": null
@@ -12174,6 +12291,7 @@
      "f2f4": 100.0,
      "b2a2": 100.0
     },
+    "mates": false,
     "best": "c3d5",
     "depth": 10,
     "seconds": null
@@ -12276,6 +12394,7 @@
      "f3e4": 45.95,
      "a1a3": 45.95
     },
+    "mates": false,
     "best": "e1e8",
     "depth": 10,
     "seconds": null
@@ -12366,6 +12485,7 @@
      "f1d3": 100.0,
      "g4h5": 100.0
     },
+    "mates": false,
     "best": "f1c4",
     "depth": 10,
     "seconds": null
@@ -12454,6 +12574,7 @@
      "c7d6": 50.75,
      "f6h4": 50.75
     },
+    "mates": false,
     "best": "h7h5",
     "depth": 10,
     "seconds": null
@@ -12538,6 +12659,7 @@
      "b2a1": 54.5,
      "b2a3": 54.5
     },
+    "mates": false,
     "best": "g1h1",
     "depth": 10,
     "seconds": null
@@ -12618,6 +12740,7 @@
      "e7b4": 48.95,
      "e7c5": 48.95
     },
+    "mates": false,
     "best": "h8f8",
     "depth": 10,
     "seconds": null
@@ -12712,6 +12835,7 @@
      "f6h7": 100.0,
      "f6d7": 100.0
     },
+    "mates": false,
     "best": "g7g6",
     "depth": 10,
     "seconds": null
@@ -12794,6 +12918,7 @@
      "d3d5": 49.1,
      "g1h1": 49.1
     },
+    "mates": false,
     "best": "g1f1",
     "depth": 10,
     "seconds": null
@@ -12878,6 +13003,7 @@
      "d1g4": 100.0,
      "d1d4": 100.0
     },
+    "mates": false,
     "best": "a4c5",
     "depth": 10,
     "seconds": null
@@ -12986,6 +13112,7 @@
      "e8f8": 51.6,
      "d7b5": 51.6
     },
+    "mates": false,
     "best": "h6h5",
     "depth": 10,
     "seconds": null
@@ -13065,6 +13192,7 @@
      "d3d4": 47.65,
      "g1h1": 47.65
     },
+    "mates": false,
     "best": "g2g3",
     "depth": 10,
     "seconds": null
@@ -13146,6 +13274,7 @@
      "a2a5": 100.0,
      "a2a1": 100.0
     },
+    "mates": false,
     "best": "b6b7",
     "depth": 10,
     "seconds": null
@@ -13232,6 +13361,7 @@
      "c5b4": 50.15,
      "c5c3": 50.15
     },
+    "mates": false,
     "best": "f7g7",
     "depth": 10,
     "seconds": null
@@ -13334,6 +13464,7 @@
      "e8e7": 50.8,
      "e8a8": 50.8
     },
+    "mates": false,
     "best": "g7g6",
     "depth": 10,
     "seconds": null
@@ -13416,6 +13547,7 @@
      "f1d3": 99.95,
      "f1e2": 99.95
     },
+    "mates": false,
     "best": "f1b5",
     "depth": 10,
     "seconds": null
@@ -13518,6 +13650,7 @@
      "b7b6": 49.45,
      "b7b4": 49.45
     },
+    "mates": false,
     "best": "f8e8",
     "depth": 10,
     "seconds": null
@@ -13566,6 +13699,7 @@
      "e3e5": 100.0,
      "e3c3": 100.0
     },
+    "mates": false,
     "best": "c4c3",
     "depth": 10,
     "seconds": null
@@ -13623,6 +13757,7 @@
      "f7f5": 46.35,
      "g7g5": 47.45
     },
+    "mates": false,
     "best": "e7e5",
     "depth": 13,
     "seconds": null
@@ -13676,6 +13811,7 @@
      "f2f3": 42.9,
      "f2f4": 43.0
     },
+    "mates": false,
     "best": "d2d4",
     "depth": 13,
     "seconds": null
@@ -13724,6 +13860,7 @@
      "b2b4": 46.05,
      "b2b3": 46.05
     },
+    "mates": false,
     "best": "b2a3",
     "depth": 13,
     "seconds": null
@@ -13777,6 +13914,7 @@
      "h6f5": 50.75,
      "h6g4": 50.75
     },
+    "mates": false,
     "best": "a6c5",
     "depth": 13,
     "seconds": null
@@ -13846,6 +13984,7 @@
      "c1h6": 39.1,
      "d1d3": 39.1
     },
+    "mates": false,
     "best": "e2e3",
     "depth": 13,
     "seconds": null
@@ -13913,6 +14052,7 @@
      "h6g8": 44.45,
      "h6g4": 44.45
     },
+    "mates": false,
     "best": "f8g7",
     "depth": 13,
     "seconds": null
@@ -13983,6 +14123,7 @@
      "c1h6": 46.25,
      "d1d3": 46.25
     },
+    "mates": false,
     "best": "g2g4",
     "depth": 13,
     "seconds": null
@@ -14059,6 +14200,7 @@
      "a3c4": 64.2,
      "f1c4": 64.2
     },
+    "mates": false,
     "best": "f1d3",
     "depth": 13,
     "seconds": null
@@ -14136,6 +14278,7 @@
      "c2c4": 47.85,
      "d1d7": 47.85
     },
+    "mates": false,
     "best": "e2e3",
     "depth": 13,
     "seconds": null
@@ -14222,6 +14365,7 @@
      "e1e2": 100.0,
      "c1h6": 100.0
     },
+    "mates": false,
     "best": "e4f5",
     "depth": 13,
     "seconds": null
@@ -14292,6 +14436,7 @@
      "g2c6": 50.75,
      "g2d5": 50.75
     },
+    "mates": false,
     "best": "d2d3",
     "depth": 13,
     "seconds": null
@@ -14353,6 +14498,7 @@
      "g7b2": 95.65,
      "g6g5": 95.65
     },
+    "mates": false,
     "best": "g8f6",
     "depth": 13,
     "seconds": null
@@ -14433,6 +14579,7 @@
      "g7e5": 45.85,
      "d8d5": 45.85
     },
+    "mates": false,
     "best": "a6b4",
     "depth": 13,
     "seconds": null
@@ -14511,6 +14658,7 @@
      "e1d2": 43.4,
      "h3g1": 43.4
     },
+    "mates": false,
     "best": "e2f3",
     "depth": 13,
     "seconds": null
@@ -14591,6 +14739,7 @@
      "f3f4": 100.0,
      "f1c4": 100.0
     },
+    "mates": false,
     "best": "e4f5",
     "depth": 13,
     "seconds": null
@@ -14613,6 +14762,7 @@
      "f7e6": 100.0,
      "f7e8": 100.0
     },
+    "mates": false,
     "best": "f7g7",
     "depth": 13,
     "seconds": null
@@ -14699,6 +14849,7 @@
      "a5a3": 46.95,
      "a5a2": 46.95
     },
+    "mates": false,
     "best": "h6g4",
     "depth": 13,
     "seconds": null
@@ -14771,6 +14922,7 @@
      "c6e5": 45.25,
      "b7a6": 45.25
     },
+    "mates": false,
     "best": "f6e5",
     "depth": 13,
     "seconds": null
@@ -14839,6 +14991,7 @@
      "e7a3": 34.85,
      "e7g5": 34.85
     },
+    "mates": false,
     "best": "e6d5",
     "depth": 13,
     "seconds": null
@@ -14855,6 +15008,7 @@
      "e4g6": 0.0,
      "f8g7": 100.0
     },
+    "mates": false,
     "best": "e4g6",
     "depth": 13,
     "seconds": null
@@ -14880,6 +15034,7 @@
      "b8c6": 51.45,
      "d8d7": 51.45
     },
+    "mates": false,
     "best": "b8d7",
     "depth": 13,
     "seconds": null
@@ -14947,6 +15102,7 @@
      "b7a6": 49.95,
      "b7c8": 49.95
     },
+    "mates": false,
     "best": "e8g8",
     "depth": 13,
     "seconds": null
@@ -15013,6 +15169,7 @@
      "e7a3": 52.95,
      "e7g5": 52.95
     },
+    "mates": false,
     "best": "d7d6",
     "depth": 13,
     "seconds": null
@@ -15110,6 +15267,7 @@
      "g7b2": 100.0,
      "g7c3": 100.0
     },
+    "mates": false,
     "best": "d8d7",
     "depth": 13,
     "seconds": null
@@ -15196,6 +15354,7 @@
      "c4e6": 100.0,
      "c4c3": 100.0
     },
+    "mates": false,
     "best": "c4c6",
     "depth": 13,
     "seconds": null
@@ -15258,6 +15417,7 @@
      "d8b8": 100.0,
      "c6b8": 100.0
     },
+    "mates": false,
     "best": "d8d7",
     "depth": 13,
     "seconds": null
@@ -15360,6 +15520,7 @@
      "e2e6": 100.0,
      "e2e4": 100.0
     },
+    "mates": false,
     "best": "b1d1",
     "depth": 13,
     "seconds": null
@@ -15458,6 +15619,7 @@
      "c4b3": 100.0,
      "c4d5": 100.0
     },
+    "mates": false,
     "best": "g4e6",
     "depth": 13,
     "seconds": null
@@ -15568,6 +15730,7 @@
      "e5g3": 48.55,
      "d4f2": 48.55
     },
+    "mates": false,
     "best": "e1f2",
     "depth": 13,
     "seconds": null
@@ -15660,6 +15823,7 @@
      "e7b4": 99.95,
      "e7a3": 99.95
     },
+    "mates": false,
     "best": "d7d5",
     "depth": 13,
     "seconds": null
@@ -15718,6 +15882,7 @@
      "g7e5": 97.5,
      "a8b8": 97.5
     },
+    "mates": false,
     "best": "a8d8",
     "depth": 13,
     "seconds": null
@@ -15875,6 +16040,7 @@
      "d3c4": 56.45,
      "d3g6": 62.45
     },
+    "mates": false,
     "best": "e1c1",
     "depth": 13,
     "seconds": null
@@ -15953,6 +16119,7 @@
      "f3g5": 99.55,
      "h5h4": 99.55
     },
+    "mates": false,
     "best": "h3e6",
     "depth": 13,
     "seconds": null
@@ -16031,6 +16198,7 @@
      "b2b1": 99.95,
      "b2b5": 99.95
     },
+    "mates": false,
     "best": "b2c1",
     "depth": 13,
     "seconds": null
@@ -16096,6 +16264,7 @@
      "g2h3": 96.9,
      "g2f3": 96.9
     },
+    "mates": false,
     "best": "c1c3",
     "depth": 13,
     "seconds": null
@@ -16176,6 +16345,7 @@
      "e7d7": 100.0,
      "e7b7": 100.0
     },
+    "mates": false,
     "best": "e8g8",
     "depth": 13,
     "seconds": null
@@ -16274,6 +16444,7 @@
      "h8g8": 100.0,
      "a8g8": 100.0
     },
+    "mates": false,
     "best": "c4e4",
     "depth": 13,
     "seconds": null
@@ -16362,6 +16533,7 @@
      "a7a6": 100.0,
      "f7f8": 100.0
     },
+    "mates": false,
     "best": "c4e4",
     "depth": 13,
     "seconds": null
@@ -16434,6 +16606,7 @@
      "b7a8": 98.75,
      "b7a6": 98.75
     },
+    "mates": false,
     "best": "d8c8",
     "depth": 13,
     "seconds": 10.51
@@ -16527,6 +16700,7 @@
      "c1f4": 100.0,
      "e2e1": 100.0
     },
+    "mates": false,
     "best": "c4c5",
     "depth": 13,
     "seconds": null
@@ -16579,6 +16753,7 @@
      "c1c2": 49.9,
      "c1c3": 49.9
     },
+    "mates": false,
     "best": "f4e3",
     "depth": 13,
     "seconds": null
@@ -16670,6 +16845,7 @@
      "c1f4": 100.0,
      "c1f1": 100.0
     },
+    "mates": false,
     "best": "c1e3",
     "depth": 13,
     "seconds": null
@@ -16740,6 +16916,7 @@
      "f8e7": 51.95,
      "a8b8": 51.95
     },
+    "mates": false,
     "best": "g7g6",
     "depth": 13,
     "seconds": null
@@ -16807,6 +16984,7 @@
      "f8a3": 48.6,
      "f6d5": 48.6
     },
+    "mates": false,
     "best": "b8c6",
     "depth": 13,
     "seconds": null
@@ -16893,6 +17071,7 @@
      "c8f5": 33.45,
      "d8d7": 33.45
     },
+    "mates": false,
     "best": "f8d6",
     "depth": 13,
     "seconds": null
@@ -16973,6 +17152,7 @@
      "c1h6": 96.05,
      "b2b3": 96.05
     },
+    "mates": false,
     "best": "e4e5",
     "depth": 13,
     "seconds": null
@@ -17053,6 +17233,7 @@
      "d8h4": 80.95,
      "d8g5": 80.95
     },
+    "mates": false,
     "best": "f8e7",
     "depth": 13,
     "seconds": null
@@ -17141,6 +17322,7 @@
      "d8g5": 99.7,
      "d8d3": 99.7
     },
+    "mates": false,
     "best": "e5e4",
     "depth": 13,
     "seconds": null
@@ -17218,6 +17400,7 @@
      "d8d5": 37.85,
      "d8d2": 37.85
     },
+    "mates": false,
     "best": "g8f6",
     "depth": 13,
     "seconds": null
@@ -17290,6 +17473,7 @@
      "f1a6": 99.95,
      "f3d4": 99.95
     },
+    "mates": false,
     "best": "c6b7",
     "depth": 13,
     "seconds": null
@@ -17363,6 +17547,7 @@
      "f6d5": 50.25,
      "c5e3": 50.25
     },
+    "mates": false,
     "best": "d7d6",
     "depth": 13,
     "seconds": null
@@ -17447,6 +17632,7 @@
      "h1g1": 49.5,
      "f3d4": 49.5
     },
+    "mates": false,
     "best": "c4d3",
     "depth": 13,
     "seconds": null
@@ -17546,6 +17732,7 @@
      "c3b5": 96.75,
      "c1h6": 96.75
     },
+    "mates": false,
     "best": "c4d5",
     "depth": 13,
     "seconds": null
@@ -17652,6 +17839,7 @@
      "d4d5": 92.75,
      "d4f4": 92.75
     },
+    "mates": false,
     "best": "c8g4",
     "depth": 13,
     "seconds": null
@@ -17736,6 +17924,7 @@
      "c8h3": 42.65,
      "f6d5": 42.65
     },
+    "mates": false,
     "best": "e5f4",
     "depth": 13,
     "seconds": null
@@ -17816,6 +18005,7 @@
      "d8h4": 62.95,
      "d8g5": 62.95
     },
+    "mates": false,
     "best": "e5f4",
     "depth": 13,
     "seconds": null
@@ -17912,6 +18102,7 @@
      "f6h4": 100.0,
      "f6g5": 100.0
     },
+    "mates": false,
     "best": "e5e4",
     "depth": 13,
     "seconds": null
@@ -18008,6 +18199,7 @@
      "f6f4": 99.9,
      "f6g5": 99.9
     },
+    "mates": false,
     "best": "h3g4",
     "depth": 13,
     "seconds": null
@@ -18124,6 +18316,7 @@
      "e5c4": 80.75,
      "b7b5": 80.75
     },
+    "mates": false,
     "best": "e5d3",
     "depth": 13,
     "seconds": null
@@ -18215,6 +18408,7 @@
      "d1d4": 98.25,
      "d1g4": 98.25
     },
+    "mates": false,
     "best": "c1b2",
     "depth": 13,
     "seconds": null
@@ -18321,6 +18515,7 @@
      "e4g4": 38.85,
      "e4f5": 38.85
     },
+    "mates": false,
     "best": "d2d4",
     "depth": 13,
     "seconds": null
@@ -18413,6 +18608,7 @@
      "h3f1": 96.1,
      "f6f5": 96.1
     },
+    "mates": false,
     "best": "h7h6",
     "depth": 13,
     "seconds": null
@@ -18487,6 +18683,7 @@
      "h8h3": 73.55,
      "d7d8": 73.55
     },
+    "mates": false,
     "best": "d7c6",
     "depth": 13,
     "seconds": null
@@ -18563,6 +18760,7 @@
      "f6f4": 84.85,
      "f6f5": 84.85
     },
+    "mates": false,
     "best": "h3g4",
     "depth": 13,
     "seconds": null
@@ -18661,6 +18859,7 @@
      "g4f3": 86.85,
      "d7e6": 86.85
     },
+    "mates": false,
     "best": "f6h5",
     "depth": 13,
     "seconds": null
@@ -18747,6 +18946,7 @@
      "e2e4": 63.5,
      "e2e6": 63.5
     },
+    "mates": false,
     "best": "h3h4",
     "depth": 13,
     "seconds": null
@@ -18831,6 +19031,7 @@
      "f6d7": 48.55,
      "f6h5": 48.55
     },
+    "mates": false,
     "best": "b8c6",
     "depth": 13,
     "seconds": null
@@ -18936,6 +19137,7 @@
      "e4f5": 44.0,
      "e4g4": 44.0
     },
+    "mates": false,
     "best": "d4e5",
     "depth": 13,
     "seconds": null
@@ -19031,6 +19233,7 @@
      "e3h6": 61.35,
      "d3g6": 61.35
     },
+    "mates": false,
     "best": "a2a3",
     "depth": 13,
     "seconds": null
@@ -19117,6 +19320,7 @@
      "b6c6": 40.8,
      "b6b5": 40.8
     },
+    "mates": false,
     "best": "b8d7",
     "depth": 13,
     "seconds": null
@@ -19211,6 +19415,7 @@
      "e4f4": 43.15,
      "e4g4": 43.15
     },
+    "mates": false,
     "best": "d4e5",
     "depth": 13,
     "seconds": null
@@ -19272,6 +19477,7 @@
      "f6e6": 48.5,
      "f6g6": 48.5
     },
+    "mates": false,
     "best": "f6h4",
     "depth": 13,
     "seconds": null
@@ -19358,6 +19564,7 @@
      "f6f5": 100.0,
      "f6g6": 100.0
     },
+    "mates": false,
     "best": "f6h4",
     "depth": 13,
     "seconds": null
@@ -19470,6 +19677,7 @@
      "b3e6": 100.0,
      "b3b5": 100.0
     },
+    "mates": false,
     "best": "g1g3",
     "depth": 13,
     "seconds": null
@@ -19563,6 +19771,7 @@
      "h5f5": 100.0,
      "h5g5": 100.0
     },
+    "mates": false,
     "best": "h5g4",
     "depth": 13,
     "seconds": null
@@ -19651,6 +19860,7 @@
      "d7d6": 66.45,
      "d7f5": 66.45
     },
+    "mates": false,
     "best": "c6e5",
     "depth": 13,
     "seconds": null
@@ -19736,6 +19946,7 @@
      "g8c8": 100.0,
      "h5f5": 100.0
     },
+    "mates": false,
     "best": "h5g4",
     "depth": 13,
     "seconds": null
@@ -19822,6 +20033,7 @@
      "g6h8": 65.8,
      "c4b2": 65.8
     },
+    "mates": false,
     "best": "c7c6",
     "depth": 13,
     "seconds": null
@@ -19894,6 +20106,7 @@
      "f7f5": 100.0,
      "h5h7": 100.0
     },
+    "mates": true,
     "best": "h4f5",
     "depth": 13,
     "seconds": null
@@ -19989,6 +20202,7 @@
      "f5e5": 100.0,
      "f5f4": 100.0
     },
+    "mates": false,
     "best": "h7h8",
     "depth": 13,
     "seconds": null
@@ -20075,6 +20289,7 @@
      "f2f1": 100.0,
      "d6d3": 100.0
     },
+    "mates": true,
     "best": "d6f6",
     "depth": 13,
     "seconds": null
@@ -20162,6 +20377,7 @@
      "e6e7": 100.0,
      "e6f6": 100.0
     },
+    "mates": false,
     "best": "d1b3",
     "depth": 13,
     "seconds": null
@@ -20224,6 +20440,7 @@
      "c8c7": 53.55,
      "c8d8": 53.55
     },
+    "mates": false,
     "best": "c8c1",
     "depth": 13,
     "seconds": null
@@ -20312,6 +20529,7 @@
      "d2b3": 100.0,
      "d2b1": 100.0
     },
+    "mates": true,
     "best": "f4f2",
     "depth": 13,
     "seconds": null
@@ -20372,6 +20590,7 @@
      "b8f4": 100.0,
      "b8e5": 100.0
     },
+    "mates": false,
     "best": "b8g8",
     "depth": 13,
     "seconds": null
@@ -20462,6 +20681,7 @@
      "f3d2": 72.5,
      "f3e5": 72.5
     },
+    "mates": false,
     "best": "b1c3",
     "depth": 13,
     "seconds": null
@@ -20541,6 +20761,7 @@
      "g7g5": 48.6,
      "b4a3": 48.6
     },
+    "mates": false,
     "best": "c6e7",
     "depth": 13,
     "seconds": null
@@ -20593,6 +20814,7 @@
      "h7h6": 65.8,
      "g7g5": 65.8
     },
+    "mates": false,
     "best": "e6e5",
     "depth": 13,
     "seconds": null
@@ -20685,6 +20907,7 @@
      "e8d7": 54.6,
      "e8g8": 54.6
     },
+    "mates": false,
     "best": "f6d5",
     "depth": 13,
     "seconds": null
@@ -20778,6 +21001,7 @@
      "c1h6": 64.5,
      "d1d4": 64.5
     },
+    "mates": false,
     "best": "h2h3",
     "depth": 13,
     "seconds": null
@@ -20868,6 +21092,7 @@
      "e2b5": 68.6,
      "e2c4": 68.6
     },
+    "mates": false,
     "best": "e5d3",
     "depth": 13,
     "seconds": null
@@ -20961,6 +21186,7 @@
      "d8g5": 51.9,
      "d8f6": 51.9
     },
+    "mates": false,
     "best": "g8e7",
     "depth": 13,
     "seconds": null
@@ -21034,6 +21260,7 @@
      "d8d6": 48.15,
      "d8b6": 48.15
     },
+    "mates": false,
     "best": "b8d7",
     "depth": 13,
     "seconds": null
@@ -21121,6 +21348,7 @@
      "d3f5": 58.6,
      "e2d1": 58.6
     },
+    "mates": false,
     "best": "d3c2",
     "depth": 13,
     "seconds": null
@@ -21213,6 +21441,7 @@
      "c8h3": 46.5,
      "e8e5": 46.5
     },
+    "mates": false,
     "best": "d5c4",
     "depth": 13,
     "seconds": null
@@ -21309,6 +21538,7 @@
      "g7g5": 41.05,
      "d8d5": 41.05
     },
+    "mates": false,
     "best": "g4e6",
     "depth": 13,
     "seconds": null
@@ -21389,6 +21619,7 @@
      "d8g5": 38.7,
      "d8f6": 38.7
     },
+    "mates": false,
     "best": "f8e7",
     "depth": 13,
     "seconds": null
@@ -21459,6 +21690,7 @@
      "b6b2": 52.25,
      "b6b3": 52.25
     },
+    "mates": false,
     "best": "b6d4",
     "depth": 13,
     "seconds": null
@@ -21485,6 +21717,7 @@
      "c5e3": 75.15,
      "c5e5": 75.15
     },
+    "mates": false,
     "best": "c5e7",
     "depth": 13,
     "seconds": null
@@ -21571,6 +21804,7 @@
      "e2c4": 55.45,
      "e2a6": 55.45
     },
+    "mates": false,
     "best": "e5d3",
     "depth": 13,
     "seconds": null
@@ -21667,6 +21901,7 @@
      "e8d7": 36.8,
      "b6c7": 36.8
     },
+    "mates": false,
     "best": "g4f3",
     "depth": 13,
     "seconds": null
@@ -21759,6 +21994,7 @@
      "e2c4": 50.95,
      "e2a6": 50.95
     },
+    "mates": false,
     "best": "f2f4",
     "depth": 13,
     "seconds": null
@@ -21844,6 +22080,7 @@
      "c1h6": 62.55,
      "d1b3": 62.55
     },
+    "mates": false,
     "best": "d3b1",
     "depth": 13,
     "seconds": null
@@ -21952,6 +22189,7 @@
      "f3d4": 81.15,
      "d1d4": 81.15
     },
+    "mates": false,
     "best": "d1e2",
     "depth": 13,
     "seconds": null
@@ -22028,6 +22266,7 @@
      "a1a3": 68.85,
      "c2c3": 68.85
     },
+    "mates": false,
     "best": "d5e6",
     "depth": 13,
     "seconds": null
@@ -22098,6 +22337,7 @@
      "a3d6": 51.45,
      "d1c2": 51.45
     },
+    "mates": false,
     "best": "a2b3",
     "depth": 13,
     "seconds": null
@@ -22206,6 +22446,7 @@
      "c7h2": 100.0,
      "c7f4": 100.0
     },
+    "mates": false,
     "best": "h3g2",
     "depth": 13,
     "seconds": null
@@ -22301,6 +22542,7 @@
      "f3d2": 51.0,
      "e1e4": 51.0
     },
+    "mates": false,
     "best": "g2g4",
     "depth": 13,
     "seconds": null
@@ -22404,6 +22646,7 @@
      "g8h8": 47.75,
      "d8g5": 47.75
     },
+    "mates": false,
     "best": "f7f5",
     "depth": 13,
     "seconds": null
@@ -22502,6 +22745,7 @@
      "a5a3": 100.0,
      "a5h5": 100.0
     },
+    "mates": false,
     "best": "d8d4",
     "depth": 13,
     "seconds": null
@@ -22594,6 +22838,7 @@
      "d1g4": 98.8,
      "d1d4": 98.8
     },
+    "mates": false,
     "best": "e4e5",
     "depth": 13,
     "seconds": null
@@ -22690,6 +22935,7 @@
      "h8g8": 100.0,
      "e4d2": 100.0
     },
+    "mates": false,
     "best": "f7f5",
     "depth": 13,
     "seconds": null
@@ -22777,6 +23023,7 @@
      "d1h5": 47.65,
      "d1g4": 47.65
     },
+    "mates": false,
     "best": "d1e2",
     "depth": 13,
     "seconds": null
@@ -22877,6 +23124,7 @@
      "a5d2": 97.9,
      "a5c3": 97.9
     },
+    "mates": false,
     "best": "a5b4",
     "depth": 13,
     "seconds": null
@@ -22967,6 +23215,7 @@
      "f3d4": 77.05,
      "e2e3": 77.05
     },
+    "mates": false,
     "best": "c4b5",
     "depth": 13,
     "seconds": null
@@ -23093,6 +23342,7 @@
      "g4e6": 79.1,
      "g1h1": 79.1
     },
+    "mates": false,
     "best": "g3h5",
     "depth": 13,
     "seconds": null
@@ -23188,6 +23438,7 @@
      "a1a5": 49.55,
      "e2e3": 49.55
     },
+    "mates": false,
     "best": "b5c6",
     "depth": 13,
     "seconds": null
@@ -23276,6 +23527,7 @@
      "f2f3": 100.0,
      "b2a2": 100.0
     },
+    "mates": false,
     "best": "c3d5",
     "depth": 13,
     "seconds": null
@@ -23378,6 +23630,7 @@
      "a1a2": 45.2,
      "a1a3": 45.2
     },
+    "mates": false,
     "best": "e1e8",
     "depth": 13,
     "seconds": null
@@ -23468,6 +23721,7 @@
      "g4f4": 100.0,
      "g4g3": 100.0
     },
+    "mates": false,
     "best": "f1c4",
     "depth": 13,
     "seconds": null
@@ -23558,6 +23812,7 @@
      "f6c3": 50.3,
      "c7d6": 50.3
     },
+    "mates": false,
     "best": "h8e8",
     "depth": 13,
     "seconds": null
@@ -23642,6 +23897,7 @@
      "b2a3": 49.75,
      "b2a1": 49.75
     },
+    "mates": false,
     "best": "g1h1",
     "depth": 13,
     "seconds": null
@@ -23722,6 +23978,7 @@
      "e7b4": 48.3,
      "e7c5": 48.3
     },
+    "mates": false,
     "best": "h8f8",
     "depth": 13,
     "seconds": null
@@ -23815,6 +24072,7 @@
      "f6e8": 100.0,
      "f6d7": 100.0
     },
+    "mates": false,
     "best": "g7g6",
     "depth": 13,
     "seconds": null
@@ -23897,6 +24155,7 @@
      "d3d2": 48.4,
      "g1h1": 48.4
     },
+    "mates": false,
     "best": "g1f1",
     "depth": 13,
     "seconds": null
@@ -23981,6 +24240,7 @@
      "d1f3": 100.0,
      "d1d4": 100.0
     },
+    "mates": false,
     "best": "a4c5",
     "depth": 13,
     "seconds": null
@@ -24090,6 +24350,7 @@
      "e8f8": 50.0,
      "d7f5": 50.0
     },
+    "mates": false,
     "best": "h6h5",
     "depth": 13,
     "seconds": null
@@ -24168,6 +24429,7 @@
      "e3d1": 48.35,
      "e3f1": 48.35
     },
+    "mates": false,
     "best": "d3d7",
     "depth": 13,
     "seconds": null
@@ -24249,6 +24511,7 @@
      "a2a5": 100.0,
      "g1h1": 100.0
     },
+    "mates": false,
     "best": "b6b7",
     "depth": 13,
     "seconds": null
@@ -24335,6 +24598,7 @@
      "f7g8": 50.1,
      "c5c3": 50.1
     },
+    "mates": false,
     "best": "f7g7",
     "depth": 13,
     "seconds": null
@@ -24436,6 +24700,7 @@
      "e8e7": 50.6,
      "e8a8": 50.6
     },
+    "mates": false,
     "best": "g7g6",
     "depth": 13,
     "seconds": null
@@ -24518,6 +24783,7 @@
      "f1c4": 100.0,
      "f1e2": 100.0
     },
+    "mates": false,
     "best": "f1b5",
     "depth": 13,
     "seconds": null
@@ -24620,6 +24886,7 @@
      "a8a7": 49.45,
      "b7b4": 49.45
     },
+    "mates": false,
     "best": "a5b4",
     "depth": 13,
     "seconds": null
@@ -24668,6 +24935,7 @@
      "e3c3": 100.0,
      "e3e5": 100.0
     },
+    "mates": false,
     "best": "c4c3",
     "depth": 13,
     "seconds": null
@@ -24725,6 +24993,7 @@
      "f7f5": 47.0,
      "g7g5": 48.15
     },
+    "mates": false,
     "best": "e7e5",
     "depth": 16,
     "seconds": null
@@ -24777,6 +25046,7 @@
      "f2f3": 43.15,
      "f2f4": 43.2
     },
+    "mates": false,
     "best": "d2d4",
     "depth": 16,
     "seconds": null
@@ -24825,6 +25095,7 @@
      "b2b3": 46.95,
      "b2b4": 46.95
     },
+    "mates": false,
     "best": "b2a3",
     "depth": 16,
     "seconds": null
@@ -24878,6 +25149,7 @@
      "h6f5": 52.1,
      "h6g4": 52.1
     },
+    "mates": false,
     "best": "a6c5",
     "depth": 16,
     "seconds": null
@@ -24948,6 +25220,7 @@
      "c1h6": 36.35,
      "d1d3": 36.35
     },
+    "mates": false,
     "best": "c1b2",
     "depth": 16,
     "seconds": null
@@ -25016,6 +25289,7 @@
      "h6f5": 42.6,
      "h6g4": 42.6
     },
+    "mates": false,
     "best": "f8g7",
     "depth": 16,
     "seconds": null
@@ -25086,6 +25360,7 @@
      "c1h6": 46.8,
      "d1d3": 46.8
     },
+    "mates": false,
     "best": "g2g4",
     "depth": 16,
     "seconds": null
@@ -25162,6 +25437,7 @@
      "a3c4": 63.5,
      "f1c4": 63.5
     },
+    "mates": false,
     "best": "f1d3",
     "depth": 16,
     "seconds": null
@@ -25239,6 +25515,7 @@
      "d1d7": 48.15,
      "c2c4": 48.15
     },
+    "mates": false,
     "best": "g1f3",
     "depth": 16,
     "seconds": null
@@ -25325,6 +25602,7 @@
      "c1h6": 100.0,
      "e1e2": 100.0
     },
+    "mates": false,
     "best": "e4f5",
     "depth": 16,
     "seconds": null
@@ -25395,6 +25673,7 @@
      "g2c6": 50.4,
      "g2d5": 50.4
     },
+    "mates": false,
     "best": "e2e3",
     "depth": 16,
     "seconds": null
@@ -25456,6 +25735,7 @@
      "g7b2": 98.3,
      "g6g5": 98.3
     },
+    "mates": false,
     "best": "g8f6",
     "depth": 16,
     "seconds": null
@@ -25536,6 +25816,7 @@
      "g7e5": 46.1,
      "d8d5": 46.1
     },
+    "mates": false,
     "best": "a6b4",
     "depth": 16,
     "seconds": null
@@ -25614,6 +25895,7 @@
      "e1d2": 44.65,
      "h3g1": 44.65
     },
+    "mates": false,
     "best": "e2f3",
     "depth": 16,
     "seconds": null
@@ -25694,6 +25976,7 @@
      "f3f4": 100.0,
      "f1c4": 100.0
     },
+    "mates": false,
     "best": "e4f5",
     "depth": 16,
     "seconds": null
@@ -25716,6 +25999,7 @@
      "f7e6": 100.0,
      "f7e8": 100.0
     },
+    "mates": false,
     "best": "f7g7",
     "depth": 16,
     "seconds": null
@@ -25802,6 +26086,7 @@
      "a5a3": 47.65,
      "a5a2": 47.65
     },
+    "mates": false,
     "best": "a6c7",
     "depth": 16,
     "seconds": null
@@ -25874,6 +26159,7 @@
      "c6d4": 47.4,
      "b7a6": 47.4
     },
+    "mates": false,
     "best": "f6e5",
     "depth": 16,
     "seconds": null
@@ -25942,6 +26228,7 @@
      "e7a3": 46.65,
      "e7g5": 46.65
     },
+    "mates": false,
     "best": "e6d5",
     "depth": 16,
     "seconds": null
@@ -25958,6 +26245,7 @@
      "e4g6": 0.0,
      "f8g7": 100.0
     },
+    "mates": false,
     "best": "e4g6",
     "depth": 16,
     "seconds": null
@@ -25983,6 +26271,7 @@
      "b8c6": 51.8,
      "d8d7": 51.8
     },
+    "mates": false,
     "best": "b8d7",
     "depth": 16,
     "seconds": null
@@ -26050,6 +26339,7 @@
      "e8d7": 50.05,
      "b7a6": 50.05
     },
+    "mates": false,
     "best": "e8g8",
     "depth": 16,
     "seconds": null
@@ -26117,6 +26407,7 @@
      "a6c7": 49.6,
      "e7a3": 49.6
     },
+    "mates": false,
     "best": "e7b4",
     "depth": 16,
     "seconds": null
@@ -26214,6 +26505,7 @@
      "g7b2": 100.0,
      "g7c3": 100.0
     },
+    "mates": false,
     "best": "d8d7",
     "depth": 16,
     "seconds": null
@@ -26300,6 +26592,7 @@
      "c4b4": 100.0,
      "c4d5": 100.0
     },
+    "mates": false,
     "best": "c4c6",
     "depth": 16,
     "seconds": null
@@ -26362,6 +26655,7 @@
      "c6b8": 100.0,
      "c6d4": 100.0
     },
+    "mates": false,
     "best": "d8d7",
     "depth": 16,
     "seconds": null
@@ -26465,6 +26759,7 @@
      "e2e6": 100.0,
      "e2e4": 100.0
     },
+    "mates": false,
     "best": "e2b2",
     "depth": 16,
     "seconds": null
@@ -26563,6 +26858,7 @@
      "c4b3": 100.0,
      "c4d5": 100.0
     },
+    "mates": false,
     "best": "g4e6",
     "depth": 16,
     "seconds": null
@@ -26673,6 +26969,7 @@
      "e5g3": 47.85,
      "d4f2": 47.85
     },
+    "mates": false,
     "best": "e1f2",
     "depth": 16,
     "seconds": null
@@ -26766,6 +27063,7 @@
      "e7a3": 100.0,
      "e7b4": 100.0
     },
+    "mates": false,
     "best": "d7d5",
     "depth": 16,
     "seconds": null
@@ -26824,6 +27122,7 @@
      "g7e5": 98.35,
      "a8b8": 98.35
     },
+    "mates": false,
     "best": "a8d8",
     "depth": 16,
     "seconds": null
@@ -26981,6 +27280,7 @@
      "d3g6": 55.65,
      "d3h7": 57.9
     },
+    "mates": false,
     "best": "e1c1",
     "depth": 16,
     "seconds": null
@@ -27059,6 +27359,7 @@
      "f3h4": 99.9,
      "h5h4": 99.9
     },
+    "mates": false,
     "best": "h3e6",
     "depth": 16,
     "seconds": null
@@ -27137,6 +27438,7 @@
      "b2b1": 100.0,
      "b2b5": 100.0
     },
+    "mates": false,
     "best": "b2c1",
     "depth": 16,
     "seconds": null
@@ -27201,6 +27503,7 @@
      "g2h3": 99.1,
      "g2f3": 99.1
     },
+    "mates": false,
     "best": "c1c3",
     "depth": 16,
     "seconds": null
@@ -27281,6 +27584,7 @@
      "e7c7": 100.0,
      "e7b7": 100.0
     },
+    "mates": false,
     "best": "e8g8",
     "depth": 16,
     "seconds": null
@@ -27379,6 +27683,7 @@
      "h8g8": 100.0,
      "a8g8": 100.0
     },
+    "mates": false,
     "best": "c4e4",
     "depth": 16,
     "seconds": null
@@ -27467,6 +27772,7 @@
      "c4a2": 100.0,
      "f7f8": 100.0
     },
+    "mates": false,
     "best": "c4e4",
     "depth": 16,
     "seconds": null
@@ -27539,6 +27845,7 @@
      "b7a8": 98.4,
      "b7a6": 98.4
     },
+    "mates": false,
     "best": "d8c8",
     "depth": 16,
     "seconds": null
@@ -27631,6 +27938,7 @@
      "c1f1": 100.0,
      "e2e1": 100.0
     },
+    "mates": false,
     "best": "c4c5",
     "depth": 16,
     "seconds": null
@@ -27683,6 +27991,7 @@
      "c1c2": 49.9,
      "c1c3": 49.9
     },
+    "mates": false,
     "best": "f4e3",
     "depth": 16,
     "seconds": null
@@ -27774,6 +28083,7 @@
      "c1g1": 100.0,
      "c1f1": 100.0
     },
+    "mates": false,
     "best": "c4c5",
     "depth": 16,
     "seconds": null
@@ -27844,6 +28154,7 @@
      "f8e7": 51.45,
      "a8b8": 51.45
     },
+    "mates": false,
     "best": "g7g6",
     "depth": 16,
     "seconds": null
@@ -27911,6 +28222,7 @@
      "f8a3": 48.55,
      "f6d5": 48.55
     },
+    "mates": false,
     "best": "b8c6",
     "depth": 16,
     "seconds": null
@@ -27997,6 +28309,7 @@
      "c8g4": 36.7,
      "d8d7": 36.7
     },
+    "mates": false,
     "best": "f8d6",
     "depth": 16,
     "seconds": null
@@ -28077,6 +28390,7 @@
      "c1h6": 95.15,
      "b2b3": 95.15
     },
+    "mates": false,
     "best": "g1e2",
     "depth": 16,
     "seconds": null
@@ -28157,6 +28471,7 @@
      "d8h4": 89.4,
      "d8g5": 89.4
     },
+    "mates": false,
     "best": "f8e7",
     "depth": 16,
     "seconds": null
@@ -28245,6 +28560,7 @@
      "d8d2": 99.75,
      "d8d3": 99.75
     },
+    "mates": false,
     "best": "e5e4",
     "depth": 16,
     "seconds": null
@@ -28321,6 +28637,7 @@
      "d8d2": 37.6,
      "d8d5": 37.6
     },
+    "mates": false,
     "best": "c8f5",
     "depth": 16,
     "seconds": null
@@ -28393,6 +28710,7 @@
      "f3d4": 100.0,
      "f1a6": 100.0
     },
+    "mates": false,
     "best": "c6b7",
     "depth": 16,
     "seconds": null
@@ -28466,6 +28784,7 @@
      "f6d5": 50.05,
      "c5e3": 50.05
     },
+    "mates": false,
     "best": "d7d6",
     "depth": 16,
     "seconds": null
@@ -28550,6 +28869,7 @@
      "h1g1": 48.85,
      "f3d4": 48.85
     },
+    "mates": false,
     "best": "c4d3",
     "depth": 16,
     "seconds": null
@@ -28649,6 +28969,7 @@
      "c3b5": 95.0,
      "c1h6": 95.0
     },
+    "mates": false,
     "best": "c4d5",
     "depth": 16,
     "seconds": null
@@ -28755,6 +29076,7 @@
      "d4e3": 91.6,
      "d4d5": 91.6
     },
+    "mates": false,
     "best": "c8g4",
     "depth": 16,
     "seconds": null
@@ -28839,6 +29161,7 @@
      "c8h3": 43.85,
      "f6d5": 43.85
     },
+    "mates": false,
     "best": "e5f4",
     "depth": 16,
     "seconds": null
@@ -28919,6 +29242,7 @@
      "d8h4": 59.55,
      "d8g5": 59.55
     },
+    "mates": false,
     "best": "e5f4",
     "depth": 16,
     "seconds": null
@@ -29015,6 +29339,7 @@
      "f6h4": 100.0,
      "f6g5": 100.0
     },
+    "mates": false,
     "best": "e5e4",
     "depth": 16,
     "seconds": null
@@ -29109,6 +29434,7 @@
      "f6f4": 99.8,
      "f6g5": 99.8
     },
+    "mates": false,
     "best": "h3g4",
     "depth": 16,
     "seconds": null
@@ -29225,6 +29551,7 @@
      "b7b5": 75.4,
      "d4d5": 75.4
     },
+    "mates": false,
     "best": "e5d3",
     "depth": 16,
     "seconds": null
@@ -29316,6 +29643,7 @@
      "d1d4": 98.8,
      "d1g4": 98.8
     },
+    "mates": false,
     "best": "c1b2",
     "depth": 16,
     "seconds": null
@@ -29422,6 +29750,7 @@
      "e4g4": 35.8,
      "e4c6": 35.8
     },
+    "mates": false,
     "best": "d2d4",
     "depth": 16,
     "seconds": null
@@ -29514,6 +29843,7 @@
      "h3f1": 97.3,
      "f6f5": 97.3
     },
+    "mates": false,
     "best": "h7h6",
     "depth": 16,
     "seconds": null
@@ -29588,6 +29918,7 @@
      "h8h3": 72.8,
      "d7d8": 72.8
     },
+    "mates": false,
     "best": "d7c6",
     "depth": 16,
     "seconds": null
@@ -29665,6 +29996,7 @@
      "f6f4": 84.55,
      "f6f5": 84.55
     },
+    "mates": false,
     "best": "h3g4",
     "depth": 16,
     "seconds": null
@@ -29763,6 +30095,7 @@
      "d7f5": 77.95,
      "d7e6": 77.95
     },
+    "mates": false,
     "best": "f6h5",
     "depth": 16,
     "seconds": null
@@ -29849,6 +30182,7 @@
      "e2e4": 62.65,
      "e2e6": 62.65
     },
+    "mates": false,
     "best": "h3h4",
     "depth": 16,
     "seconds": null
@@ -29933,6 +30267,7 @@
      "f6e8": 49.2,
      "f6h5": 49.2
     },
+    "mates": false,
     "best": "b8c6",
     "depth": 16,
     "seconds": null
@@ -30038,6 +30373,7 @@
      "e4f5": 41.95,
      "e4g4": 41.95
     },
+    "mates": false,
     "best": "c1a3",
     "depth": 16,
     "seconds": null
@@ -30133,6 +30469,7 @@
      "d3g6": 57.55,
      "f2f3": 57.55
     },
+    "mates": false,
     "best": "a2a3",
     "depth": 16,
     "seconds": null
@@ -30221,6 +30558,7 @@
      "b6c6": 35.05,
      "b6b5": 35.05
     },
+    "mates": false,
     "best": "b8d7",
     "depth": 16,
     "seconds": null
@@ -30315,6 +30653,7 @@
      "e4f5": 37.05,
      "e4g4": 37.05
     },
+    "mates": false,
     "best": "d4e5",
     "depth": 16,
     "seconds": null
@@ -30377,6 +30716,7 @@
      "f6e6": 47.75,
      "f6g6": 47.75
     },
+    "mates": false,
     "best": "f6h4",
     "depth": 16,
     "seconds": null
@@ -30463,6 +30803,7 @@
      "f6f5": 100.0,
      "f6g6": 100.0
     },
+    "mates": false,
     "best": "f6h4",
     "depth": 16,
     "seconds": null
@@ -30575,6 +30916,7 @@
      "b3b7": 100.0,
      "b3b5": 100.0
     },
+    "mates": false,
     "best": "g1g3",
     "depth": 16,
     "seconds": null
@@ -30668,6 +31010,7 @@
      "b7b5": 100.0,
      "h5g5": 100.0
     },
+    "mates": false,
     "best": "h5g4",
     "depth": 16,
     "seconds": null
@@ -30756,6 +31099,7 @@
      "d7d6": 59.65,
      "d7f5": 59.65
     },
+    "mates": false,
     "best": "c6e5",
     "depth": 16,
     "seconds": null
@@ -30841,6 +31185,7 @@
      "g8c8": 100.0,
      "h5f5": 100.0
     },
+    "mates": false,
     "best": "h5g4",
     "depth": 16,
     "seconds": null
@@ -30927,6 +31272,7 @@
      "g6h8": 99.85,
      "c4b2": 99.85
     },
+    "mates": false,
     "best": "c7c6",
     "depth": 16,
     "seconds": null
@@ -30999,6 +31345,7 @@
      "h5h7": 100.0,
      "f7f5": 100.0
     },
+    "mates": true,
     "best": "h4f5",
     "depth": 16,
     "seconds": null
@@ -31094,6 +31441,7 @@
      "f5e5": 100.0,
      "f5f4": 100.0
     },
+    "mates": false,
     "best": "h7h8",
     "depth": 16,
     "seconds": null
@@ -31180,6 +31528,7 @@
      "d6d4": 100.0,
      "d6d3": 100.0
     },
+    "mates": true,
     "best": "d6f6",
     "depth": 16,
     "seconds": null
@@ -31267,6 +31616,7 @@
      "e6f6": 100.0,
      "e6e5": 100.0
     },
+    "mates": false,
     "best": "d1c2",
     "depth": 16,
     "seconds": null
@@ -31329,6 +31679,7 @@
      "c8c7": 56.2,
      "c8d8": 56.2
     },
+    "mates": false,
     "best": "c8c1",
     "depth": 16,
     "seconds": null
@@ -31417,6 +31768,7 @@
      "d2b3": 100.0,
      "d2b1": 100.0
     },
+    "mates": true,
     "best": "f4f2",
     "depth": 16,
     "seconds": null
@@ -31477,6 +31829,7 @@
      "b8f4": 100.0,
      "b8d8": 100.0
     },
+    "mates": false,
     "best": "b8g8",
     "depth": 16,
     "seconds": null
@@ -31568,6 +31921,7 @@
      "f3g1": 78.95,
      "f3e5": 78.95
     },
+    "mates": false,
     "best": "g2g4",
     "depth": 16,
     "seconds": null
@@ -31646,6 +32000,7 @@
      "g7g5": 48.65,
      "b4a3": 48.65
     },
+    "mates": false,
     "best": "c6e7",
     "depth": 16,
     "seconds": null
@@ -31699,6 +32054,7 @@
      "h7h6": 60.05,
      "g7g5": 60.05
     },
+    "mates": false,
     "best": "e6e5",
     "depth": 16,
     "seconds": null
@@ -31791,6 +32147,7 @@
      "d8d5": 53.85,
      "e8g8": 53.85
     },
+    "mates": false,
     "best": "f6d5",
     "depth": 16,
     "seconds": null
@@ -31881,6 +32238,7 @@
      "c1h6": 71.65,
      "d1d4": 71.65
     },
+    "mates": false,
     "best": "h2h3",
     "depth": 16,
     "seconds": null
@@ -31971,6 +32329,7 @@
      "e2c4": 75.75,
      "e2b5": 75.75
     },
+    "mates": false,
     "best": "e5d3",
     "depth": 16,
     "seconds": null
@@ -32060,6 +32419,7 @@
      "d8g5": 53.05,
      "d8f6": 53.05
     },
+    "mates": false,
     "best": "g8e7",
     "depth": 16,
     "seconds": null
@@ -32132,6 +32492,7 @@
      "f6e8": 48.6,
      "d8d6": 48.6
     },
+    "mates": false,
     "best": "b8d7",
     "depth": 16,
     "seconds": null
@@ -32217,6 +32578,7 @@
      "d3f5": 60.15,
      "e2d1": 60.15
     },
+    "mates": false,
     "best": "d3c2",
     "depth": 16,
     "seconds": null
@@ -32309,6 +32671,7 @@
      "e8e5": 47.85,
      "d6f4": 47.85
     },
+    "mates": false,
     "best": "d5c4",
     "depth": 16,
     "seconds": null
@@ -32405,6 +32768,7 @@
      "c6b4": 40.55,
      "d8d5": 40.55
     },
+    "mates": false,
     "best": "g4e6",
     "depth": 16,
     "seconds": null
@@ -32486,6 +32850,7 @@
      "d8g5": 33.2,
      "d8f6": 33.2
     },
+    "mates": false,
     "best": "f8e7",
     "depth": 16,
     "seconds": null
@@ -32556,6 +32921,7 @@
      "b6b3": 51.7,
      "b6b2": 51.7
     },
+    "mates": false,
     "best": "b6d4",
     "depth": 16,
     "seconds": null
@@ -32582,6 +32948,7 @@
      "c5e3": 70.6,
      "c5e5": 70.6
     },
+    "mates": false,
     "best": "c5e7",
     "depth": 16,
     "seconds": null
@@ -32668,6 +33035,7 @@
      "e2c4": 54.85,
      "e2a6": 54.85
     },
+    "mates": false,
     "best": "e5d3",
     "depth": 16,
     "seconds": null
@@ -32764,6 +33132,7 @@
      "e8d7": 38.4,
      "b6c7": 38.4
     },
+    "mates": false,
     "best": "g4f3",
     "depth": 16,
     "seconds": null
@@ -32857,6 +33226,7 @@
      "e2h5": 50.4,
      "e2a6": 50.4
     },
+    "mates": false,
     "best": "f2f4",
     "depth": 16,
     "seconds": null
@@ -32941,6 +33311,7 @@
      "c1h6": 66.95,
      "d1b3": 66.95
     },
+    "mates": false,
     "best": "d3b1",
     "depth": 16,
     "seconds": null
@@ -33047,6 +33418,7 @@
      "f3d4": 91.85,
      "d1d4": 91.85
     },
+    "mates": false,
     "best": "c4b5",
     "depth": 16,
     "seconds": null
@@ -33123,6 +33495,7 @@
      "a1a3": 88.7,
      "c2c3": 88.7
     },
+    "mates": false,
     "best": "d5e6",
     "depth": 16,
     "seconds": null
@@ -33194,6 +33567,7 @@
      "a3d6": 51.35,
      "d1c2": 51.35
     },
+    "mates": false,
     "best": "a2b3",
     "depth": 16,
     "seconds": null
@@ -33302,6 +33676,7 @@
      "c7h2": 100.0,
      "c7f4": 100.0
     },
+    "mates": false,
     "best": "h3g2",
     "depth": 16,
     "seconds": null
@@ -33396,6 +33771,7 @@
      "e1e4": 50.9,
      "f3d2": 50.9
     },
+    "mates": false,
     "best": "g2g4",
     "depth": 16,
     "seconds": null
@@ -33498,6 +33874,7 @@
      "d8h4": 48.45,
      "d8g5": 48.45
     },
+    "mates": false,
     "best": "f7f5",
     "depth": 16,
     "seconds": null
@@ -33596,6 +33973,7 @@
      "a5a3": 100.0,
      "a5h5": 100.0
     },
+    "mates": false,
     "best": "d8d4",
     "depth": 16,
     "seconds": null
@@ -33688,6 +34066,7 @@
      "d1g4": 99.4,
      "d1d4": 99.4
     },
+    "mates": false,
     "best": "e4e5",
     "depth": 16,
     "seconds": null
@@ -33784,6 +34163,7 @@
      "e4c5": 100.0,
      "e4d2": 100.0
     },
+    "mates": false,
     "best": "f7f5",
     "depth": 16,
     "seconds": null
@@ -33870,6 +34250,7 @@
      "d1h5": 47.0,
      "d1g4": 47.0
     },
+    "mates": false,
     "best": "d1e2",
     "depth": 16,
     "seconds": null
@@ -33970,6 +34351,7 @@
      "a5a3": 96.1,
      "a5c3": 96.1
     },
+    "mates": false,
     "best": "a5b4",
     "depth": 16,
     "seconds": null
@@ -34060,6 +34442,7 @@
      "f3d4": 80.65,
      "e2e3": 80.65
     },
+    "mates": false,
     "best": "c4b5",
     "depth": 16,
     "seconds": null
@@ -34186,6 +34569,7 @@
      "g4e6": 91.1,
      "g1h1": 91.1
     },
+    "mates": false,
     "best": "g3h5",
     "depth": 16,
     "seconds": null
@@ -34281,6 +34665,7 @@
      "a1a5": 49.3,
      "e2e3": 49.3
     },
+    "mates": false,
     "best": "b5c6",
     "depth": 16,
     "seconds": null
@@ -34369,6 +34754,7 @@
      "b2c2": 100.0,
      "f2f3": 100.0
     },
+    "mates": false,
     "best": "c3d5",
     "depth": 16,
     "seconds": null
@@ -34471,6 +34857,7 @@
      "a1a2": 23.2,
      "a1a3": 23.2
     },
+    "mates": false,
     "best": "e1e8",
     "depth": 16,
     "seconds": null
@@ -34561,6 +34948,7 @@
      "g4f4": 100.0,
      "g4g3": 100.0
     },
+    "mates": false,
     "best": "f1c4",
     "depth": 16,
     "seconds": null
@@ -34649,6 +35037,7 @@
      "f6c3": 50.0,
      "f6d4": 50.0
     },
+    "mates": false,
     "best": "h7h5",
     "depth": 16,
     "seconds": null
@@ -34733,6 +35122,7 @@
      "b2a3": 49.85,
      "b2a1": 49.85
     },
+    "mates": false,
     "best": "g1h1",
     "depth": 16,
     "seconds": null
@@ -34813,6 +35203,7 @@
      "e7b4": 47.6,
      "e7c5": 47.6
     },
+    "mates": false,
     "best": "h8f8",
     "depth": 16,
     "seconds": null
@@ -34905,6 +35296,7 @@
      "f6d7": 100.0,
      "f6e8": 100.0
     },
+    "mates": false,
     "best": "g7g6",
     "depth": 16,
     "seconds": null
@@ -34987,6 +35379,7 @@
      "g1h1": 46.35,
      "d3d2": 46.35
     },
+    "mates": false,
     "best": "g1f1",
     "depth": 16,
     "seconds": null
@@ -35071,6 +35464,7 @@
      "d1f3": 100.0,
      "d1d4": 100.0
     },
+    "mates": false,
     "best": "a4c5",
     "depth": 16,
     "seconds": null
@@ -35179,6 +35573,7 @@
      "e8f8": 49.9,
      "d7b5": 49.9
     },
+    "mates": false,
     "best": "c8b8",
     "depth": 16,
     "seconds": null
@@ -35257,6 +35652,7 @@
      "e3f1": 46.95,
      "g1h1": 46.95
     },
+    "mates": false,
     "best": "d3d7",
     "depth": 16,
     "seconds": null
@@ -35338,6 +35734,7 @@
      "a2d5": 100.0,
      "g1h1": 100.0
     },
+    "mates": false,
     "best": "b6b7",
     "depth": 16,
     "seconds": null
@@ -35424,6 +35821,7 @@
      "f7g8": 50.0,
      "c5c3": 50.0
     },
+    "mates": false,
     "best": "f7g7",
     "depth": 16,
     "seconds": null
@@ -35520,6 +35918,7 @@
      "e8e6": 50.1,
      "e8a8": 50.1
     },
+    "mates": false,
     "best": "g7g6",
     "depth": 16,
     "seconds": null
@@ -35602,6 +36001,7 @@
      "f1g2": 100.0,
      "f1e2": 100.0
     },
+    "mates": false,
     "best": "f1b5",
     "depth": 16,
     "seconds": null
@@ -35704,6 +36104,7 @@
      "b7b6": 45.45,
      "b7b4": 45.45
     },
+    "mates": false,
     "best": "a5b4",
     "depth": 16,
     "seconds": null
@@ -35752,6 +36153,7 @@
      "e3e5": 100.0,
      "e3c3": 100.0
     },
+    "mates": false,
     "best": "c4c3",
     "depth": 16,
     "seconds": null
@@ -35809,6 +36211,7 @@
      "f7f5": 46.65,
      "g7g5": 47.2
     },
+    "mates": false,
     "best": "e7e5",
     "depth": 20,
     "seconds": null
@@ -35862,6 +36265,7 @@
      "f2f3": 44.2,
      "f2f4": 44.25
     },
+    "mates": false,
     "best": "g2g3",
     "depth": 20,
     "seconds": null
@@ -35910,6 +36314,7 @@
      "b2b3": 45.15,
      "b2b4": 45.15
     },
+    "mates": false,
     "best": "b2a3",
     "depth": 20,
     "seconds": null
@@ -35963,6 +36368,7 @@
      "h6f5": 51.35,
      "h6g4": 51.35
     },
+    "mates": false,
     "best": "a6c5",
     "depth": 20,
     "seconds": null
@@ -36031,6 +36437,7 @@
      "c1h6": 35.5,
      "d1d3": 35.5
     },
+    "mates": false,
     "best": "h3f4",
     "depth": 20,
     "seconds": null
@@ -36099,6 +36506,7 @@
      "h6f5": 42.2,
      "h6g4": 42.2
     },
+    "mates": false,
     "best": "c7c6",
     "depth": 20,
     "seconds": null
@@ -36169,6 +36577,7 @@
      "c1h6": 45.0,
      "d1d3": 45.0
     },
+    "mates": false,
     "best": "g2g4",
     "depth": 20,
     "seconds": null
@@ -36247,6 +36656,7 @@
      "a3c4": 63.25,
      "f1c4": 63.25
     },
+    "mates": false,
     "best": "f1d3",
     "depth": 20,
     "seconds": null
@@ -36325,6 +36735,7 @@
      "d1d7": 46.75,
      "c2c4": 46.75
     },
+    "mates": false,
     "best": "g1f3",
     "depth": 20,
     "seconds": null
@@ -36411,6 +36822,7 @@
      "e1e2": 100.0,
      "c1h6": 100.0
     },
+    "mates": false,
     "best": "e4f5",
     "depth": 20,
     "seconds": null
@@ -36481,6 +36893,7 @@
      "g2c6": 50.8,
      "g2d5": 50.8
     },
+    "mates": false,
     "best": "e1g1",
     "depth": 20,
     "seconds": null
@@ -36542,6 +36955,7 @@
      "g7b2": 96.65,
      "g6g5": 96.65
     },
+    "mates": false,
     "best": "g8f6",
     "depth": 20,
     "seconds": null
@@ -36622,6 +37036,7 @@
      "g7e5": 45.45,
      "d8d5": 45.45
     },
+    "mates": false,
     "best": "a6b4",
     "depth": 20,
     "seconds": null
@@ -36700,6 +37115,7 @@
      "e1d2": 42.95,
      "h3g1": 42.95
     },
+    "mates": false,
     "best": "e2f3",
     "depth": 20,
     "seconds": null
@@ -36780,6 +37196,7 @@
      "f3f4": 100.0,
      "f1c4": 100.0
     },
+    "mates": false,
     "best": "e4f5",
     "depth": 20,
     "seconds": null
@@ -36802,6 +37219,7 @@
      "f7e6": 100.0,
      "f7e8": 100.0
     },
+    "mates": false,
     "best": "f7g7",
     "depth": 20,
     "seconds": null
@@ -36887,6 +37305,7 @@
      "a5b4": 46.1,
      "a5a2": 46.1
     },
+    "mates": false,
     "best": "a6c7",
     "depth": 20,
     "seconds": null
@@ -36959,6 +37378,7 @@
      "c6d4": 45.55,
      "b7a6": 45.55
     },
+    "mates": false,
     "best": "f6e5",
     "depth": 20,
     "seconds": null
@@ -37027,6 +37447,7 @@
      "e7a3": 46.55,
      "e7g5": 46.55
     },
+    "mates": false,
     "best": "e6d5",
     "depth": 20,
     "seconds": null
@@ -37043,6 +37464,7 @@
      "e4g6": 0.0,
      "f8g7": 100.0
     },
+    "mates": false,
     "best": "e4g6",
     "depth": 20,
     "seconds": null
@@ -37068,6 +37490,7 @@
      "b8c6": 52.1,
      "d8d7": 52.1
     },
+    "mates": false,
     "best": "b8d7",
     "depth": 20,
     "seconds": null
@@ -37135,6 +37558,7 @@
      "h8f8": 49.25,
      "b7a6": 49.25
     },
+    "mates": false,
     "best": "e8g8",
     "depth": 20,
     "seconds": null
@@ -37202,6 +37626,7 @@
      "e7g5": 50.0,
      "e7a3": 50.0
     },
+    "mates": false,
     "best": "e7b4",
     "depth": 20,
     "seconds": null
@@ -37299,6 +37724,7 @@
      "g7b2": 100.0,
      "g7c3": 100.0
     },
+    "mates": false,
     "best": "d8d7",
     "depth": 20,
     "seconds": null
@@ -37385,6 +37811,7 @@
      "c4d5": 100.0,
      "c4b4": 100.0
     },
+    "mates": false,
     "best": "c4c6",
     "depth": 20,
     "seconds": null
@@ -37447,6 +37874,7 @@
      "h6h5": 100.0,
      "a7a6": 100.0
     },
+    "mates": false,
     "best": "d8d7",
     "depth": 20,
     "seconds": null
@@ -37550,6 +37978,7 @@
      "e2e6": 100.0,
      "e2e4": 100.0
     },
+    "mates": false,
     "best": "e2b2",
     "depth": 20,
     "seconds": null
@@ -37648,6 +38077,7 @@
      "c4e2": 100.0,
      "c4d5": 100.0
     },
+    "mates": false,
     "best": "g4e6",
     "depth": 20,
     "seconds": null
@@ -37758,6 +38188,7 @@
      "e5g3": 48.6,
      "d4f2": 48.6
     },
+    "mates": false,
     "best": "e1f2",
     "depth": 20,
     "seconds": null
@@ -37850,6 +38281,7 @@
      "e7a3": 100.0,
      "e7b4": 100.0
     },
+    "mates": false,
     "best": "d7d5",
     "depth": 20,
     "seconds": null
@@ -37908,6 +38340,7 @@
      "g7e5": 97.5,
      "a8b8": 97.5
     },
+    "mates": false,
     "best": "a8d8",
     "depth": 20,
     "seconds": null
@@ -38065,6 +38498,7 @@
      "d3g6": 59.85,
      "d3h7": 69.9
     },
+    "mates": false,
     "best": "c3e4",
     "depth": 20,
     "seconds": null
@@ -38143,6 +38577,7 @@
      "f3h4": 100.0,
      "h5h4": 100.0
     },
+    "mates": false,
     "best": "h3e6",
     "depth": 20,
     "seconds": null
@@ -38221,6 +38656,7 @@
      "b2b1": 100.0,
      "b2b5": 100.0
     },
+    "mates": false,
     "best": "b2c1",
     "depth": 20,
     "seconds": null
@@ -38285,6 +38721,7 @@
      "g2h3": 97.95,
      "g2f3": 97.95
     },
+    "mates": false,
     "best": "c1c3",
     "depth": 20,
     "seconds": null
@@ -38365,6 +38802,7 @@
      "e7d7": 100.0,
      "e7b7": 100.0
     },
+    "mates": false,
     "best": "e8g8",
     "depth": 20,
     "seconds": null
@@ -38463,6 +38901,7 @@
      "h8g8": 100.0,
      "a8g8": 100.0
     },
+    "mates": false,
     "best": "c4e4",
     "depth": 20,
     "seconds": null
@@ -38551,6 +38990,7 @@
      "c4a2": 100.0,
      "f7f8": 100.0
     },
+    "mates": false,
     "best": "c4e4",
     "depth": 20,
     "seconds": null
@@ -38623,6 +39063,7 @@
      "b7d5": 98.7,
      "b7a6": 98.7
     },
+    "mates": false,
     "best": "d8c8",
     "depth": 20,
     "seconds": 41.69
@@ -38715,6 +39156,7 @@
      "c1f4": 100.0,
      "e2e1": 100.0
     },
+    "mates": false,
     "best": "c4c5",
     "depth": 20,
     "seconds": null
@@ -38767,6 +39209,7 @@
      "c1c3": 50.0,
      "c1e1": 50.0
     },
+    "mates": false,
     "best": "f4e3",
     "depth": 20,
     "seconds": null
@@ -38858,6 +39301,7 @@
      "c1g1": 100.0,
      "c1f1": 100.0
     },
+    "mates": false,
     "best": "c4c5",
     "depth": 20,
     "seconds": null
@@ -38927,6 +39371,7 @@
      "f8e7": 52.6,
      "a8b8": 52.6
     },
+    "mates": false,
     "best": "g7g6",
     "depth": 20,
     "seconds": null
@@ -38993,6 +39438,7 @@
      "f8a3": 49.35,
      "f6d5": 49.35
     },
+    "mates": false,
     "best": "b8c6",
     "depth": 20,
     "seconds": null
@@ -39079,6 +39525,7 @@
      "f8a3": 37.1,
      "d8d7": 37.1
     },
+    "mates": false,
     "best": "f8d6",
     "depth": 20,
     "seconds": null
@@ -39159,6 +39606,7 @@
      "c1g5": 94.75,
      "b2b3": 94.75
     },
+    "mates": false,
     "best": "g1e2",
     "depth": 20,
     "seconds": null
@@ -39239,6 +39687,7 @@
      "d8h4": 85.8,
      "d8g5": 85.8
     },
+    "mates": false,
     "best": "f8e7",
     "depth": 20,
     "seconds": null
@@ -39327,6 +39776,7 @@
      "d8d2": 99.65,
      "d8d3": 99.65
     },
+    "mates": false,
     "best": "e5e4",
     "depth": 20,
     "seconds": null
@@ -39403,6 +39853,7 @@
      "d8d2": 38.15,
      "d8d5": 38.15
     },
+    "mates": false,
     "best": "c8f5",
     "depth": 20,
     "seconds": null
@@ -39474,6 +39925,7 @@
      "f3d4": 100.0,
      "f1a6": 100.0
     },
+    "mates": false,
     "best": "c6b7",
     "depth": 20,
     "seconds": null
@@ -39547,6 +39999,7 @@
      "f6d5": 49.15,
      "c5e3": 49.15
     },
+    "mates": false,
     "best": "d7d6",
     "depth": 20,
     "seconds": null
@@ -39631,6 +40084,7 @@
      "h1g1": 47.65,
      "f3d4": 47.65
     },
+    "mates": false,
     "best": "c4d3",
     "depth": 20,
     "seconds": null
@@ -39730,6 +40184,7 @@
      "c1h6": 93.05,
      "c3b5": 93.05
     },
+    "mates": false,
     "best": "c4d5",
     "depth": 20,
     "seconds": null
@@ -39836,6 +40291,7 @@
      "d4f4": 90.75,
      "d4d5": 90.75
     },
+    "mates": false,
     "best": "c8g4",
     "depth": 20,
     "seconds": null
@@ -39920,6 +40376,7 @@
      "c8h3": 39.9,
      "f6d5": 39.9
     },
+    "mates": false,
     "best": "e5f4",
     "depth": 20,
     "seconds": null
@@ -40000,6 +40457,7 @@
      "d8h4": 57.5,
      "d8g5": 57.5
     },
+    "mates": false,
     "best": "e5f4",
     "depth": 20,
     "seconds": null
@@ -40097,6 +40555,7 @@
      "f6f4": 100.0,
      "f6g5": 100.0
     },
+    "mates": false,
     "best": "e5e4",
     "depth": 20,
     "seconds": null
@@ -40193,6 +40652,7 @@
      "f6f4": 99.75,
      "f6g5": 99.75
     },
+    "mates": false,
     "best": "h3g4",
     "depth": 20,
     "seconds": null
@@ -40309,6 +40769,7 @@
      "e5c4": 80.4,
      "b7b5": 80.4
     },
+    "mates": false,
     "best": "e5d3",
     "depth": 20,
     "seconds": null
@@ -40400,6 +40861,7 @@
      "d1d4": 99.5,
      "d1g4": 99.5
     },
+    "mates": false,
     "best": "c1b2",
     "depth": 20,
     "seconds": null
@@ -40506,6 +40968,7 @@
      "e4g4": 42.3,
      "e4c6": 42.3
     },
+    "mates": false,
     "best": "d2d4",
     "depth": 20,
     "seconds": null
@@ -40598,6 +41061,7 @@
      "h3f1": 97.95,
      "f6f5": 97.95
     },
+    "mates": false,
     "best": "h7h6",
     "depth": 20,
     "seconds": null
@@ -40672,6 +41136,7 @@
      "h8h3": 68.35,
      "d7d8": 68.35
     },
+    "mates": false,
     "best": "d7c6",
     "depth": 20,
     "seconds": null
@@ -40748,6 +41213,7 @@
      "f6f4": 85.95,
      "f6f5": 85.95
     },
+    "mates": false,
     "best": "h3g4",
     "depth": 20,
     "seconds": null
@@ -40846,6 +41312,7 @@
      "d7f5": 82.35,
      "d7e6": 82.35
     },
+    "mates": false,
     "best": "f6h5",
     "depth": 20,
     "seconds": null
@@ -40932,6 +41399,7 @@
      "e2e4": 60.75,
      "e2e6": 60.75
     },
+    "mates": false,
     "best": "h3h4",
     "depth": 20,
     "seconds": null
@@ -41016,6 +41484,7 @@
      "f6h5": 49.35,
      "f6e8": 49.35
     },
+    "mates": false,
     "best": "b8c6",
     "depth": 20,
     "seconds": null
@@ -41119,6 +41588,7 @@
      "e4f5": 44.3,
      "e4g4": 44.3
     },
+    "mates": false,
     "best": "c1a3",
     "depth": 20,
     "seconds": null
@@ -41214,6 +41684,7 @@
      "d3g6": 55.4,
      "f2f3": 55.4
     },
+    "mates": false,
     "best": "a2a3",
     "depth": 20,
     "seconds": null
@@ -41301,6 +41772,7 @@
      "b6c6": 34.25,
      "b6b5": 34.25
     },
+    "mates": false,
     "best": "b8d7",
     "depth": 20,
     "seconds": null
@@ -41395,6 +41867,7 @@
      "e4f5": 26.85,
      "e4g4": 26.85
     },
+    "mates": false,
     "best": "d4e5",
     "depth": 20,
     "seconds": null
@@ -41457,6 +41930,7 @@
      "f6e6": 47.55,
      "f6g6": 47.55
     },
+    "mates": false,
     "best": "f6g7",
     "depth": 20,
     "seconds": null
@@ -41543,6 +42017,7 @@
      "f6f5": 100.0,
      "f6g6": 100.0
     },
+    "mates": false,
     "best": "f6h4",
     "depth": 20,
     "seconds": null
@@ -41655,6 +42130,7 @@
      "b3e6": 100.0,
      "b3b5": 100.0
     },
+    "mates": false,
     "best": "g1g3",
     "depth": 20,
     "seconds": null
@@ -41748,6 +42224,7 @@
      "h5f5": 100.0,
      "h5g5": 100.0
     },
+    "mates": false,
     "best": "h5g4",
     "depth": 20,
     "seconds": null
@@ -41838,6 +42315,7 @@
      "d7d6": 52.65,
      "d7f5": 52.65
     },
+    "mates": false,
     "best": "c6e5",
     "depth": 20,
     "seconds": null
@@ -41923,6 +42401,7 @@
      "b7b5": 100.0,
      "h5f5": 100.0
     },
+    "mates": false,
     "best": "h5g4",
     "depth": 20,
     "seconds": null
@@ -42009,6 +42488,7 @@
      "c5e3": 99.95,
      "c4b2": 99.95
     },
+    "mates": false,
     "best": "c7c6",
     "depth": 20,
     "seconds": null
@@ -42081,6 +42561,7 @@
      "h5h7": 100.0,
      "f7f5": 100.0
     },
+    "mates": true,
     "best": "h4f5",
     "depth": 20,
     "seconds": null
@@ -42176,6 +42657,7 @@
      "f5e5": 100.0,
      "f5f4": 100.0
     },
+    "mates": false,
     "best": "h7h8",
     "depth": 20,
     "seconds": null
@@ -42262,6 +42744,7 @@
      "f2f7": 100.0,
      "d6d3": 100.0
     },
+    "mates": true,
     "best": "d6f6",
     "depth": 20,
     "seconds": null
@@ -42348,6 +42831,7 @@
      "e6f6": 100.0,
      "e6e5": 100.0
     },
+    "mates": false,
     "best": "d1b3",
     "depth": 20,
     "seconds": null
@@ -42410,6 +42894,7 @@
      "c8c5": 52.25,
      "c8c7": 52.25
     },
+    "mates": false,
     "best": "c8c1",
     "depth": 20,
     "seconds": null
@@ -42498,6 +42983,7 @@
      "d2b3": 100.0,
      "d2b1": 100.0
     },
+    "mates": true,
     "best": "f4f2",
     "depth": 20,
     "seconds": null
@@ -42558,6 +43044,7 @@
      "b8e5": 100.0,
      "b8f4": 100.0
     },
+    "mates": false,
     "best": "b8g8",
     "depth": 20,
     "seconds": null
@@ -42648,6 +43135,7 @@
      "f3h2": 79.95,
      "f3e5": 79.95
     },
+    "mates": false,
     "best": "g2g4",
     "depth": 20,
     "seconds": null
@@ -42726,6 +43214,7 @@
      "c8f5": 48.75,
      "b4a3": 48.75
     },
+    "mates": false,
     "best": "c6e7",
     "depth": 20,
     "seconds": null
@@ -42778,6 +43267,7 @@
      "h7h6": 70.65,
      "g7g5": 70.65
     },
+    "mates": false,
     "best": "e6e5",
     "depth": 20,
     "seconds": null
@@ -42870,6 +43360,7 @@
      "e8d7": 55.95,
      "e8g8": 55.95
     },
+    "mates": false,
     "best": "f6d5",
     "depth": 20,
     "seconds": null
@@ -42960,6 +43451,7 @@
      "c1h6": 74.05,
      "d1d4": 74.05
     },
+    "mates": false,
     "best": "h2h3",
     "depth": 20,
     "seconds": null
@@ -43050,6 +43542,7 @@
      "e2b5": 78.5,
      "e2c4": 78.5
     },
+    "mates": false,
     "best": "e5d3",
     "depth": 20,
     "seconds": null
@@ -43141,6 +43634,7 @@
      "d8h4": 52.35,
      "d8g5": 52.35
     },
+    "mates": false,
     "best": "g8e7",
     "depth": 20,
     "seconds": null
@@ -43214,6 +43708,7 @@
      "f6e8": 48.25,
      "d8d6": 48.25
     },
+    "mates": false,
     "best": "b8d7",
     "depth": 20,
     "seconds": null
@@ -43301,6 +43796,7 @@
      "d3f5": 57.8,
      "e2d1": 57.8
     },
+    "mates": false,
     "best": "d3b1",
     "depth": 20,
     "seconds": null
@@ -43393,6 +43889,7 @@
      "c8h3": 47.65,
      "e8e5": 47.65
     },
+    "mates": false,
     "best": "d5c4",
     "depth": 20,
     "seconds": null
@@ -43487,6 +43984,7 @@
      "c6b4": 40.45,
      "d8d5": 40.45
     },
+    "mates": false,
     "best": "g4e6",
     "depth": 20,
     "seconds": null
@@ -43567,6 +44065,7 @@
      "d8g5": 39.2,
      "d8f6": 39.2
     },
+    "mates": false,
     "best": "f8e7",
     "depth": 20,
     "seconds": null
@@ -43637,6 +44136,7 @@
      "b6b2": 53.2,
      "b6b3": 53.2
     },
+    "mates": false,
     "best": "b6d4",
     "depth": 20,
     "seconds": null
@@ -43663,6 +44163,7 @@
      "c5e3": 84.05,
      "c5e5": 84.05
     },
+    "mates": false,
     "best": "c5e7",
     "depth": 20,
     "seconds": null
@@ -43749,6 +44250,7 @@
      "e2c4": 54.15,
      "e2a6": 54.15
     },
+    "mates": false,
     "best": "e5d3",
     "depth": 20,
     "seconds": null
@@ -43845,6 +44347,7 @@
      "e8d7": 36.05,
      "b6c7": 36.05
     },
+    "mates": false,
     "best": "g4f3",
     "depth": 20,
     "seconds": null
@@ -43938,6 +44441,7 @@
      "e2h5": 49.85,
      "e2a6": 49.85
     },
+    "mates": false,
     "best": "e5f3",
     "depth": 20,
     "seconds": null
@@ -44023,6 +44527,7 @@
      "c1h6": 62.15,
      "d1b3": 62.15
     },
+    "mates": false,
     "best": "d3b1",
     "depth": 20,
     "seconds": null
@@ -44129,6 +44634,7 @@
      "f3d4": 86.05,
      "d1d4": 86.05
     },
+    "mates": false,
     "best": "c4b5",
     "depth": 20,
     "seconds": null
@@ -44205,6 +44711,7 @@
      "a1a3": 95.1,
      "c2c3": 95.1
     },
+    "mates": false,
     "best": "d5e6",
     "depth": 20,
     "seconds": null
@@ -44276,6 +44783,7 @@
      "a3d6": 50.5,
      "d1c2": 50.5
     },
+    "mates": false,
     "best": "b1d2",
     "depth": 20,
     "seconds": null
@@ -44384,6 +44892,7 @@
      "c7g3": 100.0,
      "c7f4": 100.0
     },
+    "mates": false,
     "best": "h3g2",
     "depth": 20,
     "seconds": null
@@ -44478,6 +44987,7 @@
      "f3g5": 51.2,
      "e1e4": 51.2
     },
+    "mates": false,
     "best": "g2g4",
     "depth": 20,
     "seconds": null
@@ -44581,6 +45091,7 @@
      "d8g5": 48.3,
      "d8h4": 48.3
     },
+    "mates": false,
     "best": "f7f5",
     "depth": 20,
     "seconds": null
@@ -44679,6 +45190,7 @@
      "a5a3": 100.0,
      "a5h5": 100.0
     },
+    "mates": false,
     "best": "d8d4",
     "depth": 20,
     "seconds": null
@@ -44771,6 +45283,7 @@
      "d1g4": 99.25,
      "d1d4": 99.25
     },
+    "mates": false,
     "best": "e4e5",
     "depth": 20,
     "seconds": null
@@ -44866,6 +45379,7 @@
      "h8g8": 99.95,
      "e4d2": 99.95
     },
+    "mates": false,
     "best": "f7f5",
     "depth": 20,
     "seconds": null
@@ -44952,6 +45466,7 @@
      "d1h5": 46.95,
      "d1g4": 46.95
     },
+    "mates": false,
     "best": "d1e2",
     "depth": 20,
     "seconds": null
@@ -45052,6 +45567,7 @@
      "a5a3": 98.65,
      "a5c3": 98.65
     },
+    "mates": false,
     "best": "a5b4",
     "depth": 20,
     "seconds": null
@@ -45142,6 +45658,7 @@
      "f3d4": 69.85,
      "e2e3": 69.85
     },
+    "mates": false,
     "best": "c4b5",
     "depth": 20,
     "seconds": null
@@ -45268,6 +45785,7 @@
      "g4e6": 90.45,
      "g1h1": 90.45
     },
+    "mates": false,
     "best": "g3h5",
     "depth": 20,
     "seconds": null
@@ -45363,6 +45881,7 @@
      "a1a5": 50.0,
      "e2e3": 50.0
     },
+    "mates": false,
     "best": "e2c4",
     "depth": 20,
     "seconds": null
@@ -45451,6 +45970,7 @@
      "b2a2": 100.0,
      "f2f3": 100.0
     },
+    "mates": false,
     "best": "c3d5",
     "depth": 20,
     "seconds": null
@@ -45553,6 +46073,7 @@
      "a1a2": 13.8,
      "a1a3": 13.8
     },
+    "mates": false,
     "best": "e1e8",
     "depth": 20,
     "seconds": null
@@ -45643,6 +46164,7 @@
      "f1d3": 100.0,
      "g4g3": 100.0
     },
+    "mates": false,
     "best": "f1c4",
     "depth": 20,
     "seconds": null
@@ -45731,6 +46253,7 @@
      "f6d4": 50.0,
      "f6c3": 50.0
     },
+    "mates": false,
     "best": "h7h5",
     "depth": 20,
     "seconds": null
@@ -45815,6 +46338,7 @@
      "b2a2": 50.3,
      "b2a3": 50.3
     },
+    "mates": false,
     "best": "g1h1",
     "depth": 20,
     "seconds": null
@@ -45895,6 +46419,7 @@
      "e7c5": 47.95,
      "e7b4": 47.95
     },
+    "mates": false,
     "best": "h8f8",
     "depth": 20,
     "seconds": null
@@ -45987,6 +46512,7 @@
      "f6e8": 100.0,
      "f6d7": 100.0
     },
+    "mates": false,
     "best": "g7g6",
     "depth": 20,
     "seconds": null
@@ -46069,6 +46595,7 @@
      "d3d2": 47.05,
      "g1h1": 47.05
     },
+    "mates": false,
     "best": "g1f1",
     "depth": 20,
     "seconds": null
@@ -46153,6 +46680,7 @@
      "d1f3": 100.0,
      "d1d4": 100.0
     },
+    "mates": false,
     "best": "a4c5",
     "depth": 20,
     "seconds": null
@@ -46261,6 +46789,7 @@
      "d7b5": 49.85,
      "d7a4": 49.85
     },
+    "mates": false,
     "best": "h6h3",
     "depth": 20,
     "seconds": null
@@ -46339,6 +46868,7 @@
      "d3d2": 48.5,
      "g1h1": 48.5
     },
+    "mates": false,
     "best": "d3d7",
     "depth": 20,
     "seconds": null
@@ -46420,6 +46950,7 @@
      "a2d5": 100.0,
      "g1h1": 100.0
     },
+    "mates": false,
     "best": "b6b7",
     "depth": 20,
     "seconds": null
@@ -46506,6 +47037,7 @@
      "f7g8": 50.0,
      "c5c3": 50.0
     },
+    "mates": false,
     "best": "f7g7",
     "depth": 20,
     "seconds": null
@@ -46605,6 +47137,7 @@
      "e8e6": 50.0,
      "e8a8": 50.0
     },
+    "mates": false,
     "best": "g7g6",
     "depth": 20,
     "seconds": null
@@ -46687,6 +47220,7 @@
      "f1g2": 100.0,
      "f1e2": 100.0
     },
+    "mates": false,
     "best": "f1b5",
     "depth": 20,
     "seconds": null
@@ -46789,6 +47323,7 @@
      "b7b6": 46.05,
      "b7b4": 46.05
     },
+    "mates": false,
     "best": "a5b4",
     "depth": 20,
     "seconds": null
@@ -46838,6 +47373,7 @@
      "e3e5": 100.0,
      "e3c3": 100.0
     },
+    "mates": false,
     "best": "c4c3",
     "depth": 20,
     "seconds": null
