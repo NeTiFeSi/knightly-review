@@ -93,7 +93,8 @@ class Manager:
         """Rebuild the notes made under older rules, the mistakes from our games first: growing their trees
         again also rebuilds the notes of the positions inside them and makes the ones that were missing. The
         notes of tree positions not reached that way are then rebuilt one by one. A note that cannot be
-        rebuilt (its game is gone, or it is no puzzle under the current settings) stays."""
+        rebuilt (its game is gone, or it is no puzzle under the current settings) stays. Without solution trees
+        (#87's play-out) the tree notes are not rebuilt at all: they stay as they are, still stale."""
         if not self.b.make or not self.b.stale:
             return
         # Without solution trees (#87's play-out) a tree note is no longer made: it stays as it is.

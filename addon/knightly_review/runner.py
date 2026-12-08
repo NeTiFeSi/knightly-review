@@ -243,6 +243,16 @@ class Host:
         else:
             self.sup.reconfigure(_core_config(cfg))
 
+    def card_settings_changed(self) -> None:
+        """The note types may have changed (the card's settings saved, or a sync): when the play-out setting now
+        asks for (or against) solution trees, the running stages get it. Nothing else is reset."""
+        sup = self.sup
+        if sup is None or mw.col is None:
+            return  # the next launch reads it
+        trees = not kc.play_out_on(mw.col)
+        if sup.ctx.cfg.build.solution_trees != trees:
+            sup.reconfigure(_core_config(settings.load()))
+
     def _existing(self) -> dict[str, str] | None:
         """Stage thread: the collection's Knightly notes, read on the main thread (None: no collection)."""
         box: list = []
@@ -417,6 +427,14 @@ def _on_profile_close() -> None:
     updater.shutdown(wait=5)
 
 
+def _on_sync() -> None:
+    try:
+        updater.card_settings_changed()  # the play-out may have been turned on or off on another device
+    except Exception:
+        log.exception("could not read the card's settings after a sync")
+
+
 def setup() -> None:
     gui_hooks.profile_did_open.append(_on_profile_open)
     gui_hooks.profile_will_close.append(_on_profile_close)
+    gui_hooks.sync_did_finish.append(_on_sync)

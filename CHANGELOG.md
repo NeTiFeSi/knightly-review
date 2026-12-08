@@ -96,7 +96,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
   longer grows a solution tree under each mistake: a note is the mistake and its punishment, every first move graded
   by the full search, and the play-out takes over after the first move. The trees' decision positions no longer
   become notes of their own, which also ends the long tree searches (#116). Notes made with trees stay as they are;
-  the new ones hold no opponent replies, so without the engine files their cards end at the first move. The core's
+  the new ones hold no opponent replies, so without the engine files their cards end at the first move, and they
+  don't get trees if the play-out is turned off later. The core's
   setting is `solution_trees` (on by default); the add-on sets it from the card's settings.
 
 - **Clear puzzles only, from bigger mistakes (#93).** A move must lose more than 10 points of win rate to become a

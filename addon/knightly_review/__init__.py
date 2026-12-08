@@ -75,7 +75,7 @@ def _save(card, cfg: dict[str, Any]) -> dict[str, Any]:
     try:
         from . import runner
 
-        runner.updater.reschedule()
+        runner.updater.card_settings_changed()
     except Exception:
         log.exception("could not hand the card's settings to the update")
     # The reviewer renders the back from the output cached when the front was shown;
