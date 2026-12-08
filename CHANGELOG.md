@@ -92,6 +92,13 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **No solution trees with the play-out on (#87).** When a note type's settings turn "Play it out" on, the update no
+  longer grows a solution tree under each mistake: a note is the mistake and its punishment, every first move graded
+  by the full search, and the play-out takes over after the first move. The trees' decision positions no longer
+  become notes of their own, which also ends the long tree searches (#116). Notes made with trees stay as they are;
+  the new ones hold no opponent replies, so without the engine files their cards end at the first move. The core's
+  setting is `solution_trees` (on by default); the add-on sets it from the card's settings.
+
 - **Clear puzzles only, from bigger mistakes (#93).** A move must lose more than 10 points of win rate to become a
   puzzle (`min_loss`, was 3; a stored 3 takes the new one, also one picked on purpose, as the settings page stores the
   value either way), and a puzzle needs a clear answer:

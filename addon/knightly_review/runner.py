@@ -32,6 +32,7 @@ from . import collection as kc
 from . import settings
 from .vendor.knightly import newcards
 from .vendor.knightly.cache import SqliteCache
+from .vendor.knightly.config import Config
 from .vendor.knightly.engine.broker import Lease, Pool
 from .vendor.knightly.http import Cancelled
 from .vendor.knightly.model import NoteSpec
@@ -149,7 +150,7 @@ class Host:
         cfg = settings.load()
         if not settings.configured(cfg):
             return False
-        core = settings.core_config(cfg)
+        core = _core_config(cfg)
         self.open()
         assert self.cache is not None
         self.pool = Pool(core, lease=Lease(self.cache))
@@ -240,7 +241,7 @@ class Host:
         if self.sup is None:
             self.launch(fetch=False)  # the settings dialog asks whether to fetch now
         else:
-            self.sup.reconfigure(settings.core_config(cfg))
+            self.sup.reconfigure(_core_config(cfg))
 
     def _existing(self) -> dict[str, str] | None:
         """Stage thread: the collection's Knightly notes, read on the main thread (None: no collection)."""
@@ -380,6 +381,15 @@ class Host:
                 self._emit("error", 0, 0, f"Could not add the cards: {e}", force=True)
 
         CollectionOp(parent=mw, op=write).success(ok).failure(failed).run_in_background()
+
+
+def _core_config(cfg: dict) -> Config:
+    """The core's settings, plus what the card's own settings decide: with the play-out on (#87, in any note type's
+    config block, synced with the collection) the cards need no solution trees."""
+    core = settings.core_config(cfg)
+    if mw.col is not None:
+        core.build.solution_trees = not kc.play_out_on(mw.col)
+    return core
 
 
 updater = Host()

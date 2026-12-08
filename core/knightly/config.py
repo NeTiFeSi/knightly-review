@@ -183,6 +183,10 @@ class Build:
     # (`newcards.py`). Without the deck's numbers (the command line), `max_new_cards` per run.
     new_card_days: float = 1.0
     max_new_cards: int = 10
+    # Grow a solution tree under each mistake: its decision positions become notes of their own, and each card
+    # holds the opponent's replies. Off when the cards play the position out against Maia-3 (#87: the add-on turns
+    # it off when the note type's `playOut` is on); a note is then the mistake and its punishment, graded in full.
+    solution_trees: bool = True
 
 
 @dataclass

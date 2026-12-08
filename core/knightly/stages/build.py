@@ -149,8 +149,10 @@ class Builder:
         after.push_uci(card.played.move)
         second = build_punish(after.copy(stack=False), ply + 1, played_san, self.an, self.cfg, mine=card.mine)
         seen = {fen_key(hist.fen()), fen_key(after.fen())}
-        decisions = follow_puzzle(hist, card, self.an, self.cfg, solver=hist.turn, seen=seen, tracker=self.tracker)
-        if second is not None:
+        decisions = []
+        if self.cfg.build.solution_trees:  # off: the card plays the position out (#87), no tree, no sub-notes
+            decisions = follow_puzzle(hist, card, self.an, self.cfg, solver=hist.turn, seen=seen, tracker=self.tracker)
+        if second is not None and self.cfg.build.solution_trees:
             decisions += follow_puzzle(
                 after,
                 second,
