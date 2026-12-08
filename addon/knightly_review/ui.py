@@ -1348,7 +1348,7 @@ class ProgressWindow(QDialog):
         col = mw.col
         try:
             show = (
-                (updater.running or updater.keeping)  # while you wait: an update is under way
+                updater.sup is not None  # while you wait: the stages are set up (not only while one runs: no flicker)
                 and col is not None
                 and not collection.has_samples(col)
                 and collection.count_notes(col) == 0
@@ -1364,7 +1364,12 @@ class ProgressWindow(QDialog):
         def done(did: int) -> None:
             self.sample_btn.setEnabled(True)
             self._update_offer()
-            if mw.col is None or not did:  # the profile closed meanwhile; or the samples were there, their deck gone
+            # the profile closed or changed meanwhile; or the samples were there, their deck gone
+            if (
+                mw.col is None
+                or not did
+                or (mw.col.decks.get(did, default=False) or {}).get("name") != collection.SAMPLE_DECK
+            ):
                 return
             mw.col.decks.select(did)
             mw.moveToState("overview")

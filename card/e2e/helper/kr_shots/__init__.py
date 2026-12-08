@@ -56,7 +56,8 @@ def _make(what: str):
             settings.load = real
     if what == "engine":
         return ui.EngineDialog(mw)
-    if what == "samples":  # the progress window of a profile with no cards yet: it offers the sample puzzles
+    if what == "samples":  # the progress window of a profile with no cards yet, its stages set up (an account
+        # configured): it offers the sample puzzles
         ui.show_progress()
         ui._progress._update_offer()
         return ui._progress

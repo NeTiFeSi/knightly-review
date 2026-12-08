@@ -64,8 +64,9 @@ def pick(players: dict[str, list[puzzles.Puzzle]], count: int = COUNT) -> list[t
             p = min(pools[label], key=rank)
             pools[label].remove(p)
             chosen.append((label, p))
-            seen["phase"][_tag(p, "phase")] = seen["phase"].get(_tag(p, "phase"), 0) + 1
-            seen["color"][_tag(p, "color")] = seen["color"].get(_tag(p, "color"), 0) + 1
+            for kind in ("phase", "color"):
+                if _tag(p, kind):  # an untagged puzzle stays last in line
+                    seen[kind][_tag(p, kind)] += 1
     return chosen
 
 
