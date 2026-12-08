@@ -78,7 +78,7 @@ export const DEFAULT_CONFIG: Config = {
   timeAffects: 'nothing',
   gradeSlow: 2,
   showClock: true,
-  playOut: true,
+  playOut: false, // a block without it is from before #87: off. The template's block turns it on (loader.html)
   playOutMoves: 6,
   playOutRange: 10,
 };

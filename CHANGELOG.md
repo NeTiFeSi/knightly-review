@@ -18,7 +18,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
   the card. It is solved when you complete your moves (`playOutMoves`, 6), when Maia-3 rates the game won for a
   player of your rating, or when you mate. Both engines run inside the card, on Anki desktop and on AnkiDroid. The
   add-on puts their files (about 39 MB) in the collection media when it creates the note type, or once the setting
-  is saved for all devices (a collection made before keeps its setting, off, written into its card settings if they don't name it: turn
+  is saved for all devices (a collection made before keeps its setting, off: a card settings block that doesn't name it means off; turn
   it on in ⚙). Without the engines in the media, the update keeps growing solution trees.
   Without those files, the card plays as it would without the setting, with its own replies. If the engines stop during the play-out, the card ends
   there and counts as solved: your first move was right, and the failure is not yours.

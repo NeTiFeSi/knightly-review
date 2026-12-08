@@ -85,22 +85,15 @@ class CollectionTest(unittest.TestCase):
     def play_out_off_by_default(self):
         self.set_default_play_out(False)
 
-    def test_an_old_block_without_the_play_out_keeps_it_off(self):
+    def test_before_the_note_type_is_made_the_add_on_templates_decide(self):
+        self.kc.CARD_DIR, old = self.card_dir, self.kc.CARD_DIR
+        self.addCleanup(setattr, self.kc, "CARD_DIR", old)
+        for n in self.kc.ENGINE_MEDIA:
+            (self.card_dir / n).write_bytes(b"engine")
         self.set_default_play_out(True)
-        self.kc.ensure_installed(self.col, self.card_dir)
-        nt = self.col.models.by_name(self.kc.MODEL)
-        for t in nt["tmpls"]:
-            for side in ("qfmt", "afmt"):  # a block saved before #87: no playOut key
-                t[side] = self.kc.BLOCK_RE.sub("window.KR_CONFIG = {\n  hints: false\n};", t[side])
-        self.col.models.update_dict(nt)
-        self.kc.ensure_installed(self.col, self.card_dir)
-        nt = self.col.models.by_name(self.kc.MODEL)
-        cfg = self.kc.parse_block(nt["tmpls"][0]["qfmt"])
-        self.assertEqual(cfg, {"hints": False, "playOut": False})
-        self.assertEqual(
-            self.kc._play_out_kept_off("window.KR_CONFIG = { hints: false, };"),
-            "window.KR_CONFIG = { hints: false,\n  playOut: false\n};",
-        )
+        self.assertTrue(self.kc.new_notes_play_out(self.col))  # the first update grows no trees
+        self.set_default_play_out(False)
+        self.assertFalse(self.kc.new_notes_play_out(self.col))
 
     def test_without_the_engines_the_new_notes_get_trees(self):
         self.set_default_play_out(True)

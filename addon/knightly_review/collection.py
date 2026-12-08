@@ -52,20 +52,8 @@ def _keep_config(fresh: str, current: str) -> str:
     kept = BLOCK_RE.search(current or "")
     if not kept:
         return fresh
-    block = _play_out_kept_off(kept.group(0).replace(OLD_DEFAULT_ACCEPT, NEW_DEFAULT_ACCEPT))
+    block = kept.group(0).replace(OLD_DEFAULT_ACCEPT, NEW_DEFAULT_ACCEPT)
     return BLOCK_RE.sub(lambda _m: block, fresh)
-
-
-def _play_out_kept_off(block: str) -> str:
-    """A block from before the play-out was on by default (#87) that doesn't name it: `playOut: false` is written
-    in, as it meant, so the card's new default doesn't turn it on (nor a save for all devices)."""
-    cfg = parse_block(block)
-    if cfg is None or "playOut" in cfg:
-        return block
-    end = block.rindex("}")
-    head = block[:end].rstrip()
-    sep = "" if head.endswith(("{", ",")) else ","
-    return head + sep + "\n  playOut: false\n" + block[end:]
 
 
 def answer_settings(col: Collection) -> dict[str, Any] | None:
@@ -136,8 +124,13 @@ def new_notes_play_out(col: Collection) -> bool:
     doesn't take the trees from the main one's notes. Without the engines in the media (they couldn't be put
     there) the cards can't play out: trees then."""
     nt = col.models.by_name(MODEL)
+    if not nt:  # made with the first notes, from the add-on's templates: the play-out is on there if it has the engines
+        return (
+            all((CARD_DIR / n).exists() for n in ENGINE_MEDIA)
+            and (parse_block((CARD_DIR / "front.html").read_text(encoding="utf-8")) or {}).get("playOut") is True
+        )
     media = Path(col.media.dir())
-    if not nt or not all((media / n).exists() for n in ENGINE_MEDIA):
+    if not all((media / n).exists() for n in ENGINE_MEDIA):
         return False
     for tmpl in nt.get("tmpls", []):
         for side in ("qfmt", "afmt"):
