@@ -257,32 +257,33 @@ class Builder:
         pkey = notes_mod.puzzle_key(key, d.ply)
         old = self.stale.get(pkey)
         rebuild = old is not None and _from_a_tree(old)
-        mistake = next((c for c in d.choices if c.move not in d.good), None)  # the best move that is not good
-        if (key in self.ledger.claimed and not rebuild) or mistake is None:
-            return
-        seen = self.by_fen.get(key)
-        if seen is not None:  # a move that is not good and that our games played there is the better mistake
-            played = [c for c in d.choices if c.move not in d.good and c.move in seen.moves]
-            if played:
-                mistake = max(played, key=lambda c: seen.moves[c.move].games)
-        if rebuild:  # the note keeps asking about its own mistake, whatever the games played since
-            mistake = next((c for c in d.choices if c.move == old.played and c.move not in d.good), mistake)
         board = chess.Board(d.fen)
         user = chess.WHITE if game.user_is_white else chess.BLACK
         mine = board.turn == user
         best = d.choices[0]
         white = board.turn == chess.WHITE
+        gap, good = self.cfg.select.clear_gap, self.cfg.annotate.good_move
 
         def lost(c) -> float:
             return max(0.0, best.score.win_pct(white) - c.score.win_pct(white))
 
-        gap, good = self.cfg.select.clear_gap, self.cfg.annotate.good_move
+        def bad(c) -> bool:  # not followed (the tree's 1 %), nor a good move by the user's own `good_move`
+            return c.move not in d.good and lost(c) > good
+
+        mistake = next((c for c in d.choices if bad(c)), None)  # the best move that is not good
+        if (key in self.ledger.claimed and not rebuild) or mistake is None:
+            return
+        seen = self.by_fen.get(key)
+        if seen is not None:  # a move that is not good and that our games played there is the better mistake
+            played = [c for c in d.choices if bad(c) and c.move in seen.moves]
+            if played:
+                mistake = max(played, key=lambda c: seen.moves[c.move].games)
+        if rebuild:  # the note keeps asking about its own mistake, whatever the games played since
+            mistake = next((c for c in d.choices if c.move == old.played and bad(c)), mistake)
         mates = any(c.score.mate is not None and (c.score.mate > 0) == white for c in d.choices)  # White's view
         # No clear answer (select.clear's rule): a move loses between good_move and the gap. The note's own mistake
         # counts too: on a card from a game the played move always loses more than min_loss (10, the gap), but
         # here it is the best move that is not good, often within the gap (and the move picked would decide).
-        if lost(mistake) <= good:  # a good move by the user's own setting (the tree's is 1 %): no mistake to ask
-            return
         if gap and not mates and any(good < lost(c) < gap for c in d.choices):
             return
         loss = lost(mistake)
