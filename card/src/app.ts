@@ -34,6 +34,7 @@ import type { Engines } from './playout';
 import { cardVisits } from './visits';
 import { acceptList, isAccepted } from './nag';
 import { cardKey, clearResult, loadResult, saveResult, StoredResult } from './state';
+import { inReviewer, seenOnce } from './settings';
 
 function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -83,6 +84,8 @@ function clampEase(n: number): Ease {
 }
 
 const pctOf = (x: number) => Math.round(x * 100) + '%';
+/** The first automatic grade on a device waits at least this long: its note is read once. */
+const FIRST_GRADE_MS = 5000;
 const hintCount = (n: number) => n + (n === 1 ? ' hint' : ' hints');
 
 /**
@@ -172,7 +175,9 @@ export class App {
   /** Front: replaying the game up to the puzzle (intro 'fullGame'). */
   private replaying = false;
   /** Back: automatic grade pending (afterAnswer 'grade'). */
-  private gradePending?: { ease: Ease; label: string };
+  private gradePending?: { ease: Ease; label: string; first: boolean };
+  /** Back: asking which window this is, before the countdown (scheduleGrade). */
+  private gradeWait = false;
   /** Shown when the reviewer can't be driven from the card. */
   private manualNote?: string;
   /** The user's rejected move, for the red arrow. */
@@ -661,14 +666,36 @@ export class App {
     const r = this.result;
     if (this.cfg.afterAnswer !== 'grade' || !r || r.graded) return;
     if (!canAnswerCard()) {
+      // AnkiMobile, AnkiWeb, AnkiDroid's new study screen: its buttons grade (said on every back: else it just waits)
       this.manualNote = 'Automatic grading is not available here — grade with the answer buttons.';
       this.renderStatus();
       return;
     }
+    // a desktop previewer ignores a grade: no countdown there (the add-on tells which window it is)
+    this.gradeWait = true;
+    // not after a tap meanwhile, on another card, or once this card is gone
+    const waiting = () => this.gradeWait && this.result === r && !this.destroyed;
+    void inReviewer()
+      .then(yes => {
+        if (!waiting()) return undefined;
+        if (yes) return seenOnce('autograde');
+        this.gradeWait = false; // a previewer: no grade, and nothing to cancel
+        return undefined;
+      })
+      .then(seen => {
+        if (seen === undefined || !waiting()) return;
+        this.gradeWait = false;
+        this.startGrade(r, !seen);
+      });
+  }
+
+  private startGrade(r: StoredResult, first: boolean): void {
+    if (this.gradePending || r.graded) return;
     const { ease, slow } = pickEase(r, this.cfg);
     this.gradePending = {
       ease,
       label: EASE_LABELS[ease] + (slow ? ': slower than ' + (r.limitMs !== undefined ? r.limitMs / 1000 : this.cfg.timeLimit) + ' s' : ''),
+      first, // shown once: however the card is then graded (its buttons, the bar's)
     };
     this.renderStatus();
     this.later(() => {
@@ -679,13 +706,18 @@ export class App {
         this.manualNote = 'Automatic grading is not available here — grade manually.';
         this.renderStatus();
       }
-    }, this.cfg.gradeDelay);
+    }, this.gradePending.first ? Math.max(this.cfg.gradeDelay, FIRST_GRADE_MS) : this.cfg.gradeDelay);
   }
 
   cancelGrade(): void {
+    if (this.gradeWait) {
+      this.gradeWait = false; // a tap before the countdown began (maybe in a previewer, which never grades): none begins
+      return;
+    }
     if (!this.gradePending) return;
+    const first = this.gradePending.first;
     this.gradePending = undefined;
-    this.manualNote = 'Automatic grading cancelled — grade manually.';
+    this.manualNote = 'Automatic grading cancelled — grade manually.' + (first ? ' To turn it off: ⚙ → Then.' : '');
     this.renderStatus();
   }
 
@@ -1186,8 +1218,11 @@ export class App {
     else if (!this.gameMoveIsAnswer())
       line('kr-status-sub', this.mistakeLabel() + ' ', this.moveBadge(this.puzzle.gameMove));
     if (this.puzzle.gameMove.hint) line('kr-status-sub', '💡 Hint: ' + this.puzzle.gameMove.hint);
-    if (this.gradePending)
+    if (this.gradePending) {
       line('kr-status-sub kr-status-note', 'Marking as ' + this.gradePending.label + '… tap anywhere to cancel.');
+      if (this.gradePending.first)  // the first time on this device: why, and where to change it
+        line('kr-status-sub kr-status-note', 'The card grades itself from how you did. To grade it yourself: ⚙ → Then.');
+    }
     note();
   }
 

@@ -3,11 +3,15 @@ import { readFileSync } from 'node:fs';
 import { checkConfig, configDiff, DEFAULT_CONFIG, formatConfig, readConfig } from '../src/cardRef';
 
 describe('readConfig', () => {
-  it('defaults: last-move intro, flip after answering, hints on', () => {
+  it('defaults: last-move intro, flip after answering (a block from before #94), hints on', () => {
     const c = readConfig({});
     expect(c).toEqual(DEFAULT_CONFIG);
     expect(c.intro).toBe('lastMove');
     expect(c.afterAnswer).toBe('flip');
+    expect(c).toMatchObject({ flipDelay: 1200, gradeDelay: 2500, gradeSolved: 3, gradeHinted: 2, gradeFailed: 1 });
+    // the template's own block grades by itself, quickly (#94)
+    const tpl = readFileSync(new URL('../templates/loader.html', import.meta.url), 'utf8');
+    expect(tpl).toMatch(/afterAnswer: 'grade',\n  flipDelay: 800,\n  gradeDelay: 1500,/);
     expect(c.hints).toBe(true);
   });
   it('accepts valid overrides and ignores invalid ones', () => {
@@ -57,11 +61,11 @@ describe('checkConfig', () => {
   });
   it('layers device overrides on the template', () => {
     const tpl = checkConfig({ intro: 'fullGame', hints: false }).config;
-    const dev = checkConfig({ hints: true, afterAnswer: 'grade' }, tpl, 'Device settings').config;
+    const dev = checkConfig({ hints: true, afterAnswer: 'stay' }, tpl, 'Device settings').config;
     expect(dev.intro).toBe('fullGame');
     expect(dev.hints).toBe(true);
-    expect(dev.afterAnswer).toBe('grade');
-    expect(configDiff(dev, tpl)).toEqual({ hints: true, afterAnswer: 'grade' });
+    expect(dev.afterAnswer).toBe('stay');
+    expect(configDiff(dev, tpl)).toEqual({ hints: true, afterAnswer: 'stay' });
     expect(configDiff({ ...tpl, acceptNags: [1, 3, 5, 8] }, tpl)).toEqual({});
   });
   it('formats a config block the template and the add-on agree on', () => {
@@ -70,8 +74,10 @@ describe('checkConfig', () => {
     expect(text).toContain("  intro: 'fullGame',");
     expect(text).toMatch(/playOutRange: 10\n\};$/);
     const loader = readFileSync(new URL('../templates/loader.html', import.meta.url), 'utf8');
-    // the play-out is on in new templates (#87), off for a block that doesn't name it (one from before)
-    expect(loader).toContain(formatConfig({ ...DEFAULT_CONFIG, playOut: true }));
+    // the play-out (#87) and self-grading (#94) are on in new templates, off for a block that doesn't name them
+    expect(loader).toContain(
+      formatConfig({ ...DEFAULT_CONFIG, playOut: true, afterAnswer: 'grade', flipDelay: 800, gradeDelay: 1500 }),
+    );
     expect(DEFAULT_CONFIG.playOut).toBe(false);
   });
   it('ignores the settings of removed features without a warning', () => {

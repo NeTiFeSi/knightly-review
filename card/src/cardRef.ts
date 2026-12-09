@@ -64,6 +64,7 @@ export const DEFAULT_CONFIG: Config = {
   evalOnPuzzleFront: false,
   intro: 'lastMove',
   introMoveDelay: 900,
+  // a block without these is from before #94: flip, at the old pace. The template's block grades (loader.html)
   afterAnswer: 'flip',
   flipDelay: 1200,
   gradeDelay: 2500,

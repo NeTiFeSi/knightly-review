@@ -46,6 +46,48 @@ def _card(context: Any):
     return None
 
 
+def _where(context: Any) -> str:
+    """Which window shows the card: "reviewer", "previewer" or "other" (the card layout window, …)."""
+    try:
+        from aqt.reviewer import Reviewer
+
+        if isinstance(context, Reviewer):
+            return "reviewer"
+    except ImportError:
+        pass
+    return "previewer" if _card(context) is not None else "other"
+
+
+SEEN_NOTES = frozenset({"autograde"})  # the card's one-time notes (#94): nothing else is stored
+
+
+def _seen() -> list[str]:
+    """The one-time notes the card showed on this computer (its webview storage is cleared at each start)."""
+    try:
+        from . import settings
+
+        return [str(x) for x in settings.load().get("seen_notes") or []]
+    except Exception:
+        log.exception("could not read the seen notes")
+        return []
+
+
+def _mark_seen(name: str) -> dict[str, Any]:
+    if name not in SEEN_NOTES:
+        return {"ok": False, "error": "unknown note"}
+    try:
+        from . import settings
+
+        cfg = settings.load()
+        seen = [str(x) for x in cfg.get("seen_notes") or []]
+        if name not in seen:
+            settings.save({**cfg, "seen_notes": [*seen, name]})
+        return {"ok": True}
+    except Exception as e:
+        log.exception("could not keep a seen note")
+        return {"ok": False, "error": str(e)}
+
+
 def _save(card, cfg: dict[str, Any]) -> dict[str, Any]:
     err = validate(cfg)
     if err:
@@ -178,13 +220,16 @@ def _on_profile_close() -> None:
 def on_js_message(handled: tuple[bool, Any], message: str, context: Any) -> tuple[bool, Any]:
     if not message.startswith(PREFIX):
         return handled
-    card = _card(context)
-    if card is None:
-        return handled
     if message == "kr:hello":
         from .vendor.knightly import __version__  # the add-on is versioned with the core it bundles
 
-        return True, {"kr": 1, "version": __version__}
+        # `where`: only the reviewer answers a card; a previewer or the card layout window ignores a grade (#94)
+        return True, {"kr": 1, "version": __version__, "where": _where(context), "seen": _seen()}
+    if message.startswith("kr:seen:"):  # a one-time note was shown: kept by the add-on (the webview forgets)
+        return True, _mark_seen(message[len("kr:seen:") :])
+    card = _card(context)
+    if card is None:
+        return handled
     if message.startswith("kr:visits:"):  # which replies this card showed: kept in the note, so it syncs
         try:
             return True, _queue_visits(card, message[len("kr:visits:") :])

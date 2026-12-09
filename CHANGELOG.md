@@ -108,6 +108,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Cards grade themselves by default (#94).** A new collection's cards answer for you once the puzzle is over: Good
+  when solved, Hard with a hint (a play-out slip's hint included), Again when missed. The back shows 0.8 s after the
+  puzzle ends, and the grade follows 1.5 s later; tap anywhere to stay and grade yourself. The first time it waits
+  5 s, with a line that says where to turn it off (⚙ → Then). Collections that already have the note type keep their setting.
 - **No solution trees with the play-out on (#87).** When the Knightly Review note type's settings turn "Play it out"
   on, the update no longer grows a solution tree under each mistake: a note is the mistake and its punishment, every
   first move graded by the full search, and the play-out takes over after the first move. The trees' decision

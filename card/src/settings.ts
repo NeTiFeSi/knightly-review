@@ -26,6 +26,45 @@ function writeCookie(value: string | undefined): void {
   }
 }
 
+const SEEN = 'kr:seen:';
+
+/**
+ * Whether `what` (letters, digits, `_`) was seen on this device before; marks it seen unless `mark` is false. For
+ * one-time notes. Where nothing can be stored, says seen (a note shown on every card would be worse than one never
+ * shown).
+ */
+export function seenBefore(what: string, mark = true): boolean {
+  if (!/^\w+$/.test(what)) throw new Error('seenBefore: bad name ' + what);
+  const key = SEEN + what;
+  const cookie = 'kr_seen_' + what;
+  const inCookie = () => {
+    try {
+      return new RegExp('(?:^|;\\s*)' + cookie + '=1').test(document.cookie);
+    } catch (_) {
+      return false;
+    }
+  };
+  try {
+    if (localStorage.getItem(key) === '1') return true;
+  } catch (_) {
+    /* no localStorage: the cookie */
+  }
+  if (inCookie()) return true;
+  if (!mark) return !storageWorks();
+  try {
+    localStorage.setItem(key, '1');
+    if (localStorage.getItem(key) === '1') return false;
+  } catch (_) {
+    /* the cookie, then */
+  }
+  try {
+    document.cookie = cookie + '=1; max-age=315360000; path=/; SameSite=Lax';
+  } catch (_) {
+    /* nothing stores it */
+  }
+  return !inCookie();
+}
+
 /** Raw per-device overrides (validated by the caller). */
 export function loadOverrides(): unknown {
   let raw: string | null | undefined;
@@ -131,9 +170,33 @@ export function addonHello(): Promise<unknown> {
   return helloCache;
 }
 
-/** Whether the Knightly Review desktop add-on answers. */
+/**
+ * Whether this window grades a card it answers: false in the desktop add-on's previewers and card layout window
+ * (they ignore a grade); true where the add-on says it is the reviewer, or doesn't answer (no add-on: unknown).
+ */
+export function inReviewer(): Promise<boolean> {
+  return addonHello().then(r => !(r && typeof r === 'object' && 'where' in r) || (r as { where?: unknown }).where === 'reviewer');
+}
+
+/** Whether the Knightly Review desktop add-on answers for a card (not in a window with none, such as the card layout). */
 export function addonAvailable(): Promise<boolean> {
-  return addonHello().then(r => !!r && typeof r === 'object' && (r as { kr?: unknown }).kr === 1);
+  return addonHello().then(
+    r => !!r && typeof r === 'object' && (r as { kr?: unknown }).kr === 1 && (r as { where?: unknown }).where !== 'other',
+  );
+}
+
+/**
+ * `seenBefore`, kept by the desktop add-on too where there is one: Anki desktop clears the webview's storage at each
+ * start, so a one-time note would come back every session.
+ */
+export function seenOnce(what: string): Promise<boolean> {
+  return addonHello().then(r => {
+    const kept = r && typeof r === 'object' ? (r as { seen?: unknown }).seen : undefined;
+    if (Array.isArray(kept) && kept.includes(what)) return true;
+    const seen = seenBefore(what);
+    if (Array.isArray(kept)) void call('kr:seen:' + what); // the add-on lacks it: told now (also if a first try failed)
+    return seen;
+  });
 }
 
 export interface SaveReply {

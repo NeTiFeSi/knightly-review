@@ -1217,6 +1217,8 @@ class SettingsDialog(QDialog):
             suspend_outdated=self.suspend_outdated.isChecked(),
             setup_done=True,
         )
+        # what the cards stored meanwhile (one-time notes shown) is kept, not this window's older copy
+        self.cfg["seen_notes"] = settings.load().get("seen_notes") or self.cfg.get("seen_notes") or []
         settings.save(self.cfg)
         updater.reschedule()
         self.accept()
