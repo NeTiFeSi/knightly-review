@@ -28,7 +28,7 @@ from . import mates
 from .material import VALUES, evaluate, exchange, material
 from .model import CardSpec, Choice
 from .pillars import PIECES, is_tactical
-from .why import gain_text, motif_text, recapture_text, reply_text, tactic_text
+from .why import MOTIFS, gain_text, motif_text, recapture_text, reply_text, tactic_text
 
 __all__ = ["card_texts"]
 
@@ -75,13 +75,21 @@ def _gain(root: chess.Board, c: Choice, me: chess.Color) -> _Gain:
         after.push(m)
     before, now = _balance(root, me), _balance(after, me)
     # a promotion is a pawn that became a piece, not a piece won: counted as the pawn it was
-    b = root.copy(stack=False)
-    for m in [chess.Move.from_uci(c.move), *trades]:
+    moves = [chess.Move.from_uci(c.move), *trades]
+    mover = root.turn
+    for i, m in enumerate(moves):
         if m.promotion:
-            sign = 1 if b.turn == me else -1
-            now[m.promotion] -= sign
-            now[chess.PAWN] += sign
-        b.push(m)
+            square = m.to_square  # followed through the captures after it: taken, it was only a pawn lost
+            for later in moves[i + 1 :]:
+                if later.to_square == square:
+                    square = None
+                    break
+                if later.from_square == square:
+                    square = later.to_square
+            if square is not None:
+                sign = 1 if (mover if i % 2 == 0 else not mover) == me else -1
+                now[m.promotion] -= sign
+                now[chess.PAWN] += sign
     diff = {pt: now[pt] - before[pt] for pt in PIECES}
     # a knight for a bishop is an even trade: not named as a piece won and one lost
     even = min(abs(diff[chess.KNIGHT]), abs(diff[chess.BISHOP])) if diff[chess.KNIGHT] * diff[chess.BISHOP] < 0 else 0
@@ -180,7 +188,7 @@ def card_texts(root: chess.Board, card: CardSpec) -> dict[str, str]:
         return {c.move: "" for c in moves}
     white = me == chess.WHITE
     best = max(moves, key=lambda c: c.score.win_pct(white))  # the first of equals: the played move, then best first
-    motif = motif_text(card.motifs[0]) if card.motifs else ""
+    motif = next((motif_text(m) for m in card.motifs if m in MOTIFS), "")
     gains = {c.move: _gain(root, c, me) for c in moves}
     top = gains[best.move]
     out: dict[str, str] = {}
@@ -192,8 +200,8 @@ def card_texts(root: chess.Board, card: CardSpec) -> dict[str, str]:
             text = ""
         elif c is best:
             text = _gain_text(root, c, g) if g.net > 0 else ""  # a loss no move avoids is not why it is best
-        elif g.tactical and g.net < top.net:
-            text = _gain_text(root, c, g)
+        elif g.tactical and g.net < top.net and (told := _gain_text(root, c, g)):
+            text = told
         else:
             reply, takes = _reply(root, c)
             if g.net < top.net and g.lost and not takes:  # it loses more than the best move (the answer says it)

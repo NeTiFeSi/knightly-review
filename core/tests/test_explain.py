@@ -60,6 +60,8 @@ class FactsTest(unittest.TestCase):
         moves = (ch("h2h4", S(-40, 150, 500, 350), "e7e5"), ch("e2e4", S(30, 300, 500, 200), "e7e5"))
         self.assertEqual(card_texts(chess.Board(), card(*moves, motifs=("fork", "pin")))["e2e4"], "The idea: a fork.")
         self.assertEqual(card_texts(chess.Board(), card(*moves, motifs=("quiet-move",)))["e2e4"], "")
+        named = card_texts(chess.Board(), card(*moves, motifs=("hanging-piece", "trapped-piece")))["e2e4"]
+        self.assertEqual(named, "The idea: a trapped piece.")
 
 
 class PromotionTest(unittest.TestCase):
@@ -67,6 +69,11 @@ class PromotionTest(unittest.TestCase):
         root = chess.Board("8/P6k/8/8/8/8/8/7K w - - 0 1")
         texts = card_texts(root, card(ch("h1g2", S(0, 0, 1000, 0), "h7g6"), ch("a7a8q", S(900, 1000, 0, 0), "h7g7")))
         self.assertEqual(texts["a7a8q"], "")
+
+    def test_a_promoted_piece_that_is_taken_was_a_pawn(self):
+        root = chess.Board("r6k/1P6/8/8/8/8/8/7K w - - 0 1")
+        texts = card_texts(root, card(ch("b7b8q", S(-50, 0, 900, 100), "a8b8"), ch("h1g2", S(0, 0, 1000, 0), "a8b8")))
+        self.assertEqual(texts["b7b8q"], "A tactic decides it: after the exchanges b8=Q+ loses a pawn.")
 
     def test_a_promotion_that_takes_counts_what_it_takes(self):
         root = chess.Board("7k/8/8/8/8/8/1p6/R6K w - - 0 1")
