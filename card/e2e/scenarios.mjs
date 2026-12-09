@@ -571,12 +571,23 @@ export const scenarios = [
       const page = await fresh(t, ctx, { ...BASE, ...grade });
       const before = await t.currentCard(page);
       const grades = !t.studyScreen || t.studyScreen() !== 'new'; // the card answers by itself here
-      if (grades)
-        // the first automatic grade's note, as on a device that never had one (a rerun on a kept profile had it)
-        await page.evaluate(() => {
-          localStorage.removeItem('kr:seen:autograde');
-          document.cookie = 'kr_seen_autograde=; max-age=0; path=/';
-        });
+      // the first automatic grade's note, as on a device that never had one (a rerun on a kept profile had it).
+      // On desktop the add-on keeps it too, and an earlier scenario's back may have shown it: then it isn't checked.
+      const noteDue = grades
+        ? await page.evaluate(
+            () =>
+              new Promise(resolve => {
+                localStorage.removeItem('kr:seen:autograde');
+                document.cookie = 'kr_seen_autograde=; max-age=0; path=/';
+                if (typeof pycmd !== 'function') return resolve(true);
+                const t = setTimeout(() => resolve(true), 2000);
+                pycmd('kr:hello', r => {
+                  clearTimeout(t);
+                  resolve(!(r && Array.isArray(r.seen) && r.seen.includes('autograde')));
+                });
+              }),
+          )
+        : false;
       await card.click(page, '.kr-giveup');
       const back = await waitBack(t);
       if (t.studyScreen && t.studyScreen() === 'new') {
@@ -588,7 +599,7 @@ export const scenarios = [
       } else {
         await card.waitStatus(back, /Marking as Again/);
         // the first automatic grade says where to turn it off, and waits for it
-        await card.waitStatus(back, /grades itself[\s\S]*⚙ → Then/);
+        if (noteDue) await card.waitStatus(back, /grades itself[\s\S]*⚙ → Then/);
         await ctx.shot('grading');
       }
       await until(

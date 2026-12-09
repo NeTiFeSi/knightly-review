@@ -58,6 +58,33 @@ def _where(context: Any) -> str:
     return "previewer" if _card(context) is not None else "other"
 
 
+def _seen() -> list[str]:
+    """The one-time notes the card showed on this computer (its webview storage is cleared at each start)."""
+    try:
+        from . import settings
+
+        return [str(x) for x in settings.load().get("seen_notes") or []]
+    except Exception:
+        log.exception("could not read the seen notes")
+        return []
+
+
+def _mark_seen(name: str) -> dict[str, Any]:
+    if not name.replace("_", "").isalnum():
+        return {"ok": False, "error": "bad name"}
+    try:
+        from . import settings
+
+        cfg = settings.load()
+        seen = [str(x) for x in cfg.get("seen_notes") or []]
+        if name not in seen:
+            settings.save({**cfg, "seen_notes": [*seen, name]})
+        return {"ok": True}
+    except Exception as e:
+        log.exception("could not keep a seen note")
+        return {"ok": False, "error": str(e)}
+
+
 def _save(card, cfg: dict[str, Any]) -> dict[str, Any]:
     err = validate(cfg)
     if err:
@@ -194,7 +221,9 @@ def on_js_message(handled: tuple[bool, Any], message: str, context: Any) -> tupl
         from .vendor.knightly import __version__  # the add-on is versioned with the core it bundles
 
         # `where`: only the reviewer answers a card; a previewer or the card layout window ignores a grade (#94)
-        return True, {"kr": 1, "version": __version__, "where": _where(context)}
+        return True, {"kr": 1, "version": __version__, "where": _where(context), "seen": _seen()}
+    if message.startswith("kr:seen:"):  # a one-time note was shown: kept by the add-on (the webview forgets)
+        return True, _mark_seen(message[len("kr:seen:") :])
     card = _card(context)
     if card is None:
         return handled

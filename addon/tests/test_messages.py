@@ -24,6 +24,20 @@ class HelloTest(unittest.TestCase):
             self.assertTrue(handled)
             self.assertEqual((reply["kr"], reply["where"]), (1, where))
 
+    def test_a_one_time_note_is_kept_by_the_add_on(self):
+        from knightly_review import settings
+
+        stored = {}
+        with (
+            mock.patch.object(settings, "load", side_effect=lambda: dict(stored)),
+            mock.patch.object(settings, "save", side_effect=stored.update),
+        ):
+            self.assertEqual(self.kr.on_js_message((False, None), "kr:hello", object())[1]["seen"], [])
+            self.assertEqual(self.kr.on_js_message((False, None), "kr:seen:autograde", object()), (True, {"ok": True}))
+            self.kr.on_js_message((False, None), "kr:seen:autograde", object())
+            self.assertEqual(self.kr.on_js_message((False, None), "kr:hello", object())[1]["seen"], ["autograde"])
+            self.assertFalse(self.kr.on_js_message((False, None), "kr:seen:a.b", object())[1]["ok"])
+
     def test_other_messages_are_left_alone(self):
         self.assertEqual(self.kr.on_js_message((False, None), "other", object()), (False, None))
 

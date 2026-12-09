@@ -178,9 +178,25 @@ export function inReviewer(): Promise<boolean> {
   return addonHello().then(r => !(r && typeof r === 'object' && 'where' in r) || (r as { where?: unknown }).where === 'reviewer');
 }
 
-/** Whether the Knightly Review desktop add-on answers. */
+/** Whether the Knightly Review desktop add-on answers for a card (not in a window with none, such as the card layout). */
 export function addonAvailable(): Promise<boolean> {
-  return addonHello().then(r => !!r && typeof r === 'object' && (r as { kr?: unknown }).kr === 1);
+  return addonHello().then(
+    r => !!r && typeof r === 'object' && (r as { kr?: unknown }).kr === 1 && (r as { where?: unknown }).where !== 'other',
+  );
+}
+
+/**
+ * `seenBefore`, kept by the desktop add-on too where there is one: Anki desktop clears the webview's storage at each
+ * start, so a one-time note would come back every session.
+ */
+export function seenOnce(what: string): Promise<boolean> {
+  return addonHello().then(r => {
+    const kept = r && typeof r === 'object' ? (r as { seen?: unknown }).seen : undefined;
+    if (Array.isArray(kept) && kept.includes(what)) return true;
+    const seen = seenBefore(what);
+    if (!seen && Array.isArray(kept)) void call('kr:seen:' + what);
+    return seen;
+  });
 }
 
 export interface SaveReply {

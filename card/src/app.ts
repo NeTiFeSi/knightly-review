@@ -34,7 +34,7 @@ import type { Engines } from './playout';
 import { cardVisits } from './visits';
 import { acceptList, isAccepted } from './nag';
 import { cardKey, clearResult, loadResult, saveResult, StoredResult } from './state';
-import { inReviewer, seenBefore } from './settings';
+import { inReviewer, seenOnce } from './settings';
 
 function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -666,29 +666,35 @@ export class App {
     const r = this.result;
     if (this.cfg.afterAnswer !== 'grade' || !r || r.graded) return;
     if (!canAnswerCard()) {
-      // said once on a device (AnkiMobile, AnkiWeb, AnkiDroid's new study screen): its buttons grade
-      if (!seenBefore('autograde_unavailable')) {
-        this.manualNote = 'Automatic grading is not available here — grade with the answer buttons.';
-        this.renderStatus();
-      }
+      // AnkiMobile, AnkiWeb, AnkiDroid's new study screen: its buttons grade (said on every back: else it just waits)
+      this.manualNote = 'Automatic grading is not available here — grade with the answer buttons.';
+      this.renderStatus();
       return;
     }
     // a desktop previewer ignores a grade: no countdown there (the add-on tells which window it is)
     this.gradeWait = true;
-    void inReviewer().then(yes => {
-      if (!this.gradeWait || this.result !== r) return; // a tap meanwhile, or another card
-      this.gradeWait = false;
-      if (yes) this.startGrade(r);
-    });
+    const waiting = () => this.gradeWait && this.result === r; // not after a tap meanwhile, or on another card
+    void inReviewer()
+      .then(yes => {
+        if (!waiting()) return undefined;
+        if (yes) return seenOnce('autograde');
+        this.gradeWait = false; // a previewer: no grade, and nothing to cancel
+        return undefined;
+      })
+      .then(seen => {
+        if (seen === undefined || !waiting()) return;
+        this.gradeWait = false;
+        this.startGrade(r, !seen);
+      });
   }
 
-  private startGrade(r: StoredResult): void {
+  private startGrade(r: StoredResult, first: boolean): void {
     if (this.gradePending || r.graded) return;
     const { ease, slow } = pickEase(r, this.cfg);
     this.gradePending = {
       ease,
       label: EASE_LABELS[ease] + (slow ? ': slower than ' + (r.limitMs !== undefined ? r.limitMs / 1000 : this.cfg.timeLimit) + ' s' : ''),
-      first: !seenBefore('autograde'), // shown once: however the card is then graded (its buttons, the bar's)
+      first, // shown once: however the card is then graded (its buttons, the bar's)
     };
     this.renderStatus();
     this.later(() => {
@@ -703,7 +709,12 @@ export class App {
   }
 
   cancelGrade(): void {
-    this.gradeWait = false; // a tap before the countdown began: none begins
+    if (this.gradeWait) {
+      this.gradeWait = false; // a tap before the countdown began: none begins
+      this.manualNote = 'Automatic grading cancelled — grade manually.';
+      this.renderStatus();
+      return;
+    }
     if (!this.gradePending) return;
     const first = this.gradePending.first;
     this.gradePending = undefined;
