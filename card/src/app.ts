@@ -34,6 +34,7 @@ import type { Engines } from './playout';
 import { cardVisits } from './visits';
 import { acceptList, isAccepted } from './nag';
 import { cardKey, clearResult, loadResult, saveResult, StoredResult } from './state';
+import { seenBefore } from './settings';
 
 function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -83,6 +84,8 @@ function clampEase(n: number): Ease {
 }
 
 const pctOf = (x: number) => Math.round(x * 100) + '%';
+/** The first automatic grade on a device waits at least this long: its note is read once. */
+const FIRST_GRADE_MS = 5000;
 const hintCount = (n: number) => n + (n === 1 ? ' hint' : ' hints');
 
 /**
@@ -172,7 +175,7 @@ export class App {
   /** Front: replaying the game up to the puzzle (intro 'fullGame'). */
   private replaying = false;
   /** Back: automatic grade pending (afterAnswer 'grade'). */
-  private gradePending?: { ease: Ease; label: string };
+  private gradePending?: { ease: Ease; label: string; first: boolean };
   /** Shown when the reviewer can't be driven from the card. */
   private manualNote?: string;
   /** The user's rejected move, for the red arrow. */
@@ -669,6 +672,7 @@ export class App {
     this.gradePending = {
       ease,
       label: EASE_LABELS[ease] + (slow ? ': slower than ' + (r.limitMs !== undefined ? r.limitMs / 1000 : this.cfg.timeLimit) + ' s' : ''),
+      first: !seenBefore('autograde'),
     };
     this.renderStatus();
     this.later(() => {
@@ -679,7 +683,7 @@ export class App {
         this.manualNote = 'Automatic grading is not available here — grade manually.';
         this.renderStatus();
       }
-    }, this.cfg.gradeDelay);
+    }, this.gradePending.first ? Math.max(this.cfg.gradeDelay, FIRST_GRADE_MS) : this.cfg.gradeDelay);
   }
 
   cancelGrade(): void {
@@ -1186,8 +1190,11 @@ export class App {
     else if (!this.gameMoveIsAnswer())
       line('kr-status-sub', this.mistakeLabel() + ' ', this.moveBadge(this.puzzle.gameMove));
     if (this.puzzle.gameMove.hint) line('kr-status-sub', '💡 Hint: ' + this.puzzle.gameMove.hint);
-    if (this.gradePending)
+    if (this.gradePending) {
       line('kr-status-sub kr-status-note', 'Marking as ' + this.gradePending.label + '… tap anywhere to cancel.');
+      if (this.gradePending.first)  // the first time on this device: why, and where to change it
+        line('kr-status-sub kr-status-note', 'The card grades itself from how you did. To grade it yourself: ⚙ → Then.');
+    }
     note();
   }
 

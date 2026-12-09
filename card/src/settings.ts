@@ -26,6 +26,30 @@ function writeCookie(value: string | undefined): void {
   }
 }
 
+const SEEN = 'kr:seen:';
+
+/**
+ * Whether `what` was seen on this device before; marks it seen. For one-time notes. Where nothing can be stored,
+ * says seen (a note shown on every card would be worse than one never shown).
+ */
+export function seenBefore(what: string): boolean {
+  try {
+    if (localStorage.getItem(SEEN + what) === '1') return true;
+    localStorage.setItem(SEEN + what, '1');
+    if (localStorage.getItem(SEEN + what) === '1') return false;
+  } catch (_) {
+    /* no localStorage: the cookie below */
+  }
+  try {
+    const name = 'kr_seen_' + what;
+    if (new RegExp('(?:^|;\\s*)' + name + '=1').test(document.cookie)) return true;
+    document.cookie = name + '=1; max-age=315360000; path=/; SameSite=Lax';
+    return !new RegExp('(?:^|;\\s*)' + name + '=1').test(document.cookie);
+  } catch (_) {
+    return true;
+  }
+}
+
 /** Raw per-device overrides (validated by the caller). */
 export function loadOverrides(): unknown {
   let raw: string | null | undefined;

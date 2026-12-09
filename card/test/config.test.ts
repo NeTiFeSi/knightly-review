@@ -3,11 +3,12 @@ import { readFileSync } from 'node:fs';
 import { checkConfig, configDiff, DEFAULT_CONFIG, formatConfig, readConfig } from '../src/cardRef';
 
 describe('readConfig', () => {
-  it('defaults: last-move intro, flip after answering, hints on', () => {
+  it('defaults: last-move intro, grade after answering, hints on', () => {
     const c = readConfig({});
     expect(c).toEqual(DEFAULT_CONFIG);
     expect(c.intro).toBe('lastMove');
-    expect(c.afterAnswer).toBe('flip');
+    expect(c.afterAnswer).toBe('grade');
+    expect(c).toMatchObject({ flipDelay: 800, gradeDelay: 1500, gradeSolved: 3, gradeHinted: 2, gradeFailed: 1 });
     expect(c.hints).toBe(true);
   });
   it('accepts valid overrides and ignores invalid ones', () => {
@@ -18,7 +19,7 @@ describe('readConfig', () => {
     expect(c.introMoveDelay).toBe(500);
     const bad = readConfig({ intro: 'all', afterAnswer: 7, hints: 'yes', acceptNags: ['!'] } as never);
     expect(bad.intro).toBe('lastMove');
-    expect(bad.afterAnswer).toBe('flip');
+    expect(bad.afterAnswer).toBe('grade');
     expect(bad.hints).toBe(true);
     expect(bad.acceptNags).toEqual(DEFAULT_CONFIG.acceptNags);
   });});
@@ -57,11 +58,11 @@ describe('checkConfig', () => {
   });
   it('layers device overrides on the template', () => {
     const tpl = checkConfig({ intro: 'fullGame', hints: false }).config;
-    const dev = checkConfig({ hints: true, afterAnswer: 'grade' }, tpl, 'Device settings').config;
+    const dev = checkConfig({ hints: true, afterAnswer: 'stay' }, tpl, 'Device settings').config;
     expect(dev.intro).toBe('fullGame');
     expect(dev.hints).toBe(true);
-    expect(dev.afterAnswer).toBe('grade');
-    expect(configDiff(dev, tpl)).toEqual({ hints: true, afterAnswer: 'grade' });
+    expect(dev.afterAnswer).toBe('stay');
+    expect(configDiff(dev, tpl)).toEqual({ hints: true, afterAnswer: 'stay' });
     expect(configDiff({ ...tpl, acceptNags: [1, 3, 5, 8] }, tpl)).toEqual({});
   });
   it('formats a config block the template and the add-on agree on', () => {

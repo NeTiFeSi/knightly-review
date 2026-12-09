@@ -578,7 +578,12 @@ export const scenarios = [
         await ctx.shot('note');
         expect(!t.dialogShown(), 'the card poked the study screen into its "features not supported" dialog');
         await t.gradeNative(1);
-      } else await card.waitStatus(back, /Marking as Again/);
+      } else {
+        await card.waitStatus(back, /Marking as Again/);
+        // the desktop test profile is new: its first automatic grade says where to turn it off, and waits for it
+        if (!t.studyScreen) await card.waitStatus(back, /grades itself[\s\S]*⚙ → Then/);
+        await ctx.shot('grading');
+      }
       await until(
         async () => {
           const p = await t.page();

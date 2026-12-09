@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { clearOverrides, loadOverrides, saveOverrides, storageWorks } from '../src/settings';
+import { clearOverrides, loadOverrides, saveOverrides, seenBefore, storageWorks } from '../src/settings';
 
 class MemStorage {
   m = new Map<string, string>();
@@ -55,5 +55,21 @@ describe('per-device settings', () => {
     g.document = { get cookie() { return ''; }, set cookie(_s: string) {} };
     expect(storageWorks()).toBe(false);
     expect(saveOverrides({ hints: false })).toBe(false);
+  });
+});
+
+describe('one-time notes', () => {
+  it('are new once, then seen', () => {
+    expect(seenBefore('autograde')).toBe(false);
+    expect(seenBefore('autograde')).toBe(true);
+    expect(seenBefore('other')).toBe(false);
+  });
+  it('fall back to a cookie, and count as seen when nothing can store them', () => {
+    g.localStorage = { getItem() { throw new Error('blocked'); }, setItem() { throw new Error('blocked'); } };
+    expect(seenBefore('autograde')).toBe(false);
+    expect(seenBefore('autograde')).toBe(true);
+    g.localStorage = undefined;
+    g.document = { get cookie() { return ''; }, set cookie(_s: string) {} };
+    expect(seenBefore('autograde')).toBe(true);
   });
 });

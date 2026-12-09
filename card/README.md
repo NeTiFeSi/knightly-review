@@ -121,7 +121,7 @@ Invalid values, unknown keys and a `KR_CONFIG` script that fails to run show a â
 | Setting | Default | Options |
 |---|---|---|
 | `intro` | `'lastMove'` | `'lastMove'` animates the opponent's last move. `'fullGame'` replays the game at `introMoveDelay` ms per move; tap the board to skip. |
-| `afterAnswer` | `'flip'` | `'flip'` shows the back after `flipDelay` ms. `'stay'` stays on the front. `'grade'` flips, then answers automatically after `gradeDelay` ms with `gradeSolved` (3 Good), `gradeHinted` (2 Hard) or `gradeFailed` (1 Again). Any tap or key cancels the automatic answer. |
+| `afterAnswer` | `'grade'` | `'grade'` flips after `flipDelay` ms (800), then answers automatically after `gradeDelay` ms (1500) with `gradeSolved` (3 Good), `gradeHinted` (2 Hard, also for a play-out slip's hint) or `gradeFailed` (1 Again). Any tap or key cancels the automatic answer. The first time on a device it waits 5 s and says where to turn it off. Where the card can't answer (AnkiMobile, AnkiWeb, AnkiDroid's new study screen) it says so, and you grade with the buttons. `'flip'` only shows the back. `'stay'` stays on the front. Collections that had the note type before this default changed keep their own setting. |
 | `hints` | `true` | Show the Hint button. |
 | `acceptNags` | `[1, 3, 5, 8]` | NAGs counted as correct. |
 | `strictMate` | `false` | Forced mates: a move must keep a forced mate whatever its NAG (when a candidate's `[%eval #N]` shows one for the side to move); with `true`, only the fastest mate counts. |
