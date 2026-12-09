@@ -3,7 +3,7 @@ card, every text labelled correct, misleading or wrong by a reader (`tests/fixtu
 
 A text that changes fails here until its label is looked at again: update the text in the file and set its label
 (`by`: who labelled it). Precision (correct / texts shown) must stay at 90 % or more; coverage (moves with a text)
-is reported, not required."""
+is not required, and is given with the precision when the test fails."""
 
 import json
 import unittest

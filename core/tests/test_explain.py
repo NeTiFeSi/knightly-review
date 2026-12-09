@@ -27,6 +27,14 @@ class FactsTest(unittest.TestCase):
         self.assertEqual(texts["a2a3"], "After a3, the opponent answers dxc4, taking your pawn.")
         self.assertEqual(texts["c4d5"], "cxd5 wins a pawn.")
 
+    def test_a_capture_taken_back_after_a_check_wins_nothing(self):
+        # exd5 Bb4+: the answer checks, and exd5 follows a move later: an even trade, not a pawn won.
+        root = chess.Board("rnbqkbnr/ppp2ppp/4p3/3p4/4P3/8/PPP2PPP/RNBQKBNR w KQkq - 0 3")
+        texts = card_texts(
+            root, card(ch("b1c3", S(0, 100, 800, 100), "g8f6"), ch("e4d5", S(30, 150, 750, 100), "f8b4"))
+        )
+        self.assertEqual(texts["e4d5"], "")
+
     def test_a_recapture_is_told_as_one(self):
         root = chess.Board("4k3/8/8/3p4/2P5/1P6/8/4K3 b - - 0 1")
         root.push_uci("d5c4")  # the opponent has just taken on c4

@@ -25,7 +25,7 @@ from dataclasses import dataclass
 import chess
 
 from . import mates
-from .material import VALUES, evaluate, exchange, material
+from .material import VALUES, evaluate, exchange, material, move_values
 from .model import CardSpec, Choice
 from .pillars import PIECES, is_tactical
 from .why import MOTIFS, gain_text, motif_text, recapture_text, reply_text, tactic_text
@@ -69,7 +69,9 @@ def _gain(root: chess.Board, c: Choice, me: chess.Color) -> _Gain:
     static = -material(after, after.turn)
     settled = -evaluate(after)
     line = _line(c)
-    answer_takes = len(line) > 1 and after.is_capture(chess.Move.from_uci(line[1]))
+    answer = chess.Move.from_uci(line[1]) if len(line) > 1 else None
+    answer_takes = answer is not None and after.is_capture(answer)
+    answer_checks = answer is not None and answer in after.legal_moves and after.gives_check(answer)
     trades = exchange(after)
     for m in trades:
         after.push(m)
@@ -98,11 +100,25 @@ def _gain(root: chess.Board, c: Choice, me: chess.Color) -> _Gain:
     won = {pt: d for pt, d in diff.items() if d > 0}
     lost = {pt: -d for pt, d in diff.items() if d < 0}
     tactical = is_tactical(False, static, settled)
-    if not answer_takes and not tactical:  # what the engine's answer leaves alone is not counted as lost
+    if not answer_takes and not tactical:
+        # the engine's answer does not take: what the exchange says it loses is not counted, and what it wins is
+        # only what the move itself takes, unless it can still be taken back (the exchange does, or the answer
+        # checks first and may take back a move later)
         lost = {}
+        move = chess.Move.from_uci(c.move)
+        own = _taken(root, move)
+        back = answer_checks or any(m.to_square == move.to_square for m in trades)
+        won = {own: 1} if own is not None and not back else {}
     net = sum(VALUES[pt] * (won.get(pt, 0) - lost.get(pt, 0)) for pt in PIECES)
     check_only = after_move.is_check() and not root.is_capture(chess.Move.from_uci(c.move))
-    return _Gain(won, lost, net, tactical, bool(trades), answer_takes, check_only)
+    return _Gain(won, lost, net, tactical, bool(trades) and (answer_takes or tactical), answer_takes, check_only)
+
+
+def _taken(board: chess.Board, move: chess.Move) -> int | None:
+    """The piece type `move` takes on `board`, or None."""
+    if board.is_en_passant(move):
+        return chess.PAWN
+    return board.piece_type_at(move.to_square) if board.is_capture(move) else None
 
 
 def _recapture(root: chess.Board, c: Choice) -> bool:
@@ -153,8 +169,10 @@ def _reply(root: chess.Board, c: Choice) -> tuple[str, bool]:
         taken = None
     attacker = b.piece_type_at(reply.to_square)
     me = b.turn
-    if evaluate(b) > material(b, me):  # the answering piece can be taken with gain: no threat to tell
-        attacker = None
+    here = material(b, me)
+    values = move_values(b)
+    if any(m.to_square == reply.to_square and values[m.uci()] > here for m in b.legal_moves if b.is_capture(m)):
+        attacker = None  # the answering piece can be taken with gain: no threat to tell
     targets = [
         sq
         for sq in b.attacks(reply.to_square) & b.occupied_co[me] & ~b.kings & ~b.pawns
@@ -196,15 +214,17 @@ def card_texts(root: chess.Board, card: CardSpec) -> dict[str, str]:
         g, mate = gains[c.move], _mate(c, me)
         if mate is not None:
             text = tactic_text(_san(root, c), {}, {}, mate)
-        elif g.check_only and not g.tactical:
-            text = ""
         elif c is best:
-            text = _gain_text(root, c, g) if g.net > 0 else ""  # a loss no move avoids is not why it is best
+            text = (
+                _gain_text(root, c, g) if g.net > 0 and not (g.check_only and not g.tactical) else ""
+            )  # a loss no move avoids is not why it is best
         elif g.tactical and g.net < top.net and (told := _gain_text(root, c, g)):
             text = told
         else:
             reply, takes = _reply(root, c)
-            if g.net < top.net and g.lost and not takes:  # it loses more than the best move (the answer says it)
+            if (
+                g.net < top.net and g.lost and not takes and not g.check_only
+            ):  # it loses more than the best move (the answer says it)
                 text = _gain_text(root, c, g)
             else:
                 text = reply
