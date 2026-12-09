@@ -570,7 +570,8 @@ export const scenarios = [
       const grade = { afterAnswer: 'grade', flipDelay: 300, gradeDelay: 800, gradeSolved: 1, gradeHinted: 1, gradeFailed: 1 };
       const page = await fresh(t, ctx, { ...BASE, ...grade });
       const before = await t.currentCard(page);
-      if (!t.studyScreen)
+      const grades = !t.studyScreen || t.studyScreen() !== 'new'; // the card answers by itself here
+      if (grades)
         // the first automatic grade's note, as on a device that never had one (a rerun on a kept profile had it)
         await page.evaluate(() => {
           localStorage.removeItem('kr:seen:autograde');
@@ -587,7 +588,7 @@ export const scenarios = [
       } else {
         await card.waitStatus(back, /Marking as Again/);
         // the first automatic grade says where to turn it off, and waits for it
-        if (!t.studyScreen) await card.waitStatus(back, /grades itself[\s\S]*⚙ → Then/);
+        await card.waitStatus(back, /grades itself[\s\S]*⚙ → Then/);
         await ctx.shot('grading');
       }
       await until(

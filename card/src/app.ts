@@ -672,15 +672,14 @@ export class App {
     this.gradePending = {
       ease,
       label: EASE_LABELS[ease] + (slow ? ': slower than ' + (r.limitMs !== undefined ? r.limitMs / 1000 : this.cfg.timeLimit) + ' s' : ''),
-      first: !seenBefore('autograde', false),
+      first: !seenBefore('autograde'), // shown once: however the card is then graded (its buttons, the bar's)
     };
     this.renderStatus();
     this.later(() => {
       if (!this.gradePending) return;
       this.gradePending = undefined;
       saveResult({ ...r, graded: true });
-      if (answerCard(ease)) seenBefore('autograde');  // the note's work is done once a grade went through
-      else {
+      if (!answerCard(ease)) {
         this.manualNote = 'Automatic grading is not available here — grade manually.';
         this.renderStatus();
       }
@@ -690,7 +689,6 @@ export class App {
   cancelGrade(): void {
     if (!this.gradePending) return;
     const first = this.gradePending.first;
-    if (first) seenBefore('autograde'); // read, and acted on
     this.gradePending = undefined;
     this.manualNote = 'Automatic grading cancelled — grade manually.' + (first ? ' To turn it off: ⚙ → Then.' : '');
     this.renderStatus();
