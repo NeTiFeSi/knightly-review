@@ -194,7 +194,7 @@ export function seenOnce(what: string): Promise<boolean> {
     const kept = r && typeof r === 'object' ? (r as { seen?: unknown }).seen : undefined;
     if (Array.isArray(kept) && kept.includes(what)) return true;
     const seen = seenBefore(what);
-    if (!seen && Array.isArray(kept)) void call('kr:seen:' + what);
+    if (Array.isArray(kept)) void call('kr:seen:' + what); // the add-on lacks it: told now (also if a first try failed)
     return seen;
   });
 }

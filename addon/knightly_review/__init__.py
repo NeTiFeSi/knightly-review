@@ -58,6 +58,9 @@ def _where(context: Any) -> str:
     return "previewer" if _card(context) is not None else "other"
 
 
+SEEN_NOTES = frozenset({"autograde"})  # the card's one-time notes (#94): nothing else is stored
+
+
 def _seen() -> list[str]:
     """The one-time notes the card showed on this computer (its webview storage is cleared at each start)."""
     try:
@@ -70,8 +73,8 @@ def _seen() -> list[str]:
 
 
 def _mark_seen(name: str) -> dict[str, Any]:
-    if not name.replace("_", "").isalnum():
-        return {"ok": False, "error": "bad name"}
+    if name not in SEEN_NOTES:
+        return {"ok": False, "error": "unknown note"}
     try:
         from . import settings
 

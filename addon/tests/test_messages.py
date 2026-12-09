@@ -38,7 +38,7 @@ class HelloTest(unittest.TestCase):
             self.assertEqual(self.kr.on_js_message((False, None), "kr:seen:autograde", object()), (True, {"ok": True}))
             self.kr.on_js_message((False, None), "kr:seen:autograde", object())
             self.assertEqual(self.kr.on_js_message((False, None), "kr:hello", object())[1]["seen"], ["autograde"])
-            self.assertFalse(self.kr.on_js_message((False, None), "kr:seen:a.b", object())[1]["ok"])
+            self.assertFalse(self.kr.on_js_message((False, None), "kr:seen:other", object())[1]["ok"])
 
     def test_other_messages_are_left_alone(self):
         self.assertEqual(self.kr.on_js_message((False, None), "other", object()), (False, None))
