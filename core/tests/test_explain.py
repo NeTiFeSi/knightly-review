@@ -62,6 +62,18 @@ class FactsTest(unittest.TestCase):
         self.assertEqual(card_texts(chess.Board(), card(*moves, motifs=("quiet-move",)))["e2e4"], "")
 
 
+class PromotionTest(unittest.TestCase):
+    def test_a_promotion_is_not_a_piece_won(self):
+        root = chess.Board("8/P6k/8/8/8/8/8/7K w - - 0 1")
+        texts = card_texts(root, card(ch("h1g2", S(0, 0, 1000, 0), "h7g6"), ch("a7a8q", S(900, 1000, 0, 0), "h7g7")))
+        self.assertEqual(texts["a7a8q"], "")
+
+    def test_a_promotion_that_takes_counts_what_it_takes(self):
+        root = chess.Board("7k/8/8/8/8/8/1p6/R6K w - - 0 1")
+        texts = card_texts(root, card(ch("h1g2", S(-900, 0, 0, 1000), "b2a1q"), ch("a1b1", S(0, 0, 1000, 0), "h8g7")))
+        self.assertEqual(texts["h1g2"], "A tactic decides it: after the exchanges Kg2 loses a rook.")
+
+
 class TacticTest(unittest.TestCase):
     def test_a_hanging_piece_is_named(self):
         # Bh6?? and the bishop on f8 (or the knight on g8) takes it: nothing takes back.

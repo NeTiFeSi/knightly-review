@@ -110,7 +110,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 - **Explanations say less, and only what is certain (#96).** A move's sentence now names one fact of the engine's
   line: what the move wins or loses once the captures are over ("Qxe4 wins a bishop", "Kxf6 recaptures on f6"), or
-  the opponent's answer when it takes, checks or attacks a piece that cannot stay ("After Nc3, the opponent answers
+  the opponent's answer when it takes or attacks a piece that cannot stay ("After Nc3, the opponent answers
   d4, attacking your knight on c3"), and the best move's motif. The comparisons of legal moves, space and weak pawns
   are gone, and so are line-end material comparisons, which often named pieces that weren't the ones won. Quiet
   moves get no sentence. An audit of 60 benchmark positions (`core/tests/fixtures/why_audit.jsonl`) keeps the texts

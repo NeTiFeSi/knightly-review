@@ -61,8 +61,10 @@ class AuditTest(unittest.TestCase):
         shown = [it for c in self.cards for it in c["items"] if it["text"]]
         correct = sum(it["label"] == "correct" for it in shown)
         coverage = len(shown) / sum(len(c["items"]) for c in self.cards)
-        print(f"\nwhy audit: precision {correct}/{len(shown)} = {correct / len(shown):.0%}, coverage {coverage:.0%}")
-        self.assertGreaterEqual(correct / len(shown), PRECISION)
+        self.assertTrue(shown, "no audited move has a text")
+        self.assertGreaterEqual(
+            correct / len(shown), PRECISION, f"precision {correct}/{len(shown)}, coverage {coverage:.0%}"
+        )
 
 
 if __name__ == "__main__":

@@ -1,12 +1,13 @@
 """The sentences of an explanation (issues #78 and #96): only facts a player can check on the engine's line.
 
 `explain.py` reads the facts off the lines; this module turns them into fixed sentences, so the same facts always
-give the same text. Three kinds, each certain:
+give the same text:
 
-- a tactic: the pieces a move wins or loses once the captures are over, or the mate it gives or allows;
-- a reply: the opponent's answer in the move's own line, when it takes a piece, gives check, or attacks a piece
-  that cannot stay (undefended, or attacked by a cheaper piece);
-- material: the line of one move ends with less (or more) material than the line of another, or the other mates.
+- material: the pieces a move wins or loses once the captures after it are over (told as a tactic when the count
+  moves by a minor piece against the static one), a recapture, or the mate it gives or allows;
+- a reply: the opponent's answer in the move's own line, when it wins material or attacks a piece (not a pawn) that
+  cannot stay (undefended, or attacked by a cheaper piece); a check is told only along with one of these;
+- a motif: the best move's, from the tagger.
 
 Material is named in pieces ("a knight down", "wins 2 pawns"), never in points. A motif name comes from the
 tagger (`cook.py`, via `motifs.py`) only. No engine words ("eval", "win rate") in a sentence.

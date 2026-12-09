@@ -6,8 +6,8 @@ engine call here). Each move is told by one fact (`why.py`), or gets no text:
 - what the move itself wins or loses once the captures after it are over (`material.exchange`), or the forced mate
   of its line; a tactical move (`pillars.is_tactical`: the material moves by at least a minor piece against the
   static count) is told as a tactic. A loss is told only when the engine's answer takes;
-- else, for a move that is not the best one, the opponent's answer in its line, when that answer wins material,
-  gives check, or attacks a piece that cannot stay;
+- else, for a move that is not the best one, the opponent's answer in its line, when that answer wins material
+  or attacks a piece (not a pawn) that cannot stay (a check is told only along with one of these);
 - the best move adds its motif (`card.motifs`, from the tagger), when it is one a reader sees on the board.
 
 Comparing where two lines end (material, then mobility, space, weak pawns: #78's counts) was dropped in #96: lines of
@@ -74,6 +74,14 @@ def _gain(root: chess.Board, c: Choice, me: chess.Color) -> _Gain:
     for m in trades:
         after.push(m)
     before, now = _balance(root, me), _balance(after, me)
+    # a promotion is a pawn that became a piece, not a piece won: counted as the pawn it was
+    b = root.copy(stack=False)
+    for m in [chess.Move.from_uci(c.move), *trades]:
+        if m.promotion:
+            sign = 1 if b.turn == me else -1
+            now[m.promotion] -= sign
+            now[chess.PAWN] += sign
+        b.push(m)
     diff = {pt: now[pt] - before[pt] for pt in PIECES}
     # a knight for a bishop is an even trade: not named as a piece won and one lost
     even = min(abs(diff[chess.KNIGHT]), abs(diff[chess.BISHOP])) if diff[chess.KNIGHT] * diff[chess.BISHOP] < 0 else 0
@@ -117,7 +125,8 @@ def _hanging(board: chess.Board, square: chess.Square, attacker: int) -> bool:
 
 def _reply(root: chess.Board, c: Choice) -> tuple[str, bool]:
     """The opponent's answer in `c`'s line, when it wins material (what it takes is not won back by the captures
-    after it), gives check, or attacks a piece (not a pawn) that cannot stay."""
+    after it) or attacks a piece (not a pawn) that cannot stay; a check is told only along with one of these. The
+    flag: the answer takes."""
     line = _line(c)
     if len(line) < 2:
         return "", False

@@ -351,7 +351,7 @@ class Builder:
                 tracker=self.tracker,
                 max_plies=2,
             )
-            _explain(after.copy(stack=False), second)
+            _explain(after.copy(), second)  # with the mistake in its stack: a recapture is told as one
             second.played = trimmed(second.played, 1)
             second.alternatives = [trimmed(c, 1) for c in second.alternatives]
         p = Puzzle(
