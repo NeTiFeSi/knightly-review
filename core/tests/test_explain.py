@@ -1,4 +1,4 @@
-"""The `[%why]` text of each move of a card (explain.py): two lines compared, tactics told by the pieces."""
+"""The `[%why]` text of each move of a card (explain.py): only facts of the lines (#96). Exact texts."""
 
 import unittest
 
@@ -12,31 +12,54 @@ def ch(move: str, score, *pv: str) -> Choice:
     return Choice(move=move, nag=0, score=score, pv=(move, *pv))
 
 
-def card(played: Choice, *alternatives: Choice) -> CardSpec:
-    return CardSpec(fen_key="", ply=0, played=played, alternatives=list(alternatives), loss=1.0)
+def card(played: Choice, *alternatives: Choice, motifs: tuple[str, ...] = ()) -> CardSpec:
+    return CardSpec(fen_key="", ply=0, played=played, alternatives=list(alternatives), loss=1.0, motifs=list(motifs))
 
 
-class TwoLinesTest(unittest.TestCase):
-    def setUp(self):
-        self.best = ch("e2e4", S(30, 300, 500, 200), "e7e5", "g1f3", "b8c6")
-        self.other = ch("a2a3", S(-20, 200, 500, 300), "e7e5", "b2b4", "d7d5")
-        self.played = ch("h2h4", S(-40, 150, 500, 350), "e7e5", "g2g3", "d7d5")
-        self.texts = card_texts(chess.Board(), card(self.played, self.best, self.other))
+class FactsTest(unittest.TestCase):
+    PAWNS = chess.Board("4k3/8/8/3p4/2P5/8/P7/4K3 w - - 0 1")  # cxd5 wins a pawn; a3 lets dxc4 take one
 
-    def test_a_move_that_is_not_the_best_is_compared_with_the_best(self):
-        self.assertTrue(self.texts["a2a3"].startswith("Compared with e4: "), self.texts["a2a3"])
-        self.assertTrue(self.texts["h2h4"].startswith("Compared with e4: "), self.texts["h2h4"])
+    def test_the_answer_that_takes_and_what_the_best_move_wins(self):
+        texts = card_texts(
+            self.PAWNS,
+            card(ch("a2a3", S(-50, 100, 500, 400), "d5c4", "e1d2"), ch("c4d5", S(150, 500, 450, 50), "e8d7")),
+        )
+        self.assertEqual(texts["a2a3"], "After a3, the opponent answers dxc4, taking your pawn.")
+        self.assertEqual(texts["c4d5"], "cxd5 wins a pawn.")
 
-    def test_the_best_move_is_compared_with_the_move_played(self):
-        self.assertTrue(self.texts["e2e4"].startswith("Compared with h4: "), self.texts["e2e4"])
+    def test_a_recapture_is_told_as_one(self):
+        root = chess.Board("4k3/8/8/3p4/2P5/1P6/8/4K3 b - - 0 1")
+        root.push_uci("d5c4")  # the opponent has just taken on c4
+        texts = card_texts(
+            root, card(ch("b3c4", S(0, 100, 800, 100), "e8d7"), ch("e1d2", S(-90, 50, 600, 350), "c4b3"))
+        )
+        self.assertEqual(texts["b3c4"], "bxc4 recaptures on c4.")
 
-    def test_the_counts_are_stated_with_both_numbers(self):
-        # After a3 e5 b4 d5 against e4 e5 Nf3 Nc6: White has fewer legal moves.
-        self.assertIn("legal moves after a3", self.texts["a2a3"])
+    def test_an_answer_attacking_a_piece_that_cannot_stay(self):
+        # a3? e4: the pawn attacks the knight on f3 (defended, but by more than a pawn is worth).
+        root = chess.Board("rnbqkbnr/pppp1ppp/8/4p3/8/5N2/PPPPPPPP/RNBQKB1R w KQkq - 0 2")
+        texts = card_texts(
+            root, card(ch("a2a3", S(-20, 200, 500, 300), "e5e4", "f3d4"), ch("b1c3", S(30, 300, 500, 200), "g8f6"))
+        )
+        self.assertEqual(texts["a2a3"], "After a3, the opponent answers e4, attacking your knight on f3.")
 
-    def test_when_the_played_move_is_the_best_the_best_is_compared_with_the_next_one(self):
-        texts = card_texts(chess.Board(), card(self.best, self.other, self.played))
-        self.assertTrue(texts["e2e4"].startswith("Compared with a3: "), texts["e2e4"])
+    def test_a_quiet_line_gets_no_text(self):
+        best = ch("e2e4", S(30, 300, 500, 200), "e7e5", "g1f3", "b8c6")
+        other = ch("h2h4", S(-40, 150, 500, 350), "e7e5", "g2g3", "d7d5")
+        self.assertEqual(card_texts(chess.Board(), card(other, best)), {"h2h4": "", "e2e4": ""})
+
+    def test_a_recapture_is_not_told_as_taking(self):
+        # cxd5 exd5: the exchange is even; the answer takes back, which says nothing about the move.
+        root = chess.Board("4k3/8/4p3/3p4/2P5/8/P7/4K3 w - - 0 1")
+        texts = card_texts(
+            root, card(ch("c4d5", S(-10, 200, 500, 300), "e6d5"), ch("a2a3", S(0, 200, 550, 250), "e8d7"))
+        )
+        self.assertEqual(texts["c4d5"], "")
+
+    def test_the_best_move_names_its_motif_when_the_card_names_it(self):
+        moves = (ch("h2h4", S(-40, 150, 500, 350), "e7e5"), ch("e2e4", S(30, 300, 500, 200), "e7e5"))
+        self.assertEqual(card_texts(chess.Board(), card(*moves, motifs=("fork", "pin")))["e2e4"], "The idea: a fork.")
+        self.assertEqual(card_texts(chess.Board(), card(*moves, motifs=("quiet-move",)))["e2e4"], "")
 
 
 class TacticTest(unittest.TestCase):

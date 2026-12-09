@@ -1,16 +1,11 @@
-"""The sentences of an explanation (why.py): pieces named, two lines compared in counts. Exact texts."""
+"""The sentences of an explanation (why.py): pieces named, the answer, material, motifs. Exact texts."""
 
 import unittest
 
 import chess
-from knightly.pillars import Counts
-from knightly.why import LineFacts, compare_text, pieces_text, tactic_text
+from knightly.why import gain_text, motif_text, pieces_text, recapture_text, reply_text, tactic_text
 
 N, B, P, Q, R = chess.KNIGHT, chess.BISHOP, chess.PAWN, chess.QUEEN, chess.ROOK
-
-
-def facts(balance=None, mobility=30, space=5, weak=0, given=0, received=0, mate=None) -> LineFacts:
-    return LineFacts(balance or {}, Counts({}, mobility, space, weak), given, received, mate)
 
 
 class PiecesTest(unittest.TestCase):
@@ -38,34 +33,34 @@ class TacticTextTest(unittest.TestCase):
         self.assertEqual(tactic_text("e4", {}, {}), "")
 
 
-class CompareTextTest(unittest.TestCase):
-    def test_material_first_then_the_next_count_that_differs(self):
-        text = compare_text("Bf4", "Nc3", facts({N: -1}, mobility=24), facts(mobility=31))
+class ReplyTextTest(unittest.TestCase):
+    def test_what_the_answer_does(self):
+        self.assertEqual(reply_text("a3", "dxc4", taken=P), "After a3, the opponent answers dxc4, taking your pawn.")
         self.assertEqual(
-            text, "Compared with Nc3: Bf4 ends a knight down; you have 24 legal moves after Bf4, 31 after Nc3."
+            reply_text("Kd1", "Qg5+", check=True, attacked=(R, "g1")),
+            "After Kd1, the opponent answers Qg5+, with check and attacking your rook on g1.",
         )
 
-    def test_at_most_two_differences(self):
-        text = compare_text("a3", "e4", facts(mobility=20, weak=1, space=0), facts(mobility=30, weak=0, space=5))
+    def test_a_quiet_answer_gives_no_sentence(self):
+        self.assertEqual(reply_text("a3", "d5"), "")
+
+
+class GainTextTest(unittest.TestCase):
+    def test_what_a_move_wins_and_loses(self):
+        self.assertEqual(gain_text("Qxe4", {B: 1}, {}, exchanges=False), "Qxe4 wins a bishop.")
         self.assertEqual(
-            text,
-            "Compared with e4: you have 20 legal moves after a3, 30 after e4; you have 1 weak pawn after a3, 0 after e4.",
+            gain_text("Kxe3", {R: 1}, {P: 1}, exchanges=True), "After the exchanges, Kxe3 wins a rook and loses a pawn."
         )
+        self.assertEqual(gain_text("a3", {}, {}, exchanges=False), "")
 
-    def test_checks_received_come_before_mobility(self):
-        text = compare_text("Kf1", "O-O", facts(received=3, mobility=30), facts(received=0, mobility=28))
-        self.assertTrue(text.startswith("Compared with O-O: you face 3 checks after Kf1, 0 after O-O;"), text)
+    def test_a_recapture(self):
+        self.assertEqual(recapture_text("Kxf6", "f6"), "Kxf6 recaptures on f6.")
 
-    def test_up_and_down_together(self):
-        text = compare_text("Rxb7", "Rb1", facts({R: -1, P: 1}), facts())
-        self.assertEqual(text, "Compared with Rb1: Rxb7 ends a rook down and a pawn up.")
 
-    def test_a_mate_on_the_other_line_comes_first(self):
-        text = compare_text("Nf3", "Qh5", facts(mobility=30), facts(mobility=31, mate=2))
-        self.assertTrue(text.startswith("Compared with Qh5: Qh5 mates in 2;"), text)
-
-    def test_nothing_differs_gives_no_sentence(self):
-        self.assertEqual(compare_text("a3", "h3", facts(), facts()), "")
+class MotifTextTest(unittest.TestCase):
+    def test_only_the_motifs_a_reader_sees(self):
+        self.assertEqual(motif_text("fork"), "The idea: a fork.")
+        self.assertEqual(motif_text("quiet-move"), "")
 
 
 if __name__ == "__main__":

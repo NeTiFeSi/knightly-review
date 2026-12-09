@@ -1,28 +1,34 @@
-"""The `[%why]` text of every move of a card (issues #38 and #78): each move's line against one other line.
+"""The `[%why]` text of every move of a card (issues #38, #78 and #96): only what is certain on the engine's lines.
 
-A move that is not the best one is compared with the best move; the best move is compared with the alternative
-(the card's played move when that is not the best, else the next best move). A line is the move and its principal
-variation from the card's root search (`Choice.pv`, cached with the search: no engine call here). The two lines of
-a comparison are cut to the same length, so both end with the same side to move, and the captures still pending
-at their ends are played out (`material.exchange`) before they are counted.
+A line is the move and its principal variation from the card's root search (`Choice.pv`, cached with the search: no
+engine call here). Each move is told by one fact (`why.py`), or gets no text:
 
-A tactical move (`pillars.is_tactical`: a forced mate, or a material change of at least a minor piece once the
-captures after it are over) is told by the tactic, with the pieces named. Everything is seen from the side to move
-at the card's root, which is the side the user plays there.
+- what the move itself wins or loses once the captures after it are over (`material.exchange`), or the forced mate
+  of its line; a tactical move (`pillars.is_tactical`: the material moves by at least a minor piece against the
+  static count) is told as a tactic. A loss is told only when the engine's answer takes;
+- else, for a move that is not the best one, the opponent's answer in its line, when that answer wins material,
+  gives check, or attacks a piece that cannot stay;
+- the best move adds its motif (`card.motifs`, from the tagger), when it is one a reader sees on the board.
+
+Comparing where two lines end (material, then mobility, space, weak pawns: #78's counts) was dropped in #96: lines of
+different moves trade different pieces, and the pieces such a sentence named were often not the ones won. Everything
+is seen from the side to move at the card's root, which is the side the user plays.
 
 A card about a forced mate (some move mates, the move played is mated, or every move is) is told apart, in plain
-words about the mate (`mates.py`), without the comparison.
+words about the mate (`mates.py`).
 """
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import chess
 
 from . import mates
-from .material import evaluate, exchange, material
+from .material import VALUES, evaluate, exchange, material
 from .model import CardSpec, Choice
-from .pillars import PIECES, checks, counts, is_tactical
-from .why import LineFacts, compare_text, tactic_text
+from .pillars import PIECES, is_tactical
+from .why import gain_text, motif_text, recapture_text, reply_text, tactic_text
 
 __all__ = ["card_texts"]
 
@@ -43,42 +49,111 @@ def _balance(board: chess.Board, me: chess.Color) -> dict[int, int]:
     return {pt: len(board.pieces(pt, me)) - len(board.pieces(pt, not me)) for pt in PIECES}
 
 
-def _facts(root: chess.Board, c: Choice, plies: int, me: chess.Color) -> LineFacts:
-    """What the first `plies` moves of `c`'s line lead to, once the captures still pending there are over."""
-    moves = [chess.Move.from_uci(u) for u in _line(c)[:plies]]
-    b = root.copy(stack=False)
-    for m in moves:
-        b.push(m)
-    for m in exchange(b):
-        b.push(m)
-    given, received = checks(root, moves, me)
-    return LineFacts(_balance(b, me), counts(b, me), given, received, _mate(c, me))
+@dataclass(frozen=True)
+class _Gain:
+    """What a move itself does to the material once the captures after it are over (from the root mover's side)."""
+
+    won: dict[int, int]
+    lost: dict[int, int]
+    net: int  # in pawns (material.VALUES)
+    tactical: bool  # pillars.is_tactical: the count moves by a minor piece against the static one
+    exchanges: bool  # captures follow the move before the count
+    answer_takes: bool  # the engine's answer in the move's line is a capture
+    check_only: bool  # a check that takes nothing: the count after it (the opponent must answer the check) is unsure
 
 
-def _tactic(root: chess.Board, c: Choice, me: chess.Color) -> str | None:
-    """The tactic sentence of `c`, or None when its line is not tactical."""
+def _gain(root: chess.Board, c: Choice, me: chess.Color) -> _Gain:
     after = root.copy(stack=False)
     after.push_uci(c.move)
+    after_move = after.copy(stack=False)
     static = -material(after, after.turn)
     settled = -evaluate(after)
-    mate = _mate(c, me)
-    if not is_tactical(mate is not None, static, settled):
-        return None
-    san = _san(root, c)
-    if mate is not None:
-        return tactic_text(san, {}, {}, mate)
-    for m in exchange(after):
+    line = _line(c)
+    answer_takes = len(line) > 1 and after.is_capture(chess.Move.from_uci(line[1]))
+    trades = exchange(after)
+    for m in trades:
         after.push(m)
     before, now = _balance(root, me), _balance(after, me)
-    won = {pt: now[pt] - before[pt] for pt in PIECES if now[pt] > before[pt]}
-    lost = {pt: before[pt] - now[pt] for pt in PIECES if now[pt] < before[pt]}
-    return tactic_text(san, won, lost)
+    diff = {pt: now[pt] - before[pt] for pt in PIECES}
+    # a knight for a bishop is an even trade: not named as a piece won and one lost
+    even = min(abs(diff[chess.KNIGHT]), abs(diff[chess.BISHOP])) if diff[chess.KNIGHT] * diff[chess.BISHOP] < 0 else 0
+    for pt in (chess.KNIGHT, chess.BISHOP):
+        diff[pt] -= even if diff[pt] > 0 else -even
+    won = {pt: d for pt, d in diff.items() if d > 0}
+    lost = {pt: -d for pt, d in diff.items() if d < 0}
+    tactical = is_tactical(False, static, settled)
+    if not answer_takes and not tactical:  # what the engine's answer leaves alone is not counted as lost
+        lost = {}
+    net = sum(VALUES[pt] * (won.get(pt, 0) - lost.get(pt, 0)) for pt in PIECES)
+    check_only = after_move.is_check() and not root.is_capture(chess.Move.from_uci(c.move))
+    return _Gain(won, lost, net, tactical, bool(trades), answer_takes, check_only)
 
 
-def _compare(root: chess.Board, c: Choice, other: Choice, me: chess.Color) -> str:
-    plies = min(len(_line(c)), len(_line(other)))
-    a, b = _facts(root, c, plies, me), _facts(root, other, plies, me)
-    return compare_text(_san(root, c), _san(root, other), a, b)
+def _recapture(root: chess.Board, c: Choice) -> bool:
+    """`c` takes the piece that has just taken on its square (the opponent's last move was a capture there)."""
+    if not root.move_stack or root.peek().to_square != chess.Move.from_uci(c.move).to_square:
+        return False
+    before = root.copy()
+    last = before.pop()
+    return before.is_capture(last)
+
+
+def _gain_text(root: chess.Board, c: Choice, g: _Gain) -> str:
+    san = _san(root, c)
+    if g.tactical:
+        return tactic_text(san, g.won, g.lost)
+    if _recapture(root, c) and not g.lost and sum(g.won.values()) == 1:
+        return recapture_text(san, chess.square_name(chess.Move.from_uci(c.move).to_square))
+    return gain_text(san, g.won, g.lost, exchanges=g.exchanges)
+
+
+def _hanging(board: chess.Board, square: chess.Square, attacker: int) -> bool:
+    """The piece on `square` cannot stay: nothing of its own defends it, or a cheaper piece attacks it."""
+    piece = board.piece_at(square)
+    assert piece is not None
+    defended = board.is_attacked_by(piece.color, square)
+    return not defended or VALUES[piece.piece_type] > VALUES.get(attacker, 100)  # a king takes only what is free
+
+
+def _reply(root: chess.Board, c: Choice) -> tuple[str, bool]:
+    """The opponent's answer in `c`'s line, when it wins material (what it takes is not won back by the captures
+    after it), gives check, or attacks a piece (not a pawn) that cannot stay."""
+    line = _line(c)
+    if len(line) < 2:
+        return "", False
+    b = root.copy(stack=False)
+    before = material(root, root.turn)
+    b.push(chess.Move.from_uci(line[0]))
+    reply = chess.Move.from_uci(line[1])
+    if reply not in b.legal_moves:
+        return "", False
+    reply_san = b.san(reply)
+    taken = (
+        (chess.PAWN if b.is_en_passant(reply) else b.piece_type_at(reply.to_square)) if b.is_capture(reply) else None
+    )
+    b.push(reply)
+    if taken is not None and before - evaluate(b) < VALUES[taken]:  # won back (in part), or a trade: not the reason
+        taken = None
+    attacker = b.piece_type_at(reply.to_square)
+    me = b.turn
+    if evaluate(b) > material(b, me):  # the answering piece can be taken with gain: no threat to tell
+        attacker = None
+    targets = [
+        sq
+        for sq in b.attacks(reply.to_square) & b.occupied_co[me] & ~b.kings & ~b.pawns
+        if attacker is not None and _hanging(b, sq, attacker)
+    ]
+    attacked = None
+    if targets:
+        sq = max(targets, key=lambda t: VALUES[b.piece_type_at(t)])
+        attacked = (b.piece_type_at(sq), chess.square_name(sq))
+    if taken is None and attacked is None:  # a check alone is not why the move is worse
+        return "", False
+    return reply_text(_san(root, c), reply_san, taken=taken, check=b.is_check(), attacked=attacked), taken is not None
+
+
+def _join(*parts: str) -> str:
+    return " ".join(p for p in parts if p)
 
 
 def _san(root: chess.Board, c: Choice) -> str:
@@ -96,13 +171,25 @@ def card_texts(root: chess.Board, card: CardSpec) -> dict[str, str]:
         return {c.move: "" for c in moves}
     white = me == chess.WHITE
     best = max(moves, key=lambda c: c.score.win_pct(white))  # the first of equals: the played move, then best first
-    rest = [c for c in moves if c is not best]
-    alternative = card.played if card.played is not best else max(rest, key=lambda c: c.score.win_pct(white))
+    motif = motif_text(card.motifs[0]) if card.motifs else ""
+    gains = {c.move: _gain(root, c, me) for c in moves}
+    top = gains[best.move]
     out: dict[str, str] = {}
     for c in moves:
-        tactic = _tactic(root, c, me)
-        if tactic is not None:
-            out[c.move] = tactic
+        g, mate = gains[c.move], _mate(c, me)
+        if mate is not None:
+            text = tactic_text(_san(root, c), {}, {}, mate)
+        elif g.check_only and not g.tactical:
+            text = ""
+        elif c is best:
+            text = _gain_text(root, c, g) if g.net > 0 else ""  # a loss no move avoids is not why it is best
+        elif g.tactical and g.net < top.net:
+            text = _gain_text(root, c, g)
         else:
-            out[c.move] = _compare(root, c, alternative if c is best else best, me)
+            reply, takes = _reply(root, c)
+            if g.net < top.net and g.lost and not takes:  # it loses more than the best move (the answer says it)
+                text = _gain_text(root, c, g)
+            else:
+                text = reply
+        out[c.move] = _join(text, motif) if c is best else text
     return out

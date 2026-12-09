@@ -108,6 +108,13 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **Explanations say less, and only what is certain (#96).** A move's sentence now names one fact of the engine's
+  line: what the move wins or loses once the captures are over ("Qxe4 wins a bishop", "Kxf6 recaptures on f6"), or
+  the opponent's answer when it takes, checks or attacks a piece that cannot stay ("After Nc3, the opponent answers
+  d4, attacking your knight on c3"), and the best move's motif. The comparisons of legal moves, space and weak pawns
+  are gone, and so are line-end material comparisons, which often named pieces that weren't the ones won. Quiet
+  moves get no sentence. An audit of 60 benchmark positions (`core/tests/fixtures/why_audit.jsonl`) keeps the texts
+  and their labels; a test fails when a text changes.
 - **Cards grade themselves by default (#94).** A new collection's cards answer for you once the puzzle is over: Good
   when solved, Hard with a hint (a play-out slip's hint included), Again when missed. The back shows 0.8 s after the
   puzzle ends, and the grade follows 1.5 s later; tap anywhere to stay and grade yourself. The first time it waits

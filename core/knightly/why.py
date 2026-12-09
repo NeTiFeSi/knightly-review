@@ -1,44 +1,49 @@
-"""The sentences of an explanation (issue #78): a move's line against one other line, in counts a player can check.
+"""The sentences of an explanation (issues #78 and #96): only facts a player can check on the engine's line.
 
-Every explanation compares two lines: a move that is not the best one against the best move, and the best move
-against the alternative (the move played, or the next best one). `explain.py` builds the two lines; this module
-turns what they lead to into fixed sentences, so the same numbers always give the same text.
+`explain.py` reads the facts off the lines; this module turns them into fixed sentences, so the same facts always
+give the same text. Three kinds, each certain:
 
-Material is named in pieces ("a knight down", "wins 2 pawns"), never in points. The other criteria are the counts
-of `pillars.py`: checks along the line, legal moves, weak pawns and squares in the opponent's half. A sentence
-names at most `MAX_DIFFS` of them, in that order (material first), and only those that differ.
+- a tactic: the pieces a move wins or loses once the captures are over, or the mate it gives or allows;
+- a reply: the opponent's answer in the move's own line, when it takes a piece, gives check, or attacks a piece
+  that cannot stay (undefended, or attacked by a cheaper piece);
+- material: the line of one move ends with less (or more) material than the line of another, or the other mates.
+
+Material is named in pieces ("a knight down", "wins 2 pawns"), never in points. A motif name comes from the
+tagger (`cook.py`, via `motifs.py`) only. No engine words ("eval", "win rate") in a sentence.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
-
 import chess
 
-from .pillars import PIECES, Counts
+from .pillars import PIECES
 
-__all__ = ["MAX_DIFFS", "LineFacts", "compare_text", "pieces_text", "tactic_text"]
+__all__ = ["MOTIFS", "gain_text", "motif_text", "pieces_text", "recapture_text", "reply_text", "tactic_text"]
 
-MAX_DIFFS = 2
+_NAMES = {
+    chess.KING: "king",
+    chess.QUEEN: "queen",
+    chess.ROOK: "rook",
+    chess.BISHOP: "bishop",
+    chess.KNIGHT: "knight",
+    chess.PAWN: "pawn",
+}
 
-_NAMES = {chess.QUEEN: "queen", chess.ROOK: "rook", chess.BISHOP: "bishop", chess.KNIGHT: "knight", chess.PAWN: "pawn"}
-
-
-@dataclass(frozen=True)
-class LineFacts:
-    """What a line leads to, from the side that chose its first move: the material balance by piece type (own minus
-    the opponent's, once the captures are over), its own counts there, the checks given and received along the
-    line, and the forced mate of the line (positive: it mates; negative: it is mated)."""
-
-    balance: dict[int, int]
-    counts: Counts
-    checks_given: int
-    checks_received: int
-    mate: int | None = None
-
-
-def _plural(n: int, word: str) -> str:
-    return f"{n} {word}{'' if n == 1 else 's'}"
+# The tagger's motifs a card names (motifs.py slugs → words), the ones a reader can see on the board. Others
+# (quiet move, advanced pawn, kingside attack…) describe the position more than the idea, and are not named.
+MOTIFS = {
+    "smothered-mate": "a smothered mate",
+    "back-rank-mate": "a back-rank mate",
+    "fork": "a fork",
+    "skewer": "a skewer",
+    "pin": "a pin",
+    "discovered-attack": "a discovered attack",
+    "double-check": "a double check",
+    "trapped-piece": "a trapped piece",
+    "promotion": "promotion",
+    "under-promotion": "an underpromotion",
+    "en-passant": "en passant",
+}
 
 
 def _piece(n: int, piece_type: int) -> str:
@@ -73,41 +78,42 @@ def tactic_text(san: str, won: dict[int, int], lost: dict[int, int], mate: int |
     return f"A tactic decides it: after the exchanges {san} {' and '.join(parts)}."
 
 
-def _material(subject: str, a: LineFacts, b: LineFacts) -> str:
-    diff = {pt: a.balance.get(pt, 0) - b.balance.get(pt, 0) for pt in PIECES}
-    down = pieces_text({pt: -d for pt, d in diff.items() if d < 0})
-    up = pieces_text({pt: d for pt, d in diff.items() if d > 0})
-    parts = [f"{down} down"] * bool(down) + [f"{up} up"] * bool(up)
-    return f"{subject} ends {' and '.join(parts)}" if parts else ""
-
-
-def compare_text(subject: str, other: str, a: LineFacts, b: LineFacts) -> str:
-    """The sentence comparing the line of `subject` (facts `a`) with the line of `other` (facts `b`), both SAN and
-    both from the same side. Empty when none of the counts differ."""
-    diffs: list[str] = []
-    if b.mate is not None and b.mate > 0 and not (a.mate is not None and a.mate > 0):
-        diffs.append(f"{other} mates in {b.mate}")
-    if m := _material(subject, a, b):
-        diffs.append(m)
-    if a.checks_received != b.checks_received:
-        diffs.append(
-            f"you face {_plural(a.checks_received, 'check')} after {subject}, {b.checks_received} after {other}"
-        )
-    elif a.checks_given != b.checks_given:
-        diffs.append(f"you give {_plural(a.checks_given, 'check')} after {subject}, {b.checks_given} after {other}")
-    if a.counts.mobility != b.counts.mobility:
-        diffs.append(
-            f"you have {_plural(a.counts.mobility, 'legal move')} after {subject}, {b.counts.mobility} after {other}"
-        )
-    if a.counts.weak_pawns != b.counts.weak_pawns:
-        diffs.append(
-            f"you have {_plural(a.counts.weak_pawns, 'weak pawn')} after {subject}, {b.counts.weak_pawns} after {other}"
-        )
-    if a.counts.space != b.counts.space:
-        diffs.append(
-            f"you control {_plural(a.counts.space, 'square')} in the opponent's half after {subject}, "
-            f"{b.counts.space} after {other}"
-        )
-    if not diffs:
+def reply_text(
+    san: str, reply: str, *, taken: int | None = None, check: bool = False, attacked: tuple[int, str] | None = None
+) -> str:
+    """The opponent's answer to `san` in its line: what it takes (`taken`, a piece type), whether it checks, and the
+    piece it attacks (`attacked`: piece type and square). Empty when it does none of these."""
+    parts = []
+    if taken is not None:
+        parts.append(f"taking your {_NAMES[taken]}")
+    if attacked is not None:
+        parts.append(f"attacking your {_NAMES[attacked[0]]} on {attacked[1]}")
+    if check and not reply.endswith("#"):
+        parts.insert(0, "with check")
+    if not parts:
         return ""
-    return f"Compared with {other}: " + "; ".join(diffs[:MAX_DIFFS]) + "."
+    return f"After {san}, the opponent answers {reply}, {_and(parts)}."
+
+
+def gain_text(san: str, won: dict[int, int], lost: dict[int, int], *, exchanges: bool) -> str:
+    """What a move wins and loses (not a tactic: a plain capture, or a piece left to be taken). `exchanges`: captures
+    follow the move before the count. Empty when nothing changes hands."""
+    parts = []
+    if won_text := pieces_text(won):
+        parts.append(f"wins {won_text}")
+    if lost_text := pieces_text(lost):
+        parts.append(f"loses {lost_text}")
+    if not parts:
+        return ""
+    return f"{'After the exchanges, ' if exchanges else ''}{san} {' and '.join(parts)}."
+
+
+def recapture_text(san: str, square: str) -> str:
+    """A move that takes back the piece that has just taken on `square`."""
+    return f"{san} recaptures on {square}."
+
+
+def motif_text(motif: str) -> str:
+    """The sentence naming the best move's motif, when it is one the card names."""
+    words = MOTIFS.get(motif)
+    return f"The idea: {words}." if words else ""

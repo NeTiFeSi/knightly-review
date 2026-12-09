@@ -1,0 +1,69 @@
+"""The explanation audit (#96): 60 positions of the bench fixtures (20 per level), the played and the best move of each
+card, every text labelled correct, misleading or wrong by a reader (`tests/fixtures/why_audit.jsonl`).
+
+A text that changes fails here until its label is looked at again: update the text in the file and set its label
+(`by`: who labelled it). Precision (correct / texts shown) must stay at 90 % or more; coverage (moves with a text)
+is reported, not required."""
+
+import json
+import unittest
+
+import chess
+from helpers import FIXTURES
+from knightly.explain import card_texts
+from knightly.model import CardSpec, Choice, Score
+
+AUDIT = FIXTURES / "why_audit.jsonl"
+PRECISION = 0.9
+
+
+def _choice(d: dict) -> Choice:
+    return Choice(move=d["move"], nag=d["nag"], score=Score.from_json(d["score"]), pv=tuple(d["pv"]))
+
+
+def cards() -> list[dict]:
+    return [json.loads(line) for line in AUDIT.read_text().splitlines() if line.strip()]
+
+
+def texts(c: dict) -> dict[str, str]:
+    root = chess.Board(c["fen_before"])
+    if c["last"]:
+        root.push_uci(c["last"])
+    spec = CardSpec(
+        fen_key="",
+        ply=root.ply(),
+        played=_choice(c["played"]),
+        alternatives=[_choice(a) for a in c["alternatives"]],
+        loss=0.0,
+        motifs=list(c["motifs"]),
+    )
+    return card_texts(root, spec)
+
+
+class AuditTest(unittest.TestCase):
+    def setUp(self):
+        self.cards = cards()
+
+    def test_the_set_has_twenty_positions_per_level(self):
+        levels = [c["level"] for c in self.cards]
+        self.assertEqual(len(self.cards), 60)
+        self.assertTrue(all(19 <= levels.count(lv) <= 21 for lv in set(levels)), levels)
+
+    def test_the_texts_are_the_labelled_ones(self):
+        for c in self.cards:
+            now = texts(c)
+            for it in c["items"]:
+                with self.subTest(card=c["id"], move=it["san"]):
+                    self.assertEqual(now[it["move"]], it["text"], "a text changed: label it again in why_audit.jsonl")
+                    self.assertEqual(it["label"] is None, not it["text"], "every text shown has a label")
+
+    def test_precision(self):
+        shown = [it for c in self.cards for it in c["items"] if it["text"]]
+        correct = sum(it["label"] == "correct" for it in shown)
+        coverage = len(shown) / sum(len(c["items"]) for c in self.cards)
+        print(f"\nwhy audit: precision {correct}/{len(shown)} = {correct / len(shown):.0%}, coverage {coverage:.0%}")
+        self.assertGreaterEqual(correct / len(shown), PRECISION)
+
+
+if __name__ == "__main__":
+    unittest.main()
