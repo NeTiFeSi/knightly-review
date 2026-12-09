@@ -170,6 +170,14 @@ export function addonHello(): Promise<unknown> {
   return helloCache;
 }
 
+/**
+ * Whether this window grades a card it answers: false in the desktop add-on's previewers and card layout window
+ * (they ignore a grade); true where the add-on says it is the reviewer, or doesn't answer (no add-on: unknown).
+ */
+export function inReviewer(): Promise<boolean> {
+  return addonHello().then(r => !(r && typeof r === 'object' && 'where' in r) || (r as { where?: unknown }).where === 'reviewer');
+}
+
 /** Whether the Knightly Review desktop add-on answers. */
 export function addonAvailable(): Promise<boolean> {
   return addonHello().then(r => !!r && typeof r === 'object' && (r as { kr?: unknown }).kr === 1);

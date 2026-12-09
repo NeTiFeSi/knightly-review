@@ -46,6 +46,18 @@ def _card(context: Any):
     return None
 
 
+def _where(context: Any) -> str:
+    """Which window shows the card: "reviewer", "previewer" or "other" (the card layout window, …)."""
+    try:
+        from aqt.reviewer import Reviewer
+
+        if isinstance(context, Reviewer):
+            return "reviewer"
+    except ImportError:
+        pass
+    return "previewer" if _card(context) is not None else "other"
+
+
 def _save(card, cfg: dict[str, Any]) -> dict[str, Any]:
     err = validate(cfg)
     if err:
@@ -178,13 +190,14 @@ def _on_profile_close() -> None:
 def on_js_message(handled: tuple[bool, Any], message: str, context: Any) -> tuple[bool, Any]:
     if not message.startswith(PREFIX):
         return handled
-    card = _card(context)
-    if card is None:
-        return handled
     if message == "kr:hello":
         from .vendor.knightly import __version__  # the add-on is versioned with the core it bundles
 
-        return True, {"kr": 1, "version": __version__}
+        # `where`: only the reviewer answers a card; a previewer or the card layout window ignores a grade (#94)
+        return True, {"kr": 1, "version": __version__, "where": _where(context)}
+    card = _card(context)
+    if card is None:
+        return handled
     if message.startswith("kr:visits:"):  # which replies this card showed: kept in the note, so it syncs
         try:
             return True, _queue_visits(card, message[len("kr:visits:") :])

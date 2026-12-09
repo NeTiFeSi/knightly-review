@@ -34,7 +34,7 @@ import type { Engines } from './playout';
 import { cardVisits } from './visits';
 import { acceptList, isAccepted } from './nag';
 import { cardKey, clearResult, loadResult, saveResult, StoredResult } from './state';
-import { seenBefore } from './settings';
+import { inReviewer, seenBefore } from './settings';
 
 function h<K extends keyof HTMLElementTagNameMap>(
   tag: K,
@@ -176,6 +176,8 @@ export class App {
   private replaying = false;
   /** Back: automatic grade pending (afterAnswer 'grade'). */
   private gradePending?: { ease: Ease; label: string; first: boolean };
+  /** Back: asking which window this is, before the countdown (scheduleGrade). */
+  private gradeWait = false;
   /** Shown when the reviewer can't be driven from the card. */
   private manualNote?: string;
   /** The user's rejected move, for the red arrow. */
@@ -664,10 +666,24 @@ export class App {
     const r = this.result;
     if (this.cfg.afterAnswer !== 'grade' || !r || r.graded) return;
     if (!canAnswerCard()) {
-      this.manualNote = 'Automatic grading is not available here — grade with the answer buttons.';
-      this.renderStatus();
+      // said once on a device (AnkiMobile, AnkiWeb, AnkiDroid's new study screen): its buttons grade
+      if (!seenBefore('autograde_unavailable')) {
+        this.manualNote = 'Automatic grading is not available here — grade with the answer buttons.';
+        this.renderStatus();
+      }
       return;
     }
+    // a desktop previewer ignores a grade: no countdown there (the add-on tells which window it is)
+    this.gradeWait = true;
+    void inReviewer().then(yes => {
+      if (!this.gradeWait || this.result !== r) return; // a tap meanwhile, or another card
+      this.gradeWait = false;
+      if (yes) this.startGrade(r);
+    });
+  }
+
+  private startGrade(r: StoredResult): void {
+    if (this.gradePending || r.graded) return;
     const { ease, slow } = pickEase(r, this.cfg);
     this.gradePending = {
       ease,
@@ -687,6 +703,7 @@ export class App {
   }
 
   cancelGrade(): void {
+    this.gradeWait = false; // a tap before the countdown began: none begins
     if (!this.gradePending) return;
     const first = this.gradePending.first;
     this.gradePending = undefined;
