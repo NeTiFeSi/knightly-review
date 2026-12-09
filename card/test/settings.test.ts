@@ -60,6 +60,7 @@ describe('per-device settings', () => {
 
 describe('one-time notes', () => {
   it('are new once, then seen', () => {
+    expect(seenBefore('autograde', false)).toBe(false); // a look that doesn't mark it
     expect(seenBefore('autograde')).toBe(false);
     expect(seenBefore('autograde')).toBe(true);
     expect(seenBefore('other')).toBe(false);
@@ -71,5 +72,7 @@ describe('one-time notes', () => {
     g.localStorage = undefined;
     g.document = { get cookie() { return ''; }, set cookie(_s: string) {} };
     expect(seenBefore('autograde')).toBe(true);
+    expect(seenBefore('other', false)).toBe(true);
+    expect(() => seenBefore('a.b')).toThrow();
   });
 });

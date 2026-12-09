@@ -43,6 +43,15 @@ OLD_DEFAULT_ACCEPT = "acceptNags: [1, 3, 5],"
 NEW_DEFAULT_ACCEPT = "acceptNags: [1, 3, 5, 8],"  # $8 (singular move) became an accepted answer
 
 
+# The defaults that changed, as the block writes them: (now, before).
+OLD_DEFAULTS = (
+    ("playOut: true,", "playOut: false,"),
+    ("afterAnswer: 'grade',", "afterAnswer: 'flip',"),
+    ("flipDelay: 800,", "flipDelay: 1200,"),
+    ("gradeDelay: 1500,", "gradeDelay: 2500,"),
+)
+
+
 def _keep_config(fresh: str, current: str) -> str:
     """The new template text, with the user's KR_CONFIG block carried over.
 
@@ -50,8 +59,13 @@ def _keep_config(fresh: str, current: str) -> str:
     generator marks as singular ($8) keep counting as correct.
     """
     kept = BLOCK_RE.search(current or "")
-    if not kept:  # none to keep: the new defaults, but the play-out only for a note type made now (#87)
-        return fresh.replace("playOut: true,", "playOut: false,") if current else fresh
+    if not kept:  # none to keep: the new defaults, but the play-out (#87) and self-grading (#94) only for a note
+        # type made now: an existing one keeps what it had before those defaults changed
+        if not current:
+            return fresh
+        for new, old in OLD_DEFAULTS:
+            fresh = fresh.replace(new, old)
+        return fresh
     block = kept.group(0).replace(OLD_DEFAULT_ACCEPT, NEW_DEFAULT_ACCEPT)
     return BLOCK_RE.sub(lambda _m: block, fresh)
 

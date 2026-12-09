@@ -570,6 +570,12 @@ export const scenarios = [
       const grade = { afterAnswer: 'grade', flipDelay: 300, gradeDelay: 800, gradeSolved: 1, gradeHinted: 1, gradeFailed: 1 };
       const page = await fresh(t, ctx, { ...BASE, ...grade });
       const before = await t.currentCard(page);
+      if (!t.studyScreen)
+        // the first automatic grade's note, as on a device that never had one (a rerun on a kept profile had it)
+        await page.evaluate(() => {
+          localStorage.removeItem('kr:seen:autograde');
+          document.cookie = 'kr_seen_autograde=; max-age=0; path=/';
+        });
       await card.click(page, '.kr-giveup');
       const back = await waitBack(t);
       if (t.studyScreen && t.studyScreen() === 'new') {
@@ -580,7 +586,7 @@ export const scenarios = [
         await t.gradeNative(1);
       } else {
         await card.waitStatus(back, /Marking as Again/);
-        // the desktop test profile is new: its first automatic grade says where to turn it off, and waits for it
+        // the first automatic grade says where to turn it off, and waits for it
         if (!t.studyScreen) await card.waitStatus(back, /grades itself[\s\S]*⚙ → Then/);
         await ctx.shot('grading');
       }

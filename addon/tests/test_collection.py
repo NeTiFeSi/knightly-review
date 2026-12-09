@@ -87,6 +87,15 @@ class CollectionTest(unittest.TestCase):
     def play_out_off_by_default(self):
         self.set_default_play_out(False)
 
+    def test_a_template_with_no_settings_block_keeps_the_defaults_from_before(self):
+        fresh = (self.card_dir / "front.html").read_text(encoding="utf-8")
+        self.assertIn("afterAnswer: 'grade',", fresh)
+        kept = self.kc._keep_config(fresh, "<div>an older template, with no KR_CONFIG block</div>")
+        for now, before in self.kc.OLD_DEFAULTS:  # the play-out (#87) and self-grading (#94) off, as before
+            self.assertNotIn(now, kept)
+            self.assertIn(before, kept)
+        self.assertEqual(self.kc._keep_config(fresh, ""), fresh)  # a note type made now: the new defaults
+
     def test_a_renamed_note_type_gives_its_settings_to_the_new_one(self):
         self.set_default_play_out(True)
         self.kc.ensure_installed(self.col, self.card_dir)
