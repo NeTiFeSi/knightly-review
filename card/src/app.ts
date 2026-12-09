@@ -673,7 +673,8 @@ export class App {
     }
     // a desktop previewer ignores a grade: no countdown there (the add-on tells which window it is)
     this.gradeWait = true;
-    const waiting = () => this.gradeWait && this.result === r; // not after a tap meanwhile, or on another card
+    // not after a tap meanwhile, on another card, or once this card is gone
+    const waiting = () => this.gradeWait && this.result === r && !this.destroyed;
     void inReviewer()
       .then(yes => {
         if (!waiting()) return undefined;
@@ -710,9 +711,7 @@ export class App {
 
   cancelGrade(): void {
     if (this.gradeWait) {
-      this.gradeWait = false; // a tap before the countdown began: none begins
-      this.manualNote = 'Automatic grading cancelled — grade manually.';
-      this.renderStatus();
+      this.gradeWait = false; // a tap before the countdown began (maybe in a previewer, which never grades): none begins
       return;
     }
     if (!this.gradePending) return;

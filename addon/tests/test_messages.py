@@ -2,10 +2,12 @@
 
 from __future__ import annotations
 
+import importlib.util
 import unittest
 from unittest import mock
 
 
+@unittest.skipUnless(importlib.util.find_spec("aqt"), "needs aqt (Anki's GUI package)")
 class HelloTest(unittest.TestCase):
     def setUp(self):
         import knightly_review as kr
