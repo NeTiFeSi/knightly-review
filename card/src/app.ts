@@ -689,9 +689,10 @@ export class App {
 
   cancelGrade(): void {
     if (!this.gradePending) return;
-    if (this.gradePending.first) seenBefore('autograde');  // read, and acted on
+    const first = this.gradePending.first;
+    if (first) seenBefore('autograde'); // read, and acted on
     this.gradePending = undefined;
-    this.manualNote = 'Automatic grading cancelled — grade manually.';
+    this.manualNote = 'Automatic grading cancelled — grade manually.' + (first ? ' To turn it off: ⚙ → Then.' : '');
     this.renderStatus();
   }
 
