@@ -253,7 +253,7 @@ def card_texts(root: chess.Board, card: CardSpec) -> dict[str, str]:
         if mate is not None:
             text = tactic_text(_san(root, c), {}, {}, mate)
         elif c is best:  # a loss no move avoids is not why it is best
-            text = _gain_text(root, c, g) if g.net > 0 and not (g.check_only and not g.tactical) else ""
+            text = _gain_text(root, c, g) if g.net > 0 and g.whole > 0 and not (g.check_only and not g.tactical) else ""
         elif g.tactical and g.lost and g.whole < top.whole and (told := _gain_text(root, c, g)):
             text = told  # a tactic that loses (one that only wins less than the best is not told as a reason)
         else:
@@ -262,8 +262,8 @@ def card_texts(root: chess.Board, card: CardSpec) -> dict[str, str]:
             if worse and g.lost and not takes and not g.check_only:
                 # the answer captures, but what it takes alone is no gain (a trade): the exchange's count says it
                 text = _gain_text(root, c, g)
-            elif takes and not worse:
-                text = ""  # the best move loses the same: not why this one is worse
+            elif takes and (not worse or _line(c)[1:2] == _line(best)[1:2]):
+                text = ""  # the best move loses the same, or meets the same answer: not why this one is worse
             else:
                 text = reply
         out[c.move] = _join(text, motif) if c is best else text

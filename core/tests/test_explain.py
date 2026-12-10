@@ -91,6 +91,13 @@ class FactsTest(unittest.TestCase):
         )
         self.assertNotIn("taking your rook", texts["b4d3"])
 
+    def test_an_answer_the_best_move_meets_too_is_not_why(self):
+        root = chess.Board("4k3/p7/1q6/4p3/8/5N2/PP6/4K3 w - - 0 1")
+        texts = card_texts(
+            root, card(ch("a2a3", S(-300, 0, 100, 900), "b6b2"), ch("f3e5", S(-200, 0, 200, 800), "b6b2"))
+        )
+        self.assertEqual(texts, {"a2a3": "", "f3e5": ""})
+
     def test_a_recapture_is_told_as_one(self):
         root = chess.Board("4k3/8/8/3p4/2P5/1P6/8/4K3 b - - 0 1")
         root.push_uci("d5c4")  # the opponent has just taken on c4
