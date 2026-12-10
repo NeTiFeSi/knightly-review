@@ -453,7 +453,8 @@ def facts(root: chess.Board, card: CardSpec) -> dict[str, str]:
                 text = reply
                 if takes:
                     losses.add(c.move)
-        out[c.move] = _join(text, motif) if c is best else text
+        forks = c is best and ": it forks " in text
+        out[c.move] = _join(text, "" if forks and motif == motif_text("fork") else motif) if c is best else text
     played = card.played
     if played is not best and _mate(played, me) is None:
         if best_gain and played.move not in losses and gains[played.move].net < best_net:  # it wins less
