@@ -166,7 +166,7 @@ class Choice:
     comment: str = ""  # shown with the move (why the line ends here…)
     tag: int = 0  # cloze number of the puzzle whose answer this move is (written as [%kr N])
     why: str = ""  # the explanation, facts of the lines (written as [%why ...], see explain.py)
-    pv: tuple[str, ...] = ()  # the principal variation of the line, UCI (the rejected group of the explanation)
+    pv: tuple[str, ...] = ()  # the principal variation of the line, UCI (what its explanation reads)
 
 
 @dataclass

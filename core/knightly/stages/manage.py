@@ -106,10 +106,10 @@ class Manager:
             (
                 p
                 for p in self.b.stale.values()
-                if (trees or not _from_a_tree(p)) and not (p.rules >= ANALYSIS_RULES and self._game_gone(p))
+                if (trees or not _from_a_tree(p)) and not (p.rules >= ANALYSIS_RULES and self._game_of(p) is None)
             ),
             key=lambda p: (_from_a_tree(p), p.ply),
-        )  # a note only older in its texts, whose game is gone, cannot be rebuilt: it is left as it is
+        )  # a note only older in its texts, whose game is not among this run's, cannot be rebuilt: it is left as it is
         step = "Updating the notes made by an older version"
         self.report.stage(step, len(todo), "notes", "updating notes")
         for p in todo:
