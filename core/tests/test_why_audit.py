@@ -1,4 +1,5 @@
-"""The explanation audit (#96): 60 positions of the bench fixtures (20 per level), the played and the best move of each
+"""The explanation audit (#96): 60 positions of the bench fixtures (levels 850, 1500
+and 2400: 19 to 21 each, spread over the games), the played and the best move of each
 card, every text labelled correct, misleading or wrong by a reader (`tests/fixtures/why_audit.jsonl`).
 
 A text that changes fails here until its label is looked at again: update the text in the file and set its label
@@ -44,7 +45,7 @@ class AuditTest(unittest.TestCase):
     def setUp(self):
         self.cards = cards()
 
-    def test_the_set_has_twenty_positions_per_level(self):
+    def test_the_set_has_about_twenty_positions_per_level(self):
         levels = [c["level"] for c in self.cards]
         self.assertEqual(len(self.cards), 60)
         self.assertTrue(all(19 <= levels.count(lv) <= 21 for lv in set(levels)), levels)

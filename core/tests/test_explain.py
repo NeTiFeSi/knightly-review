@@ -35,6 +35,14 @@ class FactsTest(unittest.TestCase):
         )
         self.assertEqual(texts["e4d5"], "")
 
+    def test_a_pawn_lost_whatever_is_played_is_not_why(self):
+        # h2 hangs to Bd6 before any move: a4 (answered by an even trade) loses it no more than a3 does.
+        root = chess.Board("4k3/8/3b1n2/8/4P3/3P4/P6P/4K3 w - - 0 1")
+        texts = card_texts(
+            root, card(ch("a2a4", S(-20, 100, 700, 200), "f6e4", "d3e4"), ch("a2a3", S(0, 100, 800, 100), "e8d7"))
+        )
+        self.assertEqual(texts["a2a4"], "")
+
     def test_a_recapture_is_told_as_one(self):
         root = chess.Board("4k3/8/8/3p4/2P5/1P6/8/4K3 b - - 0 1")
         root.push_uci("d5c4")  # the opponent has just taken on c4

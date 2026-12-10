@@ -27,7 +27,7 @@ from ..config import Config
 from ..follow import follow_puzzle
 from ..model import CardSpec, Choice, Game
 from ..progress import Tracker
-from ..puzzles import RULES, Puzzle
+from ..puzzles import ANALYSIS_RULES, RULES, Puzzle
 from ..select import GOOD, build_card, grade_position
 from .budget import Budget, Stop
 from .build import Builder, _from_a_tree
@@ -85,7 +85,7 @@ class Manager:
         still on older rules whose game is gone (all of them when notes are not updated)."""
         out = [k for k in self.b.existing if k.startswith("legacy:")]
         for key, p in self.old_rules.items():
-            if key not in self.b.existing:
+            if key not in self.b.existing or p.rules >= ANALYSIS_RULES:  # only its texts are older: still right
                 continue
             if not self.cfg.manage.update_notes or (key in self.b.stale and self._game_gone(p)):
                 out.append(key)

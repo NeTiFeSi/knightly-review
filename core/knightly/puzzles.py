@@ -25,6 +25,9 @@ INDEX = "puzzle-index"
 # (stages/manage.py, the repair). 1: a game is decided only when every move is a likely win or loss. 2: the
 # explanations say only what is certain (#96): the old [%why] texts are written again.
 RULES = 2
+# The last RULES whose change can make a note's puzzle wrong (not only its texts): a note older than this, whose
+# game is gone, is out of date (stages/manage.py); one only older than RULES is rebuilt when it can be, else kept.
+ANALYSIS_RULES = 1
 
 
 def puzzle_id(fen: str, ply: int) -> str:

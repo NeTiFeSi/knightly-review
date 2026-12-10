@@ -55,7 +55,8 @@ class _Gain:
 
     won: dict[int, int]
     lost: dict[int, int]
-    net: int  # in pawns (material.VALUES)
+    net: int  # in pawns (material.VALUES), of what is told
+    whole: int  # in pawns, all the exchange search finds: what moves are compared by
     tactical: bool  # pillars.is_tactical: the count moves by a minor piece against the static one
     exchanges: bool  # captures follow the move before the count
     answer_takes: bool  # the engine's answer in the move's line is a capture
@@ -70,7 +71,7 @@ def _gain(root: chess.Board, c: Choice, me: chess.Color) -> _Gain:
     settled = -evaluate(after)
     line = _line(c)
     answer = chess.Move.from_uci(line[1]) if len(line) > 1 else None
-    answer_takes = answer is not None and after.is_capture(answer)
+    answer_takes = answer is not None and answer in after.legal_moves and after.is_capture(answer)
     answer_checks = answer is not None and answer in after.legal_moves and after.gives_check(answer)
     trades = exchange(after)
     for m in trades:
@@ -100,6 +101,7 @@ def _gain(root: chess.Board, c: Choice, me: chess.Color) -> _Gain:
     won = {pt: d for pt, d in diff.items() if d > 0}
     lost = {pt: -d for pt, d in diff.items() if d < 0}
     tactical = is_tactical(False, static, settled)
+    whole = sum(VALUES[pt] * d for pt, d in diff.items())  # before the answer's filter: for comparing moves
     if not answer_takes and not tactical:
         # the engine's answer does not take: what the exchange says it loses is not counted, and what it wins is
         # only what the move itself takes, unless it can still be taken back (the exchange does, or the answer
@@ -111,7 +113,7 @@ def _gain(root: chess.Board, c: Choice, me: chess.Color) -> _Gain:
         won = {own: 1} if own is not None and not back else {}
     net = sum(VALUES[pt] * (won.get(pt, 0) - lost.get(pt, 0)) for pt in PIECES)
     check_only = after_move.is_check() and not root.is_capture(chess.Move.from_uci(c.move))
-    return _Gain(won, lost, net, tactical, bool(trades) and (answer_takes or tactical), answer_takes, check_only)
+    return _Gain(won, lost, net, whole, tactical, bool(trades) and (answer_takes or tactical), answer_takes, check_only)
 
 
 def _taken(board: chess.Board, move: chess.Move) -> int | None:
@@ -214,17 +216,14 @@ def card_texts(root: chess.Board, card: CardSpec) -> dict[str, str]:
         g, mate = gains[c.move], _mate(c, me)
         if mate is not None:
             text = tactic_text(_san(root, c), {}, {}, mate)
-        elif c is best:
-            text = (
-                _gain_text(root, c, g) if g.net > 0 and not (g.check_only and not g.tactical) else ""
-            )  # a loss no move avoids is not why it is best
-        elif g.tactical and g.net < top.net and (told := _gain_text(root, c, g)):
+        elif c is best:  # a loss no move avoids is not why it is best
+            text = _gain_text(root, c, g) if g.net > 0 and not (g.check_only and not g.tactical) else ""
+        elif g.tactical and g.whole < top.whole and (told := _gain_text(root, c, g)):
             text = told
         else:
             reply, takes = _reply(root, c)
-            if (
-                g.net < top.net and g.lost and not takes and not g.check_only
-            ):  # it loses more than the best move (the answer says it)
+            # it loses more than the best move does, and its answer takes
+            if g.whole < top.whole and g.lost and not takes and not g.check_only:
                 text = _gain_text(root, c, g)
             else:
                 text = reply

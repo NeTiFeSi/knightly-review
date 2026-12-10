@@ -1532,6 +1532,18 @@ class ManageTest(unittest.TestCase):
         self.assertNotIn(first.key, [n.key for n in res.notes])
         self.assertEqual(res.outdated, [first.key])
 
+    def test_a_note_with_only_older_texts_is_not_outdated(self):
+        # Rules after ANALYSIS_RULES change only the texts (#96): such a note whose game is gone stays right.
+        c, first = self.old_note()
+        store = puzzles.Store(c)
+        p = store.get(first.key)
+        p.rules = puzzles.ANALYSIS_RULES
+        store.put(p)
+        gone = seed(self, [recent(url="https://lichess.org/other")])
+        puzzles.Store(gone).put(p)
+        res = self.run_with(gone, PUNISH_TABLE, {first.key: first.pgn})
+        self.assertEqual(res.outdated, [])
+
     def test_notes_left_alone_when_not_updating(self):
         c, first = self.old_note()
         res = self.run_with(c, PUNISH_TABLE, {first.key: first.pgn}, update_notes=False)
