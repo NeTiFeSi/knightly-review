@@ -82,7 +82,8 @@ class Manager:
 
     def outdated(self) -> list[str]:
         """The keys of the notes this version can no longer maintain: notes from before puzzle keys, and notes
-        still on older rules whose game is gone (all of them when notes are not updated)."""
+        on rules older than `ANALYSIS_RULES` whose game is gone (all of those when notes are not updated). A note
+        only older than `RULES` (its texts, not its puzzle) is never out of date."""
         out = [k for k in self.b.existing if k.startswith("legacy:")]
         for key, p in self.old_rules.items():
             if key not in self.b.existing or p.rules >= ANALYSIS_RULES:  # only its texts are older: still right

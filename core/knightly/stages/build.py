@@ -332,7 +332,7 @@ class Builder:
             comment=comment,
             mine=mine,
         )
-        _explain(board, first)
+        _explain(board, first)  # no move stack here: a recapture on this card is told by what it wins
         self._release(pkey)
         after = board.copy(stack=False)
         after.push_uci(mistake.move)

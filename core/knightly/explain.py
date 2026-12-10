@@ -8,7 +8,8 @@ engine call here). Each move is told by one fact (`why.py`), or gets no text:
   static count) is told as a tactic. A loss is told only when the engine's answer takes;
 - else, for a move that is not the best one, the opponent's answer in its line, when that answer wins material
   or attacks a piece (not a pawn) that cannot stay (a check is told only along with one of these);
-- the best move adds its motif (`card.motifs`, from the tagger), when it is one a reader sees on the board.
+- the best move adds its motif (`card.motifs`, from the tagger: a mistake's card only), when a reader sees it on
+  the board.
 
 Comparing where two lines end (material, then mobility, space, weak pawns: #78's counts) was dropped in #96: lines of
 different moves trade different pieces, and the pieces such a sentence named were often not the ones won. Everything
@@ -166,18 +167,22 @@ def _reply(root: chess.Board, c: Choice) -> tuple[str, bool]:
     taken = (
         (chess.PAWN if b.is_en_passant(reply) else b.piece_type_at(reply.to_square)) if b.is_capture(reply) else None
     )
+    # the piece that moved to attack: for castling, the rook
+    square = reply.to_square
+    if b.is_castling(reply):
+        square = chess.square(5 if b.is_kingside_castling(reply) else 3, chess.square_rank(reply.to_square))
     b.push(reply)
     if taken is not None and before - evaluate(b) < VALUES[taken]:  # won back (in part), or a trade: not the reason
         taken = None
-    attacker = b.piece_type_at(reply.to_square)
+    attacker = b.piece_type_at(square)
     me = b.turn
     here = material(b, me)
     values = move_values(b)
-    if any(m.to_square == reply.to_square and values[m.uci()] > here for m in b.legal_moves if b.is_capture(m)):
+    if any(m.to_square == square and values[m.uci()] > here for m in b.legal_moves if b.is_capture(m)):
         attacker = None  # the answering piece can be taken with gain: no threat to tell
     targets = [
         sq
-        for sq in b.attacks(reply.to_square) & b.occupied_co[me] & ~b.kings & ~b.pawns
+        for sq in b.attacks(square) & b.occupied_co[me] & ~b.kings & ~b.pawns
         if attacker is not None and _hanging(b, sq, attacker)
     ]
     attacked = None
@@ -218,13 +223,16 @@ def card_texts(root: chess.Board, card: CardSpec) -> dict[str, str]:
             text = tactic_text(_san(root, c), {}, {}, mate)
         elif c is best:  # a loss no move avoids is not why it is best
             text = _gain_text(root, c, g) if g.net > 0 and not (g.check_only and not g.tactical) else ""
-        elif g.tactical and g.whole < top.whole and (told := _gain_text(root, c, g)):
-            text = told
+        elif g.tactical and g.lost and g.whole < top.whole and (told := _gain_text(root, c, g)):
+            text = told  # a tactic that loses (one that only wins less than the best is not told as a reason)
         else:
             reply, takes = _reply(root, c)
-            # it loses more than the best move does, and its answer takes
-            if g.whole < top.whole and g.lost and not takes and not g.check_only:
+            worse = g.whole < top.whole  # it loses more than the best move does
+            if worse and g.lost and not takes and not g.check_only:
+                # the answer captures, but what it takes alone is no gain (a trade): the exchange's count says it
                 text = _gain_text(root, c, g)
+            elif takes and not worse:
+                text = ""  # the best move loses the same: not why this one is worse
             else:
                 text = reply
         out[c.move] = _join(text, motif) if c is best else text

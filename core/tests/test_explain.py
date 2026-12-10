@@ -43,6 +43,24 @@ class FactsTest(unittest.TestCase):
         )
         self.assertEqual(texts["a2a4"], "")
 
+    def test_a_pawn_taken_whatever_is_played_is_not_why(self):
+        root = chess.Board("4k3/8/3b4/8/8/8/P6P/4K3 w - - 0 1")
+        texts = card_texts(
+            root, card(ch("a2a3", S(-60, 50, 700, 250), "d6h2"), ch("a2a4", S(-50, 60, 700, 240), "d6h2"))
+        )
+        self.assertEqual(texts["a2a3"], "")
+
+    def test_a_tactic_that_wins_less_than_the_best_is_not_a_reason(self):
+        # Rxd5 wins the knight (a tactic) but Qxh8 wins a rook: Rxd5's text would read as praise.
+        root = chess.Board("k6r/8/8/3n4/8/8/1Q6/K2R4 w - - 0 1")
+        texts = card_texts(root, card(ch("d1d5", S(300, 900, 100, 0), "a8b7"), ch("b2h8", S(900, 1000, 0, 0), "a8b7")))
+        self.assertEqual(texts["d1d5"], "")
+
+    def test_a_castling_answer_attacks_with_its_rook(self):
+        root = chess.Board("r3k2r/8/8/8/8/8/8/R3K1B1 w Qkq - 0 1")
+        texts = card_texts(root, card(ch("g1d4", S(-300, 0, 100, 900), "e8c8"), ch("e1f2", S(0, 0, 1000, 0), "e8g8")))
+        self.assertEqual(texts["g1d4"], "After Bd4, the opponent answers O-O-O, attacking your bishop on d4.")
+
     def test_a_recapture_is_told_as_one(self):
         root = chess.Board("4k3/8/8/3p4/2P5/1P6/8/4K3 b - - 0 1")
         root.push_uci("d5c4")  # the opponent has just taken on c4
