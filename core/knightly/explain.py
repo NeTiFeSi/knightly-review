@@ -36,6 +36,7 @@ from .why import (
     gain_text,
     misses_text,
     motif_text,
+    positional_text,
     recapture_text,
     reply_text,
     state_text,
@@ -331,6 +332,54 @@ def _standing(score, white: bool) -> tuple[int, str]:
     return 0, "losing"
 
 
+_CENTER = chess.SquareSet([chess.D4, chess.E4, chess.D5, chess.E5])
+_HOMES = {
+    chess.WHITE: {chess.B1: chess.KNIGHT, chess.G1: chess.KNIGHT, chess.C1: chess.BISHOP, chess.F1: chess.BISHOP},
+    chess.BLACK: {chess.B8: chess.KNIGHT, chess.G8: chess.KNIGHT, chess.C8: chess.BISHOP, chess.F8: chess.BISHOP},
+}
+
+
+def _positional(root: chess.Board, c: Choice) -> str:
+    """One plain fact of what a quiet move does with its piece, checkable on the board: castling, a minor piece
+    leaving its first square in the opening, a rook on an open or half-open file, a knight in the center, a passed
+    pawn pushed. "" when it is none of these."""
+    move = chess.Move.from_uci(c.move)
+    if root.is_capture(move):
+        return ""
+    san, me = _san(root, c), root.turn
+    pt = root.piece_type_at(move.from_square)
+    after = root.copy(stack=False)
+    after.push(move)
+    if root.is_castling(move):
+        return positional_text(san, "castle")
+    if root.fullmove_number <= 15 and _HOMES[me].get(move.from_square) == pt:
+        return positional_text(san, "develop", pt)
+    if pt == chess.ROOK and chess.square_file(move.from_square) != chess.square_file(move.to_square):
+        file = chess.square_file(move.to_square)
+        mine = after.pieces(chess.PAWN, me) & chess.BB_FILES[file]
+        theirs = after.pieces(chess.PAWN, not me) & chess.BB_FILES[file]
+        if not mine:
+            return positional_text(san, "open" if not theirs else "half-open", file=chess.FILE_NAMES[file])
+    safe = not after.is_attacked_by(not me, move.to_square) or after.is_attacked_by(me, move.to_square)
+    if pt == chess.KNIGHT and move.to_square in _CENTER and move.from_square not in _CENTER and safe:
+        return positional_text(san, "center", pt)
+    if move.promotion:
+        return positional_text(san, "promote", move.promotion)
+    if pt == chess.PAWN and _passed(after, move.to_square, me):
+        return positional_text(san, "passed", square=chess.square_name(move.to_square))
+    return ""
+
+
+def _passed(board: chess.Board, square: chess.Square, color: chess.Color) -> bool:
+    """The pawn on `square` has no enemy pawn ahead of it on its file or the files beside it."""
+    file, rank = chess.square_file(square), chess.square_rank(square)
+    ahead = range(rank + 1, 8) if color == chess.WHITE else range(rank)
+    for f in (file - 1, file, file + 1):
+        if 0 <= f < 8 and any(board.piece_at(chess.square(f, r)) == chess.Piece(chess.PAWN, not color) for r in ahead):
+            return False
+    return True
+
+
 def _join(*parts: str) -> str:
     return " ".join(p for p in parts if p)
 
@@ -423,6 +472,8 @@ def facts(root: chess.Board, card: CardSpec) -> dict[str, str]:
                 text = f"{text[:-1]}: {fork_text(fork)}."
             if not recaptures:  # a recapture is not a gain to miss
                 best_gain, best_net = text, g.net
+            if not text and g.whole >= 0:
+                text = _positional(root, c)  # no material to tell: what the move does to its piece
         elif g.lost and g.whole < top.whole and (steps := _captures(root, c)):
             text = captures_text(_san(root, c), steps)  # the captures of its line, one by one
             losses.add(c.move)

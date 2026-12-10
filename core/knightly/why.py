@@ -31,6 +31,7 @@ __all__ = [
     "misses_text",
     "motif_text",
     "pieces_text",
+    "positional_text",
     "recapture_text",
     "reply_text",
     "state_text",
@@ -123,6 +124,24 @@ _AFTER = {
     "worse": "you are worse",
     "losing": "you are losing",
 }
+
+
+def positional_text(san: str, kind: str, piece_type: int = 0, *, file: str = "", square: str = "") -> str:
+    """A plain fact of what a quiet move does: castles, develops a minor piece, puts a rook on an open (or half-open)
+    file, puts a knight in the center, pushes a passed pawn."""
+    if kind == "castle":
+        return f"{san} castles your king."
+    if kind == "develop":
+        return f"{san} develops your {_NAMES[piece_type]}."
+    if kind in ("open", "half-open"):
+        return f"{san} puts your rook on the {kind} {file}-file."
+    if kind == "center":
+        return f"{san} puts your {_NAMES[piece_type]} in the center."
+    if kind == "promote":
+        return f"{san} promotes your pawn to a {_NAMES[piece_type]}."
+    if kind == "passed":
+        return f"{san} pushes your passed pawn to {square}."
+    raise ValueError(kind)
 
 
 def state_text(before: str, after: str) -> str:

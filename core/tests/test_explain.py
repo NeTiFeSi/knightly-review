@@ -166,7 +166,7 @@ class PromotionTest(unittest.TestCase):
     def test_a_promotion_is_not_a_piece_won(self):
         root = chess.Board("8/P6k/8/8/8/8/8/7K w - - 0 1")
         texts = facts(root, card(ch("h1g2", S(0, 0, 1000, 0), "h7g6"), ch("a7a8q", S(900, 1000, 0, 0), "h7g7")))
-        self.assertEqual(texts["a7a8q"], "")
+        self.assertEqual(texts["a7a8q"], "a8=Q promotes your pawn to a queen.")  # not "wins a queen"
 
     def test_a_promoted_piece_that_is_taken_was_a_pawn(self):
         root = chess.Board("r6k/1P6/8/8/8/8/8/7K w - - 0 1")
@@ -223,6 +223,30 @@ class PlainTest(unittest.TestCase):
         self.assertTrue(
             texts["c1h6"].startswith("After Bh6, the opponent answers Bxh6, taking your bishop"), texts["c1h6"]
         )
+
+
+class PositionalTest(unittest.TestCase):
+    def texts(self, fen: str, best: str) -> str:
+        root = chess.Board(fen)
+        quiet = next(m.uci() for m in root.legal_moves if m.uci() != best and not root.is_capture(m))
+        return facts(root, card(ch(quiet, S(-100, 100, 600, 300)), ch(best, S(0, 200, 700, 100))))[best]
+
+    def test_castling(self):
+        self.assertEqual(self.texts("r3k2r/8/8/8/8/8/8/R3K2R w KQkq - 0 1", "e1g1"), "O-O castles your king.")
+
+    def test_developing(self):
+        self.assertEqual(self.texts(chess.STARTING_FEN, "g1f3"), "Nf3 develops your knight.")
+
+    def test_an_open_file(self):
+        self.assertEqual(
+            self.texts("4k3/pp4pp/8/8/8/8/PP4PP/R3K3 w - - 0 1", "a1d1"), "Rd1 puts your rook on the open d-file."
+        )
+
+    def test_a_knight_in_the_center(self):
+        self.assertEqual(self.texts("4k3/8/8/8/8/5N2/3P4/4K3 w - - 0 1", "f3e5"), "Ne5 puts your knight in the center.")
+
+    def test_a_passed_pawn(self):
+        self.assertEqual(self.texts("4k3/8/8/8/3P4/8/8/4K3 w - - 0 1", "d4d5"), "d5 pushes your passed pawn to d5.")
 
 
 if __name__ == "__main__":
