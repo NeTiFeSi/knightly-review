@@ -4,7 +4,7 @@ import unittest
 
 import chess
 from helpers import WHITE_MATES, S
-from knightly.explain import _gain, _reply, card_texts, facts
+from knightly.explain import _fork, _gain, _reply, card_texts, facts
 from knightly.model import CardSpec, Choice
 
 
@@ -119,6 +119,10 @@ class FactsTest(unittest.TestCase):
         root = chess.Board("4k3/8/8/8/4n3/8/8/2B1K3 w - - 0 1")
         g = _gain(root, ch("c1g5", S(-300, 0, 100, 900), "e4g5"), chess.WHITE)
         self.assertFalse(g.answer_was_there)
+
+    def test_a_pinned_piece_forks_nothing(self):
+        root = chess.Board("4r1k1/8/8/n6b/8/8/4R3/4K3 w - - 0 1")
+        self.assertEqual(_fork(root, ch("e2e5", S(0, 0, 1000, 0))), [])
 
     def test_a_recapture_is_told_as_one(self):
         root = chess.Board("4k3/8/8/3p4/2P5/1P6/8/4K3 b - - 0 1")

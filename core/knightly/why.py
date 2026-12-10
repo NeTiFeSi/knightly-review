@@ -94,7 +94,8 @@ def misses_text(san: str, best_san: str, best: str) -> str:
     `best_san`, or with "After the exchanges, " and then it)."""
     later = best.startswith("After the exchanges, ")
     rest = best.removeprefix("After the exchanges, ").removeprefix(f"{best_san} ").rstrip(".")
-    return f"{san} misses {best_san}, which {rest}{' after the exchanges' if later else ''}."
+    count, colon, fork = rest.partition(": ")
+    return f"{san} misses {best_san}, which {count}{' after the exchanges' if later else ''}{colon}{fork}."
 
 
 def fork_text(targets: list[tuple[int, str]]) -> str:

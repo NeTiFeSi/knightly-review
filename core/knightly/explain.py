@@ -310,7 +310,7 @@ def _fork(root: chess.Board, c: Choice) -> list[tuple[int, str]]:
     targets = []
     for t in b.attacks(sq) & b.occupied_co[b.turn]:
         pt = b.piece_type_at(t)
-        if pt == chess.KING or (pt != chess.PAWN and _hanging(b, t, attacker)):
+        if pt == chess.KING or (pt != chess.PAWN and _can_take(b, sq, t) and _hanging(b, t, attacker)):
             targets.append((pt, chess.square_name(t)))
     targets.sort(key=lambda x: (x[0] != chess.KING, -VALUES.get(x[0], 0)))
     return targets if len(targets) >= 2 else []

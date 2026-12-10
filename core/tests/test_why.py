@@ -81,6 +81,10 @@ class NewSentencesTest(unittest.TestCase):
             why.misses_text("a3", "Rxe4+", "After the exchanges, Rxe4+ wins a bishop."),
             "a3 misses Rxe4+, which wins a bishop after the exchanges.",
         )
+        self.assertEqual(
+            why.misses_text("Bg4", "Nxe5", "After the exchanges, Nxe5 wins a pawn: it forks the rooks on a8 and h8."),
+            "Bg4 misses Nxe5, which wins a pawn after the exchanges: it forks the rooks on a8 and h8.",
+        )
 
     def test_a_fork(self):
         self.assertEqual(
