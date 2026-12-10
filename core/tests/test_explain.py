@@ -4,7 +4,7 @@ import unittest
 
 import chess
 from helpers import WHITE_MATES, S
-from knightly.explain import _gain, card_texts, facts
+from knightly.explain import _gain, _reply, card_texts, facts
 from knightly.model import CardSpec, Choice
 
 
@@ -24,7 +24,9 @@ class FactsTest(unittest.TestCase):
             self.PAWNS,
             card(ch("a2a3", S(-50, 100, 500, 400), "d5c4", "e1d2"), ch("c4d5", S(150, 500, 450, 50), "e8d7")),
         )
-        self.assertEqual(texts["a2a3"], "After a3, the opponent answers dxc4, taking your pawn.")
+        self.assertEqual(
+            texts["a2a3"], "After a3, the opponent answers dxc4, taking your pawn. You were better; now you are worse."
+        )
         self.assertEqual(texts["c4d5"], "cxd5 wins a pawn.")
 
     def test_a_capture_taken_back_after_a_check_wins_nothing(self):
@@ -50,12 +52,16 @@ class FactsTest(unittest.TestCase):
         # Rxd5 wins the knight (a tactic) but Qxh8 wins a rook: Rxd5's text would read as praise.
         root = chess.Board("k6r/8/8/3n4/8/8/1Q6/K2R4 w - - 0 1")
         texts = facts(root, card(ch("d1d5", S(300, 900, 100, 0), "a8b7"), ch("b2h8", S(900, 1000, 0, 0), "a8b7")))
-        self.assertEqual(texts["d1d5"], "")
+        self.assertEqual(texts["d1d5"], "Rxd5 misses Qxh8+, which wins a rook and a knight.")  # no praise of Rxd5
 
     def test_a_castling_answer_attacks_with_its_rook(self):
         root = chess.Board("r3k2r/8/8/8/8/8/8/R3K1B1 w Qkq - 0 1")
         texts = facts(root, card(ch("g1d4", S(-300, 0, 100, 900), "e8c8"), ch("e1f2", S(0, 0, 1000, 0), "e8g8")))
-        self.assertEqual(texts["g1d4"], "After Bd4, the opponent answers O-O-O, attacking your bishop on d4.")
+        self.assertEqual(texts["g1d4"], "")  # the bishop can still move away: no material is lost on the line
+        self.assertEqual(
+            _reply(root, ch("g1d4", S(-300, 0, 100, 900), "e8c8"))[0],
+            "After Bd4, the opponent answers O-O-O, attacking your bishop on d4.",
+        )
 
     def test_a_free_capture_elsewhere_is_not_won_by_the_move(self):
         # Bxa6 is there whatever White plays: Kf1 hangs the knight, it wins no pawn.
@@ -63,20 +69,22 @@ class FactsTest(unittest.TestCase):
         texts = facts(
             root, card(ch("e1f1", S(-400, 0, 50, 950), "d8d4", "e2a6"), ch("d4f3", S(0, 100, 800, 100), "d8d1"))
         )
-        self.assertEqual(texts["e1f1"], "After Kf1, the opponent answers Qxd4, taking your knight.")
+        self.assertTrue(
+            texts["e1f1"].startswith("After Kf1, Qxd4 takes your knight and Bxa6 takes a pawn."), texts["e1f1"]
+        )
 
     def test_a_capture_taken_back_by_a_lesser_piece_is_no_loss(self):
         # exd5 takes a knight; cxd5 takes back only the pawn: not "taking your pawn"
         root = chess.Board("4k3/8/2p5/3n2r1/4P3/8/3B4/4K3 w - - 0 1")
         texts = facts(root, card(ch("e4d5", S(100, 300, 500, 200), "c6d5"), ch("d2g5", S(900, 1000, 0, 0), "d5e3")))
-        self.assertEqual(texts["e4d5"], "")
+        self.assertNotIn("taking your pawn", texts["e4d5"])  # Bxg5 was better, but exd5 lost nothing
 
     def test_a_trade_is_not_why_with_a_free_capture_elsewhere(self):
         root = chess.Board("6k1/1b6/8/p7/8/5N2/5PPP/R6K w - - 0 1")
         texts = facts(
             root, card(ch("h1g1", S(-100, 100, 600, 300), "b7f3", "g2f3"), ch("a1a5", S(0, 200, 700, 100), "b7f3"))
         )
-        self.assertEqual(texts["h1g1"], "")
+        self.assertEqual(texts["h1g1"], "Kg1 misses Rxa5, which wins a pawn.")  # the trade is not the reason
 
     def test_a_piece_won_back_by_a_fork_is_not_lost(self):
         root = chess.Board("2k5/1pp5/p1b5/8/1n3K1P/1P2r3/6P1/2R5 b - - 0 1")
@@ -105,8 +113,7 @@ class FactsTest(unittest.TestCase):
 
     def test_a_pinned_piece_attacks_nothing(self):
         root = chess.Board("4k3/8/4rp2/2N5/8/8/7P/4RK2 w - - 0 1")
-        texts = facts(root, card(ch("h2h3", S(-300, 0, 100, 900), "e6e5"), ch("c5e6", S(300, 900, 100, 0), "f6f5")))
-        self.assertEqual(texts["h2h3"], "")
+        self.assertEqual(_reply(root, ch("h2h3", S(-300, 0, 100, 900), "e6e5")), ("", False))
 
     def test_a_piece_moved_where_it_is_taken_is_the_moves_loss(self):
         root = chess.Board("4k3/8/8/8/4n3/8/8/2B1K3 w - - 0 1")
@@ -155,12 +162,14 @@ class PromotionTest(unittest.TestCase):
     def test_a_promoted_piece_that_is_taken_was_a_pawn(self):
         root = chess.Board("r6k/1P6/8/8/8/8/8/7K w - - 0 1")
         texts = facts(root, card(ch("b7b8q", S(-50, 0, 900, 100), "a8b8"), ch("h1g2", S(0, 0, 1000, 0), "a8b8")))
-        self.assertEqual(texts["b7b8q"], "A tactic decides it: after the exchanges b8=Q+ loses a pawn.")
+        self.assertEqual(texts["b7b8q"], "b8=Q+ loses a pawn.")
 
     def test_a_promotion_that_takes_counts_what_it_takes(self):
         root = chess.Board("7k/8/8/8/8/8/1p6/R6K w - - 0 1")
         texts = facts(root, card(ch("h1g2", S(-900, 0, 0, 1000), "b2a1q"), ch("a1b1", S(0, 0, 1000, 0), "h8g7")))
-        self.assertEqual(texts["h1g2"], "A tactic decides it: after the exchanges Kg2 loses a rook.")
+        self.assertTrue(
+            texts["h1g2"].startswith("After Kg2, the opponent answers bxa1=Q, taking your rook"), texts["h1g2"]
+        )
 
 
 class TacticTest(unittest.TestCase):
@@ -168,7 +177,9 @@ class TacticTest(unittest.TestCase):
         # Bh6?? and the bishop on f8 (or the knight on g8) takes it: nothing takes back.
         root = chess.Board("rnbqkbnr/pppppp1p/6p1/8/8/3P4/PPP1PPPP/RNBQKBNR w KQkq - 0 1")
         texts = facts(root, card(ch("c1h6", S(-300, 20, 80, 900), "f8h6"), ch("e2e4", S(30, 300, 500, 200))))
-        self.assertEqual(texts["c1h6"], "A tactic decides it: after the exchanges Bh6 loses a bishop.")
+        self.assertTrue(
+            texts["c1h6"].startswith("After Bh6, the opponent answers Bxh6, taking your bishop"), texts["c1h6"]
+        )
 
     def test_a_mate_against_on_a_normal_card_is_named(self):
         # Black to move; the alternative Nf6 walks into Qxf7# (the card is not about the mate: the move played is not
@@ -177,7 +188,7 @@ class TacticTest(unittest.TestCase):
         for s in ["e4", "e5", "Qh5", "Nc6", "Bc4"]:
             root.push_san(s)
         texts = facts(root, card(ch("g7g6", S(-30, 200, 500, 300)), ch("g8f6", WHITE_MATES, "h5f7")))
-        self.assertEqual(texts["g8f6"], "A tactic decides it: after Nf6 you are mated in 1.")
+        self.assertEqual(texts["g8f6"], "After Nf6 you are mated in 1.")
 
     def test_a_card_with_one_move_has_nothing_to_compare(self):
         self.assertEqual(facts(chess.Board(), card(ch("e2e4", S(30, 300, 500, 200)))), {"e2e4": ""})
@@ -200,7 +211,9 @@ class PlainTest(unittest.TestCase):
     def test_a_fact_is_kept(self):
         root = chess.Board("rnbqkbnr/pppppp1p/6p1/8/8/3P4/PPP1PPPP/RNBQKBNR w KQkq - 0 1")
         texts = card_texts(root, card(ch("c1h6", S(-300, 20, 80, 900), "f8h6"), ch("e2e4", S(30, 300, 500, 200))))
-        self.assertEqual(texts["c1h6"], "A tactic decides it: after the exchanges Bh6 loses a bishop.")
+        self.assertTrue(
+            texts["c1h6"].startswith("After Bh6, the opponent answers Bxh6, taking your bishop"), texts["c1h6"]
+        )
 
 
 if __name__ == "__main__":

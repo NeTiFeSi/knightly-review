@@ -29,7 +29,18 @@ from . import mates
 from .material import VALUES, evaluate, exchange, material
 from .model import CardSpec, Choice, NoWdl
 from .pillars import PIECES, is_tactical
-from .why import MOTIFS, gain_text, motif_text, recapture_text, reply_text, tactic_text
+from .why import (
+    MOTIFS,
+    captures_text,
+    fork_text,
+    gain_text,
+    misses_text,
+    motif_text,
+    recapture_text,
+    reply_text,
+    state_text,
+    tactic_text,
+)
 
 __all__ = ["card_texts"]
 
@@ -261,6 +272,65 @@ def _reply(root: chess.Board, c: Choice) -> tuple[str, bool]:
     return reply_text(_san(root, c), reply_san, taken=taken, check=b.is_check(), attacked=attacked), taken is not None
 
 
+def _captures(root: chess.Board, c: Choice) -> list[tuple[str, bool, int]] | None:
+    """The captures right after `c` (a move that takes nothing) in its line, the answer's first, while each move
+    takes, when there are two or more and they leave the mover short: (move, by the opponent, piece type taken). None otherwise."""
+    b = root.copy(stack=False)
+    line = _line(c)
+    if root.is_capture(chess.Move.from_uci(line[0])):
+        return None  # a capture is told by its count ("loses a rook for a knight")
+    b.push_uci(line[0])
+    steps: list[tuple[str, bool, int]] = []
+    net = 0
+    for u in line[1:]:
+        m = chess.Move.from_uci(u)
+        if m not in b.legal_moves or not b.is_capture(m):
+            break
+        pt = _taken(b, m)
+        assert pt is not None
+        theirs = b.turn != root.turn
+        steps.append((b.san(m), theirs, pt))
+        net += -VALUES[pt] if theirs else VALUES[pt]
+        b.push(m)
+    if len(steps) < 2 or net >= 0:
+        return None
+    return steps
+
+
+def _fork(root: chess.Board, c: Choice) -> list[tuple[int, str]]:
+    """The pieces the moved piece attacks at once after `c`, when two or more: the king (in check), and pieces
+    (not pawns) that cannot stay (`_hanging`). Most valuable first."""
+    b = root.copy(stack=False)
+    move = chess.Move.from_uci(c.move)
+    if root.is_castling(move):
+        return []
+    b.push(move)
+    sq = move.to_square
+    attacker = b.piece_type_at(sq)
+    targets = []
+    for t in b.attacks(sq) & b.occupied_co[b.turn]:
+        pt = b.piece_type_at(t)
+        if pt == chess.KING or (pt != chess.PAWN and _hanging(b, t, attacker)):
+            targets.append((pt, chess.square_name(t)))
+    targets.sort(key=lambda x: (x[0] != chess.KING, -VALUES.get(x[0], 0)))
+    return targets if len(targets) >= 2 else []
+
+
+def _standing(score, white: bool) -> tuple[int, str]:
+    """How the game stands for the mover (`white`'s side) by the engine's WDL: a rank and its name."""
+    pct = score.win_pct(white)
+    w, d, l = score.wdl
+    if pct >= 85:
+        return 4, "winning"
+    if pct >= 65:
+        return 3, "better"
+    if pct > 35:
+        return 2, "draw" if d * 2 >= w + d + l else "level"
+    if pct > 15:
+        return 1, "worse"
+    return 0, "losing"
+
+
 def _join(*parts: str) -> str:
     return " ".join(p for p in parts if p)
 
@@ -280,10 +350,15 @@ def card_texts(root: chess.Board, card: CardSpec) -> dict[str, str]:
     moves = [card.played, *card.alternatives]
     white = root.turn == chess.WHITE
     try:
-        top = max(c.score.win_pct(white) for c in moves)
+        best = max(moves, key=lambda c: c.score.win_pct(white))
+        top = best.score.win_pct(white)
     except NoWdl:
-        top = None
-    return {c.move: told.get(c.move) or _plain(root, c, top, white) for c in moves}
+        best, top = None, None
+    out = {c.move: told.get(c.move) or _plain(root, c, top, white) for c in moves}
+    played = card.played.move
+    if best is not None and not told.get(played) and out[played]:
+        out[played] = _join(out[played], _state(card, best, white))  # facts() adds it to a fact itself
+    return out
 
 
 def _plain(root: chess.Board, c: Choice, top: float | None, white: bool) -> str:
@@ -324,6 +399,8 @@ def facts(root: chess.Board, card: CardSpec) -> dict[str, str]:
     gains = {c.move: _gain(root, c, me) for c in moves}
     top = gains[best.move]
     out: dict[str, str] = {}
+    losses: set[str] = set()  # the moves told by what they lose
+    best_gain = ""
     for c in moves:
         g, mate = gains[c.move], _mate(c, me)
         if mate is not None:
@@ -333,18 +410,82 @@ def facts(root: chess.Board, card: CardSpec) -> dict[str, str]:
         elif c is best:  # a loss no move avoids is not why it is best
             if g.answer_was_there and g.lost:  # a capture the position offered whatever was played: not this move's
                 g = replace(g, lost={}, exchanges=False, net=sum(VALUES[pt] * n for pt, n in g.won.items()))
-            text = _gain_text(root, c, g) if g.net > 0 and g.whole > 0 and not (g.check_only and not g.tactical) else ""
+            told = g.net > 0 and g.whole > 0 and not (g.check_only and not g.tactical)
+            if told and _recapture(root, c) and _same_recapture(root, c, card.played):
+                told = False  # the played move takes back there too: recapturing is not why this one is best
+            text = _gain_text(root, c, g) if told else ""
+            if text and (fork := _fork(root, c)):
+                text = f"{text[:-1]}: {fork_text(fork)}."
+            best_gain = text
+        elif g.lost and g.whole < top.whole and (steps := _captures(root, c)):
+            text = captures_text(_san(root, c), steps)  # the captures of its line, one by one
+            losses.add(c.move)
+        elif (
+            g.lost
+            and g.whole < top.whole
+            and not root.is_capture(chess.Move.from_uci(c.move))
+            and (answer := _reply(root, c))[1]
+            and _line(c)[1:2] != _line(best)[1:2]
+        ):
+            text = answer[0]  # a quiet move whose answer takes: the answer says it
+            losses.add(c.move)
         elif g.tactical and g.lost and g.whole < top.whole and (told := _gain_text(root, c, g)):
             text = told  # a tactic that loses (one that only wins less than the best is not told as a reason)
+            losses.add(c.move)
         else:
             reply, takes = _reply(root, c)
             worse = g.whole < top.whole  # it loses more than the best move does
             if worse and g.lost and not takes and not g.check_only:
                 # the answer captures, but what it takes alone is no gain (a trade): the exchange's count says it
                 text = _gain_text(root, c, g)
+                losses.add(c.move)
             elif takes and (not worse or _line(c)[1:2] == _line(best)[1:2]):
                 text = ""  # the best move loses the same, or meets the same answer: not why this one is worse
+            elif not takes and not worse and not _chased(root, c):
+                text = ""  # an attack the piece answers by a trade, or by a piece's attack: not the reason
             else:
                 text = reply
+                if takes:
+                    losses.add(c.move)
         out[c.move] = _join(text, motif) if c is best else text
+    played = card.played
+    if played is not best and _mate(played, me) is None:
+        if best_gain and played.move not in losses and not best_gain.endswith(f"recaptures on {best.move[2:4]}."):
+            out[played.move] = misses_text(_san(root, played), _san(root, best), best_gain)  # what it should have taken
+        if out[played.move]:
+            out[played.move] = _join(out[played.move], _state(card, best, white))
     return out
+
+
+def _state(card: CardSpec, best: Choice, white: bool) -> str:
+    """How the played move changed the game, when it changed its kind (a draw lost, a win thrown away)."""
+    played = card.played
+    if played is best:
+        return ""
+    try:
+        (was, was_name), (now, now_name) = _standing(best.score, white), _standing(played.score, white)
+    except NoWdl:
+        return ""
+    return state_text(was_name, now_name) if was - now >= 2 else ""
+
+
+def _chased(root: chess.Board, c: Choice) -> bool:
+    """The answer in `c`'s line is a pawn attacking a piece, which then moves away without taking (a tempo
+    lost to the pawn)."""
+    line = _line(c)
+    if len(line) < 3:
+        return False
+    b = root.copy(stack=False)
+    b.push_uci(line[0])
+    reply = chess.Move.from_uci(line[1])
+    if reply not in b.legal_moves or b.piece_type_at(reply.from_square) != chess.PAWN or b.is_capture(reply):
+        return False
+    b.push(reply)
+    away = chess.Move.from_uci(line[2])
+    chased = b.attacks(reply.to_square) & b.occupied_co[b.turn] & ~b.pawns & ~b.kings
+    return away in b.legal_moves and away.from_square in chased and not b.is_capture(away)
+
+
+def _same_recapture(root: chess.Board, c: Choice, other: Choice) -> bool:
+    """`other` is another move that takes back on `c`'s square."""
+    return other is not c and other.move[2:4] == c.move[2:4] and _recapture(root, other)

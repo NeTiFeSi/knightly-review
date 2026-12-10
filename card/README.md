@@ -98,10 +98,14 @@ that simulates AnkiMobile and AnkiWeb. Use the browser's device mode to check ph
   mated, or a draw on the board). Other cards' texts are written by `core/knightly/explain.py`, and say one thing that
   is certain on the engine's line, or else the win rate the move keeps or loses and its line ("a3 loses 35% win rate.
   The engine's line: a3 Qxb2 Nd2 Qc3."). The certain facts are: what the move wins or loses once the captures are over
-  ("Qxe4 wins a bishop", "Kxf6 recaptures on f6", "A tactic decides it: after the exchanges Bh6 loses a bishop"), or,
-  for a move that is not the best one, the opponent's answer when it takes, or attacks a piece that cannot stay
-  ("After Nc3, the opponent answers d4, attacking your knight on c3"). On a mistake's card, the best move adds its
-  motif from the tagger ("The idea: a fork"). It is not shown on the tagged move of a puzzle, on the front.
+  ("Qxe4 wins a bishop", "Nxe6 loses a knight for a pawn", "Kxf6 recaptures on f6"), with a fork when it makes one
+  ("Rxd7 wins a pawn: it forks the bishops on d6 and b7"); for a move that is not the best one, the captures of its
+  line one by one ("After Qc3, Rxe4+ takes your bishop, dxe4 takes a rook and Kxg6 takes your rook"), the opponent's
+  answer when it takes, or when a pawn chases a piece away ("After Nc3, the opponent answers d4, attacking your knight
+  on c3"), or the best move's gain it misses ("Bg4 misses Bxe6+, which wins a knight and a pawn"). The played move
+  adds how it changed the game when it changed its kind ("The game was a draw; now you are losing"). On a mistake's
+  card, the best move adds its motif from the tagger ("The idea: a fork"). It is not shown on the tagged move of a
+  puzzle, on the front.
 
 ## Settings
 

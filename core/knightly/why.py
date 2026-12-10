@@ -8,6 +8,8 @@ give the same text:
 - a reply: the opponent's answer in the move's own line, when it wins material or attacks a piece (not a pawn) that
   cannot stay (undefended, or attacked by a cheaper piece); a check is told only along with one of these;
 - a motif: the best move's, from the tagger.
+- the captures of a move's line one by one, the fork a move makes, the best move's gain a move misses, and how the
+  played move changed the game (from the engine's WDL: "The game was a draw; now you are losing").
 
 Material is named in pieces ("a knight down", "wins 2 pawns"), never in points. A motif name comes from the
 tagger (`cook.py`, via `motifs.py`) only. No engine words ("eval", "win rate") in a fact: a move with no fact
@@ -18,9 +20,22 @@ from __future__ import annotations
 
 import chess
 
+from .material import VALUES
 from .pillars import PIECES
 
-__all__ = ["MOTIFS", "gain_text", "motif_text", "pieces_text", "recapture_text", "reply_text", "tactic_text"]
+__all__ = [
+    "MOTIFS",
+    "captures_text",
+    "fork_text",
+    "gain_text",
+    "misses_text",
+    "motif_text",
+    "pieces_text",
+    "recapture_text",
+    "reply_text",
+    "state_text",
+    "tactic_text",
+]
 
 _NAMES = {
     chess.KING: "king",
@@ -55,6 +70,66 @@ def _and(items: list[str]) -> str:
     return items[0] if len(items) == 1 else ", ".join(items[:-1]) + " and " + items[-1]
 
 
+def _count(won: dict[int, int], lost: dict[int, int]) -> str:
+    """ "wins a rook", "loses a knight", or both sides as one trade: "loses a knight for a pawn"."""
+    w, l = pieces_text(won), pieces_text(lost)
+    if w and l:
+        net = sum(VALUES[pt] * n for pt, n in won.items()) - sum(VALUES[pt] * n for pt, n in lost.items())
+        if net > 0:
+            return f"wins {w} for {l}"
+        if net < 0:
+            return f"loses {l} for {w}"
+        return f"trades {l} for {w}"
+    return f"wins {w}" if w else f"loses {l}" if l else ""
+
+
+def captures_text(san: str, steps: list[tuple[str, bool, int]]) -> str:
+    """The captures that follow `san` in its line: (move, by the opponent, piece type taken), in order."""
+    said = [f"{move} takes {'your ' if theirs else 'a '}{_NAMES[pt]}" for move, theirs, pt in steps]
+    return f"After {san}, {_and(said)}."
+
+
+def misses_text(san: str, best_san: str, best: str) -> str:
+    """A move that is not the best one, when the best one wins: `best` is the best move's sentence (starting with
+    `best_san`, or with "After the exchanges, " and then it)."""
+    later = best.startswith("After the exchanges, ")
+    rest = best.removeprefix("After the exchanges, ").removeprefix(f"{best_san} ").rstrip(".")
+    return f"{san} misses {best_san}, which {rest}{' after the exchanges' if later else ''}."
+
+
+def fork_text(targets: list[tuple[int, str]]) -> str:
+    """The pieces one piece attacks at once (type, square; the king named without one): "it forks the king and
+    the knight on d7"."""
+    if len({pt for pt, _ in targets}) == 1 and targets[0][0] != chess.KING:
+        return f"it forks the {_NAMES[targets[0][0]]}s on {_and([sq for _, sq in targets])}"
+    named = [f"the {_NAMES[pt]}" if pt == chess.KING else f"the {_NAMES[pt]} on {sq}" for pt, sq in targets]
+    return f"it forks {_and(named)}"
+
+
+_BEFORE = {
+    "winning": "You were winning",
+    "better": "You were better",
+    "draw": "The game was a draw",
+    "level": "The game was level",
+    "worse": "You were worse",
+    "losing": "You were losing",
+}
+_AFTER = {
+    "winning": "you are winning",
+    "better": "you are better",
+    "draw": "it is a draw",
+    "level": "it is level",
+    "worse": "you are worse",
+    "losing": "you are losing",
+}
+
+
+def state_text(before: str, after: str) -> str:
+    """How the game stood before a move and after it (`_BEFORE`'s words): "The game was a draw; now you are
+    losing"."""
+    return f"{_BEFORE[before]}; now {_AFTER[after]}."
+
+
 def pieces_text(by_type: dict[int, int]) -> str:
     """Some pieces, most valuable first: {knight: 1, pawn: 2} → "a knight and 2 pawns". Empty for none."""
     items = [_piece(by_type[pt], pt) for pt in PIECES if by_type.get(pt, 0) > 0]
@@ -66,16 +141,10 @@ def tactic_text(san: str, won: dict[int, int], lost: dict[int, int], mate: int |
     over (counted from before its move). `mate`: the line's forced mate from the mover's side."""
     if mate is not None:
         if mate > 0:
-            return f"A tactic decides it: {san} mates in {mate}."
-        return f"A tactic decides it: after {san} you are mated in {-mate}."
-    parts = []
-    if lost_text := pieces_text(lost):
-        parts.append(f"loses {lost_text}")
-    if won_text := pieces_text(won):
-        parts.append(f"wins {won_text}")
-    if not parts:
-        return ""
-    return f"A tactic decides it: after the exchanges {san} {' and '.join(parts)}."
+            return f"{san} mates in {mate}."
+        return f"After {san} you are mated in {-mate}."
+    count = _count(won, lost)
+    return f"{san} {count}." if count else ""
 
 
 def reply_text(
@@ -98,14 +167,8 @@ def reply_text(
 def gain_text(san: str, won: dict[int, int], lost: dict[int, int], *, exchanges: bool) -> str:
     """What a move wins and loses (not a tactic: a plain capture, or a piece left to be taken). `exchanges`: captures
     follow the move before the count. Empty when nothing changes hands."""
-    parts = []
-    if won_text := pieces_text(won):
-        parts.append(f"wins {won_text}")
-    if lost_text := pieces_text(lost):
-        parts.append(f"loses {lost_text}")
-    if not parts:
-        return ""
-    return f"{'After the exchanges, ' if exchanges else ''}{san} {' and '.join(parts)}."
+    count = _count(won, lost)
+    return f"{'After the exchanges, ' if exchanges else ''}{san} {count}." if count else ""
 
 
 def recapture_text(san: str, square: str) -> str:
