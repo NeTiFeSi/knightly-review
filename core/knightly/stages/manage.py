@@ -103,8 +103,13 @@ class Manager:
         # Without solution trees (#87's play-out) a tree note is no longer made: it stays as it is.
         trees = self.cfg.build.solution_trees
         todo = sorted(
-            (p for p in self.b.stale.values() if trees or not _from_a_tree(p)), key=lambda p: (_from_a_tree(p), p.ply)
-        )
+            (
+                p
+                for p in self.b.stale.values()
+                if (trees or not _from_a_tree(p)) and not (p.rules >= ANALYSIS_RULES and self._game_gone(p))
+            ),
+            key=lambda p: (_from_a_tree(p), p.ply),
+        )  # a note only older in its texts, whose game is gone, cannot be rebuilt: it is left as it is
         step = "Updating the notes made by an older version"
         self.report.stage(step, len(todo), "notes", "updating notes")
         for p in todo:

@@ -78,6 +78,7 @@ def _gain(root: chess.Board, c: Choice, me: chess.Color) -> _Gain:
     for m in trades:
         after.push(m)
     before, now = _balance(root, me), _balance(after, me)
+    now_raw = dict(now)
     # a promotion is a pawn that became a piece, not a piece won: counted as the pawn it was
     moves = [chess.Move.from_uci(c.move), *trades]
     mover = root.turn
@@ -95,6 +96,8 @@ def _gain(root: chess.Board, c: Choice, me: chess.Color) -> _Gain:
                 now[m.promotion] -= sign
                 now[chess.PAWN] += sign
     diff = {pt: now[pt] - before[pt] for pt in PIECES}
+    # for comparing moves, a promotion counts at its full worth: letting the opponent queen is a loss
+    whole = sum(VALUES[pt] * (now_raw[pt] - before[pt]) for pt in PIECES)
     # a knight for a bishop is an even trade: not named as a piece won and one lost
     even = min(abs(diff[chess.KNIGHT]), abs(diff[chess.BISHOP])) if diff[chess.KNIGHT] * diff[chess.BISHOP] < 0 else 0
     for pt in (chess.KNIGHT, chess.BISHOP):
@@ -102,7 +105,6 @@ def _gain(root: chess.Board, c: Choice, me: chess.Color) -> _Gain:
     won = {pt: d for pt, d in diff.items() if d > 0}
     lost = {pt: -d for pt, d in diff.items() if d < 0}
     tactical = is_tactical(False, static, settled)
-    whole = sum(VALUES[pt] * d for pt, d in diff.items())  # before the answer's filter: for comparing moves
     if not tactical:
         # a plain move wins only what it takes itself (the exchange may also count captures the position offered
         # whatever was played), unless it can still be taken back: the exchange does, or the answer checks first
@@ -111,7 +113,7 @@ def _gain(root: chess.Board, c: Choice, me: chess.Color) -> _Gain:
         own = _taken(root, move)
         back = answer_checks or any(m.to_square == move.to_square for m in trades)
         won = {own: 1} if own is not None and not back else {}
-        if not (answer_takes and trades and trades[0] == answer):
+        if back or not (answer_takes and trades and trades[0] == answer):  # won and lost told together, or neither
             lost = {}  # what the exchange says it loses is not what the engine's answer takes
     net = sum(VALUES[pt] * (won.get(pt, 0) - lost.get(pt, 0)) for pt in PIECES)
     check_only = after_move.is_check() and not root.is_capture(chess.Move.from_uci(c.move))
@@ -178,6 +180,10 @@ def _reply(root: chess.Board, c: Choice) -> tuple[str, bool]:
     taken = (
         (chess.PAWN if b.is_en_passant(reply) else b.piece_type_at(reply.to_square)) if b.is_capture(reply) else None
     )
+    first = chess.Move.from_uci(line[0])
+    own = _taken(root, first)
+    if taken is not None and own is not None and reply.to_square == first.to_square and VALUES[own] >= VALUES[taken]:
+        taken = None  # it takes back the piece that took: a trade, or the move came out ahead
     # the piece that moved to attack: for castling, the rook
     square = reply.to_square
     if b.is_castling(reply):

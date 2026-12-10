@@ -69,6 +69,14 @@ class FactsTest(unittest.TestCase):
         )
         self.assertEqual(texts["e1f1"], "After Kf1, the opponent answers Qxd4, taking your knight.")
 
+    def test_a_capture_taken_back_by_a_lesser_piece_is_no_loss(self):
+        # exd5 takes a knight; cxd5 takes back only the pawn: not "taking your pawn"
+        root = chess.Board("4k3/8/2p5/3n2r1/4P3/8/3B4/4K3 w - - 0 1")
+        texts = card_texts(
+            root, card(ch("e4d5", S(100, 300, 500, 200), "c6d5"), ch("d2g5", S(900, 1000, 0, 0), "d5e3"))
+        )
+        self.assertEqual(texts["e4d5"], "")
+
     def test_a_recapture_is_told_as_one(self):
         root = chess.Board("4k3/8/8/3p4/2P5/1P6/8/4K3 b - - 0 1")
         root.push_uci("d5c4")  # the opponent has just taken on c4
