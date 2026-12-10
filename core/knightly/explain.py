@@ -111,8 +111,8 @@ def _gain(root: chess.Board, c: Choice, me: chess.Color) -> _Gain:
         own = _taken(root, move)
         back = answer_checks or any(m.to_square == move.to_square for m in trades)
         won = {own: 1} if own is not None and not back else {}
-        if not answer_takes:  # what the exchange says it loses, the engine's answer leaves alone
-            lost = {}
+        if not (answer_takes and trades and trades[0] == answer):
+            lost = {}  # what the exchange says it loses is not what the engine's answer takes
     net = sum(VALUES[pt] * (won.get(pt, 0) - lost.get(pt, 0)) for pt in PIECES)
     check_only = after_move.is_check() and not root.is_capture(chess.Move.from_uci(c.move))
     return _Gain(won, lost, net, whole, tactical, bool(trades) and (answer_takes or tactical), answer_takes, check_only)
@@ -151,7 +151,7 @@ def _takes_back(board: chess.Board, square: chess.Square) -> int:
     rest = [values[m.uci()] for m in board.legal_moves if not (m.to_square == square and board.is_capture(m))]
     if not on:
         return -100
-    return max(on) - (max(rest) if rest else -100)
+    return max(on) - (max(rest) if rest else material(board, board.turn))
 
 
 def _hanging(board: chess.Board, square: chess.Square, attacker: int) -> bool:

@@ -33,8 +33,6 @@ _NAMES = {
 # The tagger's motifs a card names (motifs.py slugs → words), the ones a reader can see on the board. Others
 # (quiet move, advanced pawn, kingside attack…) describe the position more than the idea, and are not named.
 MOTIFS = {
-    "smothered-mate": "a smothered mate",
-    "back-rank-mate": "a back-rank mate",
     "fork": "a fork",
     "skewer": "a skewer",
     "pin": "a pin",
