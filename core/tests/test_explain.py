@@ -4,7 +4,7 @@ import unittest
 
 import chess
 from helpers import WHITE_MATES, S
-from knightly.explain import card_texts
+from knightly.explain import _gain, card_texts
 from knightly.model import CardSpec, Choice
 
 
@@ -117,6 +117,11 @@ class FactsTest(unittest.TestCase):
             root, card(ch("h2h3", S(-300, 0, 100, 900), "e6e5"), ch("c5e6", S(300, 900, 100, 0), "f6f5"))
         )
         self.assertEqual(texts["h2h3"], "")
+
+    def test_a_piece_moved_where_it_is_taken_is_the_moves_loss(self):
+        root = chess.Board("4k3/8/8/8/4n3/8/8/2B1K3 w - - 0 1")
+        g = _gain(root, ch("c1g5", S(-300, 0, 100, 900), "e4g5"), chess.WHITE)
+        self.assertFalse(g.answer_was_there)
 
     def test_a_recapture_is_told_as_one(self):
         root = chess.Board("4k3/8/8/3p4/2P5/1P6/8/4K3 b - - 0 1")

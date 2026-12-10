@@ -122,7 +122,11 @@ def _gain(root: chess.Board, c: Choice, me: chess.Color) -> _Gain:
     if answer_takes and not root.is_check():
         passed = root.copy(stack=False)
         passed.push(chess.Move.null())
-        was_there = answer in passed.legal_moves
+        was_there = (
+            answer in passed.legal_moves
+            and passed.is_capture(answer)
+            and passed.piece_type_at(answer.to_square) == after_move.piece_type_at(answer.to_square)
+        )
     exchanges = bool(trades) and (answer_takes or tactical)
     return _Gain(won, lost, net, whole, tactical, exchanges, answer_takes, check_only, was_there)
 
