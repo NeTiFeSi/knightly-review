@@ -273,7 +273,10 @@ def card_texts(root: chess.Board, card: CardSpec) -> dict[str, str]:
     """The `[%why]` text of each move of `card` (its played move and its alternatives), by UCI: the fact `facts`
     tells, or else what the move does to the win rate and the engine's line (always true, if it says little of why;
     the user may replace it). `root` is the position the card's moves are played from."""
-    told = facts(root, card)
+    try:
+        told = facts(root, card)
+    except NoWdl:  # no win rates to compare moves by: only the lines
+        told = {}
     moves = [card.played, *card.alternatives]
     white = root.turn == chess.WHITE
     try:
