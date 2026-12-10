@@ -61,6 +61,14 @@ class FactsTest(unittest.TestCase):
         texts = card_texts(root, card(ch("g1d4", S(-300, 0, 100, 900), "e8c8"), ch("e1f2", S(0, 0, 1000, 0), "e8g8")))
         self.assertEqual(texts["g1d4"], "After Bd4, the opponent answers O-O-O, attacking your bishop on d4.")
 
+    def test_a_free_capture_elsewhere_is_not_won_by_the_move(self):
+        # Bxa6 is there whatever White plays: Kf1 hangs the knight, it wins no pawn.
+        root = chess.Board("3q2k1/8/p7/8/3N4/8/4B3/4K3 w - - 0 1")
+        texts = card_texts(
+            root, card(ch("e1f1", S(-400, 0, 50, 950), "d8d4", "e2a6"), ch("d4f3", S(0, 100, 800, 100), "d8d1"))
+        )
+        self.assertEqual(texts["e1f1"], "After Kf1, the opponent answers Qxd4, taking your knight.")
+
     def test_a_recapture_is_told_as_one(self):
         root = chess.Board("4k3/8/8/3p4/2P5/1P6/8/4K3 b - - 0 1")
         root.push_uci("d5c4")  # the opponent has just taken on c4

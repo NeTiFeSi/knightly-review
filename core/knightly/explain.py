@@ -103,15 +103,16 @@ def _gain(root: chess.Board, c: Choice, me: chess.Color) -> _Gain:
     lost = {pt: -d for pt, d in diff.items() if d < 0}
     tactical = is_tactical(False, static, settled)
     whole = sum(VALUES[pt] * d for pt, d in diff.items())  # before the answer's filter: for comparing moves
-    if not answer_takes and not tactical:
-        # the engine's answer does not take: what the exchange says it loses is not counted, and what it wins is
-        # only what the move itself takes, unless it can still be taken back (the exchange does, or the answer
-        # checks first and may take back a move later)
-        lost = {}
+    if not tactical:
+        # a plain move wins only what it takes itself (the exchange may also count captures the position offered
+        # whatever was played), unless it can still be taken back: the exchange does, or the answer checks first
+        # and may take back a move later
         move = chess.Move.from_uci(c.move)
         own = _taken(root, move)
         back = answer_checks or any(m.to_square == move.to_square for m in trades)
         won = {own: 1} if own is not None and not back else {}
+        if not answer_takes:  # what the exchange says it loses, the engine's answer leaves alone
+            lost = {}
     net = sum(VALUES[pt] * (won.get(pt, 0) - lost.get(pt, 0)) for pt in PIECES)
     check_only = after_move.is_check() and not root.is_capture(chess.Move.from_uci(c.move))
     return _Gain(won, lost, net, whole, tactical, bool(trades) and (answer_takes or tactical), answer_takes, check_only)
@@ -142,6 +143,17 @@ def _gain_text(root: chess.Board, c: Choice, g: _Gain) -> str:
     return gain_text(san, g.won, g.lost, exchanges=g.exchanges)
 
 
+def _takes_back(board: chess.Board, square: chess.Square) -> int:
+    """What the side to move gains by taking on `square` (once the captures are over), against its best other move:
+    captures elsewhere count on both sides, so a free pawn on the other wing is not taken for winning back."""
+    values = move_values(board)
+    on = [values[m.uci()] for m in board.legal_moves if m.to_square == square and board.is_capture(m)]
+    rest = [values[m.uci()] for m in board.legal_moves if not (m.to_square == square and board.is_capture(m))]
+    if not on:
+        return -100
+    return max(on) - (max(rest) if rest else -100)
+
+
 def _hanging(board: chess.Board, square: chess.Square, attacker: int) -> bool:
     """The piece on `square` cannot stay: nothing of its own defends it, or a cheaper piece attacks it."""
     piece = board.piece_at(square)
@@ -158,7 +170,6 @@ def _reply(root: chess.Board, c: Choice) -> tuple[str, bool]:
     if len(line) < 2:
         return "", False
     b = root.copy(stack=False)
-    before = material(root, root.turn)
     b.push(chess.Move.from_uci(line[0]))
     reply = chess.Move.from_uci(line[1])
     if reply not in b.legal_moves:
@@ -172,13 +183,12 @@ def _reply(root: chess.Board, c: Choice) -> tuple[str, bool]:
     if b.is_castling(reply):
         square = chess.square(5 if b.is_kingside_castling(reply) else 3, chess.square_rank(reply.to_square))
     b.push(reply)
-    if taken is not None and before - evaluate(b) < VALUES[taken]:  # won back (in part), or a trade: not the reason
+    back = _takes_back(b, square)  # what taking the answering piece is worth, against any other move
+    if taken is not None and back >= VALUES[taken]:  # won back, or a trade: not the reason
         taken = None
     attacker = b.piece_type_at(square)
     me = b.turn
-    here = material(b, me)
-    values = move_values(b)
-    if any(m.to_square == square and values[m.uci()] > here for m in b.legal_moves if b.is_capture(m)):
+    if back > 0:
         attacker = None  # the answering piece can be taken with gain: no threat to tell
     targets = [
         sq
