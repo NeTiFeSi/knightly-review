@@ -10,7 +10,7 @@
 [SetUp "1"]
 
 4. Nc3 $1 { [%eval 0.00] } 4... b6 $6
-{ [%eval 0.00] [%kr 1] b6 loses 8% win rate. g6 was best. [%why b6 loses 8% win rate. The engine's line: b6.] }
+{ [%eval 0.00] [%kr 1] b6 loses 8% win rate. g6 was best. [%why The engine's line: b6.] }
 ( 4... g6 $1
 { [%eval 0.00] [%why g6 keeps a 52% win rate. The engine's line: g6.] } ) (
 4... h6 $1

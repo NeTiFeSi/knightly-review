@@ -354,7 +354,10 @@ def card_texts(root: chess.Board, card: CardSpec) -> dict[str, str]:
         top = best.score.win_pct(white)
     except NoWdl:
         best, top = None, None
-    out = {c.move: told.get(c.move) or _plain(root, c, top, white) for c in moves}
+    said = "win rate" in (card.comment or "")  # the card's comment gives the played move's rate already
+    out = {
+        c.move: told.get(c.move) or _plain(root, c, None if said and c is card.played else top, white) for c in moves
+    }
     played = card.played.move
     if best is not None and not told.get(played) and out[played]:
         out[played] = _join(out[played], _state(card, best, white))  # facts() adds it to a fact itself
@@ -401,6 +404,7 @@ def facts(root: chess.Board, card: CardSpec) -> dict[str, str]:
     out: dict[str, str] = {}
     losses: set[str] = set()  # the moves told by what they lose
     best_gain = ""
+    best_net = 0
     for c in moves:
         g, mate = gains[c.move], _mate(c, me)
         if mate is not None:
@@ -414,9 +418,11 @@ def facts(root: chess.Board, card: CardSpec) -> dict[str, str]:
             if told and _recapture(root, c) and _same_recapture(root, c, card.played):
                 told = False  # the played move takes back there too: recapturing is not why this one is best
             text = _gain_text(root, c, g) if told else ""
+            recaptures = text.endswith(f"recaptures on {c.move[2:4]}.")
             if text and (fork := _fork(root, c)):
                 text = f"{text[:-1]}: {fork_text(fork)}."
-            best_gain = text
+            if not recaptures:  # a recapture is not a gain to miss
+                best_gain, best_net = text, g.net
         elif g.lost and g.whole < top.whole and (steps := _captures(root, c)):
             text = captures_text(_san(root, c), steps)  # the captures of its line, one by one
             losses.add(c.move)
@@ -450,7 +456,7 @@ def facts(root: chess.Board, card: CardSpec) -> dict[str, str]:
         out[c.move] = _join(text, motif) if c is best else text
     played = card.played
     if played is not best and _mate(played, me) is None:
-        if best_gain and played.move not in losses and not best_gain.endswith(f"recaptures on {best.move[2:4]}."):
+        if best_gain and played.move not in losses and gains[played.move].net < best_net:  # it wins less
             out[played.move] = misses_text(_san(root, played), _san(root, best), best_gain)  # what it should have taken
         if out[played.move]:
             out[played.move] = _join(out[played.move], _state(card, best, white))

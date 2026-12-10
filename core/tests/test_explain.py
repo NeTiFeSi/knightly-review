@@ -124,6 +124,11 @@ class FactsTest(unittest.TestCase):
         root = chess.Board("4r1k1/8/8/n6b/8/8/4R3/4K3 w - - 0 1")
         self.assertEqual(_fork(root, ch("e2e5", S(0, 0, 1000, 0))), [])
 
+    def test_a_move_that_wins_as_much_misses_nothing(self):
+        root = chess.Board("4k3/8/8/3n4/8/2N5/8/3RK3 w - - 0 1")
+        texts = facts(root, card(ch("d1d5", S(300, 800, 150, 50), "e8e7"), ch("c3d5", S(320, 820, 140, 40), "e8e7")))
+        self.assertNotIn("misses", texts["d1d5"])
+
     def test_a_recapture_is_told_as_one(self):
         root = chess.Board("4k3/8/8/3p4/2P5/1P6/8/4K3 b - - 0 1")
         root.push_uci("d5c4")  # the opponent has just taken on c4
