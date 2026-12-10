@@ -95,12 +95,13 @@ that simulates AnkiMobile and AnkiWeb. Use the browser's device mode to check ph
   A card about a forced mate (some move mates, the move played walks into one, or every move is mated) gets plain
   sentences about the mate from `core/knightly/mates.py`: the fastest mate or a slower one, or, for a move that
   lets the mate slip, what is left by the engine's WDL after it (crushing, better, drawish, level, worse, lost,
-  mated, or a draw on the board). Other cards' texts are written by `core/knightly/explain.py`, and say one thing
-  that is certain on the engine's line, or nothing: what the move wins or loses once the captures are over ("Qxe4
-  wins a bishop", "Kxf6 recaptures on f6", "A tactic decides it: after the exchanges Bh6 loses a bishop"), or, for a
-  move that is not the best one, the opponent's answer when it takes, or attacks a piece that cannot stay ("After
-  Nc3, the opponent answers d4, attacking your knight on c3"). On a mistake's card, the best move adds its motif
-  from the tagger ("The idea: a fork"). It is not shown on the tagged move of a puzzle, on the front.
+  mated, or a draw on the board). Other cards' texts are written by `core/knightly/explain.py`, and say one thing that
+  is certain on the engine's line, or else the win rate the move keeps or loses and its line ("a3 loses 35% win rate.
+  The engine's line: a3 Qxb2 Nd2 Qc3."). The certain facts are: what the move wins or loses once the captures are over
+  ("Qxe4 wins a bishop", "Kxf6 recaptures on f6", "A tactic decides it: after the exchanges Bh6 loses a bishop"), or,
+  for a move that is not the best one, the opponent's answer when it takes, or attacks a piece that cannot stay
+  ("After Nc3, the opponent answers d4, attacking your knight on c3"). On a mistake's card, the best move adds its
+  motif from the tagger ("The idea: a fork"). It is not shown on the tagged move of a puzzle, on the front.
 
 ## Settings
 

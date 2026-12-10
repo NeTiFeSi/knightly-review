@@ -108,16 +108,18 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- **Explanations say less, and only what is certain (#96).** A move's sentence now names one fact of the engine's
-  line: what the move wins or loses once the captures are over ("Qxe4 wins a bishop", "Kxf6 recaptures on f6"), or the
-  opponent's answer when it takes or attacks a piece that cannot stay ("After Nc3, the opponent answers d4, attacking
-  your knight on c3"), and the best move's motif (on a mistake's card). The comparisons of legal moves, space and weak
-  pawns are gone, and so are line-end material comparisons, which often named pieces that weren't the ones won. Quiet
-  moves get no sentence. An audit of 60 benchmark positions (`core/tests/fixtures/why_audit.jsonl`) keeps the texts
-  and their labels; a test fails when a text changes. Notes already in the collection, made from games still in the
-  look-back, get the new texts at the next update (not the notes of solution-tree positions, which play-out no longer
-  rebuilds) (texts only: a note whose game is gone is not out of date for it). The sample puzzles were made again with
-  them, so most of the ten are new positions. Sample notes already in a collection stay as they are.
+- **Explanations tell what is certain (#96).** A move's sentence now names one fact of the engine's line: what the
+  move wins or loses once the captures are over ("Qxe4 wins a bishop", "Kxf6 recaptures on f6"), or the opponent's
+  answer when it takes or attacks a piece that cannot stay ("After Nc3, the opponent answers d4, attacking your knight
+  on c3"), and the best move's motif (on a mistake's card). The comparisons of legal moves, space and weak pawns are
+  gone, and so are line-end material comparisons, which often named pieces that weren't the ones won. A move with no
+  such fact gets the win rate it keeps or loses and the first moves of the engine's line ("a3 loses 35% win rate. The
+  engine's line: a3 Qxb2 Nd2 Qc3."), always true if it says little of why; a later editor will let you replace it. An
+  audit of 60 benchmark positions (`core/tests/fixtures/why_audit.jsonl`) keeps the texts and their labels; a test
+  fails when a text changes. Notes already in the collection, made from games still in the look-back, get the new
+  texts at the next update (not the notes of solution-tree positions, which play-out no longer rebuilds; texts only:
+  a note whose game is gone is not out of date for it). The sample puzzles were made again with them, so most of the
+  ten are new positions. Sample notes already in a collection stay as they are.
 - **Cards grade themselves by default (#94).** A new collection's cards answer for you once the puzzle is over: Good
   when solved, Hard with a hint (a play-out slip's hint included), Again when missed. The back shows 0.8 s after the
   puzzle ends, and the grade follows 1.5 s later; tap anywhere to stay and grade yourself. The first time it waits

@@ -10,7 +10,8 @@ give the same text:
 - a motif: the best move's, from the tagger.
 
 Material is named in pieces ("a knight down", "wins 2 pawns"), never in points. A motif name comes from the
-tagger (`cook.py`, via `motifs.py`) only. No engine words ("eval", "win rate") in a sentence.
+tagger (`cook.py`, via `motifs.py`) only. No engine words ("eval", "win rate") in a fact: a move with no fact
+gets, in `explain.card_texts`, the win rate it keeps or loses and the engine's line instead.
 """
 
 from __future__ import annotations

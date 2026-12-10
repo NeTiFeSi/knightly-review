@@ -27,7 +27,7 @@ import chess
 
 from . import mates
 from .material import VALUES, evaluate, exchange, material
-from .model import CardSpec, Choice
+from .model import CardSpec, Choice, NoWdl
 from .pillars import PIECES, is_tactical
 from .why import MOTIFS, gain_text, motif_text, recapture_text, reply_text, tactic_text
 
@@ -270,8 +270,43 @@ def _san(root: chess.Board, c: Choice) -> str:
 
 
 def card_texts(root: chess.Board, card: CardSpec) -> dict[str, str]:
-    """The `[%why]` text of each move of `card` (its played move and its alternatives), by UCI. A move whose text is
-    empty keeps the card's plain comment. `root` is the position the card's moves are played from."""
+    """The `[%why]` text of each move of `card` (its played move and its alternatives), by UCI: the fact `facts`
+    tells, or else what the move does to the win rate and the engine's line (always true, if it says little of why;
+    the user may replace it). `root` is the position the card's moves are played from."""
+    told = facts(root, card)
+    moves = [card.played, *card.alternatives]
+    white = root.turn == chess.WHITE
+    try:
+        top = max(c.score.win_pct(white) for c in moves)
+    except NoWdl:
+        top = None
+    return {c.move: told.get(c.move) or _plain(root, c, top, white) for c in moves}
+
+
+def _plain(root: chess.Board, c: Choice, top: float | None, white: bool) -> str:
+    """What a move does to the win rate, and the first moves of its line."""
+    b = root.copy(stack=False)
+    sans = []
+    for u in _line(c)[:4]:
+        m = chess.Move.from_uci(u)
+        if m not in b.legal_moves:
+            break
+        sans.append(b.san(m))
+        b.push(m)
+    if not sans:
+        return ""
+    line = f"The engine's line: {' '.join(sans)}."
+    if top is None:
+        return line
+    pct = c.score.win_pct(white)
+    loss = top - pct
+    rate = f"{sans[0]} loses {loss:.0f}% win rate." if round(loss) >= 1 else f"{sans[0]} keeps a {pct:.0f}% win rate."
+    return f"{rate} {line}"
+
+
+def facts(root: chess.Board, card: CardSpec) -> dict[str, str]:
+    """The fact each move of `card` gets, by UCI, or "" when there is none certain to tell (see the module's
+    docstring)."""
     me = root.turn
     moves = [card.played, *card.alternatives]
     if (mate := mates.card_texts(root, card)) is not None:

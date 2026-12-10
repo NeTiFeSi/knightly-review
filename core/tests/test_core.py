@@ -1299,9 +1299,10 @@ class SubNoteTest(unittest.TestCase):
         _, res = self.go(clear_gap=10)
         self.assertEqual([n.key for n in res.notes], [puzzles.puzzle_key(PUZZLE_FEN, 5)])
 
-    def test_a_sub_note_says_nothing_it_is_not_sure_of(self):
+    def test_a_sub_note_tells_no_fact_it_is_not_sure_of(self):
         # The test engine gives every line the same score and a one-move line: nothing is certain to say on either
-        # card (Qxf7+ gives a bishop for a pawn, which is not why a best move is best), so no move has a [%why].
+        # card (Qxf7+ gives a bishop for a pawn, which is not why a best move is best), so every move's [%why] is its
+        # win rate and line.
         _, res = self.go()
         game = chess.pgn.read_game(io.StringIO(res.notes[0].pgn))
         for tag, sans in (("[%kr 1]", {"b6", "g6", "h6"}), ("[%kr 2]", {"Qxf7+", "Nf3", "a3"})):
@@ -1309,7 +1310,9 @@ class SubNoteTest(unittest.TestCase):
             moves = {n.san(): n.comment for n in tagged.parent.variations}
             self.assertEqual(set(moves), sans)
             for san, comment in moves.items():
-                self.assertNotIn("[%why ", comment, san)
+                why = re.search(r"\[%why ([^\]]*)\]", comment)
+                self.assertIsNotNone(why, san)
+                self.assertIn("The engine's line: ", why.group(1), san)
 
     def test_the_deepest_position_is_made_first_and_the_mistake_last(self):
         _, res = self.go()
