@@ -77,6 +77,20 @@ class FactsTest(unittest.TestCase):
         )
         self.assertEqual(texts["e4d5"], "")
 
+    def test_a_trade_is_not_why_with_a_free_capture_elsewhere(self):
+        root = chess.Board("6k1/1b6/8/p7/8/5N2/5PPP/R6K w - - 0 1")
+        texts = card_texts(
+            root, card(ch("h1g1", S(-100, 100, 600, 300), "b7f3", "g2f3"), ch("a1a5", S(0, 200, 700, 100), "b7f3"))
+        )
+        self.assertEqual(texts["h1g1"], "")
+
+    def test_a_piece_won_back_by_a_fork_is_not_lost(self):
+        root = chess.Board("2k5/1pp5/p1b5/8/1n3K1P/1P2r3/6P1/2R5 b - - 0 1")
+        texts = card_texts(
+            root, card(ch("b4d3", S(0, 100, 800, 100), "f4e3", "d3c1"), ch("c8d7", S(0, 200, 700, 100), "f4e3"))
+        )
+        self.assertNotIn("taking your rook", texts["b4d3"])
+
     def test_a_recapture_is_told_as_one(self):
         root = chess.Board("4k3/8/8/3p4/2P5/1P6/8/4K3 b - - 0 1")
         root.push_uci("d5c4")  # the opponent has just taken on c4

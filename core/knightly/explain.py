@@ -188,10 +188,25 @@ def _reply(root: chess.Board, c: Choice) -> tuple[str, bool]:
     square = reply.to_square
     if b.is_castling(reply):
         square = chess.square(5 if b.is_kingside_castling(reply) else 3, chess.square_rank(reply.to_square))
+    me = not b.turn
+    before = material(b, me)
+    # our captures that were there whatever the answer (we could make them were it our move): what they win is
+    # not winning back what the answer takes
+    offered: set[str] = set()
+    if not b.is_check():
+        b.push(chess.Move.null())
+        offered = {m.uci() for m in b.legal_moves if b.is_capture(m)}
+        b.pop()
     b.push(reply)
+    static = material(b, me)
+    values = move_values(b)
+    free = max(
+        [values[m.uci()] - static for m in b.legal_moves if m.uci() in offered and m.to_square != reply.to_square],
+        default=0,
+    )
     back = _takes_back(b, square)  # what taking the answering piece is worth, against any other move
-    if taken is not None and back >= VALUES[taken]:  # won back, or a trade: not the reason
-        taken = None
+    if taken is not None and (back >= VALUES[taken] or before - evaluate(b) + max(free, 0) < VALUES[taken]):
+        taken = None  # won back (on its square or elsewhere), or a trade: not the reason
     attacker = b.piece_type_at(square)
     me = b.turn
     if back > 0:
