@@ -303,7 +303,9 @@ def _plain(root: chess.Board, c: Choice, top: float | None, white: bool) -> str:
         return line
     pct = c.score.win_pct(white)
     loss = top - pct
-    rate = f"{sans[0]} loses {loss:.0f}% win rate." if round(loss) >= 1 else f"{sans[0]} keeps a {pct:.0f}% win rate."
+    n = f"{pct:.0f}"
+    an = "an" if n.startswith("8") or n in ("11", "18") else "a"  # eighty, eleven, eighteen
+    rate = f"{sans[0]} loses {loss:.0f}% win rate." if round(loss) >= 1 else f"{sans[0]} keeps {an} {n}% win rate."
     return f"{rate} {line}"
 
 

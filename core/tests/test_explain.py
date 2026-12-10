@@ -192,6 +192,11 @@ class PlainTest(unittest.TestCase):
         self.assertEqual(texts["a2a3"], "a3 loses 5% win rate. The engine's line: a3 Qxb2.")
         self.assertEqual(texts["f3e5"], "Nxe5 keeps a 10% win rate. The engine's line: Nxe5 Qxb2.")
 
+    def test_eighty_takes_an(self):
+        root = chess.Board("4k3/p7/1q6/4p3/8/5N2/PP6/4K3 w - - 0 1")
+        texts = card_texts(root, card(ch("f3e5", S(300, 800, 50, 150)), ch("a2a3", S(0, 300, 400, 300))))
+        self.assertTrue(texts["f3e5"].startswith("Nxe5 keeps an 82% win rate."), texts["f3e5"])
+
     def test_a_fact_is_kept(self):
         root = chess.Board("rnbqkbnr/pppppp1p/6p1/8/8/3P4/PPP1PPPP/RNBQKBNR w KQkq - 0 1")
         texts = card_texts(root, card(ch("c1h6", S(-300, 20, 80, 900), "f8h6"), ch("e2e4", S(30, 300, 500, 200))))
