@@ -111,6 +111,13 @@ class FactsTest(unittest.TestCase):
         )
         self.assertEqual(texts["f4e3"], "Kxe3 wins a rook.")
 
+    def test_a_pinned_piece_attacks_nothing(self):
+        root = chess.Board("4k3/8/4rp2/2N5/8/8/7P/4RK2 w - - 0 1")
+        texts = card_texts(
+            root, card(ch("h2h3", S(-300, 0, 100, 900), "e6e5"), ch("c5e6", S(300, 900, 100, 0), "f6f5"))
+        )
+        self.assertEqual(texts["h2h3"], "")
+
     def test_a_recapture_is_told_as_one(self):
         root = chess.Board("4k3/8/8/3p4/2P5/1P6/8/4K3 b - - 0 1")
         root.push_uci("d5c4")  # the opponent has just taken on c4

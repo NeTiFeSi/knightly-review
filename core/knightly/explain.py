@@ -26,7 +26,7 @@ from dataclasses import dataclass, replace
 import chess
 
 from . import mates
-from .material import VALUES, evaluate, exchange, material, move_values
+from .material import VALUES, evaluate, exchange, material
 from .model import CardSpec, Choice
 from .pillars import PIECES, is_tactical
 from .why import MOTIFS, gain_text, motif_text, recapture_text, reply_text, tactic_text
@@ -152,15 +152,41 @@ def _gain_text(root: chess.Board, c: Choice, g: _Gain) -> str:
     return gain_text(san, g.won, g.lost, exchanges=g.exchanges)
 
 
+def _value(board: chess.Board, move: chess.Move) -> int:
+    """The side to move's material after `move`, once the captures are over (`material.move_values` for one move)."""
+    after = board.copy(stack=False)
+    after.push(move)
+    return -evaluate(after)
+
+
+def _quiet(board: chess.Board) -> int:
+    """What the side to move keeps by a move that takes nothing: passing, once the opponent's captures are over (all
+    its moves are searched when it is in check)."""
+    if board.is_check():
+        return max((_value(board, m) for m in board.legal_moves if not board.is_capture(m)), default=-100)
+    passed = board.copy(stack=False)
+    passed.push(chess.Move.null())
+    return -evaluate(passed)
+
+
 def _takes_back(board: chess.Board, square: chess.Square) -> int:
     """What the side to move gains by taking on `square` (once the captures are over), against its best other move:
     captures elsewhere count on both sides, so a free pawn on the other wing is not taken for winning back."""
-    values = move_values(board)
-    on = [values[m.uci()] for m in board.legal_moves if m.to_square == square and board.is_capture(m)]
-    rest = [values[m.uci()] for m in board.legal_moves if not (m.to_square == square and board.is_capture(m))]
+    captures = [m for m in board.legal_moves if board.is_capture(m)]
+    on = [_value(board, m) for m in captures if m.to_square == square]
     if not on:
         return -100
+    rest = [_value(board, m) for m in captures if m.to_square != square]
+    if any(not board.is_capture(m) for m in board.legal_moves):
+        rest.append(_quiet(board))
     return max(on) - (max(rest) if rest else material(board, board.turn))
+
+
+def _can_take(board: chess.Board, frm: chess.Square, to: chess.Square) -> bool:
+    """The piece on `frm` (not the side to move's) could legally take on `to`, were it its move: not pinned."""
+    other = board.copy(stack=False)
+    other.turn = not board.turn
+    return any(m.from_square == frm and m.to_square == to for m in other.legal_moves)
 
 
 def _hanging(board: chess.Board, square: chess.Square, attacker: int) -> bool:
@@ -206,9 +232,8 @@ def _reply(root: chess.Board, c: Choice) -> tuple[str, bool]:
         b.pop()
     b.push(reply)
     static = material(b, me)
-    values = move_values(b)
     free = max(
-        [values[m.uci()] - static for m in b.legal_moves if m.uci() in offered and m.to_square != reply.to_square],
+        [_value(b, m) - static for m in b.legal_moves if m.uci() in offered and m.to_square != reply.to_square],
         default=0,
     )
     back = _takes_back(b, square)  # what taking the answering piece is worth, against any other move
@@ -221,7 +246,7 @@ def _reply(root: chess.Board, c: Choice) -> tuple[str, bool]:
     targets = [
         sq
         for sq in b.attacks(square) & b.occupied_co[me] & ~b.kings & ~b.pawns
-        if attacker is not None and _hanging(b, sq, attacker)
+        if attacker is not None and _can_take(b, square, sq) and _hanging(b, sq, attacker)
     ]
     attacked = None
     if targets:
