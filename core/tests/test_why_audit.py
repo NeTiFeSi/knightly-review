@@ -1,6 +1,7 @@
 """The explanation audit (#96): 60 positions of the bench fixtures (levels 850, 1500
 and 2400: 19 to 21 each, spread over the games), the played and the best move of each
-card, every text labelled correct, misleading or wrong by a reader (`tests/fixtures/why_audit.jsonl`).
+card, every text labelled correct, misleading or wrong (`tests/fixtures/why_audit.jsonl`): Claude labelled them
+first, and the user's review replaces those labels (`by`).
 
 A text that changes fails here until its label is looked at again: update the text in the file and set its label
 (`by`: who labelled it). Precision (correct / texts shown) must stay at 90 % or more; coverage (moves with a text)

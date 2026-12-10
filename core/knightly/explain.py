@@ -21,7 +21,7 @@ words about the mate (`mates.py`).
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 import chess
 
@@ -62,6 +62,7 @@ class _Gain:
     exchanges: bool  # captures follow the move before the count
     answer_takes: bool  # the engine's answer in the move's line is a capture
     check_only: bool  # a check that takes nothing: the count after it (the opponent must answer the check) is unsure
+    answer_was_there: bool  # the answer's capture was there before the move: the move did not let it happen
 
 
 def _gain(root: chess.Board, c: Choice, me: chess.Color) -> _Gain:
@@ -117,7 +118,13 @@ def _gain(root: chess.Board, c: Choice, me: chess.Color) -> _Gain:
             lost = {}  # what the exchange says it loses is not what the engine's answer takes
     net = sum(VALUES[pt] * (won.get(pt, 0) - lost.get(pt, 0)) for pt in PIECES)
     check_only = after_move.is_check() and not root.is_capture(chess.Move.from_uci(c.move))
-    return _Gain(won, lost, net, whole, tactical, bool(trades) and (answer_takes or tactical), answer_takes, check_only)
+    was_there = False
+    if answer_takes and not root.is_check():
+        passed = root.copy(stack=False)
+        passed.push(chess.Move.null())
+        was_there = answer in passed.legal_moves
+    exchanges = bool(trades) and (answer_takes or tactical)
+    return _Gain(won, lost, net, whole, tactical, exchanges, answer_takes, check_only, was_there)
 
 
 def _taken(board: chess.Board, move: chess.Move) -> int | None:
@@ -252,7 +259,11 @@ def card_texts(root: chess.Board, card: CardSpec) -> dict[str, str]:
         g, mate = gains[c.move], _mate(c, me)
         if mate is not None:
             text = tactic_text(_san(root, c), {}, {}, mate)
+        elif c is not best and c.score.win_pct(white) >= best.score.win_pct(white):
+            text = ""  # as good as the best: no reason to tell
         elif c is best:  # a loss no move avoids is not why it is best
+            if g.answer_was_there and g.lost:  # a capture the position offered whatever was played: not this move's
+                g = replace(g, lost={}, exchanges=False, net=sum(VALUES[pt] * n for pt, n in g.won.items()))
             text = _gain_text(root, c, g) if g.net > 0 and g.whole > 0 and not (g.check_only and not g.tactical) else ""
         elif g.tactical and g.lost and g.whole < top.whole and (told := _gain_text(root, c, g)):
             text = told  # a tactic that loses (one that only wins less than the best is not told as a reason)

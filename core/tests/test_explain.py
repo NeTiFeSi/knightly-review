@@ -98,6 +98,19 @@ class FactsTest(unittest.TestCase):
         )
         self.assertEqual(texts, {"a2a3": "", "f3e5": ""})
 
+    def test_a_move_as_good_as_the_best_gets_no_reason(self):
+        root = chess.Board("4k3/8/8/3p4/8/8/8/QN2K3 w - - 0 1")
+        won = S(1000, 1000, 0, 0)
+        texts = card_texts(root, card(ch("e1e2", S(0, 0, 1000, 0), "d5d4"), ch("a1a7", won), ch("b1c3", won, "d5d4")))
+        self.assertEqual(texts["b1c3"], "")
+
+    def test_a_pawn_hanging_before_the_best_move_is_not_its_loss(self):
+        root = chess.Board("2k5/1pp5/p1b5/8/1n3K2/1P2r3/6PP/2R5 w - - 2 35")
+        texts = card_texts(
+            root, card(ch("h2h4", S(0, 300, 400, 300), "e3b3"), ch("f4e3", S(500, 800, 150, 50), "c6g2", "h2h4"))
+        )
+        self.assertEqual(texts["f4e3"], "Kxe3 wins a rook.")
+
     def test_a_recapture_is_told_as_one(self):
         root = chess.Board("4k3/8/8/3p4/2P5/1P6/8/4K3 b - - 0 1")
         root.push_uci("d5c4")  # the opponent has just taken on c4
