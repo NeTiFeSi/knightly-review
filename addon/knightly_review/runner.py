@@ -22,6 +22,7 @@ import threading
 import time
 from collections import deque
 from collections.abc import Callable
+from typing import Any
 
 from aqt import gui_hooks, mw
 from aqt.operations import CollectionOp
@@ -154,7 +155,9 @@ class Host:
         self.open()
         assert self.cache is not None
         self.pool = Pool(core, lease=Lease(self.cache))
-        ctx = Context(core, self.cache, self.pool, threading.Event(), existing=self._existing)
+        ctx = Context(
+            core, self.cache, self.pool, threading.Event(), existing=self._existing, dismissed=self._dismissed
+        )
         self.sup = Supervisor(ctx, on_start=self._on_start, on_done=self._on_done, turn=Turn(self.cache, first=True))
         self.sup.start(fetch=fetch)
         return True
@@ -255,17 +258,29 @@ class Host:
 
     def _existing(self) -> dict[str, str] | None:
         """Stage thread: the collection's Knightly notes, read on the main thread (None: no collection)."""
+
+        def get() -> dict[str, str] | None:
+            notes = kc.existing_notes(mw.col) if mw.col is not None else None
+            self._publish(notes)
+            self._publish_queue()
+            return notes
+
+        return self._on_main(get)
+
+    def _dismissed(self) -> frozenset[str]:
+        """Stage thread: the keys of the puzzles dismissed on a card (#99), read on the main thread."""
+        return self._on_main(lambda: frozenset(kc.dismissed_keys(mw.col)) if mw.col is not None else frozenset())
+
+    def _on_main(self, read: Callable[[], Any]) -> Any:
+        """Run `read` on the main thread and wait for its result here; raises Cancelled when the profile closes."""
         box: list = []
         done = threading.Event()
 
         def get() -> None:
             try:
-                notes = kc.existing_notes(mw.col) if mw.col is not None else None
-                self._publish(notes)
-                self._publish_queue()
-                box.append(notes)
+                box.append(read())
             except Exception as e:  # raised again in the stage's thread
-                log.exception("could not read the collection's notes")
+                log.exception("could not read the collection")
                 box.append(e)
             finally:
                 done.set()

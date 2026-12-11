@@ -47,6 +47,17 @@ function h<K extends keyof HTMLElementTagNameMap>(
   return e;
 }
 
+/** Anki desktop's bridge to the add-on (pycmd); absent in AnkiDroid and in the dev harness. */
+function desktopBridge(): ((cmd: string) => unknown) | undefined {
+  const w = window as unknown as { pycmd?: (cmd: string) => unknown };
+  return typeof w.pycmd === 'function' ? w.pycmd : undefined;
+}
+
+/** Dismisses the card's puzzle in the add-on: suspended and kept, so it is not made again (#99). */
+function dismissPuzzle(): void {
+  desktopBridge()?.('kr:dismiss');
+}
+
 function button(cls: string, text: string, title: string, onClick: () => void): HTMLButtonElement {
   const b = h('button', 'kr-btn ' + cls, text);
   b.type = 'button';
@@ -427,6 +438,10 @@ export class App {
     const hd = this.puzzle.game.headers;
     const head = h('div', 'kr-head');
     head.appendChild(button('kr-gear', '⚙', 'Card settings', () => this.extras.openSettings()));
+    if (desktopBridge()) {
+      // #99: on Anki desktop the puzzle can be dismissed here (suspended, never made again, next card)
+      head.appendChild(button('kr-dismiss', '🚫', "Don't show this puzzle again", () => dismissPuzzle()));
+    }
     const exportWrap = h('span', 'kr-export');
     exportWrap.appendChild(button('kr-export-btn', '⤴', 'Export this position: chess.com, Lichess, copy FEN', () => this.toggleExport()));
     head.appendChild(exportWrap);

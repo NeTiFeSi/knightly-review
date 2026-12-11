@@ -71,7 +71,8 @@ export class DesktopTarget {
     if (this.exists()) throw new Error(DESKTOP.base + ' exists already');
     const out = execFileSync(
       DESKTOP.python,
-      [E2E_DIR + 'helper/make_profile.py', '--base', DESKTOP.base, '--profile', DESKTOP.profile, '--port', String(DESKTOP.port), '--addon', addon],
+      [E2E_DIR + 'helper/make_profile.py', '--base', DESKTOP.base, '--profile', DESKTOP.profile, '--port', String(DESKTOP.port), '--addon', addon,
+        ...(process.env.KR_WELCOME ? ['--welcome'] : [])], // KR_WELCOME=1: the welcome window opens at the first start
       { encoding: 'utf8', stdio: ['ignore', 'pipe', 'pipe'] },
     );
     return JSON.parse(out.trim().split('\n').pop());

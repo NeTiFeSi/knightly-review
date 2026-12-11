@@ -7,6 +7,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Dismiss a puzzle (#99).** On Anki desktop the card's 🚫 button suspends its puzzle and keeps it (it is not made again), and the next card shows. Dismissed puzzles don't count toward a game's limit, so the next mistake takes their place. Undo: remove the tag `knightly-dismissed` and unsuspend the note in the browser.
 - **Starting profiles (#98).** The welcome window asks you to start with Casual, Serious (the defaults) or Coach; the profile's settings are written when you save.
 - **Settings grouped (#98).** Games and Puzzles come first; Engine, Annotating, Candidates, Other players and Notes in Anki are under an Advanced heading. The settings window says which profile your settings match, or Custom.
 - **Trained patterns found again (#97).** When an update reads new games, the progress window says how many of your trained positions came up again and what you played. A repeated mistake tags its note `knightly-repeated`; scheduling is unchanged. The card's back lists the dates it came up again, and the statistics page has a "Trained positions" table by month.

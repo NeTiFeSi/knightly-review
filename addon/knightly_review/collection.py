@@ -373,6 +373,36 @@ def add_trained_lines(col: Collection, lines: dict[str, list[str]]) -> None:
             col.update_note(note)
 
 
+DISMISSED_TAG = "knightly-dismissed"  # set by "Don't show this puzzle again" on a card (#99); kept by updates
+
+
+def dismissed_keys(col: Collection) -> set[str]:
+    """The keys of the puzzle notes dismissed on a card."""
+    out: set[str] = set()
+    for nid in col.find_notes(f'"note:{MODEL}" "tag:{DISMISSED_TAG}"'):
+        key = kn.key_from_tags(col.get_note(nid).tags)
+        if key is not None:
+            out.add(key)
+    return out
+
+
+def dismiss_note(col: Collection, nid: int) -> bool:
+    """Suspend the note's cards and tag it dismissed: it stays (never made again) and stops counting toward its
+    game's limit. Pressed again, it suspends what was unsuspended since (and changes nothing else). Undo: remove
+    the tag and unsuspend it in the browser. Returns whether anything changed."""
+    note = col.get_note(nid)
+    changed = False
+    if not note.has_tag(DISMISSED_TAG):
+        note.add_tag(DISMISSED_TAG)
+        col.update_note(note)
+        changed = True
+    cids = col.find_cards(f"-is:suspended nid:{nid}")
+    if cids:
+        col.sched.suspend_cards(cids)
+        changed = True
+    return changed
+
+
 def tag_repeated(col: Collection, keys: set[str]) -> None:
     """Tag the notes of `keys` (the cards whose punished mistake came back in a game), once each."""
     for key in keys:
