@@ -27,6 +27,7 @@ from aqt.qt import (
     QLabel,
     QLineEdit,
     QListWidget,
+    QListWidgetItem,
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
@@ -418,15 +419,17 @@ class SettingsDialog(QDialog):
         self.page_list = QListWidget()
         self.page_list.setMaximumWidth(150)
         self.pages = QStackedWidget()
-        self.page_list.currentRowChanged.connect(self.pages.setCurrentIndex)
+        self.page_list.currentRowChanged.connect(self._show_page)
         body.addWidget(self.page_list)
         body.addWidget(self.pages, 1)
         lay.addLayout(body, 1)
+        # the pages a player uses first, then the Advanced ones (#98)
         self._page_games()
+        self._page_puzzles()
+        self._header("Advanced")
         self._page_engine()
         self._page_annotate()
         self._page_candidates()
-        self._page_puzzles()
         self._page_study()
         self._page_notes()
         self.page_list.setCurrentRow(0)
@@ -458,9 +461,25 @@ class SettingsDialog(QDialog):
             self.profile_status.setText(f"Your settings: <b>{name}</b>.")
 
     # --- pages: one per stage, plus the engine they share
+    def _header(self, text: str) -> None:
+        """A row of the page list that is only a heading (no page, can't be selected)."""
+        item = QListWidgetItem(text)
+        item.setFlags(Qt.ItemFlag.NoItemFlags)
+        font = item.font()
+        font.setBold(True)
+        item.setFont(font)
+        self.page_list.addItem(item)
+
+    def _show_page(self, row: int) -> None:
+        index = self.page_list.item(row).data(Qt.ItemDataRole.UserRole) if row >= 0 else None
+        if index is not None:
+            self.pages.setCurrentIndex(index)
+
     def _page(self, name: str, about: str) -> QFormLayout:
         """A page of the dialog: its title, what the stage does, and a form for its settings."""
-        self.page_list.addItem(name)
+        item = QListWidgetItem(name)
+        item.setData(Qt.ItemDataRole.UserRole, self.pages.count())  # its stacked index (headings have none)
+        self.page_list.addItem(item)
         inner = QWidget()
         col = QVBoxLayout(inner)
         title = QLabel(f"<h3>{name}</h3>")
