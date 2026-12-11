@@ -95,13 +95,19 @@ that simulates AnkiMobile and AnkiWeb. Use the browser's device mode to check ph
   A card about a forced mate (some move mates, the move played walks into one, or every move is mated) gets plain
   sentences about the mate from `core/knightly/mates.py`: the fastest mate or a slower one, or, for a move that
   lets the mate slip, what is left by the engine's WDL after it (crushing, better, drawish, level, worse, lost,
-  mated, or a draw on the board). Other cards' texts are written by `core/knightly/explain.py`, which compares two
-  lines: a move that is not the best one with the best move, and the best move with the move played (or the next
-  best one). A tactic is told by the pieces that change hands ("after the exchanges Bh6 loses a bishop"); other
-  lines by counts a player can check: material in pieces, checks along the line, legal moves, weak pawns and
-  squares controlled in the opponent's half. The criteria are adapted from GothamChess's method (Levy Rozman,
-  "How To Evaluate ANY Chess Position", 2021-03-02, https://www.youtube.com/watch?v=3su1RGtmfcw); the
-  implementation is our own adaptation. It is not shown on the tagged move of a puzzle, on the front.
+  mated, or a draw on the board). Other cards' texts are written by `core/knightly/explain.py`, and say one thing that
+  is certain on the engine's line, or else the win rate the move keeps or loses and its line ("a3 loses 35% win rate.
+  The engine's line: a3 Qxb2 Nd2 Qc3."). The certain facts are: what the move wins or loses once the captures are over
+  ("Qxe4 wins a bishop", "Nxe6 loses a knight for a pawn", "Kxf6 recaptures on f6"), with a fork when it makes one
+  ("Rxd7 wins a pawn: it forks the bishops on d6 and b7"); for a best move whose own captures win nothing, what its
+  line wins within about four moves each ("f5+ wins a knight", "a6 wins a knight for a pawn"); else, when that line
+  gives up no piece, a plain positional fact ("O-O castles your king", "Rd1 puts your rook on the open d-file", "Ne5 puts your knight in the
+  center"); for a move that is not the best one, the captures of its line one by one ("After Qc3, Rxe4+ takes your
+  bishop, dxe4 takes a rook and Kxg6 takes your rook"), the opponent's answer when it takes, or when a pawn chases a
+  piece away ("After Nc3, the opponent answers d4, attacking your knight on c3"), or the best move's gain it misses
+  ("Bg4 misses Bxe6+, which wins a knight and a pawn"). The played move adds how it changed the game when it changed
+  its kind ("The game was a draw; now you are losing"). On a mistake's card, the best move adds its motif from the
+  tagger ("The idea: a fork"). It is not shown on the tagged move of a puzzle, on the front.
 
 ## Settings
 

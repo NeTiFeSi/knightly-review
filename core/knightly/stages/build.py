@@ -181,7 +181,7 @@ class Builder:
         self._release(key)
         if second is not None and fen_key(after.fen()) in self.ledger.claimed:
             second = None  # that position is a card already
-        # Each move's explanation (see explain.py), from its line and the line it is compared with.
+        # Each move's explanation (see explain.py), from its own line.
         # The boards keep the game's moves, for the repetition rule.
         root = after.copy()
         root.pop()
@@ -332,7 +332,11 @@ class Builder:
             comment=comment,
             mine=mine,
         )
-        _explain(board, first)
+        # with the opponent's move in the stack, so a recapture is told as one
+        root = chess.Board(d.before_fen) if d.before_fen else board.copy()
+        if d.before_fen:
+            root.push_uci(d.reply.move)
+        _explain(root, first)
         self._release(pkey)
         after = board.copy(stack=False)
         after.push_uci(mistake.move)
@@ -351,7 +355,7 @@ class Builder:
                 tracker=self.tracker,
                 max_plies=2,
             )
-            _explain(after.copy(stack=False), second)
+            _explain(after.copy(), second)  # with the mistake in its stack: a recapture is told as one
             second.played = trimmed(second.played, 1)
             second.alternatives = [trimmed(c, 1) for c in second.alternatives]
         p = Puzzle(

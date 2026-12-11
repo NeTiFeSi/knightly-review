@@ -1299,15 +1299,20 @@ class SubNoteTest(unittest.TestCase):
         _, res = self.go(clear_gap=10)
         self.assertEqual([n.key for n in res.notes], [puzzles.puzzle_key(PUZZLE_FEN, 5)])
 
-    def test_a_sub_note_explains_its_moves(self):
-        # The decision position's card (g6 and h6 good, b6 the mistake) gets a [%why] on each of its moves.
+    def test_a_sub_note_tells_no_fact_it_is_not_sure_of(self):
+        # The test engine gives every line the same score and a one-move line: nothing is certain to say on either
+        # card (Qxf7+ gives a bishop for a pawn, which is not why a best move is best), so every move's [%why] is its
+        # win rate and line.
         _, res = self.go()
         game = chess.pgn.read_game(io.StringIO(res.notes[0].pgn))
-        tagged = next(n for n in game.mainline() if "[%kr 1]" in n.comment)
-        moves = {n.san(): n.comment for n in tagged.parent.variations}
-        self.assertEqual(set(moves), {"b6", "g6", "h6"})
-        for san, comment in moves.items():
-            self.assertIn("[%why ", comment, san)
+        for tag, sans in (("[%kr 1]", {"b6", "g6", "h6"}), ("[%kr 2]", {"Qxf7+", "Nf3", "a3"})):
+            tagged = next(n for n in game.mainline() if tag in n.comment)
+            moves = {n.san(): n.comment for n in tagged.parent.variations}
+            self.assertEqual(set(moves), sans)
+            for san, comment in moves.items():
+                why = re.search(r"\[%why ([^\]]*)\]", comment)
+                self.assertIsNotNone(why, san)
+                self.assertIn("The engine's line: ", why.group(1), san)
 
     def test_the_deepest_position_is_made_first_and_the_mistake_last(self):
         _, res = self.go()
@@ -1529,6 +1534,18 @@ class ManageTest(unittest.TestCase):
         res = self.run_with(gone, PUNISH_TABLE, {first.key: first.pgn})
         self.assertNotIn(first.key, [n.key for n in res.notes])
         self.assertEqual(res.outdated, [first.key])
+
+    def test_a_note_with_only_older_texts_is_not_outdated(self):
+        # Rules after ANALYSIS_RULES change only the texts (#96): such a note whose game is gone stays right.
+        c, first = self.old_note()
+        store = puzzles.Store(c)
+        p = store.get(first.key)
+        p.rules = puzzles.ANALYSIS_RULES
+        store.put(p)
+        gone = seed(self, [recent(url="https://lichess.org/other")])
+        puzzles.Store(gone).put(p)
+        res = self.run_with(gone, PUNISH_TABLE, {first.key: first.pgn})
+        self.assertEqual(res.outdated, [])
 
     def test_notes_left_alone_when_not_updating(self):
         c, first = self.old_note()

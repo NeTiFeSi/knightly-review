@@ -10,15 +10,14 @@
 [SetUp "1"]
 
 4. Nc3 $1 { [%eval 0.00] } 4... b6 $6
-{ [%eval 0.00] [%kr 1] b6 loses 8% win rate. g6 was best. [%why Compared with g6: you have 28 legal moves after b6, 31 after g6.] }
+{ [%eval 0.00] [%kr 1] b6 loses 8% win rate. g6 was best. [%why The engine's line: b6.] }
 ( 4... g6 $1
-{ [%eval 0.00] [%why Compared with b6: you have 31 legal moves after g6, 28 after b6.] }
-) ( 4... h6 $1
-{ [%eval 0.00] [%why Compared with g6: you have 26 legal moves after h6, 31 after g6.] }
-) 5. Qxf7+ $5
-{ [%eval 0.00] [%kr 2] b6 is punished by Qxf7+. [%why A tactic decides it: after the exchanges Qxf7+ loses a bishop and wins a pawn.] }
+{ [%eval 0.00] [%why g6 keeps a 52% win rate. The engine's line: g6.] } ) (
+4... h6 $1
+{ [%eval 0.00] [%why h6 keeps a 52% win rate. The engine's line: h6.] } ) 5.
+Qxf7+ $5
+{ [%eval 0.00] [%kr 2] b6 is punished by Qxf7+. [%why Qxf7+ keeps a 70% win rate. The engine's line: Qxf7+.] }
 ( 5. Nf3 $1
-{ [%eval 0.00] [%why Compared with Qxf7+: Nf3 ends a pawn down and a bishop up; you give 0 checks after Nf3, 1 after Qxf7+.] }
-) ( 5. a3 $4
-{ [%eval 0.00] [%why Compared with Qxf7+: a3 ends a pawn down and a bishop up; you give 0 checks after a3, 1 after Qxf7+.] }
+{ [%eval 0.00] [%why Nf3 keeps a 70% win rate. The engine's line: Nf3.] } ) (
+5. a3 $4 { [%eval 0.00] [%why a3 loses 30% win rate. The engine's line: a3.] }
 ) 5... Qxf7 $8 { [%eval 0.00] } 1-0

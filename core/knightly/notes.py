@@ -102,7 +102,7 @@ def _join(*parts: str) -> str:
 
 
 def _why(ch: Choice) -> str:
-    """The `[%why]` command of `ch` (its explanation from the five criteria), or nothing."""
+    """The `[%why]` command of `ch` (its explanation, see explain.py), or nothing."""
     return f"[%why {ch.why}]" if ch.why else ""
 
 

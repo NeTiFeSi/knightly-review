@@ -165,8 +165,8 @@ class Choice:
     children: list[Choice] = field(default_factory=list)  # what follows the move, best first (the solution tree)
     comment: str = ""  # shown with the move (why the line ends here…)
     tag: int = 0  # cloze number of the puzzle whose answer this move is (written as [%kr N])
-    why: str = ""  # the explanation from the five criteria (written as [%why ...], see explain.py)
-    pv: tuple[str, ...] = ()  # the principal variation of the line, UCI (the rejected group of the explanation)
+    why: str = ""  # the explanation, facts of the lines (written as [%why ...], see explain.py)
+    pv: tuple[str, ...] = ()  # the principal variation of the line, UCI (what its explanation reads)
 
 
 @dataclass
