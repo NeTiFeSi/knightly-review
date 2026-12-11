@@ -41,19 +41,21 @@ class Event:
 
 def find(game: Game, cards: Iterable[Card]) -> list[Event]:
     """The trained cards the user met in `game`, in game order. A card counts only if its first review came before
-    the game ended (the game's start time is not known, so its end is the best bound)."""
-    by_fen: dict[str, Card] = {}
+    the game ended (the game's start time is not known, so its end is the best bound: a card first reviewed during
+    the game can still count). Several cards may share a position: each is checked. A game with no end time
+    (end_ts 0) credits nothing."""
+    by_fen: dict[str, list[Card]] = {}
     for c in cards:
         if c.reviewed_at is not None and c.reviewed_at < game.end_ts:
-            by_fen.setdefault(c.fen_key, c)
+            by_fen.setdefault(c.fen_key, []).append(c)
     if not by_fen:
         return []
     me = chess.WHITE if game.user_is_white else chess.BLACK
     board = chess.Board()
     out: list[Event] = []
     for ply, uci in enumerate(game.moves):
-        card = by_fen.get(fen_key(board.fen())) if board.turn == me else None
-        if card is not None:
+        same = by_fen.get(fen_key(board.fen()), []) if board.turn == me else []
+        for card in same:
             if uci == card.answer:
                 out.append(Event(FOUND, card.key, ply, uci))
             elif uci == card.mistake:

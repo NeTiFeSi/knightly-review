@@ -62,11 +62,17 @@ class FindTest(unittest.TestCase):
     def test_reviewed_only_after_the_game_is_not_credited(self):
         self.assertEqual(trained.find(game(end_ts=900), [card(reviewed_at=1000.0)]), [])
 
-    def test_first_card_wins_for_a_shared_position(self):
-        a = card(key="puzzle:1:aaa")
-        b = card(key="puzzle:2:bbb")
-        got = trained.find(game(), [a, b])
-        self.assertEqual([e.key for e in got], ["puzzle:1:aaa"])
+    def test_two_cards_on_one_position_with_different_answers(self):
+        a = card(key="puzzle:1:aaa", answer="g1f3", mistake="f1c4")
+        b = card(key="puzzle:2:bbb", answer="d2d4", mistake="b1c3")
+        self.assertEqual(
+            [(e.kind, e.key) for e in trained.find(game(moves=["e2e4", "e7e5", "d2d4"]), [a, b])],
+            [(trained.FOUND, "puzzle:2:bbb")],
+        )
+        self.assertEqual(
+            [(e.kind, e.key) for e in trained.find(game(moves=["e2e4", "e7e5", "f1c4"]), [a, b])],
+            [(trained.REPEATED, "puzzle:1:aaa")],
+        )
 
     def test_no_cards(self):
         self.assertEqual(trained.find(game(), []), [])
