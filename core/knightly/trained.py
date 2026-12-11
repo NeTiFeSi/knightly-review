@@ -24,7 +24,7 @@ from .notes import KR_TAG
 FOUND = "found"
 REPEATED = "repeated"
 SOURCES = ("lichess", "chesscom", "pgn")
-CHECKED_KEY = "trained_checked"  # kv: the newest game end time already checked (unix seconds)
+CHECKED_KEY = "trained_checked"  # kv: the keys (Game.key) of the games already checked
 
 
 @dataclass(frozen=True)
@@ -101,12 +101,15 @@ def cards_of_note(key: str, pgn: str, reviewed_at: float | None) -> list[Card]:
     return out
 
 
-def check(cache: Cache, cards: Iterable[Card]) -> list[tuple[Game, list[Event]]]:
-    """The games that arrived since the last check, with their trained events. Each game is checked once: the
-    newest end time is kept in the cache. A card reviewed after its game was checked is not credited to it."""
-    since = int(cache.get(CHECKED_KEY, 0))
-    cards = list(cards)
-    games = [g for src in SOURCES for g in cache.games_from(src, since + 1) if g.end_ts > since]
-    if games:
-        cache.set(CHECKED_KEY, max(g.end_ts for g in games))
-    return [(g, find(g, cards)) for g in games]
+def new_games(cache: Cache) -> list[Game]:
+    """The games not checked yet (every source; a game is checked once, by its key, so an older game that arrives
+    later is still checked)."""
+    done = set(cache.get(CHECKED_KEY, []))
+    return [g for src in SOURCES for g in cache.games_from(src) if g.key not in done]
+
+
+def mark_checked(cache: Cache, games: Iterable[Game]) -> None:
+    """Call after the games' events are acted on (tagged): a failure before this leaves them to be checked again."""
+    done = set(cache.get(CHECKED_KEY, []))
+    done.update(g.key for g in games)
+    cache.set(CHECKED_KEY, sorted(done))

@@ -319,21 +319,24 @@ class Host:
                 mw.taskman.run_on_main(self._check_trained)
 
     def _check_trained(self) -> None:
-        """Main thread: the games that arrived are checked against the trained cards (#97). Repeated mistakes are
-        tagged; the update's progress window says what was found."""
+        """Main thread: the games not checked yet are checked against the trained cards (#97). Repeated mistakes are
+        tagged, and only then are the games marked as checked; the update's progress window says what was found."""
         if mw.col is None or self.cache is None:
             return
         try:
-            checked = trained.check(self.cache, kc.trained_cards(mw.col))
-            found = sum(1 for _game, events in checked for e in events if e.kind == trained.FOUND)
+            games = trained.new_games(self.cache)
+            cards = kc.trained_cards(mw.col) if games else []
+            checked = [(g, trained.find(g, cards)) for g in games]
+            found = {e.key for _game, events in checked for e in events if e.kind == trained.FOUND}
             repeated = {e.key for _game, events in checked for e in events if e.kind == trained.REPEATED}
             kc.tag_repeated(mw.col, repeated)
+            trained.mark_checked(self.cache, games)
         except Exception:
             log.exception("could not check the trained patterns")
             return
         if not found and not repeated:
             return
-        text = f"{found} trained pattern{'s' if found != 1 else ''} found again in your games"
+        text = f"{len(found)} trained pattern{'s' if len(found) != 1 else ''} found again in your games"
         if repeated:
             text += f"; {len(repeated)} repeated mistake{'s' if len(repeated) != 1 else ''} tagged {kc.REPEATED_TAG}"
         self._emit("done", 1, 1, text, force=True)

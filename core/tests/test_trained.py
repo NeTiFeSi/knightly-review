@@ -83,10 +83,6 @@ class FindTest(unittest.TestCase):
         self.assertEqual(trained.find(game(), []), [])
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 PUZZLE_PGN = """[Event "?"]
 
 1. e4 e5 2. Bc4 {[%kr 1]} (2. Nf3 {[%kr 1]}) 2... Nc6 *
@@ -122,10 +118,21 @@ class CheckTest(unittest.TestCase):
         self.cache.close()
         self.dir.cleanup()
 
-    def test_each_game_is_checked_once(self):
+    def test_each_game_is_new_once_and_an_older_game_from_another_source_is_still_checked(self):
         g = game(end_ts=5000)
         self.cache.put_games([g], "me")
-        cards = [card(reviewed_at=1000.0)]
-        first = trained.check(self.cache, cards)
-        self.assertEqual([(x.id, len(ev)) for x, ev in first], [("g1", 1)])
-        self.assertEqual(trained.check(self.cache, cards), [])
+        self.assertEqual([x.id for x in trained.new_games(self.cache)], ["g1"])
+        trained.mark_checked(self.cache, [g])
+        self.assertEqual(trained.new_games(self.cache), [])
+        old = Game(**{**g.__dict__, "source": "pgn", "id": "old", "end_ts": 100})
+        self.cache.put_games([old], "")
+        self.assertEqual([x.id for x in trained.new_games(self.cache)], ["old"])
+
+    def test_nothing_is_marked_until_mark_checked(self):
+        self.cache.put_games([game(end_ts=5000)], "me")
+        trained.new_games(self.cache)
+        self.assertEqual(len(trained.new_games(self.cache)), 1)
+
+
+if __name__ == "__main__":
+    unittest.main()
