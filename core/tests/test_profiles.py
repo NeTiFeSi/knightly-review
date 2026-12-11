@@ -1,9 +1,11 @@
 import json
 import pathlib
+import re
 import unittest
 
 from knightly import profiles
 
+CARD_REF = (pathlib.Path(__file__).resolve().parents[2] / "card" / "src" / "cardRef.ts").read_text()
 ADDON_DEFAULTS = json.loads(
     (pathlib.Path(__file__).resolve().parents[2] / "addon" / "knightly_review" / "config.json").read_text()
 )
@@ -32,6 +34,14 @@ class ProfilesTest(unittest.TestCase):
                 self.assertIn(k, ADDON_DEFAULTS, f"{name}.{k}")
             for k in p["card"]:
                 self.assertIn(k, CARD_DEFAULTS, f"{name}.{k}")
+
+    def test_the_card_keys_are_the_cards_own(self):
+        # The card's own DEFAULT_CONFIG (cardRef.ts) is the source of its settings' names.
+        block = CARD_REF[CARD_REF.index("export const DEFAULT_CONFIG") :]
+        names = set(re.findall(r"^\s+(\w+):", block.split("\n};")[0], re.MULTILINE))
+        for name, p in profiles.PROFILES.items():
+            for k in p["card"]:
+                self.assertIn(k, names, f"{name}.{k}")
 
     def test_applying_a_profile_matches_it(self):
         for name in profiles.ORDER:

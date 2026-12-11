@@ -48,7 +48,8 @@ def of(
     config_defaults: dict[str, Any],
     card_defaults: dict[str, Any],
 ) -> str:
-    """The profile the settings match (the first in ORDER), or "Custom"."""
+    """The profile the settings match (the first in ORDER), or "Custom". The defaults must be the shipped ones
+    (the add-on's config.json and the card's own block), never the user's current settings."""
     for name in ORDER:
         if _matches(config, config_defaults, name, "config") and _matches(card, card_defaults, name, "card"):
             return name
