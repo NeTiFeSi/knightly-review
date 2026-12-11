@@ -1,0 +1,76 @@
+import unittest
+
+import chess
+from knightly import trained
+from knightly.cache import fen_key
+from knightly.model import Game
+
+# 1. e4 e5 2. Nf3 — the user plays White; after 1. e4 e5 White is to move in this position.
+MOVES = ["e2e4", "e7e5", "g1f3", "b8c6"]
+AFTER_E5 = "rnbqkbnr/pppp1ppp/8/4p3/4P3/8/PPPP1PPP/RNBQKBNR w KQkq - 0 2"
+
+
+def game(moves=MOVES, user_is_white=True, end_ts=2000):
+    return Game(
+        source="lichess",
+        id="g1",
+        url="",
+        white="me" if user_is_white else "them",
+        black="them" if user_is_white else "me",
+        user_is_white=user_is_white,
+        end_ts=end_ts,
+        result="*",
+        moves=list(moves),
+    )
+
+
+def card(answer="g1f3", mistake="f1c4", reviewed_at=1000.0, fen=AFTER_E5, key="puzzle:1:abc"):
+    return trained.Card(key=key, fen_key=fen_key(fen), answer=answer, mistake=mistake, reviewed_at=reviewed_at)
+
+
+class FindTest(unittest.TestCase):
+    def test_found_when_the_user_plays_the_answer(self):
+        got = trained.find(game(), [card()])
+        self.assertEqual(got, [trained.Event(trained.FOUND, "puzzle:1:abc", 2, "g1f3")])
+
+    def test_repeated_mistake(self):
+        got = trained.find(game(moves=["e2e4", "e7e5", "f1c4", "b8c6"]), [card()])
+        self.assertEqual(got, [trained.Event(trained.REPEATED, "puzzle:1:abc", 2, "f1c4")])
+
+    def test_other_moves_are_not_reported(self):
+        self.assertEqual(trained.find(game(moves=["e2e4", "e7e5", "d2d4"]), [card()]), [])
+
+    def test_the_opponents_move_is_never_credited(self):
+        # White, the opponent, is to move in the card's position: nothing is credited to the user.
+        g = game(moves=["e2e4", "e7e5", "g1f3"], user_is_white=False)
+        self.assertEqual(trained.find(g, [card(fen=AFTER_E5)]), [])
+
+    def test_black_user_finds_a_black_card(self):
+        board = chess.Board()
+        board.push_uci("e2e4")  # Black is to move here
+        g = game(moves=["e2e4", "e7e5", "g1f3"], user_is_white=False)
+        c = card(answer="e7e5", mistake="c7c5", fen=board.fen())
+        self.assertEqual(trained.find(g, [c]), [trained.Event(trained.FOUND, "puzzle:1:abc", 1, "e7e5")])
+
+    def test_transposition_matches_by_position_not_move_number(self):
+        other = AFTER_E5.replace(" 0 2", " 4 9")
+        self.assertEqual(len(trained.find(game(), [card(fen=other)])), 1)
+
+    def test_never_reviewed_is_not_credited(self):
+        self.assertEqual(trained.find(game(), [card(reviewed_at=None)]), [])
+
+    def test_reviewed_only_after_the_game_is_not_credited(self):
+        self.assertEqual(trained.find(game(end_ts=900), [card(reviewed_at=1000.0)]), [])
+
+    def test_first_card_wins_for_a_shared_position(self):
+        a = card(key="puzzle:1:aaa")
+        b = card(key="puzzle:2:bbb")
+        got = trained.find(game(), [a, b])
+        self.assertEqual([e.key for e in got], ["puzzle:1:aaa"])
+
+    def test_no_cards(self):
+        self.assertEqual(trained.find(game(), []), [])
+
+
+if __name__ == "__main__":
+    unittest.main()
