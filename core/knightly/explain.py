@@ -208,6 +208,14 @@ def _can_take(board: chess.Board, frm: chess.Square, to: chess.Square) -> bool:
     return any(m.from_square == frm and m.to_square == to for m in other.legal_moves)
 
 
+def _safe(board: chess.Board, square: chess.Square) -> bool:
+    """The piece on `square` can stay: no enemy piece attacks it, or it is defended and no cheaper piece attacks it."""
+    piece = board.piece_at(square)
+    assert piece is not None
+    attackers = [board.piece_type_at(a) for a in board.attackers(not piece.color, square)]
+    return not attackers or not _hanging(board, square, min(attackers, key=lambda pt: VALUES.get(pt, 100)))
+
+
 def _hanging(board: chess.Board, square: chess.Square, attacker: int) -> bool:
     """The piece on `square` cannot stay: nothing of its own defends it, or a cheaper piece attacks it."""
     piece = board.piece_at(square)
@@ -311,6 +319,8 @@ def _fork(root: chess.Board, c: Choice) -> list[tuple[int, str]]:
     b.push(move)
     sq = move.to_square
     attacker = b.piece_type_at(sq)
+    if not _safe(b, sq):
+        return []  # the opponent takes the forking piece
     targets = []
     for t in b.attacks(sq) & b.occupied_co[b.turn]:
         pt = b.piece_type_at(t)
@@ -363,7 +373,7 @@ def _positional(root: chess.Board, c: Choice) -> str:
         theirs = after.pieces(chess.PAWN, not me) & chess.BB_FILES[file]
         if not mine:
             return positional_text(san, "open" if not theirs else "half-open", file=chess.FILE_NAMES[file])
-    safe = not after.is_attacked_by(not me, move.to_square) or after.is_attacked_by(me, move.to_square)
+    safe = _safe(after, move.to_square)
     if pt == chess.KNIGHT and move.to_square in _CENTER and move.from_square not in _CENTER and safe:
         return positional_text(san, "center", pt)
     if move.promotion:
@@ -514,7 +524,9 @@ def facts(root: chess.Board, card: CardSpec) -> dict[str, str]:
                 if takes:
                     losses.add(c.move)
         forks = c is best and ": it forks " in text
-        out[c.move] = _join(text, "" if forks and motif == motif_text("fork") else motif) if c is best else text
+        if c is best and text:  # a motif alone is no reason: the move then gets its win rate and line
+            text = _join(text, "" if forks and motif == motif_text("fork") else motif)
+        out[c.move] = text
     played = card.played
     if played is not best and _mate(played, me) is None:
         count = _line_count(root, played) if best_gain else None
@@ -537,7 +549,7 @@ def _line_count(root: chess.Board, c: Choice) -> tuple[dict[int, int], dict[int,
     """The pieces `c`'s line wins and gives up, counted where the line is quiet after its first `_LINE_PLIES` moves
     (its next move takes nothing and gives no check, or the line ends). None when the root has captures pending
     (what the line wins may be only that), a promotion comes on the way, the line is shorter, or the count where it
-    stops is not settled (something can still be taken there)."""
+    stops is not settled (either side can still take something there)."""
     me = root.turn
     if root.is_check() or evaluate(root) != material(root, me):
         return None
@@ -552,7 +564,7 @@ def _line_count(root: chess.Board, c: Choice) -> tuple[dict[int, int], dict[int,
             break
     else:
         return None  # too short a line to count on
-    if b.is_check() or evaluate(b) != material(b, b.turn):
+    if not _settled(b):
         return None
     before, now = _balance(root, me), _balance(b, me)
     diff = {pt: now[pt] - before[pt] for pt in PIECES}
@@ -562,6 +574,15 @@ def _line_count(root: chess.Board, c: Choice) -> tuple[dict[int, int], dict[int,
     won = {pt: d for pt, d in diff.items() if d > 0}
     lost = {pt: -d for pt, d in diff.items() if d < 0}
     return won, lost
+
+
+def _settled(board: chess.Board) -> bool:
+    """Nothing can be taken with gain on `board`, by either side: no check, and the count stands whoever moves."""
+    if board.is_check() or evaluate(board) != material(board, board.turn):
+        return False
+    passed = board.copy(stack=False)
+    passed.push(chess.Move.null())
+    return evaluate(passed) == material(passed, passed.turn)
 
 
 def _state(card: CardSpec, best: Choice, white: bool) -> str:

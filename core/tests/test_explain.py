@@ -4,7 +4,7 @@ import unittest
 
 import chess
 from helpers import WHITE_MATES, S
-from knightly.explain import _fork, _gain, _reply, card_texts, facts
+from knightly.explain import _fork, _gain, _positional, _reply, _settled, card_texts, facts
 from knightly.model import CardSpec, Choice
 
 
@@ -155,11 +155,18 @@ class FactsTest(unittest.TestCase):
         self.assertEqual(texts["c4d5"], "")
 
     def test_the_best_move_names_its_motif_when_the_card_names_it(self):
+        root = chess.Board("4k3/8/8/3q4/8/8/8/3QK3 w - - 0 1")
+        moves = (ch("e1f2", S(-40, 150, 500, 350), "d5d1"), ch("d1d5", S(900, 1000, 0, 0)))
+        self.assertEqual(
+            facts(root, card(*moves, motifs=("fork", "pin")))["d1d5"], "Qxd5 wins a queen. The idea: a fork."
+        )
+        self.assertEqual(facts(root, card(*moves, motifs=("quiet-move",)))["d1d5"], "Qxd5 wins a queen.")
+        named = facts(root, card(*moves, motifs=("hanging-piece", "trapped-piece")))["d1d5"]
+        self.assertEqual(named, "Qxd5 wins a queen. The idea: a trapped piece.")
+
+    def test_a_motif_alone_is_no_reason(self):
         moves = (ch("h2h4", S(-40, 150, 500, 350), "e7e5"), ch("e2e4", S(30, 300, 500, 200), "e7e5"))
-        self.assertEqual(facts(chess.Board(), card(*moves, motifs=("fork", "pin")))["e2e4"], "The idea: a fork.")
-        self.assertEqual(facts(chess.Board(), card(*moves, motifs=("quiet-move",)))["e2e4"], "")
-        named = facts(chess.Board(), card(*moves, motifs=("hanging-piece", "trapped-piece")))["e2e4"]
-        self.assertEqual(named, "The idea: a trapped piece.")
+        self.assertEqual(facts(chess.Board(), card(*moves, motifs=("fork",)))["e2e4"], "")
 
 
 class PromotionTest(unittest.TestCase):
@@ -245,6 +252,13 @@ class PositionalTest(unittest.TestCase):
     def test_a_knight_in_the_center(self):
         self.assertEqual(self.texts("4k3/8/8/8/8/5N2/3P4/4K3 w - - 0 1", "f3e5"), "Ne5 puts your knight in the center.")
 
+    def test_a_knight_a_pawn_chases_is_not_centered(self):
+        move = ch("b4d5", S(0, 200, 700, 100))
+        self.assertEqual(_positional(chess.Board("4k3/8/2p5/8/1N2P3/8/8/4K3 w - - 0 1"), move), "")  # c6 takes it
+        self.assertEqual(
+            _positional(chess.Board("4k3/8/8/8/1N2P3/8/8/4K3 w - - 0 1"), move), "Nd5 puts your knight in the center."
+        )
+
     def test_a_passed_pawn(self):
         self.assertEqual(self.texts("4k3/8/8/8/3P4/8/8/4K3 w - - 0 1", "d4d5"), "d5 pushes your passed pawn to d5.")
 
@@ -269,6 +283,14 @@ class LineTest(unittest.TestCase):
         fen = "r3k2r/pp1b1ppp/8/3qp3/8/P1Q5/1P2NPPP/R4RK1 w kq - 0 19"
         pv = ("a1d1", "d5b5", "a3a4", "b5e2", "f1e1", "e2g4", "c3e5", "d7e6", "h2h3")
         self.assertEqual(self.texts(fen, *pv)["a1d1"], "")
+
+    def test_a_count_the_other_side_can_still_change_is_not_settled(self):
+        self.assertFalse(_settled(chess.Board("q3k3/8/8/8/8/8/8/K6R w - - 0 1")))  # Qxh1 is there for Black
+        self.assertTrue(_settled(chess.Board("4k3/8/8/8/8/8/8/K6R w - - 0 1")))
+
+    def test_a_forking_piece_that_is_taken_forks_nothing(self):
+        root = chess.Board("r2bk3/2r5/8/3N4/8/8/8/4K3 w - - 0 1")  # Nxc7+ attacks the king and a8; Bxc7 takes it
+        self.assertEqual(_fork(root, ch("d5c7", S(500, 1000, 0, 0))), [])
 
     def test_a_short_line_is_not_counted(self):
         fen = "8/5k2/3bpp2/2P3p1/3PK3/1r1N3P/8/2R5 b - - 0 38"
