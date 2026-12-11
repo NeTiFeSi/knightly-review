@@ -550,7 +550,7 @@ def _worth(won: dict[int, int], lost: dict[int, int]) -> int:
 
 def _line_count(root: chess.Board, c: Choice) -> tuple[dict[int, int], dict[int, int]] | None:
     """The pieces `c`'s line wins and gives up, counted where the line is quiet after its first `_LINE_PLIES` moves
-    (its next move takes nothing and gives no check, or the line ends), by `_LINE_MAX` moves. None when the root has captures pending
+    (no side in check, and its next move takes nothing, or the line ends), by `_LINE_MAX` moves. None when the root has captures pending
     (what the line wins may be only that), a promotion comes on the way, the line is shorter, or the count where it
     stops is not settled (either side can still take something there)."""
     me = root.turn
