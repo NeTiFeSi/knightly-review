@@ -323,6 +323,21 @@ class CollectionTest(unittest.TestCase):
         self.kc.apply_notes(self.col, [self.spec(pgn=pgn)], "K")
         self.assertTrue(self.col.get_note(nid[0]).has_tag(self.kc.REPEATED_TAG))
 
+    def test_a_card_is_trained_by_its_own_first_review_only(self):
+        self.kc.ensure_installed(self.col, self.card_dir)
+        pgn = "1. e4 e5 2. Bc4 {[%kr 1]} (2. Nf3 {[%kr 1]}) 2... Nc6 3. Qh5 {[%kr 2]} (3. Bb5 {[%kr 2]}) *"
+        two = self.spec(cards="{{c1::1::1}} {{c2::2::1}}", pgn=pgn)
+        self.kc.apply_notes(self.col, [two], "K")
+        cards = sorted(
+            (self.col.get_card(cid) for cid in self.col.find_cards(f'"note:{self.kc.MODEL}"')), key=lambda c: c.ord
+        )
+        self.assertEqual(len(cards), 2)
+        self.col.db.execute(
+            "INSERT INTO revlog VALUES (?,?,?,?,?,?,?,?,?)", 1700000000000, cards[1].id, -1, 3, 1, 0, 0, 1000, 0
+        )
+        got = {c.mistake: c.reviewed_at for c in self.kc.trained_cards(self.col)}
+        self.assertEqual(got, {"f1c4": None, "d1h5": 1700000000.0})
+
     def test_apply_adds_then_updates(self):
         self.kc.ensure_installed(self.col, self.card_dir)
         self.kc.apply_notes(self.col, [self.spec()], "Chess::Knightly")

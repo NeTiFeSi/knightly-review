@@ -311,8 +311,15 @@ def trained_cards(col: Collection) -> list[trained.Card]:
         key = kn.key_from_tags(note.tags)
         if key is None or not key.startswith("puzzle:"):
             continue
-        first = col.db.scalar("SELECT MIN(r.id) FROM revlog r JOIN cards c ON c.id = r.cid WHERE c.nid = ?", nid)
-        out += trained.cards_of_note(key, kn.field_to_pgn(note["PGN"]), first / 1000 if first else None)
+        # A cloze card's ord is its cloze number minus one: the first review of each position's own card.
+        firsts = {
+            ord_ + 1: t / 1000
+            for ord_, t in col.db.all(
+                "SELECT c.ord, MIN(r.id) FROM revlog r JOIN cards c ON c.id = r.cid WHERE c.nid = ? GROUP BY c.ord",
+                nid,
+            )
+        }
+        out += trained.cards_of_note(key, kn.field_to_pgn(note["PGN"]), firsts)
     return out
 
 

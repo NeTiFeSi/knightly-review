@@ -91,17 +91,20 @@ PUZZLE_PGN = """[Event "?"]
 
 class CardsOfNoteTest(unittest.TestCase):
     def test_reads_the_mistake_and_the_tagged_answer(self):
-        got = trained.cards_of_note("puzzle:1:abc", PUZZLE_PGN, 1000.0)
+        got = trained.cards_of_note("puzzle:1:abc", PUZZLE_PGN, {1: 1000.0})
         self.assertEqual(got, [trained.Card("puzzle:1:abc", fen_key(AFTER_E5), "g1f3", "f1c4", 1000.0)])
 
     def test_the_card_is_found_by_the_find_of_the_same_position(self):
-        (c,) = trained.cards_of_note("puzzle:1:abc", PUZZLE_PGN, 1000.0)
+        (c,) = trained.cards_of_note("puzzle:1:abc", PUZZLE_PGN, {1: 1000.0})
         self.assertEqual(trained.find(game(), [c]), [trained.Event(trained.FOUND, "puzzle:1:abc", 2, "g1f3")])
 
+    def test_only_the_reviewed_position_is_trained(self):
+        pgn = PUZZLE_PGN.replace(" *\n", " 3. Qh5 {[%kr 2]} (3. Bb5 {[%kr 2]}) *\n")
+        got = trained.cards_of_note("puzzle:1:abc", pgn, {1: 1000.0})
+        self.assertEqual([c.reviewed_at for c in got], [1000.0, None])
+
     def test_no_answer_no_card(self):
-        self.assertEqual(
-            trained.cards_of_note("puzzle:1:abc", '[Event "?"]\n\n1. e4 e5 2. Bc4 {[%kr 1]} *\n', None), []
-        )
+        self.assertEqual(trained.cards_of_note("puzzle:1:abc", '[Event "?"]\n\n1. e4 e5 2. Bc4 {[%kr 1]} *\n', {}), [])
 
 
 class CheckTest(unittest.TestCase):

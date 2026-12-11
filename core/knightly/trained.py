@@ -72,10 +72,11 @@ def find(game: Game, cards: Iterable[Card]) -> list[Event]:
     return out
 
 
-def cards_of_note(key: str, pgn: str, reviewed_at: float | None) -> list[Card]:
+def cards_of_note(key: str, pgn: str, first_review: dict[int, float]) -> list[Card]:
     """The cards of a puzzle note (its PGN, see notes.py): each `[%kr N]` move is punished, and the answer is the
     alternative of the same position tagged `[%kr N]` too (else the first alternative). A position with no answer
-    gives no card."""
+    gives no card. `first_review`: cloze number → unix time of that card's first review (a card never reviewed is
+    absent)."""
     out: list[Card] = []
     f = io.StringIO(pgn)
     while (g := chess.pgn.read_game(f)) is not None:
@@ -95,7 +96,7 @@ def cards_of_note(key: str, pgn: str, reviewed_at: float | None) -> list[Card]:
                     fen_key=fen_key(parent.board().fen()),
                     answer=answer.move.uci(),
                     mistake=node.move.uci(),
-                    reviewed_at=reviewed_at,
+                    reviewed_at=first_review.get(int(m.group(1))),
                 )
             )
     return out

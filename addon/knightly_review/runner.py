@@ -327,7 +327,7 @@ class Host:
             games = trained.new_games(self.cache)
             cards = kc.trained_cards(mw.col) if games else []
             checked = [(g, trained.find(g, cards)) for g in games]
-            found = {e.key for _game, events in checked for e in events if e.kind == trained.FOUND}
+            found = sum(1 for _game, events in checked for e in events if e.kind == trained.FOUND)
             repeated = {e.key for _game, events in checked for e in events if e.kind == trained.REPEATED}
             kc.tag_repeated(mw.col, repeated)
             trained.mark_checked(self.cache, games)
@@ -336,7 +336,7 @@ class Host:
             return
         if not found and not repeated:
             return
-        text = f"{len(found)} trained pattern{'s' if len(found) != 1 else ''} found again in your games"
+        text = f"{found} trained position{'s' if found != 1 else ''} came up again in your games"
         if repeated:
             text += f"; {len(repeated)} repeated mistake{'s' if len(repeated) != 1 else ''} tagged {kc.REPEATED_TAG}"
         self._emit("done", 1, 1, text, force=True)
