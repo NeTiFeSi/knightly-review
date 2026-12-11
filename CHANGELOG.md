@@ -7,6 +7,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Starting profiles (#98).** The welcome window asks you to start with Casual, Serious (the defaults) or Coach; the profile's settings are written when you save.
 - **Trained patterns found again (#97).** When an update reads new games, the progress window says how many of your trained positions came up again and what you played. A repeated mistake tags its note `knightly-repeated`; scheduling is unchanged. The card's back lists the dates it came up again, and the statistics page has a "Trained positions" table by month.
 - **Sample puzzles while you wait (#92).** During the first update, the progress window offers "Play sample puzzles
   while you wait". It adds ten puzzles from anonymised games of players at several levels, all play-out cards, to the

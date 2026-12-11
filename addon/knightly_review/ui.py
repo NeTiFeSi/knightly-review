@@ -47,6 +47,7 @@ from . import collection, settings
 from .runner import LABELS as LABELS_SHORT
 from .runner import updater
 from .vendor.knightly import newcards as knewcards
+from .vendor.knightly import profiles as kprofiles
 from .vendor.knightly import ratings as kratings
 from .vendor.knightly.cache import SqliteCache
 from .vendor.knightly.engine import discover as kd
@@ -387,6 +388,7 @@ class SettingsDialog(QDialog):
         self.setWindowTitle("Knightly Review – settings")
         self.cfg = settings.load()
         self.login: LoginFlow | None = None
+        self.first_run = first_run
         lay = QVBoxLayout(self)
         if first_run:
             hello = QLabel(
@@ -396,6 +398,19 @@ class SettingsDialog(QDialog):
             )
             hello.setWordWrap(True)
             lay.addWidget(hello)
+            # #98: a starting profile (you can change every setting later; Serious is the defaults)
+            self.start_with = QComboBox()
+            for name, about in (
+                (kprofiles.CASUAL, "few cards, graded for you, with hints"),
+                (kprofiles.SERIOUS, "the defaults"),
+                (kprofiles.COACH, "many cards, the clock and the evaluation shown"),
+            ):
+                self.start_with.addItem(f"{name}: {about}", name)
+            self.start_with.setCurrentIndex(1)
+            row = QHBoxLayout()
+            row.addWidget(QLabel("Start with:"))
+            row.addWidget(self.start_with, 1)
+            lay.addLayout(row)
         body = QHBoxLayout()
         self.page_list = QListWidget()
         self.page_list.setMaximumWidth(150)
@@ -1217,6 +1232,11 @@ class SettingsDialog(QDialog):
             suspend_outdated=self.suspend_outdated.isChecked(),
             setup_done=True,
         )
+        if self.first_run and self.start_with.currentData() != kprofiles.SERIOUS:
+            # the profile's values go over the defaults this window started from (#98)
+            self.cfg, card = kprofiles.apply(self.cfg, {}, self.start_with.currentData())
+            if mw.col is not None:
+                collection.set_card_settings(mw.col, card)
         # what the cards stored meanwhile (one-time notes shown) is kept, not this window's older copy
         self.cfg["seen_notes"] = settings.load().get("seen_notes") or self.cfg.get("seen_notes") or []
         settings.save(self.cfg)

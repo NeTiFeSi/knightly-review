@@ -351,6 +351,18 @@ class CollectionTest(unittest.TestCase):
         cid = self.col.find_cards(f"nid:{nid}")[0]
         self.assertIn("kr-trained", self.col.get_card(cid).answer())
 
+    def test_a_profile_writes_card_settings_into_every_block(self):
+        from knightly_review.config_block import parse_block
+
+        self.kc.ensure_installed(self.col, self.card_dir)
+        self.assertGreater(self.kc.set_card_settings(self.col, {"afterAnswer": "flip", "timed": True}), 0)
+        nt = self.col.models.by_name(self.kc.MODEL)
+        for t in nt["tmpls"]:
+            for side in ("qfmt", "afmt"):
+                cfg = parse_block(t[side])
+                self.assertEqual((cfg["afterAnswer"], cfg["timed"]), ("flip", True))
+        self.assertEqual(self.kc.set_card_settings(self.col, {"afterAnswer": "flip", "timed": True}), 0)  # no change
+
     def test_apply_adds_then_updates(self):
         self.kc.ensure_installed(self.col, self.card_dir)
         self.kc.apply_notes(self.col, [self.spec()], "Chess::Knightly")
