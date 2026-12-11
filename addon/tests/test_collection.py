@@ -303,6 +303,41 @@ class CollectionTest(unittest.TestCase):
         q = self.kc.new_queue(self.col, "K")
         self.assertEqual((q.per_day, q.studied, q.waiting), (5, 3, 1))  # the deck's own limit; a suspended card
 
+    def test_trained_cards_read_the_first_review_and_repeats_are_tagged_once(self):
+        self.kc.ensure_installed(self.col, self.card_dir)
+        pgn = "1. e4 e5 2. Bc4 {[%kr 1]} (2. Nf3 {[%kr 1]}) 2... Nc6 *"
+        self.kc.apply_notes(self.col, [self.spec(pgn=pgn)], "K")
+        (c,) = self.kc.trained_cards(self.col)
+        self.assertEqual((c.key, c.answer, c.mistake, c.reviewed_at), (self.KEY, "g1f3", "f1c4", None))
+        cid = self.col.find_cards(f'"note:{self.kc.MODEL}"')[0]
+        self.col.db.execute(
+            "INSERT INTO revlog VALUES (?,?,?,?,?,?,?,?,?)", 1700000000000, cid, -1, 3, 1, 0, 0, 1000, 0
+        )
+        (c,) = self.kc.trained_cards(self.col)
+        self.assertEqual(c.reviewed_at, 1700000000.0)
+        self.kc.tag_repeated(self.col, {self.KEY})
+        self.kc.tag_repeated(self.col, {self.KEY})
+        nid = self.col.find_notes(f'"note:{self.kc.MODEL}" "tag:{self.kc.REPEATED_TAG}"')
+        self.assertEqual(len(nid), 1)
+        # The note's own update keeps the tag (it is not a knightly:: tag).
+        self.kc.apply_notes(self.col, [self.spec(pgn=pgn)], "K")
+        self.assertTrue(self.col.get_note(nid[0]).has_tag(self.kc.REPEATED_TAG))
+
+    def test_a_card_is_trained_by_its_own_first_review_only(self):
+        self.kc.ensure_installed(self.col, self.card_dir)
+        pgn = "1. e4 e5 2. Bc4 {[%kr 1]} (2. Nf3 {[%kr 1]}) 2... Nc6 3. Qh5 {[%kr 2]} (3. Bb5 {[%kr 2]}) *"
+        two = self.spec(cards="{{c1::1::1}} {{c2::2::1}}", pgn=pgn)
+        self.kc.apply_notes(self.col, [two], "K")
+        cards = sorted(
+            (self.col.get_card(cid) for cid in self.col.find_cards(f'"note:{self.kc.MODEL}"')), key=lambda c: c.ord
+        )
+        self.assertEqual(len(cards), 2)
+        self.col.db.execute(
+            "INSERT INTO revlog VALUES (?,?,?,?,?,?,?,?,?)", 1700000000000, cards[1].id, -1, 3, 1, 0, 0, 1000, 0
+        )
+        got = {c.mistake: c.reviewed_at for c in self.kc.trained_cards(self.col)}
+        self.assertEqual(got, {"f1c4": None, "d1h5": 1700000000.0})
+
     def test_apply_adds_then_updates(self):
         self.kc.ensure_installed(self.col, self.card_dir)
         self.kc.apply_notes(self.col, [self.spec()], "Chess::Knightly")
