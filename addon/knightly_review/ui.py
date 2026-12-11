@@ -1236,6 +1236,7 @@ class SettingsDialog(QDialog):
             # the profile's values go over the defaults this window started from (#98)
             self.cfg, card = kprofiles.apply(self.cfg, {}, self.start_with.currentData())
             if mw.col is not None:
+                collection.ensure_installed(mw.col)  # on a new collection the note type comes first
                 collection.set_card_settings(mw.col, card)
         # what the cards stored meanwhile (one-time notes shown) is kept, not this window's older copy
         self.cfg["seen_notes"] = settings.load().get("seen_notes") or self.cfg.get("seen_notes") or []

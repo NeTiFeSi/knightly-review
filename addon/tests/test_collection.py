@@ -363,6 +363,12 @@ class CollectionTest(unittest.TestCase):
                 self.assertEqual((cfg["afterAnswer"], cfg["timed"]), ("flip", True))
         self.assertEqual(self.kc.set_card_settings(self.col, {"afterAnswer": "flip", "timed": True}), 0)  # no change
 
+    def test_a_profile_on_a_new_collection_reaches_the_new_note_type(self):
+        # The welcome window installs the note type first (ui.py save), then writes the profile's card settings.
+        self.assertIsNone(self.col.models.by_name(self.kc.MODEL))
+        self.kc.ensure_installed(self.col, self.card_dir)
+        self.assertGreater(self.kc.set_card_settings(self.col, {"afterAnswer": "flip"}), 0)
+
     def test_apply_adds_then_updates(self):
         self.kc.ensure_installed(self.col, self.card_dir)
         self.kc.apply_notes(self.col, [self.spec()], "Chess::Knightly")
