@@ -1251,7 +1251,9 @@ class SettingsDialog(QDialog):
         )
         if self.first_run and self.start_with.currentData() != kprofiles.SERIOUS:
             # the profile's values go over the defaults this window started from (#98)
-            self.cfg, card = kprofiles.apply(self.cfg, {}, self.start_with.currentData())
+            self.cfg, card = kprofiles.apply(
+                self.cfg, {}, self.start_with.currentData(), settings.defaults()
+            )  # a value the user changed on this page is kept
             if mw.col is not None:
                 collection.ensure_installed(mw.col)  # on a new collection the note type comes first
                 collection.set_card_settings(mw.col, card)
