@@ -66,6 +66,13 @@ class ProfilesTest(unittest.TestCase):
         self.assertEqual(new["max_puzzles_per_game"], 5)  # the user's own edit
         self.assertEqual(new["new_card_days"], 0.5)  # still the profile's, untouched by the user
 
+    def test_a_card_value_the_user_changed_is_kept(self):
+        card = {**CARD_DEFAULTS, "timed": True}
+        _, new = profiles.apply(ADDON_DEFAULTS, card, profiles.CASUAL, ADDON_DEFAULTS, CARD_DEFAULTS)
+        self.assertTrue(new["timed"])  # the user's own
+        self.assertEqual(new["hints"], True)
+        self.assertEqual(profiles.apply({}, {}, profiles.COACH)[1]["afterAnswer"], "flip")
+
     def test_an_unknown_profile_is_refused(self):
         with self.assertRaises(ValueError):
             profiles.apply({}, {}, "Expert")

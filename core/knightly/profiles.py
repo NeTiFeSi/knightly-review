@@ -61,12 +61,17 @@ def apply(
     card: dict[str, Any],
     name: str,
     defaults: dict[str, Any] | None = None,
+    card_defaults: dict[str, Any] | None = None,
 ) -> tuple[dict[str, Any], dict[str, Any]]:
-    """The settings with profile `name` applied: the keys it sets change, the others are kept. With `defaults` (the
-    add-on's shipped config), a key the user already changed from its default is kept as the user set it."""
+    """The settings with profile `name` applied: the keys it sets change, the others are kept. With the shipped
+    defaults (`defaults` for the add-on's config, `card_defaults` for the card's), a key the user already changed
+    from its default is kept as the user set it."""
     if name not in PROFILES:
         raise ValueError(f"no profile named {name!r}")
     config_part = PROFILES[name]["config"]
     if defaults is not None:
         config_part = {k: v for k, v in config_part.items() if config.get(k, defaults.get(k)) == defaults.get(k)}
-    return {**config, **config_part}, {**card, **PROFILES[name]["card"]}
+    card_part = PROFILES[name]["card"]
+    if card_defaults is not None:
+        card_part = {k: v for k, v in card_part.items() if card.get(k, card_defaults.get(k)) == card_defaults.get(k)}
+    return {**config, **config_part}, {**card, **card_part}
