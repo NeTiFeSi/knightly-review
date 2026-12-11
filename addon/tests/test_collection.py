@@ -369,6 +369,14 @@ class CollectionTest(unittest.TestCase):
         self.kc.ensure_installed(self.col, self.card_dir)
         self.assertGreater(self.kc.set_card_settings(self.col, {"afterAnswer": "flip"}), 0)
 
+    def test_the_profile_status_reads_the_card_settings_as_stored(self):
+        self.kc.ensure_installed(self.col, self.card_dir)
+        stored = self.kc.card_settings(self.col)
+        shipped = self.kc.shipped_card_settings(self.card_dir)
+        self.assertEqual(stored["afterAnswer"], shipped["afterAnswer"])
+        self.kc.set_card_settings(self.col, {"afterAnswer": "flip"})
+        self.assertEqual(self.kc.card_settings(self.col)["afterAnswer"], "flip")
+
     def test_apply_adds_then_updates(self):
         self.kc.ensure_installed(self.col, self.card_dir)
         self.kc.apply_notes(self.col, [self.spec()], "Chess::Knightly")

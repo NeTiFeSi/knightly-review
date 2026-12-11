@@ -411,6 +411,9 @@ class SettingsDialog(QDialog):
             row.addWidget(QLabel("Start with:"))
             row.addWidget(self.start_with, 1)
             lay.addLayout(row)
+        self.profile_status = QLabel()  # #98: which starting profile the settings match, or Custom
+        self.profile_status.setWordWrap(True)
+        lay.addWidget(self.profile_status)
         body = QHBoxLayout()
         self.page_list = QListWidget()
         self.page_list.setMaximumWidth(150)
@@ -434,11 +437,25 @@ class SettingsDialog(QDialog):
         lay.addWidget(bb)
         self.resize(860, 600)
         self.engine_path = self.cfg.get("stockfish_path") or self.cfg.get("engine_path", "")
+        self._show_profile()
         self._show_engine()
         self._show_login()
         if not self.engine_path:
             # Pick a found Stockfish silently if there is one.
             _bg(lambda: kd.discover(str(settings.ENGINES_DIR)), self._auto_engines, lambda e: None)
+
+    def _show_profile(self) -> None:
+        """The profile the settings as stored match (#98), or Custom when a profile's value was changed."""
+        shipped = collection.shipped_card_settings() or {}
+        card = (collection.card_settings(mw.col) if mw and mw.col else None) or shipped
+        name = kprofiles.of(self.cfg, card, settings.defaults(), shipped)
+        if name == kprofiles.CUSTOM:
+            self.profile_status.setText(
+                "Your settings: <b>Custom</b>. You changed some of the values a profile sets (Casual, Serious "
+                "or Coach); the other values are yours too."
+            )
+        else:
+            self.profile_status.setText(f"Your settings: <b>{name}</b>.")
 
     # --- pages: one per stage, plus the engine they share
     def _page(self, name: str, about: str) -> QFormLayout:
