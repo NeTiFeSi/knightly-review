@@ -15,6 +15,23 @@ from test_supervisor import context
 
 
 class DashboardTest(unittest.TestCase):
+    def test_trained_positions_by_month(self):
+        import time
+
+        from knightly import trained
+        from knightly.model import Game
+
+        c = seed(self, [])
+        end = int(time.mktime((2026, 12, 11, 12, 0, 0, 0, 0, -1)))
+        g = Game(
+            source="pgn", id="t", url="", white="me", black="them", user_is_white=True, end_ts=end, result="*", moves=[]
+        )
+        events = [trained.Event(trained.FOUND, "k", 1, "e7e5"), trained.Event(trained.REPEATED, "k", 3, "c7c5")]
+        trained.record(c, [(g, events)])
+        st = dashboard.collect(Config.from_dict(CFG), c)
+        self.assertEqual(st.trained["2026-12"], [1, 1])
+        self.assertIn("Trained positions", dashboard.render(st))
+
     def test_counts_your_annotated_moves(self):
         c = seed(self, [recent()])  # the scholar's mate, you playing Black: 3...Nf6?? and mated
         cfg = Config.from_dict(CFG)

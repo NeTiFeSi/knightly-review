@@ -20,7 +20,14 @@ from .vendor.knightly.model import NoteSpec
 from .vendor.knightly.newcards import Queue
 
 MODEL = "Knightly Review"
-FIELDS = ("PGN", "Cards", "Notes", "Visits")  # Visits: which replies each card showed (synced; see __init__.py)
+FIELDS = (
+    "PGN",
+    "Cards",
+    "Notes",
+    "Visits",
+    "Trained",
+)  # Visits: which replies each card showed (synced; see __init__.py)
+TRAINED_KEEP = 5  # the back shows the newest lines of a card's trained events
 BUNDLE = "_knightly.js"
 MEDIA = (BUNDLE,)  # the card bundle
 # The play-out engines (#87): ~39 MB, put in the media only while the note type's settings have playOut on (on by
@@ -233,6 +240,10 @@ def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:
         mm.add_field(nt, mm.new_field("Visits"))
         dirty = True
         changes.append("Visits field added")
+    if "Trained" not in names:  # #97: the card's back shows what came up again in a game
+        mm.add_field(nt, mm.new_field("Trained"))
+        dirty = True
+        changes.append("Trained field added")
     for t in nt["tmpls"]:
         for side, fresh in (("qfmt", a["front"]), ("afmt", a["back"])):
             new = _keep_config(fresh, t[side])
@@ -328,6 +339,16 @@ def _note_cards(col: Collection, nid: int, key: str, note: Any) -> list[trained.
         )
     }
     return trained.cards_of_note(key, kn.field_to_pgn(note["PGN"]), firsts)
+
+
+def add_trained_lines(col: Collection, lines: dict[str, list[str]]) -> None:
+    """Append each card's new lines to its Trained field (the newest TRAINED_KEEP are kept)."""
+    for key, new in lines.items():
+        for nid in col.find_notes(f'"note:{MODEL}" "tag:{kn.note_key_tag(key)}"'):
+            note = col.get_note(nid)
+            old = [x for x in note["Trained"].split("<br>") if x]
+            note["Trained"] = "<br>".join((old + new)[-TRAINED_KEEP:])
+            col.update_note(note)
 
 
 def tag_repeated(col: Collection, keys: set[str]) -> None:

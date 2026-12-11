@@ -11,6 +11,7 @@ Pure: the caller reads the cards and their first review times from the collectio
 from __future__ import annotations
 
 import io
+import time
 from collections.abc import Iterable
 from dataclasses import dataclass
 
@@ -25,6 +26,8 @@ FOUND = "found"
 REPEATED = "repeated"
 SOURCES = ("lichess", "chesscom", "pgn")
 CHECKED_KEY = "trained_checked"  # kv: the keys (Game.key) of the games already checked
+LOG_KEY = "trained_log"  # kv: [game end time, card key, FOUND | REPEATED] for every event (the statistics read it)
+LOG_MAX = 5000  # the newest events kept
 
 
 @dataclass(frozen=True)
@@ -112,6 +115,20 @@ def new_games(cache: Cache) -> list[Game]:
         return []
     done = set(cache.get(CHECKED_KEY, []))
     return [g for src in SOURCES for g in cache.games_from(src) if g.key not in done]
+
+
+def line(end_ts: float, kind: str) -> str:
+    """The sentence the card's back shows for one event, dated by the game (`Came up again on 12 Dec 2026: …`)."""
+    day = time.strftime("%d %b %Y", time.localtime(end_ts)) if end_ts else "an earlier game"
+    what = "you found it" if kind == FOUND else "you played the mistake again"
+    return f"Came up again on {day}: {what}."
+
+
+def record(cache: Cache, checked: Iterable[tuple[Game, list[Event]]]) -> None:
+    """Keep the events of the checked games (for the statistics). Call with `mark_checked` once they are acted on."""
+    log = list(cache.get(LOG_KEY, []))
+    log += [[g.end_ts, e.key, e.kind] for g, events in checked for e in events]
+    cache.set(LOG_KEY, log[-LOG_MAX:])
 
 
 def mark_checked(cache: Cache, games: Iterable[Game]) -> None:

@@ -201,6 +201,7 @@
 
 /* Notes field (back) */
 .kr-notes { max-width: 980px; margin: 12px auto 0; text-align: left; }
+.kr-trained { max-width: 980px; margin: 8px auto 0; text-align: left; font-size: 0.9em; opacity: 0.8; }
 
 /* Stats of our games, like an opening explorer: a table of moves with White / draw / Black bars. */
 .kr-notes {

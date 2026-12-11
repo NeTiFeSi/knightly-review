@@ -20,7 +20,7 @@ from collections import defaultdict
 from dataclasses import dataclass, field
 from typing import Any
 
-from . import export, openings, phases
+from . import export, openings, phases, trained
 from .config import OTHER, Config
 from .model import LOW_TIME_SECONDS
 from .select import BLUNDER, DUBIOUS, MISTAKE
@@ -72,6 +72,9 @@ class Stats:
     compare: bool = False  # other players are compared with you (study.compare_others)
     others: dict[str, Tally] = field(default_factory=lambda: defaultdict(Tally))  # player → their games
     others_phases: dict[str, dict[str, Tally]] = field(default_factory=lambda: defaultdict(lambda: defaultdict(Tally)))
+    trained: dict[str, list[int]] = field(
+        default_factory=lambda: defaultdict(lambda: [0, 0])
+    )  # month → [found, repeated]
 
     def to_json(self) -> dict[str, Any]:
         def tallies(d: dict[str, Tally]) -> dict[str, Any]:
@@ -99,6 +102,9 @@ def collect(cfg: Config, cache) -> Stats:
     """The statistics of every stored game of your accounts (whatever the look-back and filters)."""
     st = Stats()
     have = cache.annotations()
+    for end_ts, _key, kind in cache.get(trained.LOG_KEY, []):  # trained positions that came up again (#97)
+        month = time.strftime("%Y-%m", time.localtime(end_ts)) if end_ts else "?"
+        st.trained[month][0 if kind == trained.FOUND else 1] += 1
     for g in extract.games_of(cfg, cache, everything=True):
         st.games += 1
         mine = 0 if g.user_is_white else 1
@@ -397,6 +403,17 @@ def render(st: Stats, theme: str | None = None, generated: float | None = None) 
                 clock_rows,
                 "Clock",
             )
+        )
+    if st.trained:
+        tr_rows = "".join(
+            f"<tr><td>{_month_label(m, long=True)}</td><td>{st.trained[m][0]}</td><td>{st.trained[m][1]}</td></tr>"
+            for m in sorted(st.trained)
+        )
+        sections.append(
+            "<section><h2>Trained positions</h2><p class='sub'>Positions from your cards that came up again in a new"
+            " game: the answer you found, and the mistake you made again.</p><div class='scroll'><table><thead><tr>"
+            "<th>Month</th><th>Found</th><th>Mistake again</th></tr></thead><tbody>"
+            f"{tr_rows}</tbody></table></div></section>"
         )
     if st.compare:
         sections.append(_compare(st))
