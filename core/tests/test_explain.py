@@ -111,6 +111,11 @@ class FactsTest(unittest.TestCase):
         )
         self.assertEqual(texts["f4e3"], "Kxe3 wins a rook.")
 
+    def test_a_piece_the_best_move_leaves_undefended_is_its_loss(self):
+        root = chess.Board("4r3/6pk/7p/8/Q7/2b5/5PPP/N5K1 w - - 0 1")  # Bxa1 won nothing while the queen guarded a1
+        texts = facts(root, card(ch("h2h3", S(-50, 100, 600, 300)), ch("a4e8", S(300, 800, 200, 0), "c3a1")))
+        self.assertEqual(texts["a4e8"], "Qxe8 wins a rook for a knight.")
+
     def test_a_pinned_piece_attacks_nothing(self):
         root = chess.Board("4k3/8/4rp2/2N5/8/8/7P/4RK2 w - - 0 1")
         self.assertEqual(_reply(root, ch("h2h3", S(-300, 0, 100, 900), "e6e5")), ("", False))

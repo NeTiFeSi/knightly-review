@@ -99,8 +99,9 @@ that simulates AnkiMobile and AnkiWeb. Use the browser's device mode to check ph
   is certain on the engine's line, or else the win rate the move keeps or loses and its line ("a3 loses 35% win rate.
   The engine's line: a3 Qxb2 Nd2 Qc3."). The certain facts are: what the move wins or loses once the captures are over
   ("Qxe4 wins a bishop", "Nxe6 loses a knight for a pawn", "Kxf6 recaptures on f6"), with a fork when it makes one
-  ("Rxd7 wins a pawn: it forks the bishops on d6 and b7"); for a best move with no material to tell, a plain
-  positional fact ("O-O castles your king", "Rd1 puts your rook on the open d-file", "Ne5 puts your knight in the
+  ("Rxd7 wins a pawn: it forks the bishops on d6 and b7"); for a best move whose own captures win nothing, what its
+  line wins within about four moves each ("f5+ wins a knight", "a6 wins a knight for a pawn"); else, when that line
+  gives up no piece, a plain positional fact ("O-O castles your king", "Rd1 puts your rook on the open d-file", "Ne5 puts your knight in the
   center"); for a move that is not the best one, the captures of its line one by one ("After Qc3, Rxe4+ takes your
   bishop, dxe4 takes a rook and Kxg6 takes your rook"), the opponent's answer when it takes, or when a pawn chases a
   piece away ("After Nc3, the opponent answers d4, attacking your knight on c3"), or the best move's gain it misses

@@ -141,6 +141,8 @@ def _gain(root: chess.Board, c: Choice, me: chess.Color) -> _Gain:
             answer in passed.legal_moves
             and passed.is_capture(answer)
             and passed.piece_type_at(answer.to_square) == after_move.piece_type_at(answer.to_square)
+            # and it won something then too: the piece hung
+            and _hanging(passed, answer.to_square, passed.piece_type_at(answer.from_square))
         )
     exchanges = bool(trades) and (answer_takes or tactical)
     return _Gain(won, lost, net, whole, tactical, exchanges, answer_takes, check_only, was_there)
@@ -539,6 +541,7 @@ def facts(root: chess.Board, card: CardSpec) -> dict[str, str]:
 
 
 _LINE_PLIES = 8  # how far a line's material is followed: four moves each, what a player can still see
+_LINE_MAX = 12  # the captures and checks it ends on are followed this far at most
 
 
 def _worth(won: dict[int, int], lost: dict[int, int]) -> int:
@@ -547,7 +550,7 @@ def _worth(won: dict[int, int], lost: dict[int, int]) -> int:
 
 def _line_count(root: chess.Board, c: Choice) -> tuple[dict[int, int], dict[int, int]] | None:
     """The pieces `c`'s line wins and gives up, counted where the line is quiet after its first `_LINE_PLIES` moves
-    (its next move takes nothing and gives no check, or the line ends). None when the root has captures pending
+    (its next move takes nothing and gives no check, or the line ends), by `_LINE_MAX` moves. None when the root has captures pending
     (what the line wins may be only that), a promotion comes on the way, the line is shorter, or the count where it
     stops is not settled (either side can still take something there)."""
     me = root.turn
@@ -555,7 +558,7 @@ def _line_count(root: chess.Board, c: Choice) -> tuple[dict[int, int], dict[int,
         return None
     b = root.copy(stack=False)
     line = [chess.Move.from_uci(u) for u in _line(c)]
-    for i, m in enumerate(line):
+    for i, m in enumerate(line[:_LINE_MAX]):
         if m not in b.legal_moves or m.promotion:
             return None
         b.push(m)
@@ -563,7 +566,7 @@ def _line_count(root: chess.Board, c: Choice) -> tuple[dict[int, int], dict[int,
         if i + 1 >= _LINE_PLIES and not b.is_check() and (nxt is None or not b.is_capture(nxt)):
             break
     else:
-        return None  # too short a line to count on
+        return None  # too short a line to count on, or not quiet by `_LINE_MAX`
     if not _settled(b):
         return None
     before, now = _balance(root, me), _balance(b, me)
