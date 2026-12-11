@@ -27,6 +27,7 @@ from aqt.qt import (
     QLabel,
     QLineEdit,
     QListWidget,
+    QListWidgetItem,
     QPlainTextEdit,
     QProgressBar,
     QPushButton,
@@ -47,6 +48,7 @@ from . import collection, settings
 from .runner import LABELS as LABELS_SHORT
 from .runner import updater
 from .vendor.knightly import newcards as knewcards
+from .vendor.knightly import profiles as kprofiles
 from .vendor.knightly import ratings as kratings
 from .vendor.knightly.cache import SqliteCache
 from .vendor.knightly.engine import discover as kd
@@ -387,6 +389,7 @@ class SettingsDialog(QDialog):
         self.setWindowTitle("Knightly Review – settings")
         self.cfg = settings.load()
         self.login: LoginFlow | None = None
+        self.first_run = first_run
         lay = QVBoxLayout(self)
         if first_run:
             hello = QLabel(
@@ -396,19 +399,37 @@ class SettingsDialog(QDialog):
             )
             hello.setWordWrap(True)
             lay.addWidget(hello)
+            # #98: a starting profile (you can change every setting later; Serious is the defaults)
+            self.start_with = QComboBox()
+            for name, about in (
+                (kprofiles.CASUAL, "few cards, graded for you, with hints"),
+                (kprofiles.SERIOUS, "the defaults"),
+                (kprofiles.COACH, "many cards, the clock and the evaluation shown"),
+            ):
+                self.start_with.addItem(f"{name}: {about}", name)
+            self.start_with.setCurrentIndex(1)
+            row = QHBoxLayout()
+            row.addWidget(QLabel("Start with:"))
+            row.addWidget(self.start_with, 1)
+            lay.addLayout(row)
+        self.profile_status = QLabel()  # #98: which starting profile the settings match, or Custom
+        self.profile_status.setWordWrap(True)
+        lay.addWidget(self.profile_status)
         body = QHBoxLayout()
         self.page_list = QListWidget()
         self.page_list.setMaximumWidth(150)
         self.pages = QStackedWidget()
-        self.page_list.currentRowChanged.connect(self.pages.setCurrentIndex)
+        self.page_list.currentRowChanged.connect(self._show_page)
         body.addWidget(self.page_list)
         body.addWidget(self.pages, 1)
         lay.addLayout(body, 1)
+        # the pages a player uses first, then the Advanced ones (#98)
         self._page_games()
+        self._page_puzzles()
+        self._header("Advanced")
         self._page_engine()
         self._page_annotate()
         self._page_candidates()
-        self._page_puzzles()
         self._page_study()
         self._page_notes()
         self.page_list.setCurrentRow(0)
@@ -419,16 +440,46 @@ class SettingsDialog(QDialog):
         lay.addWidget(bb)
         self.resize(860, 600)
         self.engine_path = self.cfg.get("stockfish_path") or self.cfg.get("engine_path", "")
+        self._show_profile()
         self._show_engine()
         self._show_login()
         if not self.engine_path:
             # Pick a found Stockfish silently if there is one.
             _bg(lambda: kd.discover(str(settings.ENGINES_DIR)), self._auto_engines, lambda e: None)
 
+    def _show_profile(self) -> None:
+        """The profile the settings as stored match (#98), or Custom when a profile's value was changed."""
+        shipped = collection.shipped_card_settings() or {}
+        card = (collection.card_settings(mw.col) if mw and mw.col else None) or shipped
+        name = kprofiles.of(self.cfg, card, settings.defaults(), shipped)
+        if name == kprofiles.CUSTOM:
+            self.profile_status.setText(
+                "Your settings: <b>Custom</b>. You changed some of the values a profile sets (Casual, Serious "
+                "or Coach); the other values are yours too."
+            )
+        else:
+            self.profile_status.setText(f"Your settings: <b>{name}</b>.")
+
     # --- pages: one per stage, plus the engine they share
+    def _header(self, text: str) -> None:
+        """A row of the page list that is only a heading (no page, can't be selected)."""
+        item = QListWidgetItem(text)
+        item.setFlags(Qt.ItemFlag.NoItemFlags)
+        font = item.font()
+        font.setBold(True)
+        item.setFont(font)
+        self.page_list.addItem(item)
+
+    def _show_page(self, row: int) -> None:
+        index = self.page_list.item(row).data(Qt.ItemDataRole.UserRole) if row >= 0 else None
+        if index is not None:
+            self.pages.setCurrentIndex(index)
+
     def _page(self, name: str, about: str) -> QFormLayout:
         """A page of the dialog: its title, what the stage does, and a form for its settings."""
-        self.page_list.addItem(name)
+        item = QListWidgetItem(name)
+        item.setData(Qt.ItemDataRole.UserRole, self.pages.count())  # its stacked index (headings have none)
+        self.page_list.addItem(item)
         inner = QWidget()
         col = QVBoxLayout(inner)
         title = QLabel(f"<h3>{name}</h3>")
@@ -739,7 +790,7 @@ class SettingsDialog(QDialog):
 
     def _page_candidates(self) -> None:
         f = self._page(
-            "Candidates",
+            "Which mistakes",
             "Which mistakes are worth a puzzle: each game gets its biggest mistakes, up to the limits below, among "
             "the moves that lose more than the minimum.",
         )
@@ -799,7 +850,7 @@ class SettingsDialog(QDialog):
                 ("won", "Games I won", "", 0, 0, 0, ""),
                 ("accuracy", "My accuracy above", "skip_accuracy_above", 85.0, 0, 100, " %"),
                 ("elo", "My estimated Elo above", "", 0, 0, 0, ""),
-                ("acpl", "My average centipawn loss below", "skip_acpl_below", 30.0, 0, 500, ""),
+                ("acpl", "My average error per move below", "skip_acpl_below", 30.0, 0, 500, " points"),
             )
         ):
             check = QCheckBox(label)
@@ -1217,6 +1268,24 @@ class SettingsDialog(QDialog):
             suspend_outdated=self.suspend_outdated.isChecked(),
             setup_done=True,
         )
+        if self.first_run and self.start_with.currentData() != kprofiles.SERIOUS:
+            # the profile's values go over the defaults this window started from (#98)
+            # a value the user changed (on this page, or in the card) is kept
+            shipped_card = collection.shipped_card_settings() or {}
+            if mw.col is not None:
+                collection.ensure_installed(mw.col)  # on a new collection the note type comes first
+                stored_card = collection.card_settings(mw.col) or {}
+            else:
+                stored_card = {}
+            self.cfg, card = kprofiles.apply(
+                self.cfg,
+                stored_card,
+                self.start_with.currentData(),
+                settings.defaults(),
+                shipped_card,
+            )
+            if mw.col is not None:
+                collection.set_card_settings(mw.col, card)
         # what the cards stored meanwhile (one-time notes shown) is kept, not this window's older copy
         self.cfg["seen_notes"] = settings.load().get("seen_notes") or self.cfg.get("seen_notes") or []
         settings.save(self.cfg)

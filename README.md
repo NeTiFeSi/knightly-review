@@ -6,7 +6,7 @@ Your nightly chess reps, made from your own games. knightly-review pulls your Li
 You need [Anki](https://apps.ankiweb.net/) 25.07 or newer on a computer (Windows, macOS or Linux). Older versions run Python 3.9, which the add-on no longer supports. Cards are made on the computer, and reach AnkiDroid, AnkiMobile and AnkiWeb through normal Anki sync.
 
 1. Install the add-on. The easy way: in Anki, **Tools → Add-ons → Get Add-ons…**, paste the code `208769069` (the [AnkiWeb page](https://ankiweb.net/shared/info/208769069)) and press OK. Or download `knightly_review.ankiaddon` from the [latest release](https://github.com/NeTiFeSi/knightly-review/releases/latest) and double-click it, or use **Tools → Add-ons → Install from file…**. Then restart Anki (it only loads an add-on's code at startup, so an update needs a restart too). A sample deck, `knightly-sample.apkg`, is on the release page if you want to see the cards first.
-2. A welcome window opens. Enter your Lichess and/or Chess.com username.
+2. A welcome window opens. Enter your Lichess and/or Chess.com username, and start with a profile: **Casual** (few cards, graded for you, with hints), **Serious** (the defaults) or **Coach** (many cards, with the clock and the evaluation shown). Everything can be changed later in **Tools → Knightly Review → Settings**.
 3. Check that Stockfish was found (it's required). If it isn't installed, its window offers two ways to get it:
 
    | Your system | Install it yourself | Or let the add-on do it |
@@ -21,7 +21,7 @@ You need [Anki](https://apps.ankiweb.net/) 25.07 or newer on a computer (Windows
 
    **Download Stockfish for me** fetches the official build from the Stockfish GitHub releases, checks it, and keeps it inside the add-on's folder. No admin rights needed.
 
-   Stockfish does the analysis. Every position of your games is first searched until the grades it implies stop changing, and the ones that look like mistakes are then searched to the depth in the same box as its threads and hash size, with every legal move scored. A higher depth judges more accurately and takes longer. Stockfish is the only supported engine.
+   Stockfish does the analysis; [how it works](docs/how-it-works.md) explains the details.
 4. Save. The first update fetches your recent games and analyses them in the background (a few minutes; Anki stays usable). New cards appear in the **Knightly Review** deck.
 
 After that, updates run when Anki starts and every few hours while it's open. **Tools → Knightly Review → Update now** runs one right away. Lichess: logging in (optional, in Settings) makes downloads faster; your password stays on lichess.org. Chess.com refreshes its game lists only a few times a day, so new Chess.com games can take a few hours to show up.

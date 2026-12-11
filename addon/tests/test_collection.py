@@ -351,6 +351,32 @@ class CollectionTest(unittest.TestCase):
         cid = self.col.find_cards(f"nid:{nid}")[0]
         self.assertIn("kr-trained", self.col.get_card(cid).answer())
 
+    def test_a_profile_writes_card_settings_into_every_block(self):
+        from knightly_review.config_block import parse_block
+
+        self.kc.ensure_installed(self.col, self.card_dir)
+        self.assertGreater(self.kc.set_card_settings(self.col, {"afterAnswer": "flip", "timed": True}), 0)
+        nt = self.col.models.by_name(self.kc.MODEL)
+        for t in nt["tmpls"]:
+            for side in ("qfmt", "afmt"):
+                cfg = parse_block(t[side])
+                self.assertEqual((cfg["afterAnswer"], cfg["timed"]), ("flip", True))
+        self.assertEqual(self.kc.set_card_settings(self.col, {"afterAnswer": "flip", "timed": True}), 0)  # no change
+
+    def test_a_profile_on_a_new_collection_reaches_the_new_note_type(self):
+        # The welcome window installs the note type first (ui.py save), then writes the profile's card settings.
+        self.assertIsNone(self.col.models.by_name(self.kc.MODEL))
+        self.kc.ensure_installed(self.col, self.card_dir)
+        self.assertGreater(self.kc.set_card_settings(self.col, {"afterAnswer": "flip"}), 0)
+
+    def test_the_profile_status_reads_the_card_settings_as_stored(self):
+        self.kc.ensure_installed(self.col, self.card_dir)
+        stored = self.kc.card_settings(self.col)
+        shipped = self.kc.shipped_card_settings(self.card_dir)
+        self.assertEqual(stored["afterAnswer"], shipped["afterAnswer"])
+        self.kc.set_card_settings(self.col, {"afterAnswer": "flip"})
+        self.assertEqual(self.kc.card_settings(self.col)["afterAnswer"], "flip")
+
     def test_apply_adds_then_updates(self):
         self.kc.ensure_installed(self.col, self.card_dir)
         self.kc.apply_notes(self.col, [self.spec()], "Chess::Knightly")

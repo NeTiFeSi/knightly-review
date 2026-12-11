@@ -78,6 +78,22 @@ def _keep_config(fresh: str, current: str) -> str:
     return BLOCK_RE.sub(lambda _m: block, fresh)
 
 
+def card_settings(col: Collection) -> dict[str, Any] | None:
+    """Every card setting, as the note type's first config block has them (None without the note type)."""
+    nt = col.models.by_name(MODEL)
+    for tmpl in (nt or {}).get("tmpls", []):
+        for side in ("qfmt", "afmt"):
+            cfg = parse_block(tmpl[side])
+            if cfg is not None:
+                return cfg
+    return None
+
+
+def shipped_card_settings(card_dir: Path = CARD_DIR) -> dict[str, Any] | None:
+    """The card settings the add-on ships with (its back template's block)."""
+    return parse_block((card_dir / "back.html").read_text(encoding="utf-8"))
+
+
 def answer_settings(col: Collection) -> dict[str, Any] | None:
     """Which answers count, as the note type's templates say (config_block.ANSWER_KEYS); None without the note
     type or its config block."""
@@ -93,8 +109,14 @@ def answer_settings(col: Collection) -> dict[str, Any] | None:
 def set_answer_settings(col: Collection, values: dict[str, Any]) -> int:
     """Write which answers count into every config block of the note type, keeping its other settings. Returns
     how many blocks changed (0 when nothing did, or a block is not valid)."""
+    return set_card_settings(col, {k: values[k] for k in ANSWER_KEYS if k in values})
+
+
+def set_card_settings(col: Collection, values: dict[str, Any]) -> int:
+    """Write any card settings (#98: a profile's) into every config block of the note type, keeping the others.
+    Returns how many blocks changed (0 when nothing did, or a block is not valid)."""
     nt = col.models.by_name(MODEL)
-    if not nt:
+    if not nt or not values:
         return 0
     changed = 0
     for tmpl in nt["tmpls"]:
@@ -102,7 +124,7 @@ def set_answer_settings(col: Collection, values: dict[str, Any]) -> int:
             cfg = parse_block(tmpl[side])
             if cfg is None:
                 continue
-            new = {**cfg, **{k: values[k] for k in ANSWER_KEYS if k in values}}
+            new = {**cfg, **values}
             if new == cfg or validate(new):
                 continue
             tmpl[side], n = rewrite(tmpl[side], new)

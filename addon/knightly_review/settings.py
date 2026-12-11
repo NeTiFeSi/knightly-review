@@ -25,9 +25,13 @@ def _manager():
     return mw.addonManager
 
 
+def defaults() -> dict[str, Any]:
+    """The add-on's shipped settings (config.json)."""
+    return json.loads((ADDON_DIR / "config.json").read_text())
+
+
 def load() -> dict[str, Any]:
-    defaults = json.loads((ADDON_DIR / "config.json").read_text())
-    return upgrade(_manager().getConfig(ADDON) or {}, defaults)
+    return upgrade(_manager().getConfig(ADDON) or {}, defaults())
 
 
 def save(cfg: dict[str, Any]) -> None:
