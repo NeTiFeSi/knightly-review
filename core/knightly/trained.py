@@ -73,9 +73,9 @@ def find(game: Game, cards: Iterable[Card]) -> list[Event]:
 
 
 def cards_of_note(key: str, pgn: str, first_review: dict[int, float]) -> list[Card]:
-    """The cards of a puzzle note (its PGN, see notes.py): each `[%kr N]` move is punished, and the answer is the
-    alternative of the same position tagged `[%kr N]` too (else the first alternative). A position with no answer
-    gives no card. `first_review`: cloze number → unix time of that card's first review (a card never reviewed is
+    """The cards of a puzzle note (its PGN, see notes.py): each mainline `[%kr N]` move is punished (moves inside
+    variations are not cards), and the answer is the alternative of the same position tagged `[%kr N]` too (else
+    the first untagged alternative). A position with no answer gives no card. `first_review`: cloze number → unix time of that card's first review (a card never reviewed is
     absent)."""
     out: list[Card] = []
     f = io.StringIO(pgn)
@@ -87,7 +87,8 @@ def cards_of_note(key: str, pgn: str, first_review: dict[int, float]) -> list[Ca
             parent = node.parent
             alts = [v for v in parent.variations if v is not node and v.move is not None]
             tagged = [v for v in alts if (t := KR_TAG.search(v.comment or "")) and t.group(1) == m.group(1)]
-            answer = (tagged or alts or [None])[0]
+            untagged = [v for v in alts if KR_TAG.search(v.comment or "") is None]  # not another card's answer
+            answer = (tagged or untagged or [None])[0]
             if answer is None:
                 continue
             out.append(
@@ -104,7 +105,11 @@ def cards_of_note(key: str, pgn: str, first_review: dict[int, float]) -> list[Ca
 
 def new_games(cache: Cache) -> list[Game]:
     """The games not checked yet (every source; a game is checked once, by its key, so an older game that arrives
-    later is still checked)."""
+    later is still checked). The first time (no record yet), the games already in the cache are the history: they
+    are marked checked, not reported, so an update does not tag the whole past at once."""
+    if cache.get(CHECKED_KEY) is None:
+        mark_checked(cache, [g for src in SOURCES for g in cache.games_from(src)])
+        return []
     done = set(cache.get(CHECKED_KEY, []))
     return [g for src in SOURCES for g in cache.games_from(src) if g.key not in done]
 

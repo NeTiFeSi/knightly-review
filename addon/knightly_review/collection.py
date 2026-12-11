@@ -311,16 +311,23 @@ def trained_cards(col: Collection) -> list[trained.Card]:
         key = kn.key_from_tags(note.tags)
         if key is None or not key.startswith("puzzle:"):
             continue
-        # A cloze card's ord is its cloze number minus one: the first review of each position's own card.
-        firsts = {
-            ord_ + 1: t / 1000
-            for ord_, t in col.db.all(
-                "SELECT c.ord, MIN(r.id) FROM revlog r JOIN cards c ON c.id = r.cid WHERE c.nid = ? GROUP BY c.ord",
-                nid,
-            )
-        }
-        out += trained.cards_of_note(key, kn.field_to_pgn(note["PGN"]), firsts)
+        try:
+            out += _note_cards(col, nid, key, note)
+        except Exception:  # one odd note must not stop the check of every game
+            log.exception("could not read the trained cards of note %s", nid)
     return out
+
+
+def _note_cards(col: Collection, nid: int, key: str, note: Any) -> list[trained.Card]:
+    # A cloze card's ord is its cloze number minus one: the first review of each position's own card.
+    firsts = {
+        ord_ + 1: t / 1000
+        for ord_, t in col.db.all(
+            "SELECT c.ord, MIN(r.id) FROM revlog r JOIN cards c ON c.id = r.cid WHERE c.nid = ? GROUP BY c.ord",
+            nid,
+        )
+    }
+    return trained.cards_of_note(key, kn.field_to_pgn(note["PGN"]), firsts)
 
 
 def tag_repeated(col: Collection, keys: set[str]) -> None:

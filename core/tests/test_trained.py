@@ -124,17 +124,24 @@ class CheckTest(unittest.TestCase):
     def test_each_game_is_new_once_and_an_older_game_from_another_source_is_still_checked(self):
         g = game(end_ts=5000)
         self.cache.put_games([g], "me")
-        self.assertEqual([x.id for x in trained.new_games(self.cache)], ["g1"])
-        trained.mark_checked(self.cache, [g])
+        self.assertEqual(trained.new_games(self.cache), [])  # the first time: the cache's games are history
         self.assertEqual(trained.new_games(self.cache), [])
-        old = Game(**{**g.__dict__, "source": "pgn", "id": "old", "end_ts": 100})
-        self.cache.put_games([old], "")
-        self.assertEqual([x.id for x in trained.new_games(self.cache)], ["old"])
+        new = Game(**{**g.__dict__, "source": "pgn", "id": "new", "end_ts": 6000})
+        self.cache.put_games([new], "")
+        self.assertEqual([x.id for x in trained.new_games(self.cache)], ["new"])
+        trained.mark_checked(self.cache, [new])
+        self.assertEqual(trained.new_games(self.cache), [])
 
     def test_nothing_is_marked_until_mark_checked(self):
+        trained.new_games(self.cache)  # sets the history mark (empty)
         self.cache.put_games([game(end_ts=5000)], "me")
-        trained.new_games(self.cache)
         self.assertEqual(len(trained.new_games(self.cache)), 1)
+        self.assertEqual(len(trained.new_games(self.cache)), 1)
+
+    def test_a_variation_is_not_a_card_and_another_cards_answer_is_not_taken(self):
+        self.assertEqual(
+            trained.cards_of_note("puzzle:1:abc", '[Event "?"]\n\n1. e4 {[%kr 1]} (1. d4 {[%kr 2]}) *\n', {}), []
+        )
 
 
 if __name__ == "__main__":

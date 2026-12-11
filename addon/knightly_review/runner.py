@@ -336,7 +336,7 @@ class Host:
             return
         if not found and not repeated:
             return
-        text = f"{found} trained position{'s' if found != 1 else ''} came up again in your games"
+        text = f"{found} trained card{'s' if found != 1 else ''} came up again in your games"
         if repeated:
             text += f"; {len(repeated)} repeated mistake{'s' if len(repeated) != 1 else ''} tagged {kc.REPEATED_TAG}"
         self._emit("done", 1, 1, text, force=True)
