@@ -388,16 +388,19 @@ def dismissed_keys(col: Collection) -> set[str]:
 
 def dismiss_note(col: Collection, nid: int) -> bool:
     """Suspend the note's cards and tag it dismissed: it stays (never made again) and stops counting toward its
-    game's limit. Undo: remove the tag and unsuspend it in the browser. Returns whether it changed anything."""
+    game's limit. Pressed again, it suspends what was unsuspended since (and changes nothing else). Undo: remove
+    the tag and unsuspend it in the browser. Returns whether anything changed."""
     note = col.get_note(nid)
-    if note.has_tag(DISMISSED_TAG):
-        return False
-    note.add_tag(DISMISSED_TAG)
-    col.update_note(note)
+    changed = False
+    if not note.has_tag(DISMISSED_TAG):
+        note.add_tag(DISMISSED_TAG)
+        col.update_note(note)
+        changed = True
     cids = col.find_cards(f"-is:suspended nid:{nid}")
     if cids:
         col.sched.suspend_cards(cids)
-    return True
+        changed = True
+    return changed
 
 
 def tag_repeated(col: Collection, keys: set[str]) -> None:

@@ -382,7 +382,11 @@ class CollectionTest(unittest.TestCase):
         self.kc.apply_notes(self.col, [self.spec()], "K")
         nid = self.col.find_notes(f'"note:{self.kc.MODEL}"')[0]
         self.assertTrue(self.kc.dismiss_note(self.col, nid))
-        self.assertFalse(self.kc.dismiss_note(self.col, nid))  # already dismissed: nothing changes
+        self.assertFalse(self.kc.dismiss_note(self.col, nid))  # already dismissed and suspended: nothing changes
+        cid = self.col.find_cards(f"nid:{nid}")[0]
+        self.col.sched.unsuspend_cards([cid])  # unsuspended in the browser, then dismissed again: suspended again
+        self.assertTrue(self.kc.dismiss_note(self.col, nid))
+        self.assertEqual(self.col.get_card(cid).queue, -1)
         self.assertEqual(self.kc.dismissed_keys(self.col), {self.KEY})
         self.assertTrue(all(self.col.get_card(c).queue == -1 for c in self.col.find_cards(f"nid:{nid}")))
         self.kc.apply_notes(self.col, [self.spec()], "K")  # the next update: the tag and the suspension stay

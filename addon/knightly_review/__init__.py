@@ -244,6 +244,7 @@ def on_js_message(handled: tuple[bool, Any], message: str, context: Any) -> tupl
             changed = kc.dismiss_note(mw.col, card.nid)
         except Exception as e:
             log.exception("could not dismiss the puzzle")
+            tooltip(f"Knightly Review: could not dismiss the puzzle: {e}")
             return True, {"ok": False, "error": str(e)}
         if hasattr(context, "nextCard"):  # the reviewer: go on to the next card
             context.nextCard()
