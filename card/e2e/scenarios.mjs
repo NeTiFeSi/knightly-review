@@ -651,6 +651,29 @@ export const scenarios = [
     },
   },
   {
+    name: 'dismiss',
+    targets: ['desktop'],
+    about: "\"Don't show this puzzle again\" (desktop): the card is suspended and its note tagged, and the next card shows (#99)",
+    async run(t, ctx) {
+      const page = await fresh(t, ctx);
+      const before = await t.currentCard();
+      const [info] = await t.ac('cardsInfo', { cards: [before.id] });
+      await card.click(page, '.kr-dismiss');
+      await until(async () => (await t.ac('cardsInfo', { cards: [before.id] }))[0].queue === -1, 'the card to be suspended', 5000);
+      const [note] = await t.ac('notesInfo', { notes: [info.note] });
+      expect(note.tags.includes('knightly-dismissed'), 'the note was not tagged: ' + note.tags.join(' '));
+      // The next card shows, or the deck is done when nothing else is due (the sample deck has few cards).
+      // AnkiConnect errors ("Gui review is not currently active") once the review has closed: that is the deck.
+      const reviewing = async () => { try { return await t.ac('guiCurrentCard'); } catch (_) { return null; } };
+      await until(async () => { const c = await reviewing(); return !c || c.cardId !== before.id; }, 'the next card or the deck', 5000);
+      const left = await reviewing();
+      if (!left) {
+        const due = await t.ac('findCards', { query: 'deck:"Knightly Review (sample)" is:due -is:suspended' });
+        expect(due.length === 0, 'the review closed while ' + due.length + ' cards are due');
+      }
+    },
+  },
+  {
     name: 'save-all-devices',
     targets: ['desktop'],
     about: '"Save for all devices" (desktop add-on) writes the setting into the templates',
