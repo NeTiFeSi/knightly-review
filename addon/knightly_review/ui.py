@@ -790,7 +790,7 @@ class SettingsDialog(QDialog):
 
     def _page_candidates(self) -> None:
         f = self._page(
-            "Candidates",
+            "Which mistakes",
             "Which mistakes are worth a puzzle: each game gets its biggest mistakes, up to the limits below, among "
             "the moves that lose more than the minimum.",
         )
@@ -850,7 +850,7 @@ class SettingsDialog(QDialog):
                 ("won", "Games I won", "", 0, 0, 0, ""),
                 ("accuracy", "My accuracy above", "skip_accuracy_above", 85.0, 0, 100, " %"),
                 ("elo", "My estimated Elo above", "", 0, 0, 0, ""),
-                ("acpl", "My average centipawn loss below", "skip_acpl_below", 30.0, 0, 500, ""),
+                ("acpl", "My average error per move below", "skip_acpl_below", 30.0, 0, 500, " points"),
             )
         ):
             check = QCheckBox(label)
