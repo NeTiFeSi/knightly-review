@@ -32,6 +32,7 @@ def main() -> int:
     ap.add_argument("--profile", required=True)
     ap.add_argument("--port", type=int, required=True)
     ap.add_argument("--addon", required=True, help="the Knightly Review .ankiaddon to install")
+    ap.add_argument("--welcome", action="store_true", help="leave the welcome window to open at the first start")
     args = ap.parse_args()
 
     base = Path(args.base).expanduser().resolve()
@@ -73,7 +74,8 @@ def main() -> int:
         print(f"{addon.name} did not install: {result}", file=sys.stderr)
         return 1
     package = json.loads((addons / "knightly_review" / "manifest.json").read_text())["package"]
-    mgr.writeConfig(package, {"setup_done": True})
+    if not args.welcome:
+        mgr.writeConfig(package, {"setup_done": True})
 
     print(json.dumps({"base": str(base), "profile": args.profile, "addons": sorted(p.name for p in addons.iterdir())}))
     return 0

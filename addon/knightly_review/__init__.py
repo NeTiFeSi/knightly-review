@@ -17,8 +17,9 @@ from typing import Any
 
 try:
     from aqt import gui_hooks, mw
+    from aqt.utils import tooltip
 except ImportError:  # used as a library (card/tools, tests) without the Anki GUI
-    gui_hooks = mw = None
+    gui_hooks = mw = tooltip = None
 
 from .config_block import rewrite, validate
 
@@ -236,6 +237,18 @@ def on_js_message(handled: tuple[bool, Any], message: str, context: Any) -> tupl
         except Exception as e:
             log.exception("could not save the visits")
             return True, {"ok": False, "error": str(e)}
+    if message == "kr:dismiss":  # #99: "Don't show this puzzle again" (desktop): suspended, kept, next card
+        from . import collection as kc
+
+        try:
+            changed = kc.dismiss_note(mw.col, card.nid)
+        except Exception as e:
+            log.exception("could not dismiss the puzzle")
+            return True, {"ok": False, "error": str(e)}
+        if hasattr(context, "nextCard"):  # the reviewer: go on to the next card
+            context.nextCard()
+        tooltip("Puzzle dismissed: it won't come back. To undo, remove the tag knightly-dismissed and unsuspend it.")
+        return True, {"ok": True, "changed": changed}
     if message.startswith("kr:config:"):
         try:
             cfg = json.loads(message[len("kr:config:") :])

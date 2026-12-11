@@ -377,6 +377,18 @@ class CollectionTest(unittest.TestCase):
         self.kc.set_card_settings(self.col, {"afterAnswer": "flip"})
         self.assertEqual(self.kc.card_settings(self.col)["afterAnswer"], "flip")
 
+    def test_a_dismissed_puzzle_is_suspended_tagged_and_kept_by_updates(self):
+        self.kc.ensure_installed(self.col, self.card_dir)
+        self.kc.apply_notes(self.col, [self.spec()], "K")
+        nid = self.col.find_notes(f'"note:{self.kc.MODEL}"')[0]
+        self.assertTrue(self.kc.dismiss_note(self.col, nid))
+        self.assertFalse(self.kc.dismiss_note(self.col, nid))  # already dismissed: nothing changes
+        self.assertEqual(self.kc.dismissed_keys(self.col), {self.KEY})
+        self.assertTrue(all(self.col.get_card(c).queue == -1 for c in self.col.find_cards(f"nid:{nid}")))
+        self.kc.apply_notes(self.col, [self.spec()], "K")  # the next update: the tag and the suspension stay
+        self.assertEqual(self.kc.dismissed_keys(self.col), {self.KEY})
+        self.assertTrue(all(self.col.get_card(c).queue == -1 for c in self.col.find_cards(f"nid:{nid}")))
+
     def test_apply_adds_then_updates(self):
         self.kc.ensure_installed(self.col, self.card_dir)
         self.kc.apply_notes(self.col, [self.spec()], "Chess::Knightly")

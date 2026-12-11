@@ -139,6 +139,7 @@ class Context:
     pool: Pool
     cancel: threading.Event
     existing: Callable[[], dict[str, str] | None]  # the collection's notes, key → PGN (None: no collection)
+    dismissed: Callable[[], frozenset[str]] = lambda: frozenset()  # keys the user dismissed on a card (#99)
     notes_lock: threading.Lock = field(default_factory=threading.Lock)
     candidates_lock: threading.Lock = field(default_factory=threading.Lock)  # select and build, one at a time
     progressed: Callable[[str], None] = lambda stage: None  # a running stage wrote something the next ones can use
@@ -167,12 +168,14 @@ class Context:
 
 
 def collection_state(
-    cache: Cache, existing: dict[str, str], prune: bool = True
+    cache: Cache, existing: dict[str, str], prune: bool = True, dismissed: frozenset[str] = frozenset()
 ) -> tuple[puzzles.Store, list[puzzles.Puzzle], set[str]]:
     """What is on cards already, from the collection's notes (note key → PGN): the puzzle records, the puzzles of
     this pipeline (found again by id: position and ply), and the position of every card (never made twice; cards
     from older versions count too). `prune`: puzzle records whose note is gone from the collection are dropped,
-    so the puzzle may be made again (off when there is no collection to compare with)."""
+    so the puzzle may be made again (off when there is no collection to compare with). `dismissed`: the keys of
+    the puzzles the user dismissed (#99): they stay as they are (never made again, their positions claimed), but
+    they don't count toward a game's limit, so the next mistake takes their place."""
     store = puzzles.Store(cache)
     known: list[puzzles.Puzzle] = []
     claimed: set[str] = set()
@@ -180,7 +183,7 @@ def collection_state(
         claimed |= set(notes.card_ids(pgn))
         if puzzles.parse_key(key):
             p = store.get(key) or puzzles.from_pgn(key, pgn)
-            if p is not None:
+            if p is not None and key not in dismissed:
                 known.append(p)
     if prune:
         for key in store:
@@ -369,7 +372,7 @@ def _select(ctx: Context, tracker: Tracker) -> Outcome:
     games = [g for g in coverage.distinct(extract.games_of(cfg, cache)) if coverage.is_complete(g, have)]
     units = _Units(stats.collect(games))
     cache.clear_pending_candidates()  # judged again, against what is on cards now
-    _store, known, claimed = collection_state(cache, existing, prune=False)
+    _store, known, claimed = collection_state(cache, existing, prune=False, dismissed=ctx.dismissed())
     selector = Selector(cfg, Ledger.of(known, claimed))
     sides = _sides(cfg)
     rows: list[Candidate] = []
@@ -437,7 +440,7 @@ def _build(ctx: Context, tracker: Tracker) -> Outcome:
         want = newcards.target(cfg, cache)
         if want <= 0:
             return Outcome(summary=f"enough new cards waiting; {len(pending)} candidates waiting")
-        store, known, claimed = collection_state(cache, existing, prune=False)
+        store, known, claimed = collection_state(cache, existing, prune=False, dismissed=ctx.dismissed())
         ledger = Ledger.of(known, claimed)
         selector = Selector(cfg, ledger)
         games, by_ply = _games(ctx)
@@ -512,7 +515,7 @@ def run_manage(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome:
         fp = _manage_fingerprint(cfg, existing, games)
         if not manual and cache.get("manage_last") == fp:
             return Outcome(summary="nothing changed")
-        store, known, claimed = collection_state(cache, existing, prune=True)
+        store, known, claimed = collection_state(cache, existing, prune=True, dismissed=ctx.dismissed())
         ledger = Ledger.of(known, claimed)
         budget = Budget(cfg.build.analysis_minutes, cfg.build.max_new_cards)
         out = Outcome()
