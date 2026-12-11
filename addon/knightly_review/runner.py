@@ -330,7 +330,15 @@ class Host:
             found = sum(1 for _game, events in checked for e in events if e.kind == trained.FOUND)
             repeated = {e.key for _game, events in checked for e in events if e.kind == trained.REPEATED}
             kc.tag_repeated(mw.col, repeated)
+            lines: dict[str, list[str]] = {}
+            for game, events in checked:
+                for e in events:
+                    lines.setdefault(e.key, []).append(trained.line(game.end_ts, e.kind))
+            # The cache first: a failure after this leaves the lines out, never written twice (the next update
+            # would check these games again and append their lines again).
+            trained.record(self.cache, checked)
             trained.mark_checked(self.cache, games)
+            kc.add_trained_lines(mw.col, lines)
         except Exception:
             log.exception("could not check the trained patterns")
             return

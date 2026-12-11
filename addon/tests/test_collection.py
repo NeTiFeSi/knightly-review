@@ -57,7 +57,7 @@ class CollectionTest(unittest.TestCase):
         )
         self.assertEqual(self.kc.ensure_installed(self.col, self.card_dir), [])
         nt = self.col.models.by_name(self.kc.MODEL)
-        self.assertEqual([f["name"] for f in nt["flds"]], ["PGN", "Cards", "Notes", "Visits"])
+        self.assertEqual([f["name"] for f in nt["flds"]], ["PGN", "Cards", "Notes", "Visits", "Trained"])
         # The user saved their own settings; a new build must keep them.
         t = nt["tmpls"][0]
         t["qfmt"] = self.kc.BLOCK_RE.sub("window.KR_CONFIG = { hints: false };", t["qfmt"])
@@ -337,6 +337,19 @@ class CollectionTest(unittest.TestCase):
         )
         got = {c.mistake: c.reviewed_at for c in self.kc.trained_cards(self.col)}
         self.assertEqual(got, {"f1c4": None, "d1h5": 1700000000.0})
+
+    def test_trained_lines_show_on_the_back_and_keep_the_newest(self):
+        from knightly_review.vendor.knightly import notes as kn
+
+        self.kc.ensure_installed(self.col, self.card_dir)
+        self.kc.apply_notes(self.col, [self.spec()], "K")
+        self.kc.add_trained_lines(self.col, {self.KEY: [f"Came up again {i}" for i in range(7)]})
+        nid = self.col.find_notes(f'"note:{self.kc.MODEL}" "tag:{kn.note_key_tag(self.KEY)}"')[0]
+        text = self.col.get_note(nid)["Trained"]
+        self.assertEqual(text.split("<br>")[0], "Came up again 2")  # five lines: the newest
+        self.assertEqual(text.count("<br>"), 4)
+        cid = self.col.find_cards(f"nid:{nid}")[0]
+        self.assertIn("kr-trained", self.col.get_card(cid).answer())
 
     def test_apply_adds_then_updates(self):
         self.kc.ensure_installed(self.col, self.card_dir)

@@ -132,6 +132,14 @@ class CheckTest(unittest.TestCase):
         trained.mark_checked(self.cache, [new])
         self.assertEqual(trained.new_games(self.cache), [])
 
+    def test_events_are_logged_and_dated_on_the_card(self):
+        g = game(end_ts=1_700_000_000)
+        ev = [trained.Event(trained.FOUND, "puzzle:1:abc", 2, "g1f3")]
+        trained.record(self.cache, [(g, ev)])
+        self.assertEqual(self.cache.get(trained.LOG_KEY), [[1_700_000_000, "puzzle:1:abc", "found"]])
+        self.assertTrue(trained.line(1_700_000_000, trained.REPEATED).startswith("Came up again on "))
+        self.assertIn("you found it.", trained.line(1_700_000_000, trained.FOUND))
+
     def test_nothing_is_marked_until_mark_checked(self):
         trained.new_games(self.cache)  # sets the history mark (empty)
         self.cache.put_games([game(end_ts=5000)], "me")
