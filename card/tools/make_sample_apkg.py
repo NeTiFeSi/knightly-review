@@ -47,7 +47,7 @@ def add_note_type(path: str) -> None:
         mm = col.models
         nt = mm.new(MODEL)
         nt["type"] = MODEL_CLOZE
-        for i, f in enumerate(("PGN", "Cards", "Notes", "Visits")):
+        for i, f in enumerate(("PGN", "Cards", "Notes", "Visits", "Trained")):
             fld = mm.new_field(f)
             fld["id"] = MODEL_ID * 10 + i  # fixed ids: the importer then sees the same note type
             mm.add_field(nt, fld)
