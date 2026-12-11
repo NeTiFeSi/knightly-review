@@ -113,15 +113,17 @@ and the project follows [Semantic Versioning](https://semver.org/).
   recaptures on f6"), the captures of the line one by one ("After Qc3, Rxe4+ takes your bishop, dxe4 takes a rook and
   Kxg6 takes your rook"), the opponent's answer when it takes, or when a pawn chases a piece away ("After Nc3, the
   opponent answers d4, attacking your knight on c3"), a fork ("Rxd7 wins a pawn: it forks the bishops on d6 and b7"),
-  the best move's gain the played move misses ("Bg4 misses Bxe6+, which wins a knight and a pawn"), for a best move
-  with no material to tell, a plain positional fact ("O-O castles your king", "Nf3 develops your knight", "Rd1 puts
+  the best move's gain the played move misses ("Bg4 misses Bxe6+, which wins a knight and a pawn"), what the best
+  move's line wins within four moves each when its own captures win nothing ("f5+ wins a knight", "a6 wins a knight
+  for a pawn": a trapped piece), for a best move with no material to tell and a line that gives up no piece, a plain
+  positional fact ("O-O castles your king", "Nf3 develops your knight", "Rd1 puts
   your rook on the open d-file", "Ne5 puts your knight in the center", "d5 pushes your passed pawn to d5"), how the
   played move changed the game ("The game was a draw; now you are losing") and the best move's motif (on a mistake's
   card). The rules come from your review of the first texts. The comparisons of legal moves, space and weak pawns are
   gone, and so are line-end material comparisons, which often named pieces that weren't the ones won. A move with no
   such fact gets the win rate it keeps or loses and the first moves of the engine's line ("a3 loses 35% win rate. The
   engine's line: a3 Qxb2 Nd2 Qc3."), always true if it says little of why; a later editor will let you replace it. An
-  audit of 60 benchmark positions (`core/tests/fixtures/why_audit.jsonl`) keeps the texts and their labels; a test
+  audit of 86 benchmark positions (`core/tests/fixtures/why_audit.jsonl`, `why_audit_2.jsonl`) keeps the texts and their labels; a test
   fails when a text changes. Notes already in the collection, made from games still in the look-back, get the new
   texts at the next update (not the notes of solution-tree positions, which play-out no longer rebuilds; texts only: a
   note whose game is gone is not out of date for it). The sample puzzles were made again with them, so most of the ten

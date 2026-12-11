@@ -4,7 +4,8 @@
 give the same text:
 
 - material: the pieces a move wins or loses once the captures after it are over (told as a tactic when the count
-  moves by a minor piece against the static one), a recapture, or the mate it gives or allows;
+  moves by a minor piece against the static one), or a few moves on along the best move's line, a recapture, or
+  the mate it gives or allows;
 - a reply: the opponent's answer in the move's own line, when it wins material or attacks a piece (not a pawn) that
   cannot stay (undefended, or attacked by a cheaper piece); a check is told only along with one of these;
 - a motif: the best move's, from the tagger.

@@ -249,5 +249,31 @@ class PositionalTest(unittest.TestCase):
         self.assertEqual(self.texts("4k3/8/8/8/3P4/8/8/4K3 w - - 0 1", "d4d5"), "d5 pushes your passed pawn to d5.")
 
 
+class LineTest(unittest.TestCase):
+    """What the best move's line wins a few moves on, where its own captures win nothing (2400-g60, b2-1000-g5)."""
+
+    def texts(self, fen: str, *pv: str) -> dict[str, str]:
+        root = chess.Board(fen)
+        quiet = next(m.uci() for m in root.legal_moves if m.uci() != pv[0] and not root.is_capture(m))
+        worse, better = S(-100, 100, 600, 300), S(0, 200, 700, 100)  # White's side
+        if root.turn == chess.BLACK:
+            worse, better = better, worse
+        return facts(root, card(ch(quiet, worse), ch(pv[0], better, *pv[1:])))
+
+    def test_a_piece_the_line_wins_is_told(self):
+        fen = "8/5k2/3bpp2/2P3p1/3PK3/1r1N3P/8/2R5 b - - 0 38"
+        pv = ("f6f5", "e4e3", "d6f4", "e3e2", "b3d3", "e2d3", "f4c1", "d3c3", "c1f4")
+        self.assertEqual(self.texts(fen, *pv)["f6f5"], "f5+ wins a knight.")
+
+    def test_no_positional_fact_when_the_line_gives_up_a_piece(self):
+        fen = "r3k2r/pp1b1ppp/8/3qp3/8/P1Q5/1P2NPPP/R4RK1 w kq - 0 19"
+        pv = ("a1d1", "d5b5", "a3a4", "b5e2", "f1e1", "e2g4", "c3e5", "d7e6", "h2h3")
+        self.assertEqual(self.texts(fen, *pv)["a1d1"], "")
+
+    def test_a_short_line_is_not_counted(self):
+        fen = "8/5k2/3bpp2/2P3p1/3PK3/1r1N3P/8/2R5 b - - 0 38"
+        self.assertEqual(self.texts(fen, "f6f5", "e4e3", "d6f4")["f6f5"], "f5+ pushes your passed pawn to f5.")
+
+
 if __name__ == "__main__":
     unittest.main()

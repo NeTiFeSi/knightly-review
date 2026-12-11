@@ -8,6 +8,9 @@ engine call here). Each move is told by one fact (`why.py`), or gets no text:
   static count) is told as a tactic. A loss is told only when the engine's answer takes;
 - else, for a move that is not the best one, the opponent's answer in its line, when that answer wins material
   or attacks a piece (not a pawn) that cannot stay (a check is told only along with one of these);
+- for the best move when its own captures win nothing: what its line wins within four moves each, counted where the
+  line is quiet and nothing hangs ("f5+ wins a knight"); else, when that line gives up no piece, a plain positional
+  fact (castles, develops, a rook on an open file, a knight in the center, a passed pawn pushed);
 - the best move adds its motif (`card.motifs`, from the tagger: a mistake's card only), when a reader sees it on
   the board.
 
@@ -473,7 +476,13 @@ def facts(root: chess.Board, card: CardSpec) -> dict[str, str]:
             if not recaptures:  # a recapture is not a gain to miss
                 best_gain, best_net = text, g.net
             if not text and g.whole >= 0:
-                text = _positional(root, c)  # no material to tell: what the move does to its piece
+                count = _line_count(root, c)
+                worth = _worth(*count) if count is not None else 0
+                if count is not None and worth >= 1:
+                    text = tactic_text(_san(root, c), *count)  # what its line wins a few moves on
+                    best_gain, best_net = text, worth
+                elif worth >= -1:  # its line gives up no piece (else the move is about the material)
+                    text = _positional(root, c)  # no material to tell: what the move does to its piece
         elif g.lost and g.whole < top.whole and (steps := _captures(root, c)):
             text = captures_text(_san(root, c), steps)  # the captures of its line, one by one
             losses.add(c.move)
@@ -508,11 +517,51 @@ def facts(root: chess.Board, card: CardSpec) -> dict[str, str]:
         out[c.move] = _join(text, "" if forks and motif == motif_text("fork") else motif) if c is best else text
     played = card.played
     if played is not best and _mate(played, me) is None:
-        if best_gain and played.move not in losses and gains[played.move].net < best_net:  # it wins less
+        count = _line_count(root, played) if best_gain else None
+        wins = max(gains[played.move].net, _worth(*count) if count is not None else 0)
+        if best_gain and played.move not in losses and wins < best_net:  # it wins less
             out[played.move] = misses_text(_san(root, played), _san(root, best), best_gain)  # what it should have taken
         if out[played.move]:
             out[played.move] = _join(out[played.move], _state(card, best, white))
     return out
+
+
+_LINE_PLIES = 8  # how far a line's material is followed: four moves each, what a player can still see
+
+
+def _worth(won: dict[int, int], lost: dict[int, int]) -> int:
+    return sum(VALUES[pt] * n for pt, n in won.items()) - sum(VALUES[pt] * n for pt, n in lost.items())
+
+
+def _line_count(root: chess.Board, c: Choice) -> tuple[dict[int, int], dict[int, int]] | None:
+    """The pieces `c`'s line wins and gives up, counted where the line is quiet after its first `_LINE_PLIES` moves
+    (its next move takes nothing and gives no check, or the line ends). None when the root has captures pending
+    (what the line wins may be only that), a promotion comes on the way, the line is shorter, or the count where it
+    stops is not settled (something can still be taken there)."""
+    me = root.turn
+    if root.is_check() or evaluate(root) != material(root, me):
+        return None
+    b = root.copy(stack=False)
+    line = [chess.Move.from_uci(u) for u in _line(c)]
+    for i, m in enumerate(line):
+        if m not in b.legal_moves or m.promotion:
+            return None
+        b.push(m)
+        nxt = line[i + 1] if i + 1 < len(line) else None
+        if i + 1 >= _LINE_PLIES and not b.is_check() and (nxt is None or not b.is_capture(nxt)):
+            break
+    else:
+        return None  # too short a line to count on
+    if b.is_check() or evaluate(b) != material(b, b.turn):
+        return None
+    before, now = _balance(root, me), _balance(b, me)
+    diff = {pt: now[pt] - before[pt] for pt in PIECES}
+    even = min(abs(diff[chess.KNIGHT]), abs(diff[chess.BISHOP])) if diff[chess.KNIGHT] * diff[chess.BISHOP] < 0 else 0
+    for pt in (chess.KNIGHT, chess.BISHOP):
+        diff[pt] -= even if diff[pt] > 0 else -even
+    won = {pt: d for pt, d in diff.items() if d > 0}
+    lost = {pt: -d for pt, d in diff.items() if d < 0}
+    return won, lost
 
 
 def _state(card: CardSpec, best: Choice, white: bool) -> str:

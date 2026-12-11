@@ -1,7 +1,7 @@
 """The explanation audit (#96): 60 positions of the bench fixtures (levels 850, 1500
-and 2400: 19 to 21 each, spread over the games), the played and the best move of each
-card, every text labelled correct, misleading or wrong (`tests/fixtures/why_audit.jsonl`): Claude labelled them
-first, and the user's review replaces those labels (`by`). It checks the facts (`explain.facts`):
+and 2400: 19 to 21 each, spread over the games; `tests/fixtures/why_audit.jsonl`) and 26 of a second bench (levels
+1000 and 2200; `why_audit_2.jsonl`), the played and the best move of each card, every text labelled correct,
+misleading or wrong: Claude labelled them first, and the user's review replaces those labels (`by`). It checks the facts (`explain.facts`):
 the win-rate-and-line text of a move without one is true by construction.
 
 A text that changes fails here until its label is looked at again: update the text in the file and set its label
@@ -17,6 +17,7 @@ from knightly.explain import facts
 from knightly.model import CardSpec, Choice, Score
 
 AUDIT = FIXTURES / "why_audit.jsonl"
+AUDIT_2 = FIXTURES / "why_audit_2.jsonl"
 PRECISION = 0.9
 
 
@@ -24,8 +25,8 @@ def _choice(d: dict) -> Choice:
     return Choice(move=d["move"], nag=d["nag"], score=Score.from_json(d["score"]), pv=tuple(d["pv"]))
 
 
-def cards() -> list[dict]:
-    return [json.loads(line) for line in AUDIT.read_text().splitlines() if line.strip()]
+def cards(path=AUDIT) -> list[dict]:
+    return [json.loads(line) for line in path.read_text().splitlines() if line.strip()]
 
 
 def texts(c: dict) -> dict[str, str]:
@@ -45,11 +46,12 @@ def texts(c: dict) -> dict[str, str]:
 
 class AuditTest(unittest.TestCase):
     def setUp(self):
-        self.cards = cards()
+        self.first = cards()
+        self.cards = self.first + cards(AUDIT_2)
 
     def test_the_set_has_about_twenty_positions_per_level(self):
-        levels = [c["level"] for c in self.cards]
-        self.assertEqual(len(self.cards), 60)
+        levels = [c["level"] for c in self.first]
+        self.assertEqual(len(self.first), 60)
         self.assertTrue(all(19 <= levels.count(lv) <= 21 for lv in set(levels)), levels)
 
     def test_the_texts_are_the_labelled_ones(self):
@@ -57,7 +59,7 @@ class AuditTest(unittest.TestCase):
             now = texts(c)
             for it in c["items"]:
                 with self.subTest(card=c["id"], move=it["san"]):
-                    self.assertEqual(now[it["move"]], it["text"], "a text changed: label it again in why_audit.jsonl")
+                    self.assertEqual(now[it["move"]], it["text"], "a text changed: label it again in its fixture")
                     self.assertEqual(it["label"] is None, not it["text"], "every text shown has a label")
 
     def test_precision(self):
