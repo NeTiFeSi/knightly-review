@@ -60,5 +60,8 @@ def find(game: Game, cards: Iterable[Card]) -> list[Event]:
                 out.append(Event(FOUND, card.key, ply, uci))
             elif uci == card.mistake:
                 out.append(Event(REPEATED, card.key, ply, uci))
-        board.push_uci(uci)
+        try:
+            board.push_uci(uci)
+        except ValueError:  # an illegal move: the game does not follow from the start, so nothing after it counts
+            break
     return out

@@ -74,6 +74,11 @@ class FindTest(unittest.TestCase):
             [(trained.REPEATED, "puzzle:1:aaa")],
         )
 
+    def test_illegal_move_stops_the_scan_and_keeps_earlier_events(self):
+        got = trained.find(game(moves=["e2e4", "e7e5", "g1f3", "e2e4", "g1f3"]), [card()])
+        self.assertEqual([e.kind for e in got], [trained.FOUND])
+        self.assertEqual(trained.find(game(moves=["e2e4", "e2e4", "g1f3"]), [card()]), [])
+
     def test_no_cards(self):
         self.assertEqual(trained.find(game(), []), [])
 
