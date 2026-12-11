@@ -85,3 +85,47 @@ class FindTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+PUZZLE_PGN = """[Event "?"]
+
+1. e4 e5 2. Bc4 {[%kr 1]} (2. Nf3 {[%kr 1]}) 2... Nc6 *
+"""
+
+
+class CardsOfNoteTest(unittest.TestCase):
+    def test_reads_the_mistake_and_the_tagged_answer(self):
+        got = trained.cards_of_note("puzzle:1:abc", PUZZLE_PGN, 1000.0)
+        self.assertEqual(got, [trained.Card("puzzle:1:abc", fen_key(AFTER_E5), "g1f3", "f1c4", 1000.0)])
+
+    def test_the_card_is_found_by_the_find_of_the_same_position(self):
+        (c,) = trained.cards_of_note("puzzle:1:abc", PUZZLE_PGN, 1000.0)
+        self.assertEqual(trained.find(game(), [c]), [trained.Event(trained.FOUND, "puzzle:1:abc", 2, "g1f3")])
+
+    def test_no_answer_no_card(self):
+        self.assertEqual(
+            trained.cards_of_note("puzzle:1:abc", '[Event "?"]\n\n1. e4 e5 2. Bc4 {[%kr 1]} *\n', None), []
+        )
+
+
+class CheckTest(unittest.TestCase):
+    def setUp(self):
+        import tempfile
+        from pathlib import Path
+
+        from knightly.cache import SqliteCache
+
+        self.dir = tempfile.TemporaryDirectory()
+        self.cache = SqliteCache(Path(self.dir.name) / "c.sqlite")
+
+    def tearDown(self):
+        self.cache.close()
+        self.dir.cleanup()
+
+    def test_each_game_is_checked_once(self):
+        g = game(end_ts=5000)
+        self.cache.put_games([g], "me")
+        cards = [card(reviewed_at=1000.0)]
+        first = trained.check(self.cache, cards)
+        self.assertEqual([(x.id, len(ev)) for x, ev in first], [("g1", 1)])
+        self.assertEqual(trained.check(self.cache, cards), [])

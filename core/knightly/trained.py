@@ -10,16 +10,21 @@ Pure: the caller reads the cards and their first review times from the collectio
 
 from __future__ import annotations
 
+import io
 from collections.abc import Iterable
 from dataclasses import dataclass
 
 import chess
+import chess.pgn
 
-from .cache import fen_key
+from .cache import Cache, fen_key
 from .model import Game
+from .notes import KR_TAG
 
 FOUND = "found"
 REPEATED = "repeated"
+SOURCES = ("lichess", "chesscom", "pgn")
+CHECKED_KEY = "trained_checked"  # kv: the newest game end time already checked (unix seconds)
 
 
 @dataclass(frozen=True)
@@ -65,3 +70,43 @@ def find(game: Game, cards: Iterable[Card]) -> list[Event]:
         except ValueError:  # an illegal move: the game does not follow from the start, so nothing after it counts
             break
     return out
+
+
+def cards_of_note(key: str, pgn: str, reviewed_at: float | None) -> list[Card]:
+    """The cards of a puzzle note (its PGN, see notes.py): each `[%kr N]` move is punished, and the answer is the
+    alternative of the same position tagged `[%kr N]` too (else the first alternative). A position with no answer
+    gives no card."""
+    out: list[Card] = []
+    f = io.StringIO(pgn)
+    while (g := chess.pgn.read_game(f)) is not None:
+        for node in g.mainline():
+            m = KR_TAG.search(node.comment or "")
+            if m is None or node.parent is None or node.move is None:
+                continue
+            parent = node.parent
+            alts = [v for v in parent.variations if v is not node and v.move is not None]
+            tagged = [v for v in alts if (t := KR_TAG.search(v.comment or "")) and t.group(1) == m.group(1)]
+            answer = (tagged or alts or [None])[0]
+            if answer is None:
+                continue
+            out.append(
+                Card(
+                    key=key,
+                    fen_key=fen_key(parent.board().fen()),
+                    answer=answer.move.uci(),
+                    mistake=node.move.uci(),
+                    reviewed_at=reviewed_at,
+                )
+            )
+    return out
+
+
+def check(cache: Cache, cards: Iterable[Card]) -> list[tuple[Game, list[Event]]]:
+    """The games that arrived since the last check, with their trained events. Each game is checked once: the
+    newest end time is kept in the cache. A card reviewed after its game was checked is not credited to it."""
+    since = int(cache.get(CHECKED_KEY, 0))
+    cards = list(cards)
+    games = [g for src in SOURCES for g in cache.games_from(src, since + 1) if g.end_ts > since]
+    if games:
+        cache.set(CHECKED_KEY, max(g.end_ts for g in games))
+    return [(g, find(g, cards)) for g in games]

@@ -15,6 +15,7 @@ from anki.consts import MODEL_CLOZE
 
 from .config_block import ANSWER_KEYS, BLOCK_RE, parse_block, rewrite, validate
 from .vendor.knightly import notes as kn
+from .vendor.knightly import trained
 from .vendor.knightly.model import NoteSpec
 from .vendor.knightly.newcards import Queue
 
@@ -297,6 +298,32 @@ def existing_notes(col: Collection) -> dict[str, str]:
         note = col.get_note(nid)
         out[key_from_tags(note.tags) or f"legacy:{nid}"] = kn.field_to_pgn(note["PGN"])
     return out
+
+
+REPEATED_TAG = "knightly-repeated"  # not a knightly:: tag, so a note's update does not remove it
+
+
+def trained_cards(col: Collection) -> list[trained.Card]:
+    """The cards of the puzzle notes, with the time of their first review (the collection's revlog)."""
+    out: list[trained.Card] = []
+    for nid in col.find_notes(f'"note:{MODEL}" "tag:{kn.NOTE_TAG}"'):
+        note = col.get_note(nid)
+        key = kn.key_from_tags(note.tags)
+        if key is None or not key.startswith("puzzle:"):
+            continue
+        first = col.db.scalar("SELECT MIN(r.id) FROM revlog r JOIN cards c ON c.id = r.cid WHERE c.nid = ?", nid)
+        out += trained.cards_of_note(key, kn.field_to_pgn(note["PGN"]), first / 1000 if first else None)
+    return out
+
+
+def tag_repeated(col: Collection, keys: set[str]) -> None:
+    """Tag the notes of `keys` (the cards whose punished mistake came back in a game), once each."""
+    for key in keys:
+        for nid in col.find_notes(f'"note:{MODEL}" "tag:{kn.note_key_tag(key)}"'):
+            note = col.get_note(nid)
+            if not note.has_tag(REPEATED_TAG):
+                note.add_tag(REPEATED_TAG)
+                col.update_note(note)
 
 
 def _write_note(col: Collection, nt: Any, did: int, spec: NoteSpec) -> None:
