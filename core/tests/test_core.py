@@ -1059,6 +1059,18 @@ class FollowTest(unittest.TestCase):
         self.assertEqual(card.alternatives[0].children, [])  # not even the first reply's lines
         self.assertEqual((an.searched, an.probed), ([], []))
 
+    def test_a_decided_position_ends_the_line_for_both_sides(self):  # #116
+        from knightly import follow
+
+        e4 = self.key("e2e4")
+        # Black (the defender) to move after e4: whatever it plays, White wins 99 %, so the line ends here.
+        table = {e4: _ev(("e7e5", score_for(1)), ("c7c5", score_for(1.5)), ("d7d6", score_for(60)))}  # not all win
+        card, _ = self.tree(table)
+        e4node = card.alternatives[0]
+        self.assertEqual(e4node.children, [])
+        self.assertIn("Decided: the solver wins", e4node.comment)
+        self.assertEqual(follow.DECIDED_PCT, 97.0)
+
     def test_a_tree_at_its_size_cap_keeps_the_positions_it_has(self):  # #116
         from knightly import follow
 

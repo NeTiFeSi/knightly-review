@@ -34,6 +34,7 @@ import chess
 
 from .cache import fen_key
 from .config import Config
+from .engine.stopping import win_pct
 from .model import CardSpec, Choice, Line
 from .progress import Tracker
 from .select import ACCEPTED, Graded, _choices, _graded, decided, decided_text, grade_position
@@ -45,6 +46,7 @@ DRAWISH = 0.9  # a position whose best line draws this share of the games (WDL) 
 DYNAMIC = True  # probe first, full search only where needed (`_look`); False: a full search everywhere
 TREE_MAX_POSITIONS = 300  # a note's trees stop growing after this many positions (#116; the notes so far are kept)
 CUT_TEXT = "Not analysed further: the run's time or size limit."
+DECIDED_PCT = 97.0  # a position where the solver's best line wins this share of the games, or loses all but (100 - this), ends the line (#116)
 
 
 def draw_reason(board: chess.Board) -> str:
@@ -203,6 +205,11 @@ def _expand(board: chess.Board, ch: Choice, ctx: _Ctx, before_fen: str = "") -> 
             return
         if _drawish(next(iter(by_move.values()))):
             ch.comment = _join(ch.comment, "A draw with best play.")
+            return
+        share = win_pct(next(iter(by_move.values())), ctx.solver == chess.WHITE)
+        if share >= DECIDED_PCT or share <= 100 - DECIDED_PCT:
+            # Both sides' positions: the defender's replies in a lost position are not worth a subtree each (#116).
+            ch.comment = _join(ch.comment, f"Decided: the solver wins {share:.0f} % of the games.")
             return
     good, kind = _good_set(graded)
     if solver_to_move:
