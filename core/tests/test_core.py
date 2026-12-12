@@ -1334,6 +1334,33 @@ class SubNoteTest(unittest.TestCase):
         )
         self.assertEqual(len(again.notes), 2)  # the mistake's note, rebuilt with its tree and the tree's note
 
+    def test_a_tree_cut_by_the_size_cap_is_final(self):  # #116
+        from unittest import mock
+
+        from knightly import follow
+
+        c = seed(self, [recent()])
+        cfg = Config.from_dict(dict(**CFG, clear_gap=0))
+        with mock.patch.object(follow, "TREE_MAX_POSITIONS", 1):
+            first = update.run(
+                cfg,
+                c,
+                fetch=False,
+                existing={},
+                analyser_factory=lambda *a: FakeAnalyser(table=self.table()),
+            )
+        (note,) = first.notes
+        self.assertIn("Not analysed further", note.pgn)
+        self.assertTrue(puzzles.Store(c).get(note.key).trees)  # the cap would cut it again: not rebuilt
+        again = update.run(
+            cfg,
+            c,
+            fetch=False,
+            existing={note.key: note.pgn},
+            analyser_factory=lambda *a: FakeAnalyser(table=self.table()),
+        )
+        self.assertEqual(again.notes, [])
+
     def test_a_note_waiting_for_its_trees_is_not_outdated(self):
         c, res = self.go(solution_trees=False)
         (note,) = res.notes

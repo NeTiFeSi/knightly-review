@@ -195,10 +195,10 @@ class Builder:
                 raise Stop()
         if state.cut:
             self.trees_cut += 1
-        self._root_note(fen, game, card, second, after, cut=state.cut)
+        self._root_note(fen, game, card, second, after, timed_out=state.timed_out)
 
     def _root_note(
-        self, fen: str, game: Game, card: CardSpec, second: CardSpec | None, after: chess.Board, cut: bool = False
+        self, fen: str, game: Game, card: CardSpec, second: CardSpec | None, after: chess.Board, timed_out: bool = False
     ) -> None:
         ply = card.ply
         key = notes_mod.puzzle_key(card.fen_key, ply)
@@ -235,9 +235,9 @@ class Builder:
             after_ply=ply + 1 if second else 0,
             head=notes_mod.puzzle_head(game, card),
             after_moves=self._moves_of(second),
-            # A cut tree is not complete: the note counts as built without its trees, so a later run finishes it
-            # (from the cache, the positions searched so far are not searched again).
-            trees=self.cfg.build.solution_trees and not cut,
+            # A tree cut by the time limit is not finished: the note counts as built without its trees, so a later
+            # run finishes it (from the cache). A tree cut by the size cap is final: a later run would cut it again.
+            trees=self.cfg.build.solution_trees and not timed_out,
         )
         self._write_notes_field(p)
         spec = notes_mod.build_puzzle(
@@ -278,7 +278,7 @@ class Builder:
             if spec.pgn != self.existing[p.key]:
                 # Written below, but only the next run sees whether it reached the collection: until then
                 # the record stays on the old rules (and without its trees).
-                p.rules, p.trees = old.rules, old.trees
+                p.rules, p.trees = old.rules, old.trees and p.trees
                 self.unconfirmed = True
         self.store.put(p)
         self.ledger.known[p.id] = p

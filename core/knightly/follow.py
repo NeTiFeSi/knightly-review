@@ -78,9 +78,10 @@ class Decision:
 class TreeState:
     """What the trees of one note share: the positions searched, and whether a tree was cut short (#116)."""
 
-    max_nodes: int = TREE_MAX_POSITIONS
+    max_nodes: int = field(default_factory=lambda: TREE_MAX_POSITIONS)  # read at use: tests may change the cap
     nodes: int = 0
-    cut: bool = False
+    cut: bool = False  # a tree stopped before it was finished (the size cap, or the time)
+    timed_out: bool = False  # the cut was the run's time or a cancel: the note is finished by a later run
 
 
 @dataclass
@@ -174,7 +175,9 @@ def _expand(board: chess.Board, ch: Choice, ctx: _Ctx, before_fen: str = "") -> 
     if len(board.move_stack) - ctx.start >= limit:
         return
     st = ctx.state
-    if st.cut or st.nodes >= st.max_nodes or (ctx.stop is not None and ctx.stop()):
+    if not st.cut and ctx.stop is not None and ctx.stop():
+        st.timed_out = True
+    if st.cut or st.timed_out or st.nodes >= st.max_nodes:
         st.cut = True  # not searched: the decisions found so far stay, and the line says it was cut
         ch.comment = _join(ch.comment, CUT_TEXT)
         return
@@ -266,8 +269,8 @@ def follow_puzzle(
     already written in the note (shared by its two puzzles). `include_played`: the card's main move is an
     answer too (the punishment puzzle). `max_plies=2`: only each answer and the opponent's reply (their
     positions are not analysed further). `stop` (true: out of time or cancelled) and `state` (shared by the
-    note's trees, with its size cap): a tree stops before the next position, keeping the decisions found (#116). Returns the decision positions found
-    (see `Decision`)."""
+    note's trees, with its size cap): a tree stops before the next position, keeping the decisions found (#116).
+    Returns the decision positions found (see `Decision`)."""
     ctx = _Ctx(
         an=an,
         cfg=dataclasses.replace(cfg, annotate=dataclasses.replace(cfg.annotate, good_move=FOLLOW_GOOD)),
