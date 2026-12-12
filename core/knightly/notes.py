@@ -160,7 +160,9 @@ def _game_headers(game: Game, kind: str = "") -> chess.pgn.Game:
     return pg
 
 
-def review_pgn(game: Game, scores: list[Score | None], nags: dict[int, int], first: int, best: list[str]) -> str:
+def review_pgn(
+    game: Game, scores: list[Score | None], nags: dict[int, int], first: int, best: list[str], best_nag: int = 0
+) -> str:
     """The whole game, for review (#138, phase 1): every move with its NAG (`nags`: ply → NAG, the player's marks),
     the biggest mistake at ply `first` tagged `[%kr 1]`, and the annotated best line `best` (UCI, from the position
     before the mistake) as its variation. The mainline is the game itself, so nothing is cut at the mistake."""
@@ -177,6 +179,7 @@ def review_pgn(game: Game, scores: list[Score | None], nags: dict[int, int], fir
             node.comment = _join("[%kr 1]", node.comment)
             if best and best[0] != u:
                 alt = parent.add_variation(chess.Move.from_uci(best[0]))
+                alt.nags = {best_nag} - {0}  # the card accepts a move by its NAG (the good ones)
                 for m in best[1:]:
                     alt = alt.add_variation(chess.Move.from_uci(m))
     return pg.accept(chess.pgn.StringExporter(headers=True, variations=True, comments=True))

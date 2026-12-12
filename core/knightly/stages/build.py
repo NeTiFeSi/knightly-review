@@ -229,7 +229,12 @@ class Builder:
             # The best line: the first good alternative's line from the position before the mistake (#138).
             best = list(card.alternatives[0].pv or (card.alternatives[0].move,)) if card.alternatives else []
             spec.pgn = notes_mod.review_pgn(
-                game, self.annotator.scores_of(game), self.annotator.nags(game, {ply}), ply, best
+                game,
+                self.annotator.scores_of(game),
+                self.annotator.nags(game, {ply}),
+                ply,
+                best,
+                card.alternatives[0].nag if card.alternatives else 0,
             )
         self._emit(p, spec)
 

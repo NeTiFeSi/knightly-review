@@ -57,6 +57,12 @@ class ReviewPgnTest(unittest.TestCase):
         alt = next(v for v in parent.variations if v.move.uci() == "d2d4")
         self.assertEqual([alt.move.uci()] + [m.uci() for m in alt.mainline_moves()], ["d2d4", "c7c5"])
 
+    def test_the_best_line_carries_its_nag_so_the_card_accepts_it(self):
+        pgn = notes.review_pgn(game(list(self.MOVES)), [None] * 7, {}, first=2, best=["d2d4"], best_nag=1)
+        parent = list(self.parse(pgn).mainline())[1]
+        alt = next(v for v in parent.variations if v.move.uci() == "d2d4")
+        self.assertEqual(alt.nags, {1})
+
     def test_no_variation_when_the_best_move_is_the_played_one(self):
         pgn = notes.review_pgn(game(list(self.MOVES)), [None] * 7, {}, first=2, best=["g1f3"])
         parent = list(self.parse(pgn).mainline())[1]  # the position before the mistake
