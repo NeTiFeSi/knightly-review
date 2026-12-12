@@ -43,7 +43,7 @@ import time
 import traceback
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import chess
 
@@ -410,6 +410,14 @@ def _select(ctx: Context, tracker: Tracker) -> Outcome:
     return out
 
 
+def round_cap(configured: int, counts: list[int]) -> int:
+    """The most puzzles a game may have in this run (#138): one more than the least of the games still being built,
+    and never more than `configured`. -1 (no limit) and no games: as configured."""
+    if configured < 0 or not counts:
+        return configured
+    return min(configured, min(counts) + 1)
+
+
 def _puzzles_of(g: Game, ledger: Ledger) -> Counter[str]:
     """The puzzles `g` has on cards already, by game phase: a puzzle at one of its positions about the move it
     played there (a puzzle several games reached counts for each of them)."""
@@ -471,6 +479,9 @@ def _build(ctx: Context, tracker: Tracker) -> Outcome:
                 on_note=on_note,
             )
             report.stage("Making puzzles", len(pending), "candidates", f"depth {cfg.annotate.sf_depth}, every move")
+            # Rounds (#138): a game gets its next card only when every game still being built has its current number.
+            counts = [sum(_puzzles_of(by_key[k], ledger).values()) for k in {r.game for r in pending} if k in by_key]
+            select = replace(cfg.select, max_puzzles_per_game=round_cap(cfg.select.max_puzzles_per_game, counts))
             try:
                 # Game by game, newest first; in a game, biggest loss first, up to its quotas: a phase that has its
                 # puzzles lets a smaller mistake of another phase in, until the game has all of its puzzles.
@@ -478,7 +489,7 @@ def _build(ctx: Context, tracker: Tracker) -> Outcome:
                     if builder.cards >= budget.want:
                         raise Stop()  # enough new cards: between games, so the last one got all of its puzzles
                     g = by_key.get(game_key)
-                    quota = Quota(cfg.select, _puzzles_of(g, ledger) if g is not None else Counter())
+                    quota = Quota(select, _puzzles_of(g, ledger) if g is not None else Counter())
                     for r in rows:
                         if g is None:
                             cache.set_candidate(r.game, r.ply, "skipped")  # the game is gone
