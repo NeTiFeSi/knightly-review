@@ -143,6 +143,12 @@ class Builder:
             return
         self.grow(u.board.fen(), game, card)
 
+    def _tree_stop(self) -> bool:
+        """A solution tree stops before its next position when the run's time is up or it was cancelled (#116):
+        the decisions it has found are kept, and the root note is still made."""
+        cancel = getattr(self.an, "cancel", None)
+        return self.budget.out_of_time() or (cancel is not None and cancel.is_set())
+
     def grow(self, fen: str, game: Game, card: CardSpec) -> None:
         """`_add` without the similarity check, for the mistake at `fen`."""
         ply = card.ply
@@ -157,7 +163,9 @@ class Builder:
         seen = {fen_key(hist.fen()), fen_key(after.fen())}
         decisions = []
         if self.cfg.build.solution_trees:  # off: the card plays the position out (#87), no tree, no sub-notes
-            decisions = follow_puzzle(hist, card, self.an, self.cfg, solver=hist.turn, seen=seen, tracker=self.tracker)
+            decisions = follow_puzzle(
+                hist, card, self.an, self.cfg, solver=hist.turn, seen=seen, tracker=self.tracker, stop=self._tree_stop
+            )
         if second is not None and self.cfg.build.solution_trees:
             decisions += follow_puzzle(
                 after,
@@ -168,6 +176,7 @@ class Builder:
                 seen=seen,
                 include_played=True,
                 tracker=self.tracker,
+                stop=self._tree_stop,
             )
         for d in sorted(decisions, key=lambda d: -d.depth):  # the leaves first, then towards the root
             self.sub_note(d, game)

@@ -1048,6 +1048,32 @@ class FollowTest(unittest.TestCase):
         self.assertEqual(draw_reason(chess.Board("4k3/8/8/8/8/8/8/4K3 w - - 0 1")), "Draw: not enough material.")
         self.assertEqual(draw_reason(chess.Board()), "")
 
+    def test_a_tree_out_of_time_searches_nothing_more(self):  # #116
+        e4, e4e5, e4c5 = self.key("e2e4"), self.key("e2e4", "e7e5"), self.key("e2e4", "c7c5")
+        table = {
+            e4: _ev(("e7e5", score_for(48)), ("c7c5", score_for(48.5)), ("d7d6", score_for(51))),
+            e4e5: _ev(("g1f3", score_for(52)), ("b1c3", score_for(51.5)), ("f1c4", score_for(46))),
+            e4c5: _ev(("g1f3", score_for(52)), ("d2d4", score_for(51.6)), ("c2c3", score_for(48.5))),
+        }
+        card, an = self.tree(table, stop=lambda: True)
+        self.assertEqual(card.alternatives[0].children, [])  # not even the first reply's lines
+        self.assertEqual((an.searched, an.probed), ([], []))
+
+    def test_a_tree_at_its_size_cap_keeps_the_positions_it_has(self):  # #116
+        from knightly import follow
+
+        e4, e4e5 = self.key("e2e4"), self.key("e2e4", "e7e5")
+        table = {
+            e4: _ev(("e7e5", score_for(48)), ("c7c5", score_for(48.5)), ("d7d6", score_for(51))),
+            e4e5: _ev(("g1f3", score_for(52)), ("b1c3", score_for(51.5)), ("f1c4", score_for(46))),
+        }
+        card, an = self.tree(table, max_nodes=1)
+        e4node = card.alternatives[0]
+        self.assertEqual([c.move for c in e4node.children], ["e7e5", "c7c5"])  # the first position is kept
+        self.assertEqual(e4node.children[0].children, [])  # the position after it is past the cap
+        self.assertEqual(an.searched, [])
+        self.assertEqual(follow.TREE_MAX_POSITIONS, 300)
+
     def test_a_drawn_line_is_not_followed(self):
         b = chess.Board()
         for m in ["g1f3", "g8f6", "f3g1", "f6g8", "g1f3", "g8f6", "f3g1"]:
