@@ -501,7 +501,8 @@ def _build(ctx: Context, tracker: Tracker) -> Outcome:
                 pass
         left = len(cache.candidates())
         out.progressed, out.more = bool(out.notes), left > 0
-        out.summary = f"{builder.cards} new card{'s' if builder.cards != 1 else ''}; {left} candidates waiting"
+        cut = f"; {builder.trees_cut} with trees cut at the limit" if builder.trees_cut else ""
+        out.summary = f"{builder.cards} new card{'s' if builder.cards != 1 else ''}; {left} candidates waiting{cut}"
         return out
 
 
@@ -553,7 +554,8 @@ def run_manage(ctx: Context, tracker: Tracker, manual: bool = False) -> Outcome:
             cache.set("manage_last", fp)
         out.progressed, out.more = bool(out.notes), not finished
         out.outdated = outdated
-        out.summary = f"{len(out.notes)} notes updated, {len(outdated)} out of date"
+        cut = f"; {builder.trees_cut} with trees cut at the limit" if builder.trees_cut else ""
+        out.summary = f"{len(out.notes)} notes updated, {len(outdated)} out of date{cut}"
         return out
 
 

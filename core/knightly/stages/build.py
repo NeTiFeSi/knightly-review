@@ -30,7 +30,7 @@ from .. import target as target_mod
 from ..cache import fen_key
 from ..config import Config
 from ..explain import card_texts
-from ..follow import Decision, follow_puzzle, trimmed
+from ..follow import Decision, TreeState, follow_puzzle, trimmed
 from ..model import CardSpec, Game, NoteSpec
 from ..progress import Tracker
 from ..puzzles import RULES, Puzzle, Store, puzzle_id
@@ -92,6 +92,7 @@ class Builder:
         self.found = 0  # mistakes confirmed (made, or only found when `make` is off)
         self.cards = 0  # cards made in this run (what `budget.want` limits)
         self.unconfirmed = False  # a repaired note was written that only the next run can see arrived
+        self.trees_cut = 0  # notes whose solution trees were cut short by the time or size limit (#116)
 
     def confirm(self, u: Unit, ply: int, move: str, game: Game) -> None:
         """Full-strength look at a candidate: `move`, played at `u` in `game`. When it is no good move, it makes the
@@ -162,9 +163,18 @@ class Builder:
         second = build_punish(after.copy(stack=False), ply + 1, played_san, self.an, self.cfg, mine=card.mine)
         seen = {fen_key(hist.fen()), fen_key(after.fen())}
         decisions = []
+        state = TreeState()  # both trees of the note share its size cap
         if self.cfg.build.solution_trees:  # off: the card plays the position out (#87), no tree, no sub-notes
             decisions = follow_puzzle(
-                hist, card, self.an, self.cfg, solver=hist.turn, seen=seen, tracker=self.tracker, stop=self._tree_stop
+                hist,
+                card,
+                self.an,
+                self.cfg,
+                solver=hist.turn,
+                seen=seen,
+                tracker=self.tracker,
+                stop=self._tree_stop,
+                state=state,
             )
         if second is not None and self.cfg.build.solution_trees:
             decisions += follow_puzzle(
@@ -177,14 +187,19 @@ class Builder:
                 include_played=True,
                 tracker=self.tracker,
                 stop=self._tree_stop,
+                state=state,
             )
         for d in sorted(decisions, key=lambda d: -d.depth):  # the leaves first, then towards the root
             self.sub_note(d, game)
             if not self.budget.between_games and self.cards >= self.budget.want:
                 raise Stop()
-        self._root_note(fen, game, card, second, after)
+        if state.cut:
+            self.trees_cut += 1
+        self._root_note(fen, game, card, second, after, cut=state.cut)
 
-    def _root_note(self, fen: str, game: Game, card: CardSpec, second: CardSpec | None, after: chess.Board) -> None:
+    def _root_note(
+        self, fen: str, game: Game, card: CardSpec, second: CardSpec | None, after: chess.Board, cut: bool = False
+    ) -> None:
         ply = card.ply
         key = notes_mod.puzzle_key(card.fen_key, ply)
         self._release(key)
@@ -220,7 +235,9 @@ class Builder:
             after_ply=ply + 1 if second else 0,
             head=notes_mod.puzzle_head(game, card),
             after_moves=self._moves_of(second),
-            trees=self.cfg.build.solution_trees,
+            # A cut tree is not complete: the note counts as built without its trees, so a later run finishes it
+            # (from the cache, the positions searched so far are not searched again).
+            trees=self.cfg.build.solution_trees and not cut,
         )
         self._write_notes_field(p)
         spec = notes_mod.build_puzzle(

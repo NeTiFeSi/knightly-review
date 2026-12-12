@@ -1067,12 +1067,14 @@ class FollowTest(unittest.TestCase):
             e4: _ev(("e7e5", score_for(48)), ("c7c5", score_for(48.5)), ("d7d6", score_for(51))),
             e4e5: _ev(("g1f3", score_for(52)), ("b1c3", score_for(51.5)), ("f1c4", score_for(46))),
         }
-        card, an = self.tree(table, max_nodes=1)
+        state = follow.TreeState(max_nodes=1)
+        card, an = self.tree(table, state=state)
         e4node = card.alternatives[0]
         self.assertEqual([c.move for c in e4node.children], ["e7e5", "c7c5"])  # the first position is kept
         self.assertEqual(e4node.children[0].children, [])  # the position after it is past the cap
+        self.assertIn(follow.CUT_TEXT, e4node.children[0].comment)  # and the line says so
+        self.assertEqual((state.nodes, state.cut), (1, True))
         self.assertEqual(an.searched, [])
-        self.assertEqual(follow.TREE_MAX_POSITIONS, 300)
 
     def test_a_drawn_line_is_not_followed(self):
         b = chess.Board()
@@ -1306,6 +1308,31 @@ class SubNoteTest(unittest.TestCase):
             analyser_factory=lambda *a: FakeAnalyser(table=self.table()),
         )
         self.assertTrue(puzzles.Store(c).get(note.key).trees)
+
+    def test_a_cut_tree_is_finished_by_a_later_run(self):  # #116
+        import threading
+
+        c = seed(self, [recent()])
+        cfg = Config.from_dict(dict(**CFG, clear_gap=0))
+
+        def cancelled(*a):
+            an = FakeAnalyser(table=self.table())
+            an.cancel = threading.Event()
+            an.cancel.set()  # every tree is cut before its first position
+            return an
+
+        first = update.run(cfg, c, fetch=False, existing={}, analyser_factory=cancelled)
+        (note,) = first.notes
+        self.assertFalse(puzzles.Store(c).get(note.key).trees)  # not complete: a later run rebuilds it
+        self.assertIn("Not analysed further", note.pgn)
+        again = update.run(
+            cfg,
+            c,
+            fetch=False,
+            existing={note.key: note.pgn},
+            analyser_factory=lambda *a: FakeAnalyser(table=self.table()),
+        )
+        self.assertEqual(len(again.notes), 2)  # the mistake's note, rebuilt with its tree and the tree's note
 
     def test_a_note_waiting_for_its_trees_is_not_outdated(self):
         c, res = self.go(solution_trees=False)

@@ -43,7 +43,8 @@ GAP = 5.0  # the solver's line goes on when the best move outside the good ones 
 SAFETY_PLIES = 80  # a line never goes on longer than this (it would take a pathological position)
 DRAWISH = 0.9  # a position whose best line draws this share of the games (WDL) or more ends the line
 DYNAMIC = True  # probe first, full search only where needed (`_look`); False: a full search everywhere
-TREE_MAX_POSITIONS = 300  # a tree stops growing after this many positions (#116; the notes so far are kept)
+TREE_MAX_POSITIONS = 300  # a note's trees stop growing after this many positions (#116; the notes so far are kept)
+CUT_TEXT = "Not analysed further: the run's time or size limit."
 
 
 def draw_reason(board: chess.Board) -> str:
@@ -74,6 +75,15 @@ class Decision:
 
 
 @dataclass
+class TreeState:
+    """What the trees of one note share: the positions searched, and whether a tree was cut short (#116)."""
+
+    max_nodes: int = TREE_MAX_POSITIONS
+    nodes: int = 0
+    cut: bool = False
+
+
+@dataclass
 class _Ctx:
     an: object
     cfg: Config  # with good_move = FOLLOW_GOOD
@@ -82,14 +92,10 @@ class _Ctx:
     seen: set[str]  # positions written in this note
     start: int  # length of the move stack at the puzzle position
     tracker: Tracker | None = None
-    nodes: int = 0  # positions analysed so far in the note's trees
     max_plies: int = 0  # >0: stop after this many plies from the answer (the answer and one reply)
     decisions: list[Decision] = field(default_factory=list)
-    stop: Callable[[], bool] | None = (
-        None  # True: the run's time is up or it was cancelled (checked before each position)
-    )
-    max_nodes: int = TREE_MAX_POSITIONS
-    cut: bool = False  # the tree was stopped before it was finished (what it has is kept)
+    stop: Callable[[], bool] | None = None  # True: the run's time is up or it was cancelled (checked per position)
+    state: TreeState = field(default_factory=TreeState)
 
 
 def _join(a: str, b: str) -> str:
@@ -167,14 +173,16 @@ def _expand(board: chess.Board, ch: Choice, ctx: _Ctx, before_fen: str = "") -> 
     limit = ctx.cfg.annotate.tree_max_plies or SAFETY_PLIES
     if len(board.move_stack) - ctx.start >= limit:
         return
-    if ctx.cut or ctx.nodes >= ctx.max_nodes or (ctx.stop is not None and ctx.stop()):
-        ctx.cut = True  # the rest of the tree is not searched: its decisions so far stay
+    st = ctx.state
+    if st.cut or st.nodes >= st.max_nodes or (ctx.stop is not None and ctx.stop()):
+        st.cut = True  # not searched: the decisions found so far stay, and the line says it was cut
+        ch.comment = _join(ch.comment, CUT_TEXT)
         return
-    ctx.nodes += 1
+    st.nodes += 1
     tr = ctx.tracker
     if tr:
         tr.plan(1)
-        tr.message(f"Solution tree: {ctx.nodes} positions so far", step=f"ply {board.ply()}", force=False)
+        tr.message(f"Solution tree: {st.nodes} positions so far", step=f"ply {board.ply()}", force=False)
     solver_to_move = board.turn == ctx.solver
     looked = _look(board, ctx, solver_to_move)
     if tr:
@@ -251,14 +259,14 @@ def follow_puzzle(
     tracker: Tracker | None = None,
     max_plies: int = 0,
     stop: Callable[[], bool] | None = None,
-    max_nodes: int = TREE_MAX_POSITIONS,
+    state: TreeState | None = None,
 ) -> list[Decision]:
     """Grow the solution tree under the answers of `card`, a puzzle at `board` (which carries the moves that
     led to it, for the repetition rules). `solver` is the colour finding the answer; `seen` the positions
     already written in the note (shared by its two puzzles). `include_played`: the card's main move is an
     answer too (the punishment puzzle). `max_plies=2`: only each answer and the opponent's reply (their
-    positions are not analysed further). `stop` (true: out of time or cancelled) and `max_nodes`: the tree
-    stops before the next position, keeping the decisions found (#116). Returns the decision positions found
+    positions are not analysed further). `stop` (true: out of time or cancelled) and `state` (shared by the
+    note's trees, with its size cap): a tree stops before the next position, keeping the decisions found (#116). Returns the decision positions found
     (see `Decision`)."""
     ctx = _Ctx(
         an=an,
@@ -270,7 +278,7 @@ def follow_puzzle(
         tracker=tracker,
         max_plies=max_plies,
         stop=stop,
-        max_nodes=max_nodes,
+        state=state or TreeState(),
     )
     answers = ([card.played] if include_played else []) + [a for a in card.alternatives if a.nag in ACCEPTED]
     for ch in answers:
