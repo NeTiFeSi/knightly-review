@@ -153,12 +153,14 @@ class Builder:
         after = hist.copy()
         played_san = hist.san(chess.Move.from_uci(card.played.move))
         after.push_uci(card.played.move)
-        second = build_punish(after.copy(stack=False), ply + 1, played_san, self.an, self.cfg, mine=card.mine)
+        review = self.cfg.build.review_notes  # the review note: no punishment card, no tree (#138)
+        second = None if review else build_punish(after.copy(stack=False), ply + 1, played_san, self.an, self.cfg, mine=card.mine)
         seen = {fen_key(hist.fen()), fen_key(after.fen())}
         decisions = []
-        if self.cfg.build.solution_trees:  # off: the card plays the position out (#87), no tree, no sub-notes
+        trees = self.cfg.build.solution_trees and not review
+        if trees:  # off: the card plays the position out (#87), no tree, no sub-notes
             decisions = follow_puzzle(hist, card, self.an, self.cfg, solver=hist.turn, seen=seen, tracker=self.tracker)
-        if second is not None and self.cfg.build.solution_trees:
+        if second is not None and trees:
             decisions += follow_puzzle(
                 after,
                 second,
@@ -223,6 +225,12 @@ class Builder:
             self.cfg.annotate.inaccuracy,
             self.annotator.nags(game, {ply}),
         )
+        if self.cfg.build.review_notes:
+            # The best line: the first good alternative's line from the position before the mistake (#138).
+            best = list(card.alternatives[0].pv or (card.alternatives[0].move,)) if card.alternatives else []
+            spec.pgn = notes_mod.review_pgn(
+                game, self.annotator.scores_of(game), self.annotator.nags(game, {ply}), ply, best
+            )
         self._emit(p, spec)
 
     @staticmethod
