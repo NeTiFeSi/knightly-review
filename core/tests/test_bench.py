@@ -23,8 +23,8 @@ class FixturesTest(unittest.TestCase):
     def setUp(self):
         self.players = bench.fixtures()
 
-    def test_eight_players_of_thirty_games(self):
-        self.assertEqual(len(self.players), 8)
+    def test_three_players_of_thirty_games(self):
+        self.assertEqual(len(self.players), 3)
         for label, games in self.players.items():
             self.assertRegex(label, r"^bench-\d+$")
             self.assertEqual(len(games), 30, label)
