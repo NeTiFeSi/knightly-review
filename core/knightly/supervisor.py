@@ -35,7 +35,6 @@ the add-on comes first, and the daemon hands over after its current step and wai
 from __future__ import annotations
 
 import hashlib
-import itertools
 import json
 import logging
 import threading
@@ -43,7 +42,7 @@ import time
 import traceback
 from collections import Counter
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 
 import chess
 
@@ -410,6 +409,25 @@ def _select(ctx: Context, tracker: Tracker) -> Outcome:
     return out
 
 
+def round_numbers(configured: int, made: list[int]) -> list[int]:
+    """The rounds of one run (#138): round n gives each game its n-th card. Rounds start at the least made of the
+    games being built plus one, so a game with none is not held back by one with many. No limit (-1): one round
+    with no cap. `made`: the cards each game being built has now."""
+    if configured < 0:
+        return [-1]
+    start = min(made) + 1 if made else 1
+    return list(range(start, configured + 1))
+
+
+def run_rounds(rows: list, numbers: list[int], attempt: Callable[[object, int], bool]) -> list:
+    """Try every row in each round, in order. `attempt(row, n)` returns False when round `n` blocks the row, which
+    then stays open for the next round. Returns the rows that no round could take."""
+    open_rows = list(rows)
+    for n in numbers:
+        open_rows = [r for r in open_rows if not attempt(r, n)]
+    return open_rows
+
+
 def _puzzles_of(g: Game, ledger: Ledger) -> Counter[str]:
     """The puzzles `g` has on cards already, by game phase: a puzzle at one of its positions about the move it
     played there (a puzzle several games reached counts for each of them)."""
@@ -471,32 +489,42 @@ def _build(ctx: Context, tracker: Tracker) -> Outcome:
                 on_note=on_note,
             )
             report.stage("Making puzzles", len(pending), "candidates", f"depth {cfg.annotate.sf_depth}, every move")
+            # Rounds (#138): round n gives every game its n-th card, newest game first. A row whose round is blocked
+            # (its game's limit, or a phase) waits for a later round and does not hold back the others.
+            def made_of(key: str) -> int:
+                g = by_key.get(key)
+                return sum(_puzzles_of(g, ledger).values()) if g is not None else 0
+
+            numbers = round_numbers(cfg.select.max_puzzles_per_game, [made_of(k) for k in {r.game for r in pending}])
+            last_game: list[str] = []
+
+            def attempt(r: Candidate, n: int) -> bool:
+                """Try one candidate in round `n`: True when it is decided, False when the round blocks it."""
+                if builder.cards >= budget.want and (not last_game or last_game[0] != r.game):
+                    raise Stop()  # enough new cards: between games, so the game in hand gets its cards
+                last_game[:] = [r.game]
+                g = by_key.get(r.game)
+                if g is None:
+                    cache.set_candidate(r.game, r.ply, "skipped")  # the game is gone
+                    return True
+                quota = Quota(replace(cfg.select, max_puzzles_per_game=n), _puzzles_of(g, ledger))
+                if not quota.allows(r.phase):
+                    return False
+                budget.tick()
+                u = units.get(r.fen_key, r.ply, r.mine)
+                row = have.get((r.fen_key, r.ply, int(r.mine)))
+                if u is None or row is None or r.move not in u.played or not selector.open([u], r.ply):
+                    cache.set_candidate(r.game, r.ply, "skipped")  # gone with its games, or on a card now
+                    return True
+                u.scan = scan_from_json(row[1])
+                before = builder.found
+                builder.confirm(u, r.ply, r.move, g)
+                cache.set_candidate(r.game, r.ply, "made" if builder.found > before else "rejected")
+                return True
+
             try:
-                # Game by game, newest first; in a game, biggest loss first, up to its quotas: a phase that has its
-                # puzzles lets a smaller mistake of another phase in, until the game has all of its puzzles.
-                for game_key, rows in itertools.groupby(pending, key=lambda r: r.game):
-                    if builder.cards >= budget.want:
-                        raise Stop()  # enough new cards: between games, so the last one got all of its puzzles
-                    g = by_key.get(game_key)
-                    quota = Quota(cfg.select, _puzzles_of(g, ledger) if g is not None else Counter())
-                    for r in rows:
-                        if g is None:
-                            cache.set_candidate(r.game, r.ply, "skipped")  # the game is gone
-                            continue
-                        if not quota.allows(r.phase):
-                            cache.set_candidate(r.game, r.ply, "capped")
-                            continue
-                        budget.tick()
-                        u = units.get(r.fen_key, r.ply, r.mine)
-                        row = have.get((r.fen_key, r.ply, int(r.mine)))
-                        if u is None or row is None or r.move not in u.played or not selector.open([u], r.ply):
-                            cache.set_candidate(r.game, r.ply, "skipped")  # gone with its games, or on a card now
-                            continue
-                        u.scan = scan_from_json(row[1])
-                        before = builder.found
-                        builder.confirm(u, r.ply, r.move, g)
-                        cache.set_candidate(r.game, r.ply, "made" if builder.found > before else "rejected")
-                        quota.made = _puzzles_of(g, ledger)
+                for r in run_rounds(pending, numbers, attempt):  # no round could take it: its limits are full
+                    cache.set_candidate(r.game, r.ply, "capped")
             except Stop:  # an unfinished candidate stays pending: the next run makes the notes it is missing
                 pass
         left = len(cache.candidates())
