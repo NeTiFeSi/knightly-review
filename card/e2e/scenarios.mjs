@@ -744,6 +744,14 @@ export const scenarios = [
       // 'stay': the card stays on the front, where the solved status and the line (Maia's reply) show
       await card.waitStatus(r.page, /Solved — d4/, 30000);
       await ctx.shot('solved');
+      if (t.name === 'desktop') {
+        // The judged line is kept in the note's Judged field (the add-on writes it on the desktop only), with its count.
+        const [info] = await t.ac('cardsInfo', { cards: await t.ac('findCards', { query: 'deck:"Knightly Review (sample)" "PGN:*KRReview*"' }) });
+        const [note] = await t.ac('notesInfo', { notes: [info.note] });
+        const judged = JSON.parse(note.fields.Judged.value || '{}');
+        const lines = Object.values(judged).flatMap(x => Object.values(x));
+        expect(lines.some(l => l.moves[0] === 'd2d4' && l.count >= 1), 'the judged line is not in the Judged field: ' + note.fields.Judged.value);
+      }
     },
   },
   {
