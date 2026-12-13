@@ -67,8 +67,9 @@ def add_note_type(path: str) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("pgn", nargs="*", default=[str(ROOT / "dev" / "samples.pgn")])
+    ap.add_argument("pgn", nargs="*", default=[str(ROOT / "dev" / "samples.pgn"), str(ROOT / "dev" / "review-sample.pgn")])
     ap.add_argument("-o", "--out", default=str(DIST / "knightly-sample.apkg"))
+    ap.add_argument("--deck", default=DECK, help="the deck's name (the e2e runner's KR_SAMPLE_DECK)")
     args = ap.parse_args()
 
     tmp = Path(tempfile.mkdtemp())
@@ -79,12 +80,12 @@ def main() -> None:
         try:
             nt = col.models.get(MODEL_ID)
             assert nt and nt["name"] == MODEL
-            did = col.decks.id(DECK)
+            did = col.decks.id(args.deck)
             col.media.write_data("_knightly.js", (DIST / "_knightly.js").read_bytes())
             for p in args.pgn:
                 pgn = Path(p).read_text().strip()
                 note = col.new_note(nt)
-                note.guid = guid_for(Path(p).name)
+                note.guid = guid_for(Path(p).name if args.deck == DECK else args.deck + "/" + Path(p).name)
                 note["PGN"] = html.escape(pgn, quote=False).replace("\n", "<br>")
                 note["Cards"] = cards_field(pgn)
                 notes_file = ROOT / "dev" / "samples-notes.html"  # made by sample_stats.py

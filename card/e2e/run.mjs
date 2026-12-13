@@ -274,7 +274,7 @@ async function main() {
     }
     if ((args.target || 'android') !== 'android') throw new Error('import does --target desktop or android');
     hold('android');
-    console.log(await new AndroidTarget(args.device).importApkg());
+    console.log(await new AndroidTarget(args.device).importApkg(process.env.KR_SAMPLE_APKG ? CARD_DIR + process.env.KR_SAMPLE_APKG : undefined));
     return 0;
   }
   if (cmd === 'reset') {

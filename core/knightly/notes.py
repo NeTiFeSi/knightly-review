@@ -141,20 +141,7 @@ def write_card(
         _write_choice(node, child)
 
 
-def _puzzle_pgn(
-    game: Game,
-    scores: list[Score | None],
-    first: CardSpec,
-    inaccuracy: float = Annotate.inaccuracy,
-    nags: dict[int, int] | None = None,
-    lead: tuple[str, Choice] | None = None,
-    kind: str = "",
-) -> str:
-    """The game up to the mistake (every earlier move with its NAG: `nags`, ply → NAG, see select.game_nags,
-    else ?!, ?, ?? from the loss shown by `scores`), then the mistake tagged `[%kr 1]` with the solution trees.
-    `lead` = (FEN, move): instead of the game's moves, the note starts from that position and plays that move (the
-    opponent's reply that led to `first`'s position, for a note made from a position inside a tree). `kind`: the
-    `KRKind` header ("guess" for a guess-the-move card)."""
+def _game_headers(game: Game, kind: str = "") -> chess.pgn.Game:
     pg = chess.pgn.Game()
     h = pg.headers
     h["Event"] = game.event or "?"
@@ -170,7 +157,54 @@ def _puzzle_pgn(
     del h["Round"]
     if kind:
         h["KRKind"] = kind  # the card tells a guess-the-move card by it
+    return pg
 
+
+REVIEW_HEADER = "KRReview"
+
+
+def review_pgn(
+    game: Game, scores: list[Score | None], nags: dict[int, int], first: int, best: list[str], best_nag: int = 0
+) -> str:
+    """The whole game, for review (#138, phase 1): every move with its NAG (`nags`: ply → NAG, the player's marks),
+    the biggest mistake at ply `first` tagged `[%kr 1]`, and the annotated best line `best` (UCI, from the position
+    before the mistake) as its variation. The mainline is the game itself, so nothing is cut at the mistake."""
+    pg = _game_headers(game)
+    pg.headers[REVIEW_HEADER] = "1"  # the card reads this: a review note, judged by lite (#138)
+    node: chess.pgn.GameNode = pg
+    for ply, u in enumerate(game.moves):
+        parent = node
+        node = parent.add_variation(chess.Move.from_uci(u))
+        after = scores[ply + 1] if ply + 1 < len(scores) else None
+        node.comment = _eval(after)
+        if ply in nags:
+            node.nags = {nags[ply]} - {0}
+        if ply == first:
+            node.comment = _join("[%kr 1]", node.comment)
+            if best and best[0] != u:
+                alt = parent.add_variation(chess.Move.from_uci(best[0]))
+                alt.nags = {best_nag} - {0}  # the card accepts a move by its NAG (the good ones)
+                for m in best[1:]:
+                    alt = alt.add_variation(chess.Move.from_uci(m))
+    return pg.accept(chess.pgn.StringExporter(headers=True, variations=True, comments=True))
+
+
+def _puzzle_pgn(
+    game: Game,
+    scores: list[Score | None],
+    first: CardSpec,
+    inaccuracy: float = Annotate.inaccuracy,
+    nags: dict[int, int] | None = None,
+    lead: tuple[str, Choice] | None = None,
+    kind: str = "",
+) -> str:
+    """The game up to the mistake (every earlier move with its NAG: `nags`, ply → NAG, see select.game_nags,
+    else ?!, ?, ?? from the loss shown by `scores`), then the mistake tagged `[%kr 1]` with the solution trees.
+    `lead` = (FEN, move): instead of the game's moves, the note starts from that position and plays that move (the
+    opponent's reply that led to `first`'s position, for a note made from a position inside a tree). `kind`: the
+    `KRKind` header ("guess" for a guess-the-move card)."""
+    pg = _game_headers(game, kind)
+    h = pg.headers
     if lead is not None:
         h["FEN"], h["SetUp"] = lead[0], "1"
         r = pg.add_variation(chess.Move.from_uci(lead[1].move))

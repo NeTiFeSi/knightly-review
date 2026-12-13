@@ -122,6 +122,28 @@ async function multiMoveCard(page, ctx) {
 
 const TIMED = { ...BASE, timed: true, timeLimit: 60, timeAffects: 'nothing', showClock: true };
 
+/**
+ * The review note's card (#138) on the front, with the play-out engines loaded. Its sample deck has other cards: on
+ * desktop they are suspended in this run's test profile; on AnkiDroid the scenario skips when another card comes first.
+ * Returns the page, or a skip reason.
+ */
+async function reviewFront(t, ctx) {
+  await putEngines(t);
+  if (t.name === 'desktop') {
+    // Earlier scenarios may have answered this card: make it new and due again, and unsuspend it.
+    const review = await t.ac('findCards', { query: 'deck:"Knightly Review (sample)" "PGN:*KRReview*"' });
+    await t.ac('forgetCards', { cards: review });
+    await t.ac('unsuspend', { cards: review });
+    const others = await t.ac('findCards', { query: 'deck:"Knightly Review (sample)" -"PGN:*KRReview*"' });
+    if (others.length) await t.ac('suspend', { cards: others });
+  }
+  const page = await fresh(t, ctx, { ...BASE, playOut: true, afterAnswer: 'stay' });
+  const fen = await page.evaluate(() => document.getElementById('kr-root').getAttribute('data-fen'));
+  if (!/^rnbqkbnr\/pppp1ppp\/8\/4p3\/4P3\/8\/PPPP1PPP\/RNBQKBNR w/.test(fen))
+    return { skip: 'the review card is not the first card on this target (' + fen + ')' };
+  return { page };
+}
+
 export const scenarios = [
   {
     name: 'play-out',
@@ -708,6 +730,33 @@ export const scenarios = [
       const s = await card.waitMounted(page, 'front');
       expect(/intro/.test(s.warning), 'expected a warning about intro, got: ' + (s.warning || 'none'));
       await ctx.shot('warning');
+    },
+  },
+  {
+    name: 'review-judged',
+    targets: ['desktop', 'android'],
+    about: 'A review note (KRReview): a move the note does not accept is judged by lite, and Maia answers it (#138)',
+    async run(t, ctx) {
+      const r = await reviewFront(t, ctx);
+      if (r.skip) return 'skipped: ' + r.skip;
+      // d2-d4 is not in the note (the note's own answer is Nf3, and Bc4 is the mistake): lite judges it.
+      await card.play(r.page, 'd2d4', t.pointer);
+      // 'stay': the card stays on the front, where the solved status and the line (Maia's reply) show
+      await card.waitStatus(r.page, /Solved — d4/, 30000);
+      await ctx.shot('solved');
+    },
+  },
+  {
+    name: 'review-rejected',
+    targets: ['desktop', 'android'],
+    about: 'A review note (KRReview): a move lite judges too costly is failed, with no reply (#138)',
+    async run(t, ctx) {
+      const r = await reviewFront(t, ctx);
+      if (r.skip) return 'skipped: ' + r.skip;
+      // g2-g4 hangs the balance (Stockfish: about +0.4 for White before it, +1.4 for Black after it): lite rejects it
+      await card.play(r.page, 'g2g4', t.pointer);
+      await card.waitStatus(r.page, /gives up too much/, 30000);
+      await ctx.shot('rejected');
     },
   },
 ];

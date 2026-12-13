@@ -1242,6 +1242,16 @@ class SubNoteTest(unittest.TestCase):
             analyser_factory=lambda *a: FakeAnalyser(table=table),
         )
 
+    def test_the_review_note_is_one_card_on_the_whole_game(self):  # #138, phase 1
+        _, res = self.go(review_notes=True)
+        self.assertEqual(len(res.notes), 1)
+        (note,) = res.notes
+        self.assertIn("[%kr 1]", note.pgn)
+        self.assertNotIn("[%kr 2]", note.pgn)
+        self.assertNotIn("c2", note.cards)
+        game = chess.pgn.read_game(io.StringIO(note.pgn))
+        self.assertGreater(len(list(game.mainline())), 2)  # the game goes on past the mistake
+
     def test_no_tree_when_the_cards_play_out(self):
         # solution_trees off (#87's play-out): the mistake's note only, its two cards, no tree note, no replies.
         _, res = self.go(solution_trees=False)
