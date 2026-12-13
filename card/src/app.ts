@@ -829,6 +829,10 @@ export class App {
     let reply: string | undefined;
     let loss = 0;
     this.reviewAnnotated = run.accepted()[0];
+    // A line judged before (synced in the note's Judged field) is accepted again without a search (#138).
+    const uci = makeUci(move);
+    const synced = syncedJudged(this.key);
+    const known = Object.values(synced).find(l => l.moves[0] === uci);
     if (engines) {
       const hd = this.puzzle.game.headers;
       const elo = (c: string) => parseInt(hd.get(c + 'Elo') || '', 10);
@@ -839,7 +843,7 @@ export class App {
       const p = positionOf(run.cur);
       p.play(move);
       try {
-        const a = await answerReview(engines, before, makeFen(p.toSetup()), makeUci(move), false, userElo);
+        const a = await answerReview(engines, before, makeFen(p.toSetup()), uci, !!known, userElo);
         accepted = a.accepted;
         reply = a.reply;
         loss = a.loss;
@@ -862,8 +866,9 @@ export class App {
     this.view.revealed.add(out.played.id);
     this.cursor = out.played;
     // The line the card judged goes to the note's Judged field (desktop only: the bridge is absent on AnkiDroid).
-    const moves = [makeUci(move), ...(reply ? [reply] : [])];
-    desktopBridge()?.('kr:judged:' + judgedPayload(this.key, moves, loss, syncedJudged(this.key)));
+    // A known line counts one more play-through; a new one is stored with Maia's reply.
+    const moves = known ? known.moves : [uci, ...(reply ? [reply] : [])];
+    desktopBridge()?.('kr:judged:' + judgedPayload(this.key, moves, known ? known.loss : loss, synced));
     this.render();
     this.continueTree(out);
   }
