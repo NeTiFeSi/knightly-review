@@ -489,6 +489,7 @@ def _build(ctx: Context, tracker: Tracker) -> Outcome:
                 on_note=on_note,
             )
             report.stage("Making puzzles", len(pending), "candidates", f"depth {cfg.annotate.sf_depth}, every move")
+
             # Rounds (#138): round n gives every game its n-th card, newest game first. A row whose round is blocked
             # (its game's limit, or a phase) waits for a later round and does not hold back the others.
             def made_of(key: str) -> int:

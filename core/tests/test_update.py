@@ -29,7 +29,8 @@ from test_core import B_MOVES, B_TABLE, CFG, PUNISH_TABLE, recent, seed, tmpcach
 
 
 def cfg(**over) -> Config:
-    return Config.from_dict({**CFG, "analysis_minutes": 0, "max_new_cards": 1000, **over})
+    # the notes with their trees and punishment cards (before #138); the review note has its own tests
+    return Config.from_dict({**CFG, "analysis_minutes": 0, "max_new_cards": 1000, "review_notes": False, **over})
 
 
 def run(c, config, analyser=None, **kw):
@@ -206,7 +207,7 @@ class UpdateTest(unittest.TestCase):
             t.listen(lambda s: stages.append((s.stage, s.done, s.total)))
 
         res = update.run(
-            Config.from_dict(dict(**CFG)),
+            Config.from_dict(dict(**CFG, review_notes=False)),
             c,
             fetch=False,
             analyser_factory=lambda *a: FakeAnalyser(table=PUNISH_TABLE),
