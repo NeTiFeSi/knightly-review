@@ -35,3 +35,35 @@ export async function judgeReviewMove(
   const loss = Math.max(0, (before.score - user) * 100);
   return { accepted: loss <= goodMove + 1e-9, loss, best: before.best };
 }
+
+export interface Answer {
+  /** The move is right: the note stores it as good, or lite judges it within `good_move`. */
+  accepted: boolean;
+  /** Where the verdict came from: the note itself, or lite (no search when it is the note's move). */
+  via: 'note' | 'lite';
+  /** Win% points given up against lite's best move (0 for the note's moves). */
+  loss: number;
+  /** The opponent's reply (UCI) after an accepted move, from Maia at the user's Elo; absent when rejected. */
+  reply?: string;
+}
+
+/**
+ * The review screen's answer to one move (#138). A move the note stores (`inNote`) is accepted without a search;
+ * any other move is judged by lite. After an accepted move, Maia plays the opponent's reply at the user's Elo.
+ */
+export async function answerReview(
+  engines: Pick<Engines, 'judge' | 'maia'>,
+  fenBefore: string,
+  fenAfter: string,
+  uci: string,
+  inNote: boolean,
+  elo: number,
+  goodMove: number = GOOD_MOVE,
+): Promise<Answer> {
+  let verdict: Verdict;
+  if (inNote) verdict = { accepted: true, loss: 0 };
+  else verdict = await judgeReviewMove(engines, fenBefore, fenAfter, uci, goodMove);
+  if (!verdict.accepted) return { accepted: false, via: inNote ? 'note' : 'lite', loss: verdict.loss };
+  const reply = await engines.maia(fenAfter, [], elo, elo);
+  return { accepted: true, via: inNote ? 'note' : 'lite', loss: verdict.loss, reply: reply.uci };
+}
