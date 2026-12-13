@@ -189,7 +189,7 @@ class Build:
     solution_trees: bool = True
     # The review note (#138): the whole game, the biggest mistake that has no card yet tagged `[%kr 1]`, and its
     # annotated best line; no tree, no punishment card. Off: the notes are the ones above.
-    review_notes: bool = False
+    review_notes: bool = True
 
 
 @dataclass
