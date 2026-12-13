@@ -46,3 +46,12 @@ describe('answerReview', () => {
     expect(e.calls).toEqual(['maia:after:1732:1732']);
   });
 });
+
+describe('isReviewNote', () => {
+  it('reads the marker the desktop writes, and nothing else', async () => {
+    const { isReviewNote } = await import('../src/review');
+    expect(isReviewNote(new Map([['KRReview', '1']]))).toBe(true);
+    expect(isReviewNote(new Map([['Event', 'x']]))).toBe(false);
+    expect(isReviewNote(new Map([['KRReview', '0']]))).toBe(false);
+  });
+});

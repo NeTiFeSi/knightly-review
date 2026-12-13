@@ -67,3 +67,11 @@ export async function answerReview(
   const reply = await engines.maia(fenAfter, [], elo, elo);
   return { accepted: true, via: inNote ? 'note' : 'lite', loss: verdict.loss, reply: reply.uci };
 }
+
+/** The header the desktop writes on a review note (`notes.REVIEW_HEADER` in core). */
+export const REVIEW_HEADER = 'KRReview';
+
+/** True for a review note: its game header carries the marker. Other notes keep their own answer rules. */
+export function isReviewNote(headers: Map<string, string>): boolean {
+  return headers.get(REVIEW_HEADER) === '1';
+}

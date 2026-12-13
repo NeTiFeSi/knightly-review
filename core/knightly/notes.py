@@ -160,6 +160,9 @@ def _game_headers(game: Game, kind: str = "") -> chess.pgn.Game:
     return pg
 
 
+REVIEW_HEADER = "KRReview"
+
+
 def review_pgn(
     game: Game, scores: list[Score | None], nags: dict[int, int], first: int, best: list[str], best_nag: int = 0
 ) -> str:
@@ -167,6 +170,7 @@ def review_pgn(
     the biggest mistake at ply `first` tagged `[%kr 1]`, and the annotated best line `best` (UCI, from the position
     before the mistake) as its variation. The mainline is the game itself, so nothing is cut at the mistake."""
     pg = _game_headers(game)
+    pg.headers[REVIEW_HEADER] = "1"  # the card reads this: a review note, judged by lite (#138)
     node: chess.pgn.GameNode = pg
     for ply, u in enumerate(game.moves):
         parent = node
