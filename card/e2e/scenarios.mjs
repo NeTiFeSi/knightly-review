@@ -732,9 +732,8 @@ export const scenarios = [
       // d2-d4 is not in the note (the note's own answer is Nf3, and Bc4 is the mistake): lite judges it.
       await card.play(page, 'd2d4', t.pointer);
       // 'stay': the card stays on the front, where the solved status and the line (Maia's reply) show
-      const s = await card.waitStatus(page, /^✓/, 30000);
+      const s = await card.waitStatus(page, /Solved — d4/, 30000);
       await ctx.shot('solved');
-      expect(/d4/.test(s.status), 'the judged move should be the answer: ' + s.status);
     },
   },
 ];
