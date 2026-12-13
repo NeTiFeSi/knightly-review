@@ -187,6 +187,9 @@ class Build:
     # holds the opponent's replies. Off when the cards play the position out against Maia-3 (#87: the add-on turns
     # it off when the note type's `playOut` is on); a note is then the mistake and its punishment, graded in full.
     solution_trees: bool = True
+    # The review note (#138): the whole game, the biggest mistake that has no card yet tagged `[%kr 1]`, and its
+    # annotated best line; no tree, no punishment card. Off: the notes are the ones above.
+    review_notes: bool = False
 
 
 @dataclass
