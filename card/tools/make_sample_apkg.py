@@ -67,7 +67,9 @@ def add_note_type(path: str) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("pgn", nargs="*", default=[str(ROOT / "dev" / "samples.pgn"), str(ROOT / "dev" / "review-sample.pgn")])
+    ap.add_argument(
+        "pgn", nargs="*", default=[str(ROOT / "dev" / "samples.pgn"), str(ROOT / "dev" / "review-sample.pgn")]
+    )
     ap.add_argument("-o", "--out", default=str(DIST / "knightly-sample.apkg"))
     ap.add_argument("--deck", default=DECK, help="the deck's name (the e2e runner's KR_SAMPLE_DECK)")
     args = ap.parse_args()
