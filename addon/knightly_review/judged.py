@@ -1,6 +1,6 @@
 """The lines the card judged (#138): a move the review note does not store, judged by Stockfish lite and played on.
 
-The `Judged` field of a note holds JSON: {card key: {line: {"moves": [UCI…], "score": win%, "count": n}}}, where
+The `Judged` field of a note holds JSON: {card key: {line: {"moves": [UCI…], "loss": win% given up, "count": n}}}, where
 `line` is the moves joined by spaces. `count` is how often the line was played through; merging keeps the larger
 count, as the visit counts do, so a device never lowers what another saved. Core writes the PGN and never this
 field, so a rebuild keeps the judged lines.
@@ -24,7 +24,7 @@ def parse(text: str | None) -> dict[str, dict[str, dict[str, Any]]]:
 
 
 def merge(stored: dict, new: dict) -> dict:
-    """The lines of `new` added to `stored`. A line already there keeps its moves and score; its count is the larger."""
+    """The lines of `new` added to `stored`. A line already there keeps its moves and loss; its count is the larger."""
     out: dict = {k: {line: dict(entry) for line, entry in lines.items()} for k, lines in stored.items()}
     for key, lines in new.items():
         mine = out.setdefault(key, {})

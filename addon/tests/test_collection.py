@@ -57,7 +57,7 @@ class CollectionTest(unittest.TestCase):
         )
         self.assertEqual(self.kc.ensure_installed(self.col, self.card_dir), [])
         nt = self.col.models.by_name(self.kc.MODEL)
-        self.assertEqual([f["name"] for f in nt["flds"]], ["PGN", "Cards", "Notes", "Visits", "Trained"])
+        self.assertEqual([f["name"] for f in nt["flds"]], ["PGN", "Cards", "Notes", "Visits", "Trained", "Judged"])
         # The user saved their own settings; a new build must keep them.
         t = nt["tmpls"][0]
         t["qfmt"] = self.kc.BLOCK_RE.sub("window.KR_CONFIG = { hints: false };", t["qfmt"])

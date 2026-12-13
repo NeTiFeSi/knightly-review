@@ -43,6 +43,8 @@ export async function deploy(port, { apply = false } = {}) {
   const fields = await ac('modelFieldNames', { modelName: MODEL });
   const needVisits = !fields.includes('Visits'); // the templates read it (which replies each card showed)
   if (needVisits) changes.push('field Visits: added');
+  const needJudged = !fields.includes('Judged'); // #138: the review note's judged lines
+  if (needJudged) changes.push('field Judged: added');
   const cur = await ac('modelTemplates', { modelName: MODEL });
   const templates = {};
   for (const [name, t] of Object.entries(cur)) {
@@ -63,6 +65,7 @@ export async function deploy(port, { apply = false } = {}) {
 
   if (apply && changes.length) {
     if (needVisits) await ac('modelFieldAdd', { modelName: MODEL, fieldName: 'Visits' });
+    if (needJudged) await ac('modelFieldAdd', { modelName: MODEL, fieldName: 'Judged' });
     for (const [filename, data] of mediaUpdates)
       await ac('storeMediaFile', { filename, data: data.toString('base64'), deleteExisting: true });
     await ac('updateModelTemplates', { model: { name: MODEL, templates } });

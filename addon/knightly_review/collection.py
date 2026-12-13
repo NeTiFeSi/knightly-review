@@ -26,7 +26,8 @@ FIELDS = (
     "Notes",
     "Visits",
     "Trained",
-)  # Visits: which replies each card showed (synced; see __init__.py)
+    "Judged",
+)  # Visits: which replies each card showed (synced; see __init__.py). Judged: the lines the card judged (judged.py)
 TRAINED_KEEP = 5  # the back shows the newest lines of a card's trained events
 BUNDLE = "_knightly.js"
 MEDIA = (BUNDLE,)  # the card bundle
@@ -266,6 +267,10 @@ def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> list[str]:
         mm.add_field(nt, mm.new_field("Trained"))
         dirty = True
         changes.append("Trained field added")
+    if "Judged" not in names:  # #138: the lines the card judged in a review note (judged.py)
+        mm.add_field(nt, mm.new_field("Judged"))
+        dirty = True
+        changes.append("Judged field added")
     for t in nt["tmpls"]:
         for side, fresh in (("qfmt", a["front"]), ("afmt", a["back"])):
             new = _keep_config(fresh, t[side])

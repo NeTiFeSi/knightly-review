@@ -16,23 +16,23 @@ class JudgedTest(unittest.TestCase):
         self.assertEqual(judged.parse("[1, 2]"), {})
 
     def test_a_new_line_is_added_with_its_count(self):
-        new = {"k": {"d2d4 c7c5": {"moves": ["d2d4", "c7c5"], "score": 48.0, "count": 1}}}
+        new = {"k": {"d2d4 c7c5": {"moves": ["d2d4", "c7c5"], "loss": 48.0, "count": 1}}}
         out = judged.merge({}, new)
         self.assertEqual(out["k"]["d2d4 c7c5"]["count"], 1)
 
     def test_the_larger_count_wins_and_the_stored_line_keeps_its_moves(self):
-        stored = {"k": {"d2d4": {"moves": ["d2d4"], "score": 50.0, "count": 5}}}
-        new = {"k": {"d2d4": {"moves": ["d2d4"], "score": 40.0, "count": 3}}}
+        stored = {"k": {"d2d4": {"moves": ["d2d4"], "loss": 50.0, "count": 5}}}
+        new = {"k": {"d2d4": {"moves": ["d2d4"], "loss": 40.0, "count": 3}}}
         out = judged.merge(stored, new)
-        self.assertEqual(out["k"]["d2d4"], {"moves": ["d2d4"], "score": 50.0, "count": 5})
+        self.assertEqual(out["k"]["d2d4"], {"moves": ["d2d4"], "loss": 50.0, "count": 5})
 
     def test_merging_does_not_change_the_stored_dict(self):
-        stored = {"k": {"d2d4": {"moves": ["d2d4"], "score": 50.0, "count": 1}}}
-        judged.merge(stored, {"k": {"d2d4": {"moves": ["d2d4"], "score": 50.0, "count": 9}}})
+        stored = {"k": {"d2d4": {"moves": ["d2d4"], "loss": 50.0, "count": 1}}}
+        judged.merge(stored, {"k": {"d2d4": {"moves": ["d2d4"], "loss": 50.0, "count": 9}}})
         self.assertEqual(stored["k"]["d2d4"]["count"], 1)
 
     def test_round_trip(self):
-        lines = {"k": {"e2e4": {"moves": ["e2e4"], "score": 51.5, "count": 2}}}
+        lines = {"k": {"e2e4": {"moves": ["e2e4"], "loss": 51.5, "count": 2}}}
         self.assertEqual(judged.parse(judged.dumps(lines)), lines)
 
 
