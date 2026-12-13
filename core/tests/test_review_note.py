@@ -30,6 +30,10 @@ class ReviewPgnTest(unittest.TestCase):
     def parse(self, text):
         return chess.pgn.read_game(io.StringIO(text))
 
+    def test_the_note_is_marked_as_a_review_note(self):
+        pgn = notes.review_pgn(game(list(self.MOVES)), [None] * 7, {}, first=2, best=[])
+        self.assertEqual(self.parse(pgn).headers[notes.REVIEW_HEADER], "1")
+
     def test_the_whole_game_is_the_mainline(self):
         pgn = notes.review_pgn(game(list(self.MOVES)), [None] * 7, {}, first=2, best=["d2d4"])
         g = self.parse(pgn)
