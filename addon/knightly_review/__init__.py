@@ -153,6 +153,25 @@ def _queue_visits(card: Any, payload: str) -> dict:
     return {"ok": True}
 
 
+def _write_judged(card: Any, payload: str) -> dict:
+    """`payload` is JSON {"key": card key, "line": "<UCI moves>", "moves": [UCI…], "loss": win%, "count": n}: the
+    line the card judged and how often it was played through. Written at once (the next answer's undo step is not
+    touched; the field is hidden)."""
+    from . import judged
+
+    data = json.loads(payload)
+    note = card.note()
+    if judged.FIELD not in note:
+        return {"ok": False, "error": "the note has no Judged field"}
+    lines = judged.parse(note[judged.FIELD])
+    entry = {"moves": [str(m) for m in data["moves"]], "loss": float(data["loss"]), "count": int(data["count"])}
+    merged = judged.merge(lines, {str(data["key"]): {str(data["line"]): entry}})
+    if merged != lines:
+        note[judged.FIELD] = judged.dumps(merged)
+        mw.col.update_note(note)
+    return {"ok": True}
+
+
 def _flush_visits(col: Any, card: Any, answered: bool = True) -> bool:
     """Write the card's queued counts into the note's Visits field ({card key: counts}). True when the note
     changed; no reviewer refresh (the field is hidden).
@@ -236,6 +255,12 @@ def on_js_message(handled: tuple[bool, Any], message: str, context: Any) -> tupl
             return True, _queue_visits(card, message[len("kr:visits:") :])
         except Exception as e:
             log.exception("could not save the visits")
+            return True, {"ok": False, "error": str(e)}
+    if message.startswith("kr:judged:"):  # #138: a line the card judged (review notes), kept in the note's Judged field
+        try:
+            return True, _write_judged(card, message[len("kr:judged:") :])
+        except Exception as e:
+            log.exception("could not save the judged line")
             return True, {"ok": False, "error": str(e)}
     if message == "kr:dismiss":  # #99: "Don't show this puzzle again" (desktop): suspended, kept, next card
         from . import collection as kc

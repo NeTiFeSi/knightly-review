@@ -32,7 +32,7 @@ import { makeSan } from 'chessops/san';
 import { loadEngines } from './engines';
 import type { Engines } from './playout';
 import { cardVisits } from './visits';
-import { answerReview, isReviewNote } from './review';
+import { answerReview, isReviewNote, judgedPayload, syncedJudged } from './review';
 import { makeFen } from 'chessops/fen';
 import { acceptList, isAccepted } from './nag';
 import { cardKey, clearResult, loadResult, saveResult, StoredResult } from './state';
@@ -214,6 +214,8 @@ export class App {
   /** Lets go of the shared engines when this App goes. */
   private releaseEngines?: () => void;
   private playout?: PlayOut;
+  /** Review note (#138): the annotated move the note accepts at the mistake, shown after a judged answer. */
+  private reviewAnnotated?: KNode;
   /** Front, play-out: what the card is waiting for ("The opponent is thinking…"). */
   private waiting?: string;
   /** The play-out's last slip, shown (as a hint) until the user's next move. */
@@ -825,6 +827,8 @@ export class App {
     const engines = await this.engines!;
     let accepted = true;
     let reply: string | undefined;
+    let loss = 0;
+    this.reviewAnnotated = run.accepted()[0];
     if (engines) {
       const hd = this.puzzle.game.headers;
       const elo = (c: string) => parseInt(hd.get(c + 'Elo') || '', 10);
@@ -838,6 +842,7 @@ export class App {
         const a = await answerReview(engines, before, makeFen(p.toSetup()), makeUci(move), false, userElo);
         accepted = a.accepted;
         reply = a.reply;
+        loss = a.loss;
       } catch (e) {
         console.warn('Knightly Review: review judgement —', e);
       }
@@ -856,6 +861,9 @@ export class App {
     }
     this.view.revealed.add(out.played.id);
     this.cursor = out.played;
+    // The line the card judged goes to the note's Judged field (desktop only: the bridge is absent on AnkiDroid).
+    const moves = [makeUci(move), ...(reply ? [reply] : [])];
+    desktopBridge()?.('kr:judged:' + judgedPayload(this.key, moves, loss, syncedJudged(this.key)));
     this.render();
     this.continueTree(out);
   }
@@ -1293,6 +1301,12 @@ export class App {
       line('kr-status-sub kr-status-note', 'Marking as ' + this.gradePending.label + '… tap anywhere to cancel.');
       if (this.gradePending.first)  // the first time on this device: why, and where to change it
         line('kr-status-sub kr-status-note', 'The card grades itself from how you did. To grade it yourself: ⚙ → Then.');
+    }
+    // A review note's judged answer: the annotated line the note accepts, with its explanation (#138)
+    const finished = this.run ? (this.run as PuzzleRun).status !== 'playing' : false;
+    if (finished && this.reviewAnnotated) {
+      const a = this.reviewAnnotated;
+      line('kr-status-sub', 'Annotated line: ' + (a.san ?? '') + (a.comment ? ' — ' + a.comment : ''));
     }
     note();
   }
