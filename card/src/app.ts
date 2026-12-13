@@ -32,6 +32,8 @@ import { makeSan } from 'chessops/san';
 import { loadEngines } from './engines';
 import type { Engines } from './playout';
 import { cardVisits } from './visits';
+import { answerReview, isReviewNote } from './review';
+import { makeFen } from 'chessops/fen';
 import { acceptList, isAccepted } from './nag';
 import { cardKey, clearResult, loadResult, saveResult, StoredResult } from './state';
 import { inReviewer, seenOnce } from './settings';
@@ -779,6 +781,11 @@ export class App {
     const run = this.run;
     if (!run || run.status !== 'playing' || this.busy) return;
     const first = run.isFirst;
+    // A review note (#138): a move the note does not accept is judged by lite, and Maia answers it.
+    if (first && this.engines && isReviewNote(this.puzzle.game.headers) && !run.notesAccept(move)) {
+      void this.judgeReviewMove(move);
+      return;
+    }
     let out: Outcome;
     try {
       out = run.play(move);
@@ -801,6 +808,54 @@ export class App {
       this.startPlayOut(out);
       return;
     }
+    this.render();
+    this.continueTree(out);
+  }
+
+  /**
+   * A review note's first move the note does not accept (#138): lite judges it (`answerReview`); an accepted move
+   * shows Maia's reply and ends the puzzle, a rejected one fails it. An engine error accepts the move (not the user's
+   * doing), as the play-out does.
+   */
+  private async judgeReviewMove(move: Move): Promise<void> {
+    const run = this.run!;
+    this.busy = true;
+    this.waiting = 'Judging the move…';
+    this.render();
+    const engines = await this.engines!;
+    let accepted = true;
+    let reply: string | undefined;
+    if (engines) {
+      const hd = this.puzzle.game.headers;
+      const elo = (c: string) => parseInt(hd.get(c + 'Elo') || '', 10);
+      const me = run.userColor === 'white' ? 'White' : 'Black';
+      const them = me === 'White' ? 'Black' : 'White';
+      const userElo = elo(me) || elo(them) || 1500;
+      const before = run.cur.fen;
+      const p = positionOf(run.cur);
+      p.play(move);
+      try {
+        const a = await answerReview(engines, before, makeFen(p.toSetup()), makeUci(move), false, userElo);
+        accepted = a.accepted;
+        reply = a.reply;
+      } catch (e) {
+        console.warn('Knightly Review: review judgement —', e);
+      }
+    } else accepted = false;
+    this.waiting = undefined;
+    if (this.destroyed) return;
+    const out = run.judged(move, accepted, reply);
+    if (out.kind === 'failed') {
+      this.busy = false;
+      this.failMove = move;
+      this.cursor = out.at;
+      this.persist();
+      this.render();
+      this.finish();
+      return;
+    }
+    this.view.revealed.add(out.played.id);
+    this.cursor = out.played;
     this.render();
     this.continueTree(out);
   }

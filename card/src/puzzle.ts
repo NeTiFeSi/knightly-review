@@ -6,9 +6,9 @@
 import { makeFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import type { Color, Move, Square } from 'chessops/types';
-import { parseSquare } from 'chessops/util';
+import { parseSquare, parseUci } from 'chessops/util';
 import { isAccepted, isRejected } from './nag';
-import { expandAlias, fenKey, KNode, positionOf } from './pgn';
+import { childFor, expandAlias, fenKey, KNode, positionOf } from './pgn';
 
 export type FailReason = 'rejected' | 'unknown' | 'gaveup' | 'timeout';
 
@@ -238,6 +238,46 @@ export class PuzzleRun {
     this.cur = reply;
     this.hints = [];
     return { kind: 'continue', played: node, reply };
+  }
+
+  /** The note's node for `move` at the current position, accepted or not. */
+  noteNode(move: Move): KNode | undefined {
+    expandAlias(this.cur);
+    const p = positionOf(this.cur);
+    if (!p.isLegal(move)) return undefined;
+    p.play(move);
+    const key = fenKey(makeFen(p.toSetup()));
+    return this.cur.children.find(c => fenKey(c.fen) === key);
+  }
+
+  /** Whether the note itself accepts `move` here (no lite needed). */
+  notesAccept(move: Move): boolean {
+    const n = this.noteNode(move);
+    return !!n && this.accepted().indexOf(n) >= 0;
+  }
+
+  /**
+   * The answer to a move the note does not accept, judged elsewhere (lite, #138). Accepted: the move is shown as a
+   * live node, and `reply` (UCI, from Maia) is the opponent's answer; the puzzle is then solved. Rejected: failed.
+   */
+  judged(move: Move, accepted: boolean, reply?: string): Outcome {
+    if (this.status !== 'playing') throw new Error('puzzle is over');
+    if (!accepted) {
+      const san = makeSan(positionOf(this.cur), move);
+      return this.fail({ kind: 'failed', reason: 'rejected', at: this.cur, san });
+    }
+    const node = childFor(this.cur, move);
+    this.played.push(node);
+    this.line.push(node);
+    let replyNode: KNode | undefined;
+    if (reply) {
+      const rm = parseUci(reply);
+      if (rm && positionOf(node).isLegal(rm)) {
+        replyNode = childFor(node, rm);
+        this.line.push(replyNode);
+      }
+    }
+    return this.solve(node, replyNode);
   }
 
   giveUp(): Outcome {
