@@ -717,6 +717,10 @@ export const scenarios = [
     async run(t, ctx) {
       await putEngines(t);
       // Only the review note's card is due: the other sample cards are suspended in this run's (test) profile.
+      // Earlier scenarios may have answered this card: make it new and due again, and unsuspend it.
+      const review = await t.ac('findCards', { query: 'deck:"Knightly Review (sample)" "PGN:*KRReview*"' });
+      await t.ac('forgetCards', { cards: review });
+      await t.ac('unsuspend', { cards: review });
       const others = await t.ac('findCards', { query: 'deck:"Knightly Review (sample)" -"PGN:*KRReview*"' });
       if (others.length) await t.ac('suspend', { cards: others });
       const page = await fresh(t, ctx, { ...BASE, playOut: true, afterAnswer: 'stay' });
