@@ -154,7 +154,11 @@ class Builder:
         played_san = hist.san(chess.Move.from_uci(card.played.move))
         after.push_uci(card.played.move)
         review = self.cfg.build.review_notes  # the review note: no punishment card, no tree (#138)
-        second = None if review else build_punish(after.copy(stack=False), ply + 1, played_san, self.an, self.cfg, mine=card.mine)
+        second = (
+            None
+            if review
+            else build_punish(after.copy(stack=False), ply + 1, played_san, self.an, self.cfg, mine=card.mine)
+        )
         seen = {fen_key(hist.fen()), fen_key(after.fen())}
         decisions = []
         trees = self.cfg.build.solution_trees and not review
