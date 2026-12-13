@@ -5,7 +5,7 @@ export interface StoredResult {
   status: 'solved' | 'failed';
   /** Node ids of the user's accepted moves. */
   played: string[];
-  reason?: 'rejected' | 'unknown' | 'gaveup' | 'timeout';
+  reason?: 'rejected' | 'unknown' | 'judged' | 'gaveup' | 'timeout';
   /** Position id where the attempt failed. */
   failAt?: string;
   failSan?: string;

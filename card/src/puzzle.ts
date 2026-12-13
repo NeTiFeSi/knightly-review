@@ -10,7 +10,7 @@ import { parseSquare, parseUci } from 'chessops/util';
 import { isAccepted, isRejected } from './nag';
 import { childFor, expandAlias, fenKey, KNode, positionOf } from './pgn';
 
-export type FailReason = 'rejected' | 'unknown' | 'gaveup' | 'timeout';
+export type FailReason = 'rejected' | 'unknown' | 'judged' | 'gaveup' | 'timeout';
 
 export type Outcome =
   | { kind: 'continue'; played: KNode; reply: KNode }
@@ -264,7 +264,7 @@ export class PuzzleRun {
     if (this.status !== 'playing') throw new Error('puzzle is over');
     if (!accepted) {
       const san = makeSan(positionOf(this.cur), move);
-      return this.fail({ kind: 'failed', reason: 'rejected', at: this.cur, san });
+      return this.fail({ kind: 'failed', reason: 'judged', at: this.cur, san });
     }
     const node = childFor(this.cur, move);
     this.played.push(node);

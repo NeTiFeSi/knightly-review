@@ -1214,6 +1214,7 @@ export class App {
       if (f.reason === 'gaveup') line('kr-status-main', '✗ Answer shown' + again);
       else if (f.reason === 'timeout') line('kr-status-main', '✗ Time ran out at ' + this.cfg.timeLimit + ' s' + again);
       else if (f.reason === 'unknown') line('kr-status-main', '✗ ' + f.san + ' is not in the analysis' + again);
+      else if (f.reason === 'judged') line('kr-status-main', '✗ ' + f.san + ' gives up too much against the best move' + again);
       else {
         const miss = mateMiss(f.at, f.node!, this.cfg.strictMate);
         // Its NAG may say "! Good": the mate rule is what rejected it, so say that instead.
