@@ -1233,6 +1233,7 @@ class SubNoteTest(unittest.TestCase):
     def go(self, games=None, existing=None, **kw):
         c = seed(self, games or [recent()])
         table = self.table()
+        kw.setdefault("review_notes", False)  # the notes with their trees and punishment cards (before #138)
         kw.setdefault("clear_gap", 0)  # b6 loses 8 %: these tests are about the tree, not about clear answers
         return c, update.run(
             Config.from_dict(dict(**CFG, **kw)),
@@ -1271,7 +1272,7 @@ class SubNoteTest(unittest.TestCase):
         (note,) = res.notes
         self.assertFalse(puzzles.Store(c).get(note.key).trees)
         again = update.run(
-            Config.from_dict(dict(**CFG, clear_gap=0)),
+            Config.from_dict(dict(**CFG, clear_gap=0, review_notes=False)),
             c,
             fetch=False,
             existing={note.key: note.pgn},
@@ -1283,7 +1284,7 @@ class SubNoteTest(unittest.TestCase):
         self.assertFalse(puzzles.Store(c).get(note.key).trees)  # until a run sees the new note in the collection
         rebuilt = {n.key: n.pgn for n in again.notes}
         update.run(
-            Config.from_dict(dict(**CFG, clear_gap=0)),
+            Config.from_dict(dict(**CFG, clear_gap=0, review_notes=False)),
             c,
             fetch=False,
             existing=rebuilt,
@@ -1361,7 +1362,7 @@ class SubNoteTest(unittest.TestCase):
         )
         c = seed(self, [recent(), g2])
         res = update.run(
-            Config.from_dict(dict(**CFG, max_new_cards=40, clear_gap=0)),
+            Config.from_dict(dict(**CFG, max_new_cards=40, clear_gap=0, review_notes=False)),
             c,
             fetch=False,
             analyser_factory=lambda *a: FakeAnalyser(table=table),
@@ -1425,6 +1426,7 @@ class RepairTest(unittest.TestCase):
 
     def run_with(self, c, table, existing=None, **kw):
         an = lambda *a: FakeAnalyser(table=table)
+        kw.setdefault("review_notes", False)  # the notes with their trees and punishment cards (before #138)
         return update.run(
             Config.from_dict(dict(**CFG, **kw)), c, fetch=False, existing=existing or {}, analyser_factory=an
         )
