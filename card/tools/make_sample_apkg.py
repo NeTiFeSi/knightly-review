@@ -67,7 +67,7 @@ def add_note_type(path: str) -> None:
 
 def main() -> None:
     ap = argparse.ArgumentParser()
-    ap.add_argument("pgn", nargs="*", default=[str(ROOT / "dev" / "samples.pgn")])
+    ap.add_argument("pgn", nargs="*", default=[str(ROOT / "dev" / "samples.pgn"), str(ROOT / "dev" / "review-sample.pgn")])
     ap.add_argument("-o", "--out", default=str(DIST / "knightly-sample.apkg"))
     args = ap.parse_args()
 

@@ -710,4 +710,24 @@ export const scenarios = [
       await ctx.shot('warning');
     },
   },
+  {
+    name: 'review-judged',
+    targets: ['desktop'],
+    about: 'A review note (KRReview): a move the note does not accept is judged by lite, and Maia answers it (#138)',
+    async run(t, ctx) {
+      await putEngines(t);
+      // Only the review note's card is due: the other sample cards are suspended in this run's (test) profile.
+      const others = await t.ac('findCards', { query: 'deck:"Knightly Review (sample)" -"PGN:*KRReview*"' });
+      if (others.length) await t.ac('suspend', { cards: others });
+      const page = await fresh(t, ctx, { ...BASE, playOut: true, afterAnswer: 'stay' });
+      const fen = await page.evaluate(() => document.getElementById('kr-root').getAttribute('data-fen'));
+      expect(/^rnbqkbnr\/pppp1ppp\/8\/4p3\/4P3\/8\/PPPP1PPP\/RNBQKBNR w/.test(fen), 'not the review card: ' + fen);
+      // d2-d4 is not in the note (the note's own answer is Nf3, and Bc4 is the mistake): lite judges it.
+      await card.play(page, 'd2d4', t.pointer);
+      // 'stay': the card stays on the front, where the solved status and the line (Maia's reply) show
+      const s = await card.waitStatus(page, /^✓/, 30000);
+      await ctx.shot('solved');
+      expect(/d4/.test(s.status), 'the judged move should be the answer: ' + s.status);
+    },
+  },
 ];
