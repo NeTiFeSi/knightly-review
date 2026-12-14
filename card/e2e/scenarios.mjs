@@ -122,6 +122,22 @@ async function multiMoveCard(page, ctx) {
 
 const TIMED = { ...BASE, timed: true, timeLimit: 60, timeAffects: 'nothing', showClock: true };
 
+/** Decode a note field's HTML (`<br>` is a newline, entities are characters). */
+function decodeField(v) {
+  return v.replace(/<br\s*\/?>/gi, '\n').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/&amp;/g, '&');
+}
+
+/** The card's key: FNV-1a of the PGN, a NUL and the card number, as card/src/state.ts computes it. */
+function cardKeyOf(pgn, n) {
+  let h = 0x811c9dc5;
+  const str = pgn + '\u0000' + n;
+  for (let i = 0; i < str.length; i++) {
+    h ^= str.charCodeAt(i);
+    h = Math.imul(h, 0x01000193) >>> 0;
+  }
+  return h.toString(36) + ':' + n;
+}
+
 /**
  * The review note's card (#138) on the front, with the play-out engines loaded. Its sample deck has other cards: on
  * desktop they are suspended in this run's test profile; on AnkiDroid the scenario skips when another card comes first.
@@ -752,6 +768,34 @@ export const scenarios = [
         const lines = Object.values(judged).flatMap(x => Object.values(x));
         expect(lines.some(l => l.moves[0] === 'd2d4' && l.count >= 1), 'the judged line is not in the Judged field: ' + note.fields.Judged.value);
       }
+    },
+  },
+  {
+    name: 'review-known',
+    targets: ['desktop'],
+    about: 'A review note: a line already in its Judged field is accepted without a search, and its count goes up (#138)',
+    async run(t, ctx) {
+      const r = await reviewFront(t, ctx);
+      if (r.skip) return 'skipped: ' + r.skip;
+      // Put a judged line in the note, under this card's key (cardKey: FNV-1a of the PGN and the card number)
+      const [review] = await t.ac('findCards', { query: 'deck:"Knightly Review (sample)" "PGN:*KRReview*"' }).then(ids => [ids[0]]);
+      const [info] = await t.ac('cardsInfo', { cards: [review] });
+      const [note] = await t.ac('notesInfo', { notes: [info.note] });
+      const pgn = decodeField(note.fields.PGN.value);
+      const key = cardKeyOf(pgn, 1);
+      const judged = { [key]: { 'd2d4': { moves: ['d2d4'], loss: 0.5, count: 3 } } };
+      await t.ac('updateNoteFields', { note: { id: note.noteId, fields: { Judged: JSON.stringify(judged) } } });
+      // Reopen so the card reads the field; d2-d4 is the known line: accepted without lite, the count goes to 4
+      const page = await t.openDeck();
+      ctx.attach(page);
+      await card.waitMounted(page, 'front');
+      await card.play(page, 'd2d4', t.pointer);
+      await card.waitStatus(page, /Solved — d4/, 30000);
+      await ctx.shot('known');
+      await wait(1500); // the add-on writes the count after the answer
+      const [after] = await t.ac('notesInfo', { notes: [note.noteId] });
+      const now = JSON.parse(after.fields.Judged.value || '{}');
+      expect(now[key] && now[key]['d2d4'] && now[key]['d2d4'].count === 4, 'the count did not go to 4: ' + after.fields.Judged.value);
     },
   },
   {

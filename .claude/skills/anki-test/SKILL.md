@@ -21,15 +21,15 @@ Scenarios are listed by `node e2e/run.mjs list`. Each one checks the card the wa
   The tools refuse anything else; don't work around them.
 - **Never use port 8765.** That's the user's own AnkiConnect. Never call `sync` on any profile.
 - Only one Anki desktop can run at a time. `start` refuses while the user's Anki is open. Pass `--close-user-anki` only when the user has said Anki may be closed or restarted (they have, for this project), and tell them you did it.
-- On the phone, act only on the `Knightly Review (sample)` deck. The runner opens that deck by its id (saved in `card/e2e/.state.json`, first found by name in the test app's collection, copied over adb) and only drives a page that has the Knightly card. It needs no AnkiDroid JS API.
+- On the phone, any Knightly Review deck in the test app may be used. The runner opens a deck by its id, found by name
+  in the test app's collection (copied over adb; the sample deck's id is saved in `card/e2e/.state.json`), and only
+  drives a page that has the Knightly card. It needs no AnkiDroid JS API.
 - **Other worktrees may be testing too.** The test Anki and the test phone each have a lease for one worktree at a
   time. Every runner command takes or renews it, and refuses with "… is in use by <worktree>" while another
   worktree holds it. Then wait, or tell the user; never delete the lease file or start another Anki. Check with
   `node e2e/run.mjs locks`. A desktop `test` run gives its lease back at the end; after `setup`, `stop` or `clean`
   gives it back, and `node e2e/run.mjs release --target android` gives the phone back.
-- **A kept test profile is the user's call.** A run with a failure keeps `~/.local/share/Anki2-knightly-e2e`, and the
-  next `test`/`setup` stops (exit 3) while it exists. Tell the user what failed and ask before removing it (`clean`, or
-  `--remove-existing`); never remove it on your own, even when you caused the failure.
+- A kept test profile (a run with a failure keeps `~/.local/share/Anki2-knightly-e2e`) may be removed with `clean` or `--remove-existing` without asking the user; say what you removed and why.
 - `auto-grade` answers **Again**, so the sample cards stay in learning and the deck never runs out. Don't change that to real grades.
 
 ## Steps

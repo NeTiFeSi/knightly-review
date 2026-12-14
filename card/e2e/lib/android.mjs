@@ -176,8 +176,8 @@ export class AndroidTarget {
   }
 
   /** The test deck's id: the saved one, else read from the test app's collection (copied over adb; no AnkiDroid API). */
-  async deckId() {
-    const saved = loadState().androidDeckId;
+  async deckId(name = SAMPLE_DECK) {
+    const saved = name === SAMPLE_DECK && loadState().androidDeckId;
     if (saved) return saved;
     this.shell('am force-stop ' + this.userFlag() + ANDROID.pkg); // flush the WAL into place
     const dir = mkdtempSync(tmpdir() + '/kr-col-');
@@ -192,9 +192,9 @@ export class AndroidTarget {
       }
       const db = new DatabaseSync(dir + '/collection.anki2');
       try {
-        const rows = db.prepare('select id from decks where name = ? collate binary').all(SAMPLE_DECK);
-        if (rows.length !== 1) throw new Error(`found ${rows.length} decks named "${SAMPLE_DECK}" in ${ANDROID.pkg}'s collection (run the import command first)`);
-        saveState({ androidDeckId: String(rows[0].id) });
+        const rows = db.prepare('select id from decks where name = ? collate binary').all(name);
+        if (rows.length !== 1) throw new Error(`found ${rows.length} decks named "${name}" in ${ANDROID.pkg}'s collection (run the import command first)`);
+        if (name === SAMPLE_DECK) saveState({ androidDeckId: String(rows[0].id) });
         return String(rows[0].id);
       } finally {
         db.close();
@@ -296,10 +296,10 @@ export class AndroidTarget {
     return 'imported ' + file + ' into ' + ANDROID.pkg + (ANDROID.user ? ' (user ' + ANDROID.user + ')' : '');
   }
 
-  /** Open the sample deck's study screen and return the card page (front). */
-  async openDeck() {
+  /** Open a deck's study screen (the sample deck by default) and return the card page (front). */
+  async openDeck(name) {
     await this.assertSafe();
-    const did = await this.deckId();
+    const did = await this.deckId(name);
     this.startReview(did);
     await wait(1500);
     let page = await this.page();
