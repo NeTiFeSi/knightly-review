@@ -6,7 +6,7 @@ This page explains what a card asks of you, how it grades your moves, and what t
 
 ## What a note holds
 
-By default a note is a **review note**: your whole game, annotated. Its card asks for a move at the biggest mistake of the game that has no card yet. There is no solution tree and no punishment card; the card judges your answer when you give it.
+By default a note is a **review note**: your game, annotated, with one card at one of your mistakes (a game gives its biggest mistakes first, up to its limits; see [How cards are made](how-cards-are-made.md#the-notes)). There is no solution tree and no punishment card; the card judges your answer when you give it.
 
 Notes made by earlier versions keep their own cards (one move and the reply, and a punishment card). They work as before.
 

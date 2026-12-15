@@ -30,6 +30,10 @@ The play-out needs its engine files (about 39 MB) in the collection media. The a
 
 Annotating a position takes under a tenth of a second on average (a whole game, a few seconds), but the full search of a suspect position does not: on a 10-thread desktop about 4 s at depth 13, about 20 s at depth 16 and about 27 s at depth 18 (the hardest positions take over a minute), and fewer threads are slower still. Updates carry on where the last one stopped, and every search is cached.
 
+## The card shows old settings or an old layout
+
+Anki caches the rendered card. After the add-on changes the card templates, close the deck and open it again. A setting changed with ⚙ applies to that device only; press **Save for all devices** to write it for every device that syncs.
+
 ## Known limitations
 
 - Needs Anki 25.07 or newer on a computer. Cards are made on the computer only.
