@@ -6,7 +6,7 @@ Each entry reads: symptom, cause, what to do. Report anything that is not here i
 
 ## Stockfish is not found
 
-Stockfish is required. Open **Tools → Knightly Review → Settings…**, go to the Engine settings and press **Download Stockfish for me**, or install it with your package manager (see [Installation](installation.md#installing-stockfish)).
+Stockfish is required. Open **Tools → Knightly Review → Settings…**, go to the **Engine** page and press **Change…**. In the Stockfish window press **Check again**, or **Download Stockfish for me**, or install it with your package manager (see [Installation](installation.md#installing-stockfish)).
 
 ## No cards appear after the first update
 

@@ -25,7 +25,7 @@ A sample deck, `knightly-sample.apkg`, is on the release page if you want to see
 
 ## Installing Stockfish
 
-After the restart, a welcome window opens (see [Getting started](getting-started.md)). Check that Stockfish was found. If it isn't installed, the window offers two ways to get it:
+After the restart, the settings window opens as a welcome window (see [Getting started](getting-started.md)). Check on its **Engine** page that Stockfish was found. If it isn't installed, the Stockfish window (**Change…**) offers two ways to get it:
 
 | Your system | Install it yourself | Or let the add-on do it |
 |---|---|---|
@@ -37,13 +37,13 @@ After the restart, a welcome window opens (see [Getting started](getting-started
 | openSUSE | `sudo zypper install stockfish` | **Download Stockfish for me** |
 | Anything else (NixOS, Void, Alpine, RHEL…) | your package manager, if it has Stockfish | **Download Stockfish for me** |
 
-**Download Stockfish for me** fetches the official build from the Stockfish GitHub releases, checks it, and keeps it inside the add-on's folder. No admin rights needed.
+**Download Stockfish for me (official build, about 100 MB)** fetches the official build from the Stockfish GitHub releases, checks it, and keeps it inside the add-on's folder. No admin rights needed.
 
 ![The Stockfish window](img/stockfish.png)
 
 ## Updating
 
-Update the add-on from **Tools → Add-ons**, or install the new `.ankiaddon` over it, and restart Anki. Your settings are kept.
+In **Tools → Add-ons**, press **Check for Updates**, or install the new `.ankiaddon` over the old one, and restart Anki. Your settings are kept.
 
 ## Uninstalling
 
