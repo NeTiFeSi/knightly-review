@@ -75,3 +75,10 @@ Ashton Anderson, "Chessformer: A Unified Architecture for Chess Modeling", ICLR 
     SHA-256. The model card states no licence; the maia3 code is AGPL-3.0;
   - [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT) and [NumPy](https://numpy.org/) (BSD-3-Clause), the
     official wheels from PyPI for the Python Anki runs, checked by their SHA-256.
+
+## Used to make the documentation videos, not distributed in the add-on
+
+- [Piper](https://github.com/OHF-Voice/piper1-gpl) (GPL-3.0) speaks the narration, with the `en_US-amy-medium` voice,
+  trained on the [Hi-Fi TTS](https://www.openslr.org/109/) dataset by NVIDIA (CC BY 4.0). Both are downloaded by
+  `card/e2e/video.mjs setup` into a cache folder, not stored in the repository. The videos in `docs/video/` carry the
+  synthetic voice.
