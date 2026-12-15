@@ -23,7 +23,7 @@ that screen and uncovered while it records.
 
 ## Voice
 
-The voice is `en_US-amy-medium` for [Piper](https://github.com/OHF-Voice/piper1-gpl), trained on the Hi-Fi TTS
-dataset (NVIDIA, CC BY 4.0), read faster and with more variation than Piper's default. It is downloaded at setup, not
-stored here. The quiet music is a CC0 recording of Bach's Prelude and Fugue No. 1 (see
+The voice is `en_GB-alba-medium` for [Piper](https://github.com/OHF-Voice/piper1-gpl), trained on a speech dataset
+from the University of Edinburgh (CC BY 4.0), read faster and with more variation than Piper's default. It is downloaded
+at setup, not stored here. The quiet music is a CC0 recording of Bach's Prelude and Fugue No. 1 (see
 [THIRD_PARTY_NOTICES](../../THIRD_PARTY_NOTICES.md)).

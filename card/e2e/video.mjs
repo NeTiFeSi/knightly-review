@@ -19,7 +19,7 @@ import { oracle } from './lib/oracle.mjs';
 const args = parseArgs(process.argv.slice(2));
 const name = args._[0];
 const CACHE = resolve(homedir(), '.cache/knightly-review-video');
-const VOICE = args.voice || 'en_US-amy-medium';
+const VOICE = args.voice || 'en_GB-alba-medium';
 const MUSIC = CACHE + '/bach-wtc1-prelude-fugue1.ogg'; // CC0 (Musopen, on Wikimedia Commons); recorded quietly (-35 dB), so 1.7x is still well under the voice (-16 dB)
 const MUSIC_URL =
   'https://upload.wikimedia.org/wikipedia/commons/a/ac/JS_Bach_-_Well_Tempered_Clavier_-_Prelude_in_Fugue_No.1_in_C_major.ogg';
@@ -98,8 +98,30 @@ function stockfishMove(fen) {
   });
 }
 
+/** The test-only helper add-on (e2e/helper/kr_shots): a real add-on window, left on screen. */
+async function win(op, params = {}) {
+  const r = await fetch('http://127.0.0.1:8767/win?' + new URLSearchParams({ op, ...params }), { signal: AbortSignal.timeout(20000) });
+  const text = await r.text();
+  if (text !== 'ok') throw new Error(`helper ${op}: ${text}`);
+}
+
 const actions = {
+  async 'open-settings'() {
+    await t.ac('guiDeckBrowser'); // the deck list behind the window
+    await wait(500);
+    await win('open', { what: 'settings' });
+  },
+  async 'settings-page'(...name) {
+    await win('page', { name: name.join(' ') });
+  },
+  async 'close-settings'() {
+    await win('close');
+  },
+  async 'card-settings'() {
+    await card.openSettings(page);
+  },
   async 'open-deck'() {
+    await win('close').catch(() => undefined);
     page = await t.openDeck();
     await card.waitMounted(page, 'front');
     await card.setOverrides(page, null); // the defaults a new user has
@@ -114,7 +136,7 @@ const actions = {
   async 'wrong-move'() {
     shown = [(await card.read(page)).n, await fenNow()];
     await card.play(page, sol.rejected.uci, t.pointer);
-    await card.waitStatus(page, /✗/, 20000);
+    await card.waitStatus(page, /[✓✗] /, 30000);
   },
   async 'next-card'() {
     page = await until(async () => {

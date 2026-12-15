@@ -157,10 +157,50 @@ def _on_main(fn):
     return box.get("value")
 
 
+_win = None  # the window `/win?op=open` left on screen, for the documentation videos
+
+
+def _win_op(op: str, q: dict) -> str:
+    """`/win?op=open&what=settings|engine|progress`, `op=page&name=Engine` (a settings page), `op=close`: a real window
+    left on screen, to be recorded (the videos in docs/video)."""
+    global _win
+    if op == "open":
+        if _win is not None:
+            _win.close()
+        _win = _make(q["what"])
+        _tidy(_win)
+        if q["what"] == "settings":
+            _win.resize(1100, 640)
+        _win.show()
+        _win.raise_()
+        _win.activateWindow()
+        return "ok"
+    if _win is None:
+        return "no window"
+    if op == "page":
+        lst = _win.page_list
+        for row in range(lst.count()):
+            if lst.item(row).text() == q["name"]:
+                lst.setCurrentRow(row)
+                return "ok"
+        return "no such page"
+    if op == "close":
+        _win.close()
+        _win = None
+        return "ok"
+    return "unknown op"
+
+
 class Handler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        if u.path == "/win":
+            body = (_on_main(lambda: _win_op(q.get("op", ""), q)) or "failed").encode()
+            self.send_response(200)
+            self.end_headers()
+            self.wfile.write(body)
+            return
         if u.path == "/click" and q.get("what") == "samples":
             self._click_samples()
             return

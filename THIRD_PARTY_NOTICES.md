@@ -78,8 +78,9 @@ Ashton Anderson, "Chessformer: A Unified Architecture for Chess Modeling", ICLR 
 
 ## Used to make the documentation videos, not distributed in the add-on
 
-- [Piper](https://github.com/OHF-Voice/piper1-gpl) (GPL-3.0) speaks the narration, with the `en_US-amy-medium` voice,
-  trained on the [Hi-Fi TTS](https://www.openslr.org/109/) dataset by NVIDIA (CC BY 4.0). Both are downloaded by
+- [Piper](https://github.com/OHF-Voice/piper1-gpl) (GPL-3.0) speaks the narration, with the `en_GB-alba-medium` voice,
+  trained on a Scottish English speech dataset from the Centre for Speech Technology Research, University of
+  Edinburgh ([CC BY 4.0](https://datashare.ed.ac.uk/handle/10283/3270)). Both are downloaded by
   `card/e2e/video.mjs setup` into a cache folder, not stored in the repository. The videos in `docs/video/` carry the
   synthetic voice.
 - The background music is J. S. Bach, *The Well-Tempered Clavier*, Book I, Prelude and Fugue No. 1 in C major (BWV 846),
