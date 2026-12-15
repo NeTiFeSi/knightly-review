@@ -350,7 +350,7 @@ def _type_code(text: str) -> str:
     return "ok"
 
 
-def _type_account(row: int, source: str, name: str) -> str:
+def _type_account(row: int, source: str, name: str, role: str = "me") -> str:
     """Pick the site of an accounts-table row and type the name one letter at a time."""
     dlg = _on_main(lambda: _top("SettingsDialog"))
     if dlg is None:
@@ -365,6 +365,14 @@ def _type_account(row: int, source: str, name: str) -> str:
     for i in range(1, len(name) + 1):
         _on_main(lambda i=i: dlg.accounts.table.item(row, 1).setText(name[:i]))
         time.sleep(0.11)
+    if role != "me":  # "Whose games": another player's
+        time.sleep(0.5)
+
+        def whose() -> None:
+            combo = dlg.accounts.table.cellWidget(row, 2)
+            combo.setCurrentIndex(max(0, combo.findData(role)))
+
+        _on_main(whose)
     return "ok"
 
 
@@ -378,7 +386,7 @@ class Handler(BaseHTTPRequestHandler):
             elif q.get("op") == "engine":
                 body = _set_engine(int(q["threads"]), int(q["hash"]))
             elif q.get("op") == "account":
-                body = _type_account(int(q["row"]), q["source"], q["name"])
+                body = _type_account(int(q["row"]), q["source"], q["name"], q.get("role", "me"))
             else:
                 body = _on_main(lambda: _guarded(q.get("op", ""), q)) or "failed"
             self.send_response(200)

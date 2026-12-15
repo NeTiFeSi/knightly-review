@@ -31,6 +31,7 @@ const MAX_WAIT = Number(args['max-wait'] || 25) * 60;
 const ACCOUNTS = [
   { row: 0, source: 'chesscom', name: 'gothamchess' },
   { row: 1, source: 'lichess', name: 'Crew64' },
+  { row: 2, source: 'chesscom', name: 'hikaru', role: 'other' }, // another player's games: guess cards
 ];
 const work = E2E_DIR + 'out/video/full-walkthrough';
 rmSync(work, { recursive: true, force: true });
@@ -118,7 +119,11 @@ try {
 
   log('the accounts');
   for (const a of ACCOUNTS) {
-    const r = await op('account', { row: a.row, source: a.source, name: a.name });
+    if (a.row >= 2) {
+      await op('press', { text: 'Add' }); // a new row of the table
+      await wait(900);
+    }
+    const r = await op('account', { row: a.row, source: a.source, name: a.name, role: a.role || 'me' });
     if (r !== 'ok') throw new Error('account: ' + r);
     await wait(1200);
   }
