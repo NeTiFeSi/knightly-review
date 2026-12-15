@@ -78,3 +78,9 @@ Settings, through environment variables:
 `node e2e/screenshots.mjs [--anki]` (after `npm run build`) rewrites `docs/img/` with the sample games and some arrows drawn by hand.
 - **Without `--anki`:** the card pictures come from the dev harness in headless Chromium (`KR_CHROME` picks the binary). No Anki is needed. Only this mode makes the phone-sized picture, which is a browser window, not AnkiDroid.
 - **With `--anki`** (the test Anki running: `node e2e/run.mjs setup`, then `clean` when done): pictures and the short GIFs (8 fps, via ffmpeg) come from the real reviewer, and the add-on's Qt windows (settings, Stockfish, update progress) are saved through the test-only helper add-on `e2e/helper/kr_shots`. It serves `127.0.0.1:8767`, shows each window with sample data and saves `widget.grab()` of it. Install it in the test profile only, after `setup`: `ln -s "$PWD/e2e/helper/kr_shots" ~/.local/share/Anki2-knightly-e2e/addons21/kr_shots`, then `stop` and `start` the test Anki.
+
+## Judge audit (#87)
+
+`walkthrough.mjs` also records what the card's engines answered (`row.engines`; entries with `nodes` are the second
+look before a play-out fails). `node e2e/judge-audit.mjs <label prefix>` judges those positions again with a much
+deeper Stockfish (on PATH) and replays the play-out's rule over both, and over variants of the rule and of lite.

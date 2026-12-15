@@ -75,6 +75,39 @@ function watch(key) {
   return w;
 }
 
+/**
+ * Record what the card's engines answer (lite's judgements and Maia-3's moves, in order) in window.__krLog, by
+ * wrapping them as the card's script sets window.KRPlayout: a play-out can't be repeated (Maia-3 draws its moves).
+ */
+function logEngines(page) {
+  return page.evaluate(() => {
+    if (window.__krLog) return;
+    window.__krLog = [];
+    const wrap = api => ({
+      create: async () => {
+        const e = await api.create();
+        const { judgeBest, maia } = e;
+        e.judgeBest = async (fen, nodes) => {
+          const t = Date.now();
+          const r = await judgeBest(fen, nodes);
+          // `nodes`: the second look before a play-out fails
+          window.__krLog.push({ fen, score: r.score, best: r.best, nodes, ms: Date.now() - t });
+          return r;
+        };
+        e.maia = async (fen, ...rest) => {
+          const r = await maia(fen, ...rest);
+          window.__krLog.push({ fen, maia: r.uci, win: r.win });
+          return r;
+        };
+        return e;
+      },
+    });
+    let api = window.KRPlayout && wrap(window.KRPlayout);
+    window.__krEngines = undefined; // engines a card loaded before this aren't wrapped
+    Object.defineProperty(window, 'KRPlayout', { configurable: true, get: () => api, set: v => (api = wrap(v)) });
+  });
+}
+
 const rows = [];
 let previous = '';
 for (let i = 1; i <= max; i++) {
@@ -92,7 +125,11 @@ for (let i = 1; i <= max; i++) {
   try {
     await wait(600); // the card opens one move back and animates the opponent's last move
     if (i === 1) await t.screenshot(page, out + label + '-1-front.png');
-    const sol = await solve(await card.pgnText(page), first.n);
+    await logEngines(page);
+    await page.evaluate(() => (window.__krLog.length = 0));
+    row.pgn = await card.pgnText(page);
+    row.n = first.n;
+    const sol = await solve(row.pgn, first.n);
     row.trace = [];
     row.moves = 0;
     row.playoutMoves = 0;
@@ -133,6 +170,7 @@ for (let i = 1; i <= max; i++) {
     row.status = w.result.slice(0, 120);
     row.outcome = w.result.startsWith('✓') ? 'solved' : 'failed';
     row.secs = (w.resultAt - row.shownAt) / 1000;
+    row.engines = await page.evaluate(() => window.__krLog).catch(() => []);
     if (i === 1) await t.screenshot(await t.page(), out + label + '-1-answered.png').catch(() => {});
     await until(() => w.gone, 'the next card', 8000).catch(async () => {
       // AnkiDroid's new study screen: the card cannot grade itself, so press Again/Good as a person would

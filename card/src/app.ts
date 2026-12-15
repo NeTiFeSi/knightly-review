@@ -920,6 +920,10 @@ export class App {
         hints: this.cfg.hints, // hints off: a slip is only warned about
         userElo,
         opponentElo: elo(them) || userElo,
+        onConfirm: () => {
+          this.waiting = 'Judging that again, more carefully…';
+          this.render();
+        },
       });
       this.waiting = 'The opponent is thinking…';
       this.render();
