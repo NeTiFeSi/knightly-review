@@ -5,7 +5,10 @@ text, the voice, the captions and the picture change together when a storyboard 
 
 | Video | Storyboard |
 |---|---|
+| First cards | [first-cards.md](first-cards.md) |
 | Solve a card | [solve-a-card.md](solve-a-card.md) |
+| Settings | [settings.md](settings.md) |
+| On the phone | [on-the-phone.md](on-the-phone.md) |
 
 ## Making a video
 
@@ -15,8 +18,11 @@ with a screen-cast portal (KDE, GNOME). The voice runs offline.
 ```sh
 cd card
 node e2e/video.mjs setup      # once: the Piper voice, in ~/.cache/knightly-review-video
-node e2e/video.mjs solve-a-card
+node e2e/video.mjs solve-a-card      # any storyboard above; --rejoin joins the last recording again
 ```
+
+The phone video (`on-the-phone`) is recorded on the test phone with `adb screenrecord`; set `KR_DROID_USER`,
+`KR_DROID_PACKAGE` and `KR_ADB_SERIAL` as for the [e2e runner](../../card/e2e/README.md), and keep the phone unlocked.
 
 The first recording shows the desktop's picker: choose the whole screen. The choice is kept. Keep the test Anki on
 that screen and uncovered while it records.

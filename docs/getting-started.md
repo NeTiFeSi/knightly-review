@@ -4,6 +4,9 @@ This page takes you from a fresh install to your first reviews.
 
 > **Related articles:** [Installation](installation.md) · [Reviewing cards](reviewing-cards.md) · [Settings](settings.md)
 
+[![Video: First cards](video/first-cards.gif)](video/first-cards.mp4)
+*The welcome window, the first update and your first deck (34 s, with sound). Click the picture to play it.*
+
 ## The welcome window
 
 The first time Anki starts with the add-on, the settings window opens as a welcome window.
