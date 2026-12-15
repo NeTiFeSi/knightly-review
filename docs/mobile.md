@@ -4,8 +4,9 @@ Cards are made on the computer only. They reach AnkiDroid, AnkiMobile and AnkiWe
 
 > **Related articles:** [Installation](installation.md) · [Reviewing cards](reviewing-cards.md) · [Settings](settings.md#card-settings)
 
-[![Video: On the phone](video/on-the-phone.gif)](video/on-the-phone.mp4)
-*A card on AnkiDroid (23 s, with sound). Click the picture to play it.*
+https://github.com/user-attachments/assets/a91ef40d-dcea-4ace-8a7a-480dda655042
+
+*A card on AnkiDroid (23 s, with sound). [MP4 file](video/on-the-phone.mp4).*
 
 ![The card on a phone, night mode](img/phone.png)
 

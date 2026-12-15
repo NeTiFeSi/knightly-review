@@ -4,8 +4,9 @@ This page takes you from a fresh install to your first reviews.
 
 > **Related articles:** [Installation](installation.md) · [Reviewing cards](reviewing-cards.md) · [Settings](settings.md)
 
-[![Video: First cards](video/first-cards.gif)](video/first-cards.mp4)
-*The welcome window, the first update and your first deck (34 s, with sound). Click the picture to play it.*
+https://github.com/user-attachments/assets/72160842-2f16-4fe7-94b9-6bd01b51e19b
+
+*The welcome window, the first update and your first deck (34 s, with sound). [MP4 file](video/first-cards.mp4).*
 
 ## The welcome window
 

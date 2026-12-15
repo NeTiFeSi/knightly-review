@@ -1,9 +1,9 @@
 // Makes a documentation video from a storyboard in docs/video/: the narration is spoken (Piper), the actions drive the
 // test Anki while the screen is recorded (through the desktop's screen-cast portal), and ffmpeg joins picture, voice
-// and captions into an MP4 and a GIF preview.
+// and captions into an MP4.
 //
 //   node e2e/video.mjs setup                     once: Piper and its voice, in ~/.cache/knightly-review-video
-//   node e2e/video.mjs <name> [--no-record]      docs/video/<name>.md -> docs/video/<name>.mp4 and .gif
+//   node e2e/video.mjs <name> [--no-record]      docs/video/<name>.md -> docs/video/<name>.mp4
 //
 // --no-record runs the actions and the voice without recording (a rehearsal: shows what the actions do).
 // The test Anki must be running (`node e2e/run.mjs setup`), on the screen the recording shows, with nothing over it.
@@ -291,12 +291,6 @@ sh('ffmpeg', [
   '-map', '0:v', '-map', '[mixed]', '-c:v', 'libx264', '-preset', 'slow', '-crf', args.crf || '27', '-pix_fmt', 'yuv420p',
   '-c:a', 'aac', '-b:a', '96k', '-t', total.toFixed(1), '-movflags', '+faststart', mp4,
 ]);
-// the preview: the first seconds, small
-sh('ffmpeg', [
-  '-y', '-loglevel', 'error', '-t', '8', '-i', mp4, '-vf',
-  `fps=8,scale=${phone ? 300 : 720}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=bayer`,
-  `${DOCS}/${name}.gif`,
-]);
 const size = f => (readFileSync(f).length / 1048576).toFixed(1) + ' MB';
-console.log(`${mp4}: ${size(mp4)}, ${timeline.at(-1).end.toFixed(0)} s; preview ${size(`${DOCS}/${name}.gif`)}`);
+console.log(`${mp4}: ${size(mp4)}, ${timeline.at(-1).end.toFixed(0)} s`);
 process.exit(0); // the DevTools connection would keep Node alive

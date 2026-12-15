@@ -34,3 +34,10 @@ from the University of Edinburgh (CC BY 4.0), read faster and with more variatio
 at setup, not stored here. The music is "Chess Tactician" from Pixabay. The site refuses programs, so download it in a browser and save it as
 `~/.cache/knightly-review-video/chess-tactician.mp3`; or pass another track with `--music FILE --gain X`. The licences
 are in [THIRD_PARTY_NOTICES](../../THIRD_PARTY_NOTICES.md).
+
+## Showing a video on GitHub
+
+GitHub plays a video inline only from its own upload. After making a video, drag its MP4 into a comment on a pull
+request, post the comment, and paste the `https://github.com/user-attachments/assets/…` link alone on a line in the page
+(see [Settings](../settings.md)). The MP4 stays in this folder as the source, and the link to it is shown under the
+player for readers outside GitHub.
