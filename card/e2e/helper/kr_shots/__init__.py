@@ -27,8 +27,10 @@ SAMPLE_LOG = [
 ]
 
 SAMPLE_CONFIG = {  # what the settings window shows in the README: the defaults, with made-up names
-    "lichess_user": "your-lichess-name",
-    "chesscom_user": "your-chesscom-name",
+    "accounts": [
+        {"source": "lichess", "name": "your-lichess-name", "role": "me"},
+        {"source": "chesscom", "name": "your-chesscom-name", "role": "me"},
+    ],
     "deck": "Knightly Review",
     "stockfish_path": "/usr/bin/stockfish",
     "sf_depth": 13,

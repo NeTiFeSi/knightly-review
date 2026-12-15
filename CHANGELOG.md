@@ -7,6 +7,13 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **Review notes (#138), on by default.** A note is now your annotated game, and its card asks for a move at the biggest
+  mistake of the game that has no card yet. There is no solution tree and no punishment card. A move the note stores as
+  good is accepted at once; any other move is judged on the card by Stockfish lite (30 000 nodes), accepted if it loses
+  at most `good_move` against lite's best, and Maia-3 then answers at your Elo. The annotated line and its explanation
+  show after your answer. A line judged before is kept in the note's new `Judged` field (written by Anki desktop; the
+  count of times you played it is kept there too) and accepted again without a search. Notes made before keep their
+  own cards.
 - **Dismiss a puzzle (#99).** On Anki desktop the card's 🚫 button suspends its puzzle and keeps it (it is not made again), and the next card shows. Dismissed puzzles don't count toward a game's limit, so the next mistake takes their place. Undo: remove the tag `knightly-dismissed` and unsuspend the note in the browser.
 - **Starting profiles (#98).** The welcome window asks you to start with Casual, Serious (the defaults) or Coach; the profile's settings are written when you save.
 - **Settings grouped (#98).** Games and Puzzles come first; Engine, Annotating, Candidates, Other players and Notes in Anki are under an Advanced heading. The settings window says which profile your settings match, or Custom.

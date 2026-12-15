@@ -6,15 +6,15 @@ This page takes you from a fresh install to your first reviews.
 
 ## The welcome window
 
-The first time Anki starts with the add-on, a welcome window opens.
+The first time Anki starts with the add-on, the settings window opens as a welcome window.
 
-1. Enter your Lichess and/or Chess.com username. Either can be empty.
-2. Pick a starting profile:
+1. On the **Games** page, press **Add** in the accounts table and enter your Lichess and/or Chess.com username (**Site**, **Username**, and **Whose games**: **Mine**). Either site can be left out.
+2. Pick a starting profile in **Start with**:
    - **Casual**: few cards, graded for you, with hints.
    - **Serious**: the defaults.
    - **Coach**: many cards, with the clock and the evaluation shown.
-3. Check that Stockfish was found (see [Installation](installation.md#installing-stockfish)).
-4. Save.
+3. On the **Engine** page, check that Stockfish was found (see [Installation](installation.md#installing-stockfish)).
+4. Press **Save**.
 
 > [!TIP]
 > Everything can be changed later in **Tools → Knightly Review → Settings…**. See [Settings](settings.md).
