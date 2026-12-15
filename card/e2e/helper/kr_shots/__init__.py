@@ -294,12 +294,18 @@ def _do(op: str, q: dict) -> str:
                 "settings": _top("SettingsDialog") is not None,
                 "decks": [d.name for d in mw.col.decks.all_names_and_ids()],
                 "progress_window": _top("ProgressWindow") is not None,
+                "busy": bool(updater.running or updater.keeping),
                 "log_lines": len(updater.history),
                 "accounts": [a.get("name") for a in cfg.get("accounts", [])],
                 "threads": cfg.get("threads"),
                 "hash_mb": cfg.get("hash_mb"),
             }
         )
+    if op == "bury-guess":  # the other player's guess cards wait a day: the video reviews the user's own puzzle
+        ids = mw.col.find_cards("tag:knightly::guess")
+        if ids:
+            mw.col.sched.bury_cards(ids)
+        return str(len(ids))
     if op == "study":
         did = mw.col.decks.id_for_name(q["deck"])
         if not did:

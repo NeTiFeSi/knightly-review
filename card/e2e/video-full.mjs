@@ -26,7 +26,6 @@ const MARKER = '.knightly-e2e';
 const CACHE = resolve(homedir(), '.cache/knightly-review-video');
 const MUSIC = args.music ? resolve(args.music) : CACHE + '/chess-tactician.mp3';
 const DOCS = resolve(E2E_DIR, '../../docs/video');
-const SPEED = Number(args.speed || 4);
 const MAX_WAIT = Number(args['max-wait'] || 25) * 60;
 const ACCOUNTS = [
   { row: 0, source: 'chesscom', name: 'gothamchess' },
@@ -145,22 +144,26 @@ try {
   const waitFrom = clock();
   await wait(6000);
 
-  log('waiting for the first puzzle (at most ' + MAX_WAIT / 60 + ' min)');
+  // A card added while a review is open makes Anki start the review again, so nothing is reviewed until the whole
+  // run is over: every stage idle, four looks in a row, with the cards in.
+  log('waiting for the run to end (at most ' + MAX_WAIT / 60 + ' min)');
   const began = Date.now();
-  let seen = 0;
+  let idle = 0;
   for (;;) {
-    const s = await status();
-    if (s.notes > 0 && ++seen >= 2) break; // two looks in a row, so its card is written
-    if ((Date.now() - began) / 1000 > MAX_WAIT) throw new Error('no puzzle after ' + MAX_WAIT / 60 + ' minutes');
+    const st = await status();
+    idle = !st.busy && st.notes > 0 && st.log_lines > 5 ? idle + 1 : 0;
+    if (idle >= 4) break;
+    if ((Date.now() - began) / 1000 > MAX_WAIT) throw new Error('the run did not end after ' + MAX_WAIT / 60 + ' minutes');
     await wait(8000);
   }
   fast.push([waitFrom + 6, clock()]);
-  log('a puzzle exists:', (await status()).notes, 'note(s)');
+  log('the run is over:', (await status()).notes, 'note(s)');
   await wait(2500);
 
   log('hiding the progress window and reviewing');
   await op('press', { text: 'Hide (keeps running)' });
   await wait(2000);
+  log('guess cards put aside:', await op('bury-guess'));
   const deck = (await status()).decks.find(d => d.startsWith('Knightly Review') && !d.includes('sample'));
   if (!deck) throw new Error('no Knightly Review deck: ' + (await status()).decks);
   await op('study', { deck });
@@ -221,6 +224,7 @@ writeFileSync(work + '/edits.json', JSON.stringify({ fast }));
 // --- the editing: the restart left out, the update sped up, the music under all of it
 const total = Number(sh('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', work + '/screen.mp4']).trim());
 const [[f0, f1]] = fast;
+const SPEED = Number(args.speed || Math.max(4, Math.min(40, (f1 - f0) / 40))); // the update in about 40 s
 const parts = [
   `[0:v]trim=0:${f0},setpts=PTS-STARTPTS[a]`,
   `[0:v]trim=${f0}:${f1},setpts=(PTS-STARTPTS)/${SPEED}[b]`,

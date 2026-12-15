@@ -39,9 +39,11 @@ are in [THIRD_PARTY_NOTICES](../../THIRD_PARTY_NOTICES.md).
 
 `full-walkthrough.mp4` has music and no words: a new user's first run, for real. It starts with an empty Anki profile and
 the add-on already installed, shows the Get Add-ons window with the add-on's code (and does not press OK), opens the
-welcome window, types two accounts (Chess.com `gothamchess`, Lichess `Crew64`), sets 12 threads and 4 GB of hash,
-saves, lets the update run (that part sped up) until the first puzzle exists, hides the progress window and reviews
-that puzzle.
+welcome window, types three accounts (Chess.com `gothamchess` and Lichess `Crew64` as the user's, Chess.com `hikaru`
+as another player's), sets 12 threads and 4 GB of hash, saves, and lets the update run (that part sped up) until every
+stage is idle. Only then does it hide the progress window and review one of the user's own puzzles: Anki starts a
+review again when a card is added during it, so the review waits for the last card. The other player's guess cards are
+put aside for that day (buried) so the first card is the user's own.
 
 ```sh
 cd card
