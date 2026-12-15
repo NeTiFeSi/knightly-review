@@ -14,4 +14,5 @@ Each step is `- \`action\` — narration`. The action runs while the narration i
 - `wrong-move` — Play the move you played in the game, and the card says it was the mistake, and what was best.
 - `next-card` — Then the card grades itself, and the next one comes up.
 - `solve` — Play the best move. The opponent answers, and you go on until the position is won.
-- `back` — The back shows the game's moves, the grade of each move, and stats from your other games.
+- `back` — The back shows the game's moves, and the grade of each move.
+- `stats` — Below the board, the stats from your other games show which moves you played at this position, and how those games ended.

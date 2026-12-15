@@ -16,15 +16,18 @@ import { E2E_DIR, parseArgs, until, wait } from './lib/common.mjs';
 import { DesktopTarget } from './lib/desktop.mjs';
 import { oracle } from './lib/oracle.mjs';
 
+const args = parseArgs(process.argv.slice(2));
+const name = args._[0];
 const CACHE = resolve(homedir(), '.cache/knightly-review-video');
-const VOICE = 'en_US-amy-medium';
+const VOICE = args.voice || 'en_US-amy-medium';
+const MUSIC = CACHE + '/bach-wtc1-prelude-fugue1.ogg'; // CC0 (Musopen, on Wikimedia Commons)
+const MUSIC_URL =
+  'https://upload.wikimedia.org/wikipedia/commons/a/ac/JS_Bach_-_Well_Tempered_Clavier_-_Prelude_in_Fugue_No.1_in_C_major.ogg';
 const PY = CACHE + '/venv/bin/python';
 const DOCS = resolve(E2E_DIR, '../../docs/video');
 const LEAD = 0.3; // seconds between "recording" and the first frame
 const PAUSE = 0.6; // seconds of quiet after each narration
 
-const args = parseArgs(process.argv.slice(2));
-const name = args._[0];
 
 function sh(cmd, argv, opts = {}) {
   return execFileSync(cmd, argv, { stdio: 'inherit', ...opts });
@@ -35,6 +38,7 @@ if (name === 'setup') {
   if (!existsSync(PY)) sh('python3', ['-m', 'venv', CACHE + '/venv']);
   sh(PY, ['-m', 'pip', 'install', '-q', 'piper-tts']);
   sh(PY, ['-m', 'piper.download_voices', '--download-dir', CACHE + '/voices', VOICE]);
+  if (!existsSync(MUSIC)) sh('curl', ['-sL', '-o', MUSIC, MUSIC_URL]);
   console.log('ready:', CACHE);
   process.exit(0);
 }
@@ -136,6 +140,16 @@ const actions = {
       await card.play(page, await stockfishMove(await fenNow()), t.pointer);
     }
   },
+  async stats() {
+    // the stats sit under the board: scroll them into view
+    const shown = await page.evaluate(() => {
+      const el = [...document.querySelectorAll('.kr-stats')].find(e => !e.hidden && e.offsetParent);
+      if (!el) return false;
+      el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      return true;
+    });
+    if (!shown) throw new Error('no stats on the back of this card');
+  },
   async back() {
     await until(async () => {
       const p = await t.page().catch(() => null);
@@ -201,19 +215,21 @@ const stamp = s => {
 };
 writeFileSync(
   work + '/captions.srt',
-  timeline.map((x, n) => `${n + 1}\n${stamp(x.at)} --> ${stamp(x.end)}\n${steps[x.i].say}\n`).join('\n'),
+  timeline.map((x, n) => `${n + 1}\n${stamp(x.at)} --> ${stamp(x.end)}\n${steps[x.i].action === 'stats' ? '{\\an8}' : ''}${steps[x.i].say}\n`).join('\n'),
 );
 const inputs = timeline.flatMap(x => ['-i', `${work}/${x.i}.wav`]);
 const delays = timeline.map((x, n) => `[${n + 1}:a]adelay=${Math.round(x.at * 1000)}:all=1[a${n}]`);
-const mix = timeline.map((_, n) => `[a${n}]`).join('') + `amix=inputs=${timeline.length}:normalize=0[voice]`;
+const total = timeline.at(-1).end + 2;
+const music = `[${timeline.length + 1}:a]volume=0.10,afade=t=in:d=2,afade=t=out:st=${(total - 3).toFixed(1)}:d=3[bg]`;
+const mix = timeline.map((_, n) => `[a${n}]`).join('') + `amix=inputs=${timeline.length}:normalize=0[voice];${music};[voice][bg]amix=inputs=2:normalize=0:duration=longest[mixed]`;
 const mp4 = `${DOCS}/${name}.mp4`;
 const style = "FontName=DejaVu Sans,FontSize=11,Outline=1,Shadow=0,MarginV=22,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00202020&";
 sh('ffmpeg', [
-  '-y', '-loglevel', 'error', '-i', work + '/screen.mp4', ...inputs,
+  '-y', '-loglevel', 'error', '-i', work + '/screen.mp4', ...inputs, '-stream_loop', '-1', '-i', MUSIC,
   '-filter_complex', `${delays.join(';')};${mix}`,
   '-vf', `crop=iw:ih-40:0:0,subtitles=${work}/captions.srt:force_style='${style}'`,
-  '-map', '0:v', '-map', '[voice]', '-c:v', 'libx264', '-preset', 'slow', '-crf', args.crf || '27', '-pix_fmt', 'yuv420p',
-  '-c:a', 'aac', '-b:a', '96k', '-shortest', '-movflags', '+faststart', mp4,
+  '-map', '0:v', '-map', '[mixed]', '-c:v', 'libx264', '-preset', 'slow', '-crf', args.crf || '27', '-pix_fmt', 'yuv420p',
+  '-c:a', 'aac', '-b:a', '96k', '-t', total.toFixed(1), '-movflags', '+faststart', mp4,
 ]);
 // the preview: the first seconds, small
 sh('ffmpeg', [
