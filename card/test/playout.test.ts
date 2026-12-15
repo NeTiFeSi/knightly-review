@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { parseGames, positionOf, KNode } from '../src/pgn';
+import { childFor, parseGames, positionOf, KNode } from '../src/pgn';
 import { DECIDED, Engines, PlayOut, replayLine, lineUcis, Step } from '../src/playout';
 import { makeUci } from 'chessops/util';
 import { mv } from './helpers';
@@ -58,13 +58,57 @@ describe('PlayOut', () => {
 
   it('forgives one judgement below the range, and fails on two in a row', async () => {
     let user = 0.6;
-    const p = make(fake(fen => forUser(user)(fen)), 10);
+    const seen = new Map<string, number>(); // a position keeps its score, as with an engine
+    const p = make(fake(fen => seen.get(fen) ?? seen.set(fen, forUser(user)(fen)).get(fen)!), 10);
     await p.begin();
     user = 0.4; // 20 pp below the best
     expect((await p.play(anyMove(p))).kind).toBe('reply');
     expect(p.strikes).toBe(1);
     const s = await p.play(anyMove(p));
     expect(s).toMatchObject({ kind: 'end', end: { status: 'failed', why: 'lost' } });
+  });
+
+  /** `shallow` and `deep`: the user's score by a move's search and by the second look before failing. */
+  const twoDepths = (shallow: (fen: string) => number, deep: (fen: string) => number): Engines => ({
+    ...fake(() => 0.5),
+    judge: async (fen, nodes) => forUser((nodes ? deep : shallow)(fen))(fen),
+  });
+
+  it('plays on when the second look finds no advantage lost', async () => {
+    let user = 0.6;
+    const p = make(twoDepths(() => user, () => 0.6), 10);
+    await p.begin();
+    user = 0.4;
+    await p.play(anyMove(p));
+    expect((await p.play(anyMove(p))).kind).toBe('reply');
+    expect(p.strikes).toBe(0);
+  });
+
+  it('drops a false best on the second look', async () => {
+    let user = 0.9; // the short search overrates the start
+    const p = make(twoDepths(() => user, () => 0.5), 10);
+    await p.begin();
+    user = 0.5;
+    await p.play(anyMove(p));
+    expect((await p.play(anyMove(p))).kind).toBe('reply');
+    expect(p.best).toBe(0.5);
+  });
+
+  it('keeps one strike when the second look confirms only the last miss', async () => {
+    let user = 0.6;
+    // the second look finds the first miss fine and the second one lost
+    const lost = new Set<string>();
+    const p = make(twoDepths(() => user, fen => (lost.has(fen) ? 0.4 : 0.6)), 10);
+    await p.begin();
+    user = 0.4;
+    await p.play(anyMove(p));
+    const move = anyMove(p);
+    lost.add(childFor(p.cur, move).fen);
+    expect((await p.play(move)).kind).toBe('reply');
+    expect(p.strikes).toBe(1);
+    const next = anyMove(p);
+    lost.add(childFor(p.cur, next).fen);
+    expect((await p.play(next)).kind).toBe('end');
   });
 
   it('shows the move that kept the advantage on a slip, as a hint', async () => {

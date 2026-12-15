@@ -13,6 +13,8 @@ const FILES = {
 };
 /** Nodes per lite search (spike of #87: the agreement with full Stockfish stops growing about here). */
 const NODES = 30000;
+/** Nodes of the second look before a play-out fails (the card's `CONFIRM_NODES`): the longest search. */
+const SEARCH_TIMEOUT = 120000;
 /** Longest wait for one Maia-3 move: the 5M model answers in well under a second, so this is a hang. */
 const MAIA_TIMEOUT = 30000;
 
@@ -87,15 +89,28 @@ class Lite {
     });
   }
 
-  /** The side to move's expected score at `fen` (lite's WDL, win + draw / 2), and its best move. One search at a time. */
-  judge(fen: string): Promise<{ score: number; best?: string }> {
+  /**
+   * The side to move's expected score at `fen` (lite's WDL, win + draw / 2), and its best move. One search at a time.
+   * A search with its own `nodes` starts from an empty hash, so the shallower searches before it don't steer it.
+   */
+  judge(fen: string, nodes?: number): Promise<{ score: number; best?: string }> {
     const run = async () => {
       if (this.dead) throw this.dead;
       const lines: string[] = [];
+      if (nodes) {
+        await this.until(
+          () => {
+            this.w.postMessage('ucinewgame');
+            this.w.postMessage('isready');
+          },
+          /^readyok/,
+          10000,
+        );
+      }
       await this.until(() => {
         this.w.postMessage('position fen ' + fen);
-        this.w.postMessage('go nodes ' + NODES);
-      }, /^bestmove/, 60000, lines);
+        this.w.postMessage('go nodes ' + (nodes || NODES));
+      }, /^bestmove/, SEARCH_TIMEOUT, lines);
       const bm = /^bestmove (\S+)/.exec(lines[lines.length - 1] || '');
       const best = bm && bm[1] !== '(none)' ? bm[1] : undefined;
       for (let i = lines.length - 1; i >= 0; i--) {
@@ -122,8 +137,8 @@ class Lite {
 }
 
 export interface PlayoutEngines {
-  judge(fen: string): Promise<number>;
-  judgeBest(fen: string): Promise<{ score: number; best?: string }>;
+  judge(fen: string, nodes?: number): Promise<number>;
+  judgeBest(fen: string, nodes?: number): Promise<{ score: number; best?: string }>;
   maia(fen: string, prior: string[], selfElo: number, oppoElo: number): Promise<{ uci: string; win: number }>;
   /** Free the engines (lite's worker, Maia-3's session): the card drops engines that failed and loads new ones. */
   close(): void;
@@ -158,8 +173,8 @@ async function create(): Promise<PlayoutEngines> {
   }
   return {
     // a number, as cards from before the hints read it; `judgeBest` adds lite's best move
-    judge: fen => lite.judge(fen).then(j => j.score),
-    judgeBest: fen => lite.judge(fen),
+    judge: (fen, nodes) => lite.judge(fen, nodes).then(j => j.score),
+    judgeBest: (fen, nodes) => lite.judge(fen, nodes),
     async maia(fen, prior, selfElo, oppoElo) {
       // temperature 1: the move is drawn from the policy, the way humans of this rating choose
       const r = await within(

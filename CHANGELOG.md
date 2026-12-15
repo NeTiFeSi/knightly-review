@@ -31,7 +31,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
   ones give no move, and the card only warns).
 - **Play-out cards (#87), on by default for new collections.** With "Play it out" on (⚙), a correct first move
   doesn't end the puzzle. You play the position out against Maia-3, a human-like opponent at the game's rating. Stockfish lite judges
-  each of your moves against the best winning chance you have had so far: one slip is forgiven, and two in a row fail
+  each of your moves against the best winning chance you have had so far: one slip is forgiven, and two in a row (confirmed by a longer search) fail
   the card. It is solved when you complete your moves (`playOutMoves`, 6), when Maia-3 rates the game won for a
   player of your rating, or when you mate. Both engines run inside the card, on Anki desktop and on AnkiDroid. The
   add-on puts their files (about 39 MB) in the collection media when it creates the note type, or once the setting

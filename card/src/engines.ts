@@ -112,7 +112,7 @@ export function loadEngines(): Held {
     };
     return {
       // engines from before the hints have no judgeBest: their judgement gives no move
-      judge: fen => (e.judgeBest ? e.judgeBest(fen) : e.judge(fen)).catch(forget),
+      judge: (fen, nodes) => (e.judgeBest ? e.judgeBest(fen, nodes) : e.judge(fen, nodes)).catch(forget),
       maia: (fen, prior, selfElo, oppoElo) => e.maia(fen, prior, selfElo, oppoElo).catch(forget),
     };
   });
