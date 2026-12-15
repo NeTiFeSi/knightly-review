@@ -4,6 +4,7 @@
 //
 //   node e2e/judge-audit.mjs [label prefix]      (default "audit-2200-"; output: e2e/out/walkthrough/judge-audit.json)
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { availableParallelism } from 'node:os';
 import { Chess } from 'chessops/chess';
@@ -129,7 +130,7 @@ let cache = {};
 try {
   cache = JSON.parse(readFileSync(CACHE, 'utf8'));
 } catch (_) {}
-const deepKey = `deep ${plays.length} ${fens.size}`;
+const deepKey = 'deep ' + createHash('sha1').update([...fens].sort().join('|')).digest('hex');
 const deep = new Map(Object.entries(cache[deepKey] || {}));
 await parallel(() => engine('stockfish', []), [...fens].filter(f => !deep.has(f)), async (e, fen) => {
   await e.newGame(); // every position on its own
@@ -141,7 +142,7 @@ writeFileSync(CACHE, JSON.stringify(cache));
 /** Lite's scores per source. `order`: in the card's order with the hash it carries over; else each on its own. */
 async function lite(nodes, order) {
   // kept, so that trying another rule doesn't search everything again
-  const key = `${nodes} ${order} ${plays.length} ${fens.size}`;
+  const key = `${nodes} ${order} ` + createHash('sha1').update([...fens].sort().join('|')).digest('hex');
   if (cache[key]) {
     const [own, single] = cache[key];
     return (play, fen) => (play ? own[plays.indexOf(play)]?.[fen] : undefined) ?? single[fen];

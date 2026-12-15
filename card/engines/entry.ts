@@ -13,8 +13,10 @@ const FILES = {
 };
 /** Nodes per lite search (spike of #87: the agreement with full Stockfish stops growing about here). */
 const NODES = 30000;
-/** Nodes of the second look before a play-out fails (the card's `CONFIRM_NODES`): the longest search. */
-const SEARCH_TIMEOUT = 120000;
+/** Longest wait for a search with its own node count (the second look, 300k nodes): a hang past it. */
+const LONG_SEARCH_TIMEOUT = 120000;
+/** Longest wait for a usual search (30k nodes). */
+const SEARCH_TIMEOUT = 60000;
 /** Longest wait for one Maia-3 move: the 5M model answers in well under a second, so this is a hang. */
 const MAIA_TIMEOUT = 30000;
 
@@ -110,7 +112,7 @@ class Lite {
       await this.until(() => {
         this.w.postMessage('position fen ' + fen);
         this.w.postMessage('go nodes ' + (nodes || NODES));
-      }, /^bestmove/, SEARCH_TIMEOUT, lines);
+      }, /^bestmove/, nodes ? LONG_SEARCH_TIMEOUT : SEARCH_TIMEOUT, lines);
       const bm = /^bestmove (\S+)/.exec(lines[lines.length - 1] || '');
       const best = bm && bm[1] !== '(none)' ? bm[1] : undefined;
       for (let i = lines.length - 1; i >= 0; i--) {

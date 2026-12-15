@@ -226,16 +226,17 @@ export class PlayOut {
       if (this.strikes >= 2) {
         // the second look: the best, then each miss against it
         this.best = await this.confirmed(this.bestAt);
-        const first = await this.confirmed(this.missed!);
         now = this.now = await this.confirmed(node);
         const lost = (v: number) => this.best - v > this.o.range;
-        this.strikes = lost(now) ? (lost(first) ? 2 : 1) : 0;
+        // the first miss matters only if the last one stands
+        this.strikes = lost(now) ? (lost(await this.confirmed(this.missed!)) ? 2 : 1) : 0;
         if (this.strikes >= 2) return this.finish({ status: 'failed', why: 'lost', best: this.best, now });
       }
       if (this.strikes) this.missed = node;
       // this move's own doing, by more than the range (the reply may have cost the advantage already, and lite's
       // noise is no slip)
-      if (this.o.hints !== false && keep && keep !== node.uci && was - now > this.o.range) slip = { at, played: node, best: keep, was, now };
+      // (none when the second look cleared the miss)
+      if (this.strikes && this.o.hints !== false && keep && keep !== node.uci && was - now > this.o.range) slip = { at, played: node, best: keep, was, now };
     } else this.strikes = 0;
     if (this.played >= this.o.moves && !this.strikes) return this.finish({ status: 'solved', why: 'length', best: this.best, now });
     const step = await this.opponent(node, now);

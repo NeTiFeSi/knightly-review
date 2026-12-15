@@ -84,6 +84,22 @@ describe('PlayOut', () => {
     expect(p.strikes).toBe(0);
   });
 
+  it('shows no hint for a miss the second look cleared', async () => {
+    let user = 0.6;
+    const base = fake(() => 0.5);
+    const engines: Engines = {
+      ...base,
+      judge: async (fen, nodes) => ({ score: forUser(nodes ? 0.6 : user)(fen), best: 'h2h3' }),
+    };
+    const p = make(engines, 10);
+    await p.begin();
+    user = 0.4;
+    await p.play(anyMove(p));
+    const s = await p.play(anyMove(p));
+    expect(p.strikes).toBe(0);
+    expect(slipOf(s)).toBeUndefined();
+  });
+
   it('drops a false best on the second look', async () => {
     let user = 0.9; // the short search overrates the start
     const p = make(twoDepths(() => user, () => 0.5), 10);
