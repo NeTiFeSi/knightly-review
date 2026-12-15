@@ -83,7 +83,10 @@ Ashton Anderson, "Chessformer: A Unified Architecture for Chess Modeling", ICLR 
   Edinburgh ([CC BY 4.0](https://datashare.ed.ac.uk/handle/10283/3270)). Both are downloaded by
   `card/e2e/video.mjs setup` into a cache folder, not stored in the repository. The videos in `docs/video/` carry the
   synthetic voice.
-- The background music is J. S. Bach, *The Well-Tempered Clavier*, Book I, Prelude and Fugue No. 1 in C major (BWV 846),
-  from [Musopen](https://musopen.org/), released as CC0 on
-  [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:JS_Bach_-_Well_Tempered_Clavier_-_Prelude_in_Fugue_No.1_in_C_major.ogg).
-  No attribution is required.
+- The background music is "Chess Tactician" by advikgam, from [Pixabay](https://pixabay.com/music/rock-chess-tactician-307666/),
+  under the [Pixabay Content License](https://pixabay.com/service/license-summary/): free to use in a video, without
+  attribution, but not to redistribute as a file of its own. Only the finished videos in `docs/video/` are in the
+  repository, with the music mixed in; the track itself is not. A CC0 recording of Bach's *Well-Tempered Clavier*,
+  Prelude and Fugue No. 1 (Musopen, on
+  [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:JS_Bach_-_Well_Tempered_Clavier_-_Prelude_in_Fugue_No.1_in_C_major.ogg))
+  is the free alternative `video.mjs setup` downloads.

@@ -13,6 +13,7 @@ import { homedir } from 'node:os';
 import { resolve } from 'node:path';
 import * as card from './lib/card.mjs';
 import { E2E_DIR, parseArgs, until, wait } from './lib/common.mjs';
+import { AndroidTarget } from './lib/android.mjs';
 import { DesktopTarget } from './lib/desktop.mjs';
 import { oracle } from './lib/oracle.mjs';
 
@@ -20,7 +21,9 @@ const args = parseArgs(process.argv.slice(2));
 const name = args._[0];
 const CACHE = resolve(homedir(), '.cache/knightly-review-video');
 const VOICE = args.voice || 'en_GB-alba-medium';
-const MUSIC = CACHE + '/bach-wtc1-prelude-fugue1.ogg'; // CC0 (Musopen, on Wikimedia Commons); recorded quietly (-35 dB), so 1.7x is still well under the voice (-16 dB)
+const BACH = CACHE + '/bach-wtc1-prelude-fugue1.ogg'; // CC0 (Musopen, on Wikimedia Commons), recorded quietly (-35 dB)
+const MUSIC_DEFAULT = CACHE + '/chess-tactician.mp3'; // Pixabay: download it by hand (the site refuses programs)
+const MUSIC = args.music ? resolve(args.music) : MUSIC_DEFAULT; // --music FILE [--gain X]: another track
 const MUSIC_URL =
   'https://upload.wikimedia.org/wikipedia/commons/a/ac/JS_Bach_-_Well_Tempered_Clavier_-_Prelude_in_Fugue_No.1_in_C_major.ogg';
 const PY = CACHE + '/venv/bin/python';
@@ -38,12 +41,13 @@ if (name === 'setup') {
   if (!existsSync(PY)) sh('python3', ['-m', 'venv', CACHE + '/venv']);
   sh(PY, ['-m', 'pip', 'install', '-q', 'piper-tts']);
   sh(PY, ['-m', 'piper.download_voices', '--download-dir', CACHE + '/voices', VOICE]);
-  if (!existsSync(MUSIC)) sh('curl', ['-sL', '-o', MUSIC, MUSIC_URL]);
+  if (!existsSync(BACH)) sh('curl', ['-sL', '-o', BACH, MUSIC_URL]);
   console.log('ready:', CACHE);
   process.exit(0);
 }
 if (!name) throw new Error('usage: video.mjs setup | video.mjs <name> [--no-record]');
 if (!existsSync(PY)) throw new Error('run `node e2e/video.mjs setup` first');
+if (!existsSync(MUSIC) && !args.rejoin) throw new Error('no music at ' + MUSIC + ' (see docs/video/README.md)');
 
 // --- the storyboard: "- `action arg` — narration"
 const steps = readFileSync(`${DOCS}/${name}.md`, 'utf8')
@@ -70,10 +74,12 @@ const durations = rejoin ? [] : JSON.parse(
 );
 
 // --- the actions (desktop, the sample deck)
-const t = new DesktopTarget();
+// the phone video is recorded on the test phone (KR_DROID_USER=999 KR_DROID_PACKAGE=com.ichi2.anki KR_ADB_SERIAL=...)
+const phone = name === 'on-the-phone';
+const t = phone ? new AndroidTarget() : new DesktopTarget();
 if (!rejoin) await t.assertSafe();
 const { solve } = await oracle();
-let page = rejoin ? null : await t.page();
+let page = rejoin || phone ? null : await t.page(); // the phone opens its deck in the first step
 const fenNow = () => page.evaluate(() => document.getElementById('kr-root')?.dataset.fen);
 let sol;
 let shown; // the card on screen when the answer was given: [n, fen]
@@ -111,6 +117,14 @@ const actions = {
     await wait(500);
     await win('open', { what: 'settings' });
   },
+  async 'open-welcome'() {
+    await t.ac('guiDeckBrowser');
+    await wait(500);
+    await win('open', { what: 'welcome' });
+  },
+  async 'open-progress'() {
+    await win('open', { what: 'progress' });
+  },
   async 'settings-page'(...name) {
     await win('page', { name: name.join(' ') });
   },
@@ -124,7 +138,8 @@ const actions = {
     await win('close').catch(() => undefined);
     page = await t.openDeck();
     await card.waitMounted(page, 'front');
-    await card.setOverrides(page, null); // the defaults a new user has
+    // the defaults a new user has; on the phone the card stops at its back, so the video can look at it
+    await card.setOverrides(page, phone ? { afterAnswer: 'flip', flipDelay: 800, intro: 'lastMove' } : null);
     await card.waitMounted(page, 'front');
     sol = solve(await card.pgnText(page), (await card.read(page)).n);
   },
@@ -191,14 +206,24 @@ let rec;
 let recStart = 0;
 if (record) {
   const stop = work + '/stop';
-  rec = spawn('python3', [E2E_DIR + 'lib/screencast.py', work + '/screen.mp4', '--stop-file', stop], {
-    stdio: ['ignore', 'pipe', 'inherit'],
-  });
-  rec.exited = new Promise(r => rec.on('exit', r));
-  await new Promise((ok, fail) => {
-    rec.stdout.on('data', d => String(d).includes('recording') && ok());
-    rec.on('exit', c => fail(new Error('the recording stopped (' + c + ')')));
-  });
+  if (phone) {
+    // the phone's own recorder (at most 180 s); stopped with SIGINT so the file is finished
+    t.shell('rm -f /sdcard/kr-video.mp4');
+    rec = spawn('adb', ['-s', t.serial, 'shell', 'screenrecord', '--bit-rate', '6000000', '--time-limit', '170', '/sdcard/kr-video.mp4'], {
+      stdio: 'ignore',
+    });
+    rec.exited = new Promise(r => rec.on('exit', r));
+    await wait(1500);
+  } else {
+    rec = spawn('python3', [E2E_DIR + 'lib/screencast.py', work + '/screen.mp4', '--stop-file', stop], {
+      stdio: ['ignore', 'pipe', 'inherit'],
+    });
+    rec.exited = new Promise(r => rec.on('exit', r));
+    await new Promise((ok, fail) => {
+      rec.stdout.on('data', d => String(d).includes('recording') && ok());
+      rec.on('exit', c => fail(new Error('the recording stopped (' + c + ')')));
+    });
+  }
   recStart = Date.now();
   await wait(LEAD * 1000);
 }
@@ -221,8 +246,16 @@ try {
   if (e !== 'rejoin') throw e;
 } finally {
   if (rec) {
-    writeFileSync(work + '/stop', '');
-    await rec.exited;
+    if (phone) {
+      t.shell('pkill -2 screenrecord || true'); // other users' processes answer "not permitted"
+      await rec.exited;
+      await wait(1500);
+      t.adb('pull', '/sdcard/kr-video.mp4', work + '/screen.mp4');
+      t.shell('rm -f /sdcard/kr-video.mp4');
+    } else {
+      writeFileSync(work + '/stop', '');
+      await rec.exited;
+    }
   }
 }
 if (rejoin) timeline = JSON.parse(readFileSync(work + '/timeline.json', 'utf8'));
@@ -242,21 +275,26 @@ writeFileSync(
 const inputs = timeline.flatMap(x => ['-i', `${work}/${x.i}.wav`]);
 const delays = timeline.map((x, n) => `[${n + 1}:a]adelay=${Math.round(x.at * 1000)}:all=1[a${n}]`);
 const total = timeline.at(-1).end + 2;
-const music = `[${timeline.length + 1}:a]volume=1.7,afade=t=in:d=2,afade=t=out:st=${(total - 3).toFixed(1)}:d=3[bg]`;
-const mix = timeline.map((_, n) => `[a${n}]`).join('') + `amix=inputs=${timeline.length}:normalize=0[voice];${music};[voice][bg]amix=inputs=2:normalize=0:duration=longest[mixed]`;
+const music = `[${timeline.length + 1}:a]highpass=f=120,equalizer=f=1000:t=o:w=2:g=-9,equalizer=f=3000:t=o:w=1.5:g=-6,volume=${args.gain || (MUSIC === BACH ? 1.2 : 0.2)},afade=t=in:d=2,afade=t=out:st=${(total - 3).toFixed(1)}:d=3[bg]`;
+// the voice is levelled (voices differ in loudness). The music keeps one level the whole time, with a dip in the
+// speech range (and no low rumble) so the voice has room to be understood
+const mix =
+  timeline.map((_, n) => `[a${n}]`).join('') +
+  `amix=inputs=${timeline.length}:normalize=0,loudnorm=I=-16:TP=-1.5:LRA=7[v];${music};` +
+  '[v][bg]amix=inputs=2:normalize=0:duration=longest[mixed]';
 const mp4 = `${DOCS}/${name}.mp4`;
-const style = "FontName=DejaVu Sans,FontSize=11,Outline=1,Shadow=0,MarginV=22,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00202020&";
+const style = `FontName=DejaVu Sans,FontSize=${phone ? 7 : 11},Outline=1,Shadow=0,MarginV=22,PrimaryColour=&H00FFFFFF&,OutlineColour=&H00202020&`;
 sh('ffmpeg', [
   '-y', '-loglevel', 'error', '-i', work + '/screen.mp4', ...inputs, '-stream_loop', '-1', '-i', MUSIC,
   '-filter_complex', `${delays.join(';')};${mix}`,
-  '-vf', `crop=iw:ih-40:0:0,subtitles=${work}/captions.srt:force_style='${style}'`,
+  '-vf', `${phone ? 'fps=15,scale=-2:min(ih\\,1280)' : 'crop=iw:ih-40:0:0'},subtitles=${work}/captions.srt:force_style='${style}'`,
   '-map', '0:v', '-map', '[mixed]', '-c:v', 'libx264', '-preset', 'slow', '-crf', args.crf || '27', '-pix_fmt', 'yuv420p',
   '-c:a', 'aac', '-b:a', '96k', '-t', total.toFixed(1), '-movflags', '+faststart', mp4,
 ]);
 // the preview: the first seconds, small
 sh('ffmpeg', [
   '-y', '-loglevel', 'error', '-t', '8', '-i', mp4, '-vf',
-  'fps=8,scale=720:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=bayer',
+  `fps=8,scale=${phone ? 300 : 720}:-1:flags=lanczos,split[a][b];[a]palettegen=max_colors=96[p];[b][p]paletteuse=dither=bayer`,
   `${DOCS}/${name}.gif`,
 ]);
 const size = f => (readFileSync(f).length / 1048576).toFixed(1) + ' MB';

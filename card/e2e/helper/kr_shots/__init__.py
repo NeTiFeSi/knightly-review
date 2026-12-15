@@ -47,13 +47,13 @@ def _make(what: str):
         from knightly_review.stats_window import StatsWindow
 
         return StatsWindow(mw)
-    if what == "settings":
+    if what in ("settings", "welcome"):  # welcome: the first-run window, with its Start with profile
         from knightly_review import settings
 
         real = settings.load
         settings.load = lambda: {**real(), **SAMPLE_CONFIG, "analysis_minutes": 10, "max_new_cards": 10}
         try:
-            return ui.SettingsDialog(mw)
+            return ui.SettingsDialog(mw, first_run=what == "welcome")
         finally:
             settings.load = real
     if what == "engine":
@@ -169,7 +169,7 @@ def _win_op(op: str, q: dict) -> str:
             _win.close()
         _win = _make(q["what"])
         _tidy(_win)
-        if q["what"] == "settings":
+        if q["what"] in ("settings", "welcome"):
             _win.resize(1100, 640)
         _win.show()
         _win.raise_()

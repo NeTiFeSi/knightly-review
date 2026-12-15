@@ -25,5 +25,6 @@ that screen and uncovered while it records.
 
 The voice is `en_GB-alba-medium` for [Piper](https://github.com/OHF-Voice/piper1-gpl), trained on a speech dataset
 from the University of Edinburgh (CC BY 4.0), read faster and with more variation than Piper's default. It is downloaded
-at setup, not stored here. The quiet music is a CC0 recording of Bach's Prelude and Fugue No. 1 (see
-[THIRD_PARTY_NOTICES](../../THIRD_PARTY_NOTICES.md)).
+at setup, not stored here. The music is "Chess Tactician" from Pixabay. The site refuses programs, so download it in a browser and save it as
+`~/.cache/knightly-review-video/chess-tactician.mp3`; or pass another track with `--music FILE --gain X`. The licences
+are in [THIRD_PARTY_NOTICES](../../THIRD_PARTY_NOTICES.md).
