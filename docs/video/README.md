@@ -35,6 +35,23 @@ at setup, not stored here. The music is "Chess Tactician" from Pixabay. The site
 `~/.cache/knightly-review-video/chess-tactician.mp3`; or pass another track with `--music FILE --gain X`. The licences
 are in [THIRD_PARTY_NOTICES](../../THIRD_PARTY_NOTICES.md).
 
+## The long video
+
+`full-walkthrough.mp4` has music and no words: a new user's first run, for real. It starts with an empty Anki profile and
+the add-on already installed, shows the Get Add-ons window with the add-on's code (and does not press OK), opens the
+welcome window, types two accounts (Chess.com `gothamchess`, Lichess `Crew64`), sets 12 threads and 4 GB of hash,
+saves, lets the update run (that part sped up) until the first puzzle exists, hides the progress window and reviews
+that puzzle.
+
+```sh
+cd card
+node e2e/video-full.mjs             # needs the network, Stockfish on PATH and the music file; about 4 minutes
+```
+
+It makes its own Anki folder (`~/.local/share/Anki2-knightly-e2e-video`, removed at the start of the next run). The
+helper add-on does what a hand would do, because Wayland gives no way to move the pointer, so no cursor moves. The
+recording is cropped to the left monitor, where Anki is maximized: keep nothing else private on it.
+
 ## Showing a video on GitHub
 
 GitHub plays a video inline only from its own upload. After making a video, drag its MP4 into a comment on a pull
