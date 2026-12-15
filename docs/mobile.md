@@ -10,13 +10,20 @@ Cards are made on the computer only. They reach AnkiDroid, AnkiMobile and AnkiWe
 
 | App | Status |
 |---|---|
-| AnkiDroid | Tested on 2.25. Both of its study screens work. |
-| AnkiMobile (iOS) | Gets the cards through sync; not tested by the author. |
+| AnkiDroid | Tested on 2.25. Both of its study screens work, and the play-out engines run in its card. |
+| AnkiMobile (iOS) | Gets the cards through sync; not tested by the author. The play-out engines (WebAssembly) have not been tried there. |
 | AnkiWeb | Gets the cards through sync; not tested by the author. |
 
 ## Settings on the phone
 
 ⚙ on a card changes that device only, unless you press **Save for all devices**. Then every device that syncs gets the setting.
+
+## What works on the phone
+
+- Reviewing, hints and grading work as on the desktop.
+- Moves that review notes judge themselves are judged on the phone by the card's engine. A search takes a few times longer than on a computer; when a play-out is about to fail, the card looks again with a longer search, which can take around 10 seconds.
+- A line judged on AnkiDroid is not saved in the note (only Anki desktop writes it), but lines saved on the desktop sync to the phone.
+- The 🚫 button (dismiss a puzzle) is on Anki desktop only.
 
 ## See also
 

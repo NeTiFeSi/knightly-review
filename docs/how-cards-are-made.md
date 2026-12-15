@@ -32,10 +32,13 @@ Each game gives its puzzles as soon as it is annotated completely, its biggest m
 
 ## The notes
 
-- A card is one move and the reply to it. A note has at most two cards: find the best move at a position (the opponent's reply is shown), and punish the mistake (the best move that is not good; the position after it, where you find the punishing move). A position that is a card already is never made again, whatever game or line reached it. The note's tags describe the first card only. A punishment card is left out when the game is already decided there.
+- **A review note** (the default): your whole game, annotated, with one card at one of your mistakes and the best line from there as a variation. There is no solution tree and no punishment card. The card judges the answer when you give it: see [Reviewing cards](reviewing-cards.md#answering).
+- **Older notes** (made by earlier versions, or with the review notes off in the core's build settings) are one move and the reply to it. A note has at most two cards: find the best move at a position (the opponent's reply is shown), and punish the mistake (the best move that is not good; the position after it, where you find the punishing move). The punishment card is left out when the game is already decided there. With **Play it out** off, a solution tree under the mistake adds a note for each later position where you must find a move.
+- A position that is a card already is never made again, whatever game or line reached it.
 - The back shows **stats from your games**, like an opening explorer: in how many of your games the position came up, how they ended and, for each move played from it, how many games it was played in. Shown only for positions that came up in at least two different games, and refreshed on every update.
 - **Similar positions** (same side to move, at most 2 squares different) don't get a note of their own. The first puzzle's note gets a comment for each correct answer instead, e.g. *"g6 would also be a good move if the white bishop on c4 was on b5"*.
 - Optionally (off by default), your opponents' mistakes become cards too, played from their side.
+- Guess-the-move cards come from other players' games: see [Settings](settings.md#other-players-advanced).
 
 ## Engines
 

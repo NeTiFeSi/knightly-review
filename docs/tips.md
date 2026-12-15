@@ -13,7 +13,7 @@ Every note is tagged (see [Tags](tags.md)). In the browser, search for `tag:knig
 > [!WARNING]
 > Deleting a puzzle card does not remove the puzzle: it is made again at the next update.
 
-To get rid of a card you don't want, press 🚫 on the card (Anki desktop). It suspends the puzzle and keeps it, so it is not made again, and the next card shows. Dismissed puzzles don't count toward a game's limit, so the next mistake takes their place.
+To get rid of a card you don't want, press 🚫 on the card (Anki desktop only; on a phone, suspend it in the card browser). It suspends the puzzle and keeps it, so it is not made again, and the next card shows. Dismissed puzzles don't count toward a game's limit, so the next mistake takes their place.
 
 To undo, remove the tag `knightly-dismissed` and unsuspend the note in the browser.
 
