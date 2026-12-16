@@ -14,6 +14,7 @@ USER_FILES = ADDON_DIR / "user_files"
 CACHE_PATH = USER_FILES / "cache.sqlite"
 ENGINES_DIR = USER_FILES / "engines"
 MAIA_DIR = USER_FILES / "maia"
+MOBILE_DIR = USER_FILES / "mobile"
 SECRETS = USER_FILES / "secrets.json"
 
 

@@ -86,7 +86,7 @@ def vendor() -> None:
 
 def card() -> None:
     dist = ROOT / "card" / "dist"
-    need = [dist / n for n in ("_knightly_game.js", "front.html", "back.html", "style.css")]
+    need = [dist / n for n in ("_knightly_game.js", "_kr_mobile.js", "front.html", "back.html", "style.css")]
     missing = [str(p) for p in need if not p.exists()]
     if missing:
         sys.exit("card build missing (run `npm run build` in card/): " + ", ".join(missing))

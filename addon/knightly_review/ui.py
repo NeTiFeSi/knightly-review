@@ -39,7 +39,7 @@ from aqt.qt import (
 )
 from aqt.utils import showWarning, tooltip
 
-from . import settings
+from . import mobile, settings
 from .runner import updater
 from .vendor.knightly.engine import discover as kd
 from .vendor.knightly.engine import install as ki
@@ -462,6 +462,9 @@ class SettingsDialog(QDialog):
         self.hash.setSuffix(" MB")
         self.hash.setValue(int(self.cfg.get("hash_mb", 256)))
         f.addRow("Stockfish hash (RAM):", self.hash)
+        self.phones = QCheckBox("Stockfish and Maia-3 on AnkiDroid (39 MB in your collection's media)")
+        self.phones.setChecked(bool(self.cfg.get("mobile_engines")))
+        f.addRow("Phones:", self.phones)
 
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
         bb.accepted.connect(self.save)
@@ -593,6 +596,7 @@ class SettingsDialog(QDialog):
                 "depth": self.depth.value(),
                 "threads": self.threads.value(),
                 "hash_mb": self.hash.value(),
+                "mobile_engines": self.phones.isChecked(),
                 "history_days": self.days.value(),
                 "time_classes": classes,
                 "rated_only": self.rated_only.isChecked(),
@@ -604,6 +608,8 @@ class SettingsDialog(QDialog):
         )
         updater.schedule()
         updater.sync()
+        if self.phones.isChecked() and not mobile.downloaded(settings.MOBILE_DIR):
+            _fetch_mobile(self.maia_model)
         self.accept()
         start_update()
 
@@ -614,6 +620,18 @@ class SettingsDialog(QDialog):
         if not self.cfg.get("setup_done"):
             settings.save({**settings.load(), "setup_done": True})  # don't nag on every start
         super().reject()
+
+
+def _fetch_mobile(maia_model: str) -> None:
+    def done(_result: None) -> None:
+        tooltip("Knightly Review: Stockfish and Maia-3 for your phone are ready. Sync to send them.", period=6000)
+        updater.sync()
+
+    def fail(e: Exception) -> None:
+        showWarning(f"Stockfish and Maia-3 for your phone could not be downloaded:\n{e}")
+
+    tooltip("Knightly Review: downloading Stockfish and Maia-3 for your phone…")
+    _bg(lambda: mobile.download(settings.MOBILE_DIR, maia_model), done, fail)
 
 
 # ---------------------------------------------------------------- progress window

@@ -14,7 +14,7 @@ from aqt.qt import QTimer
 from aqt.utils import showWarning, tooltip
 
 from . import collection as kc
-from . import settings
+from . import mobile, settings
 from .vendor.knightly import http, walk
 from .vendor.knightly.cache import SqliteCache
 
@@ -142,13 +142,16 @@ class Updater:
         opts = settings.options()
         if not opts.accounts:
             return
-        deck = settings.load().get("deck") or "Knightly Review"
+        cfg = settings.load()
+        deck = cfg.get("deck") or "Knightly Review"
+        phones = bool(cfg.get("mobile_engines"))
         folder = Path(opts.pgn_dir).expanduser()
         names = [a.name for a in opts.accounts]
         box: list[kc.Synced] = []
 
         def op(col):
             box.append(kc.sync(col, folder, names, deck))
+            mobile.sync_media(col, settings.MOBILE_DIR, phones)
             return box[0].changes
 
         def finished() -> None:
