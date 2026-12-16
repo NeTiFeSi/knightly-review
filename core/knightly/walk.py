@@ -112,15 +112,16 @@ def my_games(opts: Options, cache) -> list[Game]:
     return sorted(found.values(), key=lambda g: g.end_ts, reverse=True)
 
 
-def annotate_one(game: Game, opts: Options, engine: Any, maia: Any, cancel: threading.Event) -> Any:
+def annotate_one(game: Game, opts: Options, engines: list[Any], maia: Any, cancel: threading.Event) -> Any:
     pg = pgnfiles.of_game(game)
-    Annotator(Searcher(engine, opts.depth, cancel), maia, pgnfiles.maia_ratings(game)).annotate(pg)
+    Annotator([Searcher(e, opts.depth, cancel) for e in engines], maia, pgnfiles.maia_ratings(game)).annotate(pg)
     return pg
 
 
 def open_engine(opts: Options):
     engine = chess.engine.SimpleEngine.popen_uci(opts.stockfish_path)
-    wanted = {"Threads": opts.engine_threads(), "Hash": opts.hash_mb}
+    # Shallow searches gain nothing from threads: `threads` is how many of these run at once.
+    wanted = {"Threads": 1, "Hash": max(16, opts.hash_mb // opts.engine_threads())}
     engine.configure({k: v for k, v in wanted.items() if k in engine.options})
     return engine
 
@@ -161,10 +162,12 @@ def run(
             raise http.Cancelled()
         message(f"Annotating game {i} of {len(todo)}: {game.white} – {game.black}")
         try:
-            with ExitStack() as stack:  # an engine per game: one that died is not used for the next
-                engine = open_engine(opts)
-                stack.callback(engine.close)
-                annotated = annotate_one(game, opts, engine, maia, cancel)
+            with ExitStack() as stack:  # new engines per game: one that died is not used for the next
+                engines = []
+                for _ in range(opts.engine_threads()):
+                    engines.append(open_engine(opts))
+                    stack.callback(engines[-1].close)
+                annotated = annotate_one(game, opts, engines, maia, cancel)
             path = pgnfiles.write(folder, game, annotated)
         except http.Cancelled:
             raise

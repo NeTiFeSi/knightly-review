@@ -233,6 +233,17 @@ class Lines(unittest.TestCase):
         self.assertEqual(mate.variations, [])
 
 
+class Parallel(unittest.TestCase):
+    def test_the_same_tree_with_several_engines(self):
+        def run(n):
+            game = chess.pgn.read_game(io.StringIO("1. f3 *"))
+            searchers = [Searcher(Engine(BLUNDER, -400), 1) for _ in range(n)]
+            Annotator(searchers, Maia(known), {True: 1500, False: 1400}).annotate(game)
+            return str(game)
+
+        self.assertEqual(run(1), run(4))
+
+
 class Cancelling(unittest.TestCase):
     def test_stops(self):
         ev = threading.Event()

@@ -32,7 +32,7 @@ class Options:
     time_classes: list[str] = field(default_factory=lambda: ["blitz", "rapid", "classical", "correspondence"])
     rated_only: bool = False
     stockfish_path: str = ""
-    threads: int = 0  # 0 = half the CPU cores
+    threads: int = 0  # Stockfish processes at once, one thread each; 0 = half the CPU cores
     hash_mb: int = 256
     depth: int = 12
     maia_model: str = ""  # the Maia-3 ONNX model; onnxruntime and numpy are looked for in lib/ next to it

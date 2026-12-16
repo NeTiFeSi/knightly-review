@@ -7,6 +7,10 @@ game is over, when it is stable, at `MAX_PLIES`, or after a set of more than `WI
 
 from __future__ import annotations
 
+import queue
+import threading
+from collections.abc import Callable, Sequence
+from concurrent.futures import ThreadPoolExecutor
 from typing import Protocol
 
 import chess
@@ -28,26 +32,58 @@ class Policy(Protocol):
 
 
 class Annotator:
-    def __init__(self, searcher: Searcher, maia: Policy, ratings: dict[chess.Color, int]):
-        self.search, self.maia, self.ratings = searcher, maia, ratings
+    def __init__(self, searchers: Searcher | Sequence[Searcher], maia: Policy, ratings: dict[chess.Color, int]):
+        """With several searchers (each with its own engine), that many moves and lines are worked on at once."""
+        found = [searchers] if isinstance(searchers, Searcher) else list(searchers)
+        self._free: queue.SimpleQueue[Searcher] = queue.SimpleQueue()
+        for s in found:
+            self._free.put(s)
+        self._workers = len(found)
+        self._local = threading.local()
+        self.maia, self.ratings = maia, ratings
         self._evals: dict[chess.pgn.GameNode, Eval] = {}
         self._policies: dict[tuple, list[tuple[chess.Move, float]]] = {}
 
+    @property
+    def search(self) -> Searcher:
+        return self._local.searcher
+
+    def _each(self, job: Callable, items: list) -> list:
+        """`job(item)` for every item, each on a thread that has a searcher to itself."""
+
+        def one(item):
+            self._local.searcher = self._free.get()
+            try:
+                return job(item)
+            finally:
+                self._free.put(self._local.searcher)
+
+        with ThreadPoolExecutor(self._workers) as pool:
+            futures = [pool.submit(one, item) for item in items]
+            try:
+                return [f.result() for f in futures]
+            except BaseException:
+                pool.shutdown(cancel_futures=True)
+                raise
+
     def annotate(self, game: chess.pgn.Game) -> None:
-        for node in list(game.mainline()):
-            nag = self._mark(node)
-            if nag in nags.BAD:
-                parent = node.parent
-                good = self.search.position(parent.board()).good
-                for move in good:
-                    if parent.has_variation(move):
-                        continue
-                    alt = parent.add_variation(move)
-                    self._mark(alt)
-                    if len(good) > WIDE:
-                        self._replies(alt, 1)
-                    else:
-                        self._after_best(alt, 1)
+        mainline = list(game.mainline())
+        marked = self._each(self._mark, mainline)
+        mistakes = [n for n, nag in zip(mainline, marked, strict=True) if nag in nags.BAD]
+        good = self._each(lambda n: self.search.position(n.parent.board()).good, mistakes)
+        lines = []
+        for node, moves in zip(mistakes, good, strict=True):
+            for move in moves:
+                if not node.parent.has_variation(move):
+                    lines.append((node.parent.add_variation(move), len(moves) > WIDE))
+        self._each(lambda job: self._line(*job), lines)
+
+    def _line(self, alt: chess.pgn.ChildNode, wide: bool) -> None:
+        self._mark(alt)
+        if wide:
+            self._replies(alt, 1)
+        else:
+            self._after_best(alt, 1)
 
     def _policy(self, board: chess.Board) -> list[tuple[chess.Move, float]]:
         key = (board.fen(), tuple(board.move_stack[-7:]))
