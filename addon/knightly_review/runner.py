@@ -27,6 +27,9 @@ class Updater:
     def __init__(self) -> None:
         self.thread: threading.Thread | None = None
         self.cancel = threading.Event()
+        self.resume = threading.Event()  # cleared while the reviewer is open: annotating and adding cards wait
+        self.resume.set()
+        self._sync_waiting = False
         self.history: deque[tuple[int, str]] = deque(maxlen=1000)
         self.message = "Nothing has run yet."
         self._seq = 0
@@ -51,6 +54,21 @@ class Updater:
         with self._lock:
             return [h for h in self.history if h[0] > seq]
 
+    def on_state(self, state: str) -> None:
+        """Anki changed screens. Reviews get the machine to themselves; the work goes on anywhere else."""
+        if state == "review":
+            self.resume.clear()
+            if self.running:
+                self.say("Paused while you review.")
+            return
+        if not self.resume.is_set():
+            self.resume.set()
+            if self.running:
+                self.say("Going on…")
+        if self._sync_waiting:
+            self._sync_waiting = False
+            self.sync()
+
     def start(self, manual: bool = True) -> bool:
         """Fetch and annotate now. False if the setup is incomplete or a run is going."""
         cfg = settings.load()
@@ -70,7 +88,15 @@ class Updater:
             try:
                 settings.USER_FILES.mkdir(exist_ok=True)
                 cache = SqliteCache(settings.CACHE_PATH)
-                res = walk.run(opts, cache, cancel=cancel, message=self.say, on_file=self._on_file, force=manual)
+                res = walk.run(
+                    opts,
+                    cache,
+                    cancel=cancel,
+                    message=self.say,
+                    on_file=self._on_file,
+                    force=manual,
+                    resume=self.resume,
+                )
             except http.Cancelled:
                 self.say("Stopped. It goes on from here the next time.")
             except Exception as e:
@@ -106,6 +132,9 @@ class Updater:
     def sync(self) -> None:
         """Main thread: bring the notes in line with the PGN folder."""
         if mw.col is None:
+            return
+        if mw.state == "review":
+            self._sync_waiting = True
             return
         if self._syncing:
             self._sync_again = True
@@ -178,3 +207,4 @@ def _on_profile_close() -> None:
 def setup() -> None:
     gui_hooks.profile_did_open.append(_on_profile_open)
     gui_hooks.profile_will_close.append(_on_profile_close)
+    gui_hooks.state_did_change.append(lambda new, _old: updater.on_state(new))
