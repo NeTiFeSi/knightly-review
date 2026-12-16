@@ -20,7 +20,7 @@ from urllib.parse import quote
 import chess
 import chess.pgn
 
-from . import http, moveinfo, nags, pgnfiles
+from . import http, moveinfo, nags, openings, pgnfiles
 from .model import Game
 from .winpct import Eval
 
@@ -28,9 +28,6 @@ log = logging.getLogger(__name__)
 
 BEFORE, AFTER, SEP = "Before the game:", "After the game:", " • "
 
-BOOK_PLIES = 20  # the opening is at most this long
-BOOK_PROBABILITY = 0.02  # a book move is one that players do play (Maia-3) ...
-BOOK_LOSS = 5.0  # ... and that loses nothing to speak of
 REPERTOIRE_PLIES = 40
 SESSION_GAP = 3600  # games closer together than this are one sitting
 RECENT = 20
@@ -188,13 +185,7 @@ def _file_accuracy(path: Path, white: bool) -> int | None:
 
 
 def book_plies(pg: chess.pgn.Game) -> int:
-    plies = 0
-    for node in pg.mainline():
-        info = moveinfo.read(node.comment)
-        if plies >= BOOK_PLIES or info.get("p", 0) < BOOK_PROBABILITY or info.get("loss", 100) >= BOOK_LOSS:
-            break
-        plies += 1
-    return plies
+    return openings.find(pg.board(), pg.mainline_moves())[0]
 
 
 def before(pg: chess.pgn.Game, game: Game, history: History) -> list[str]:
@@ -263,8 +254,10 @@ def before(pg: chess.pgn.Game, game: Game, history: History) -> list[str]:
         peak = max(_rating(g, True) for g in same)
         bits.append(f"{peak - mine} below your peak" if peak > mine else "at your peak")
         out.append(f"Your rating: {mine}, {', '.join(bits)}.")
-    book = book_plies(pg)
+    book, name = openings.find(pg.board(), pg.mainline_moves())
     if book:
+        if name:
+            out.append(f"Opening: {name}.")
         board = pg.board()
         for move in list(pg.mainline_moves())[:book]:
             board.push(move)

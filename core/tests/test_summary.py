@@ -32,8 +32,12 @@ class Summary(unittest.TestCase):
         self.pg = chess.pgn.read_game(io.StringIO(ANNOTATED))
         self.now = game(white_elo="1400", black_elo="1540")
 
-    def test_the_book_ends_before_the_first_move_nobody_plays(self):
-        self.assertEqual(summary.book_plies(self.pg), 5)
+    def test_the_book_ends_at_the_last_position_of_the_opening_table(self):
+        for moves, plies in (
+            ("1. e4 e5 2. Nf3 Nc6 3. Bb5 a6 4. Ba4 Nf6 5. O-O Be7 6. Kh1", 10),
+            ("1. Nf3 Nc6 2. e4 e5", 4),
+        ):
+            self.assertEqual(summary.book_plies(chess.pgn.read_game(io.StringIO(moves))), plies, moves)
 
     def test_after_another_game(self):
         last = game("last", end=10 * DAY - 420, result="0-1", termination="outoftime", white_elo="1450")
@@ -45,6 +49,7 @@ class Summary(unittest.TestCase):
         self.assertIn("Opponent rated 140 above you.", lines)
         self.assertIn("Rematch of the game before: +0 =0 −2 so far.", lines)
         self.assertIn("100 below your peak", lines)
+        self.assertIn("Opening: ", lines)
         self.assertIn("You had this opening position 2 times before, scoring 0%.", lines)
 
     def test_no_times_no_line_about_rest(self):

@@ -16,6 +16,7 @@ Maia-3 is described in: Daniel Monroe, George Eilender, Philip Chalmers, Zhenwei
 | [chessground](https://github.com/lichess-org/chessground) 9.x | GPL-3.0-or-later | `_knightly_game.js` |
 | [chessops](https://github.com/niklasf/chessops) 0.15.x | GPL-3.0-or-later | `_knightly_game.js` |
 | "cburnett" pieces by Colin M. L. Burnett, as shipped in chessground | GPL-2.0-or-later | `_knightly_game.js` |
+| [chess-openings](https://github.com/lichess-org/chess-openings) by Lichess | CC0-1.0 | `core/knightly/openings.tsv` |
 
 `requests` (Apache-2.0) is not bundled: Anki ships it.
 
