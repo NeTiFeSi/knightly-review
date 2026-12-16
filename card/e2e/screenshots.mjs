@@ -164,12 +164,7 @@ async function main() {
     await wait(400);
     await shot('hint');
 
-    // 3. A wrong move: your move in red, the best move in green.
-    await fresh();
-    await card.play(page, sol.rejected.uci, 'mouse');
-    await card.waitStatus(page, /✗/);
-    await wait(500);
-    await shot('wrong-move');
+    // (the wrong move and the solved card are the GIFs below; no still of them is used by a page)
 
     // 4. The back: graded alternatives with their lines, and the game's own arrows.
     await fresh({ ...SETTINGS, afterAnswer: 'flip', flipDelay: 300 });
@@ -177,16 +172,6 @@ async function main() {
     await until(page);
     await wait(500);
     await shot('back', true);
-
-    // 5. Solved.
-    await fresh();
-    for (const [i, m] of sol.line.entries()) {
-      await card.play(page, m.uci, 'mouse');
-      if (i < sol.line.length - 1) await card.waitStatus(page, /keep going/);
-      await wait(SETTINGS.autoReplyDelay + 400);
-    }
-    await card.waitStatus(page, /Solved/);
-    await shot('solved');
 
     // 6. The settings window.
     await fresh();
