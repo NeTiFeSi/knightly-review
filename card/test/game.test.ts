@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseUci } from 'chessops/util';
 import { arrowsAt, kindOf, labelLines, widthOf } from '../src/arrows';
-import { answers, check, mistakeAt, parseGame, parseInfo } from '../src/moves';
+import { answers, check, easeOf, fresh, mistakeAt, parseGame, parseInfo, tried } from '../src/moves';
 
 const PGN = `[White "me"]
 [Black "you"]
@@ -106,4 +106,32 @@ describe('the arrows', () => {
     const info = parseInfo('words [%eval 0.3] [%kr loss=1.3 sf=2 maia=1 p=0.42 wdl=0.55]');
     expect(labelLines({ uci: 'e2e4', nag: 1, info })).toEqual(['SF2 −1.3%', 'M1 42%']);
   });
+});
+
+describe('the suggested grade', () => {
+  const after = (steps: string) => {
+    let p = fresh();
+    let hint = false;
+    for (const s of steps.split(' ').filter(x => x)) {
+      if (s === 'hint') {
+        hint = true;
+        if (!p.found.length) p = { ...p, hinted: true };
+      } else p = tried(p, s, s[0] === '+', hint);
+    }
+    return easeOf(p);
+  };
+  it.each([
+    ['', 1],
+    ['-a', 1],
+    ['-a +b', 1],
+    ['-a hint +b', 1],
+    ['hint +b', 2],
+    ['hint +b +c', 2],
+    ['+b', 3],
+    ['+b +b', 3],
+    ['+b -a', 3],
+    ['+b hint +c', 3],
+    ['+b +c', 4],
+    ['+b -a +c', 4],
+  ])('%s → %i', (steps, ease) => expect(after(steps as string)).toBe(ease));
 });

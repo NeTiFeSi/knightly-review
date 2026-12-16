@@ -153,3 +153,31 @@ export function splitSummaries(comment: string): { text: string; summaries: { ti
     summaries.push({ title: parts[i], items: parts[i + 1].split(' • ').map(x => x.trim()).filter(x => x) });
   return { text: parts[0].trim(), summaries };
 }
+
+/** How the front went, for the grade the back suggests. */
+export interface Progress {
+  /** Wrong moves tried before the first good one. */
+  wrong: number;
+  /** Whether the hint was asked for before the first good move. */
+  hinted: boolean;
+  /** The good moves found (UCI), in order. */
+  found: string[];
+  /** How many of them were found before any hint. */
+  unaided: number;
+}
+
+export const fresh = (): Progress => ({ wrong: 0, hinted: false, found: [], unaided: 0 });
+
+export function tried(p: Progress, uci: string, right: boolean, hintSeen: boolean): Progress {
+  if (!right) return p.found.length ? p : { ...p, wrong: p.wrong + 1 };
+  if (p.found.indexOf(uci) >= 0) return p;
+  return { ...p, found: [...p.found, uci], unaided: p.unaided + (hintSeen ? 0 : 1) };
+}
+
+/** Anki's ease: 1 Again (no good move, or only after wrong tries), 2 Hard (with the hint), 3 Good (one good move
+ * without it), 4 Easy (more than one). */
+export function easeOf(p: Progress): 1 | 2 | 3 | 4 {
+  if (!p.found.length || p.wrong) return 1;
+  if (p.hinted) return 2;
+  return p.unaided > 1 ? 4 : 3;
+}

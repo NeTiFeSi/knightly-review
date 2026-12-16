@@ -472,10 +472,33 @@ def _leave() -> None:
         session.save()
 
 
+_grade: tuple[int, int] | None = None  # (card id, the ease the front's tries earned)
+
+
+def _default_ease(reviewer: Any, original: Callable[[Any], int]) -> int:
+    """The answer button Anki preselects: what the tries on the front earned, Again without any."""
+    card = reviewer.card
+    if not _ours(card):
+        return original(reviewer)
+    ease = _grade[1] if _grade is not None and _grade[0] == card.id else 1
+    return min(ease, mw.col.sched.answerButtons(card))
+
+
+def _forget_grade(_card: Any) -> None:
+    global _grade
+    _grade = None
+
+
 def _handle(request: dict[str, Any]) -> None:
-    global _session
+    global _session, _grade
     card = mw.reviewer.card
-    if not _ours(card) or mw.reviewer.state != "answer":
+    if not _ours(card):
+        return
+    if request["op"] == "grade":
+        if request.get("ease") in (1, 2, 3, 4):
+            _grade = (card.id, request["ease"])
+        return
+    if mw.reviewer.state != "answer":
         return
     opts = settings.options()
     if not (opts.stockfish_path and opts.maia_model):
@@ -533,4 +556,7 @@ def setup() -> None:
     gui_hooks.reviewer_will_answer_card.append(_on_answer)
     gui_hooks.reviewer_did_show_question.append(lambda _card: _leave())
     gui_hooks.reviewer_will_end.append(_leave)
+    gui_hooks.reviewer_did_show_question.append(_forget_grade)
+    original = Reviewer._defaultEase
+    Reviewer._defaultEase = lambda self: _default_ease(self, original)
     gui_hooks.profile_will_close.append(_leave)

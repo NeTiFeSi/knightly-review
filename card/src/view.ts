@@ -2,6 +2,7 @@
 // same position with the answer drawn on it, beside the annotated game; on desktop, Stockfish and Maia-3 follow along.
 import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
+import type { Key } from 'chessground/types';
 import { makeSan } from 'chessops/san';
 import type { Move } from 'chessops/types';
 import { makeUci, parseUci } from 'chessops/util';
@@ -15,7 +16,11 @@ import {
   answers,
   check,
   clocksAt,
+  easeOf,
   formatClock,
+  fresh,
+  Progress,
+  tried,
   mistakeAt,
   MoveNode,
   parseGame,
@@ -61,7 +66,10 @@ function pathTo(node: MoveNode): string[] {
 interface Attempt {
   uci: string;
   verdict: Verdict;
+  progress: Progress;
 }
+
+const GRADES = { 1: 'Again', 2: 'Hard', 3: 'Good', 4: 'Easy' };
 
 // The front's first try, for the back. Anki keeps the page between the two sides on most clients; sessionStorage
 // covers the ones that don't.
@@ -107,6 +115,10 @@ function send(message: object): void {
 
 export class CardView {
   private board!: Board;
+  private helpButton?: HTMLButtonElement;
+  private progress = fresh();
+  private hintSeen = false;
+  private awaiting = true;
   private clocks!: Record<'top' | 'bottom', HTMLElement>;
   private current!: MoveNode;
   private status!: HTMLElement;
@@ -192,7 +204,7 @@ export class CardView {
 
     if (this.side === 'front') {
       remember(this.key, undefined);
-      this.button(controls, 'Try again', () => this.ask());
+      this.helpButton = this.button(controls, 'Hint', () => (this.awaiting ? this.hint() : this.ask()));
       this.ask();
       return;
     }
@@ -444,13 +456,38 @@ export class CardView {
     const before = this.mistake.parent!;
     this.showClocks(before);
     this.board.show(before, { movable: true });
+    this.awaiting = true;
+    this.helpButton!.textContent = 'Hint';
+    this.helpButton!.disabled = false;
     this.say('', (before.turn === 'white' ? 'White' : 'Black') + ' to move. Find a better move than in the game.');
+  }
+
+  /** Marks the piece of the best move not found yet. */
+  private hint(): void {
+    const before = this.mistake.parent!;
+    const good = answers(this.mistake);
+    const left = good.filter(a => this.progress.found.indexOf(a.uci!) < 0);
+    const pool = left.length ? left : good;
+    const best = pool.find(a => a.info.sf === 1) || pool[0];
+    if (!best) return;
+    this.hintSeen = true;
+    if (!this.progress.found.length) this.progress = { ...this.progress, hinted: true };
+    const orig = best.uci!.slice(0, 2) as Key;
+    this.board.show(before, { movable: true, shapes: [{ orig, brush: 'green' }] });
+    this.helpButton!.disabled = true;
+    this.say('', 'Hint: look at the piece on ' + orig + '.');
   }
 
   private answer(move: Move): void {
     const before = this.mistake.parent!;
     const verdict = check(this.mistake, move);
-    if (!recall(this.key)) remember(this.key, { uci: makeUci(move), verdict });
+    this.progress = tried(this.progress, makeUci(move), verdict === 'right', this.hintSeen);
+    const first = recall(this.key) || { uci: makeUci(move), verdict };
+    remember(this.key, { uci: first.uci, verdict: first.verdict, progress: this.progress });
+    if (window.KnightlyDesktop) send({ op: 'grade', ease: easeOf(this.progress) });
+    this.awaiting = false;
+    this.helpButton!.textContent = 'Try again';
+    this.helpButton!.disabled = false;
     const hit = before.children.find(c => c.uci === makeUci(move));
     if (verdict === 'right') {
       this.board.show(hit!, { movable: false });
@@ -467,11 +504,12 @@ export class CardView {
     const best = answers(this.mistake).map(label).join(', ');
     const a = recall(this.key);
     const tail = ' In the game: ' + label(this.mistake) + '.' + (best ? ' ! moves: ' + best + '.' : '');
-    if (!a) return this.say('', tail.trim());
+    const grade = ' Suggested: ' + GRADES[a ? easeOf(a.progress) : 1] + '.';
+    if (!a) return this.say('', tail.trim() + grade);
     const move = parseUci(a.uci);
     const pos = Chess.fromSetup(parseFen(this.mistake.parent!.fen).unwrap()).unwrap();
     const san = move ? makeSan(pos, move) : a.uci;
-    this.say(a.verdict === 'right' ? 'good' : 'bad', 'You played ' + san + '.' + tail);
+    this.say(a.verdict === 'right' ? 'good' : 'bad', 'You played ' + san + '.' + tail + grade);
   }
 
   /** Arrows, bars and depth for the current position, from the file and from the live search. */
