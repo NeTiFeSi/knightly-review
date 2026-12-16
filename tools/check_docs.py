@@ -31,7 +31,7 @@ CAMEL = re.compile(r"^[a-z]+(?:[A-Z][a-z0-9]+)+$")
 # words in code that are not settings of this project (an option of another tool, a field of a format)
 NOT_KEYS = {
     "user_id", "api_key", "max_new", "pip_install", "play_out", "good_move", "bin_search", "iphone_x",
-    "chess_com", "vs_code", "e_mail", "pgn_file",
+    "snake_case", "camelCase", "chess_com", "vs_code", "e_mail", "pgn_file",
 }  # fmt: skip
 
 
