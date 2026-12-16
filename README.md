@@ -8,6 +8,8 @@ Annotates your own Lichess and Chess.com games with Stockfish and Maia-3, and gi
 
 **One Anki note per game, one card per mistake of yours.** The front is the position before the mistake: play a move, and it is checked against the `!` moves. The back is the annotated game, opened at the mistake. Edit the PGN and the card follows.
 
+**Statistics**, in *Tools → Knightly Review → Statistics*: your moves against your opponents', by phase, colour, piece and square. Accuracy is Lichess's; precision is the share of moves that are not `?!`, `?` or `??`; recall is how often a `!` move was found, right after the opponent's `?` or `??`, in positions with only one or two `!` moves, and overall.
+
 ## How a game is annotated
 
 Scores are Stockfish's evaluation turned into expected score with [Lichess's win% formula](https://lichess.org/page/accuracy). Loss is measured against the best move.

@@ -1,0 +1,119 @@
+<style>
+  body { margin: 0; font-size: 14px; }
+  #kr-stats { max-width: 1060px; margin: 0 auto; padding: 16px 20px 32px; --you: #2e7d32; --them: #c62828; --line: rgba(128,128,128,.25); }
+  #kr-stats h2 { font-size: 15px; margin: 26px 0 8px; }
+  #kr-stats .muted { opacity: .65; font-size: 12px; }
+  #kr-stats table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
+  #kr-stats th, #kr-stats td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: right; }
+  #kr-stats th:first-child, #kr-stats td:first-child { text-align: left; }
+  #kr-stats th { font-weight: 600; font-size: 12px; }
+  #kr-stats .up { color: var(--you); } #kr-stats .down { color: var(--them); }
+  .nightMode #kr-stats { --you: #66bb6a; --them: #ef5350; }
+  #kr-stats .controls { display: flex; gap: 10px; margin-bottom: 12px; }
+  #kr-stats select { padding: 4px 6px; }
+  #kr-stats .boards { display: flex; gap: 18px; flex-wrap: wrap; }
+  #kr-stats .board { flex: 1 1 280px; max-width: 340px; }
+  #kr-stats .board b { display: block; text-align: center; margin-bottom: 6px; }
+  #kr-stats .grid { display: grid; grid-template-columns: repeat(8, 1fr); border: 1px solid var(--line); }
+  #kr-stats .sq { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; font-size: 11px;
+    position: relative; box-shadow: inset 0 0 0 .5px var(--line); }
+  #kr-stats .sq i { position: absolute; left: 2px; bottom: 1px; font-size: 8px; font-style: normal; opacity: .45; }
+</style>
+<div id="kr-stats"></div>
+<script>
+(() => {
+  const data = __DATA__;
+  const root = document.getElementById('kr-stats');
+  const el = (tag, cls, text, parent) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    if (parent) parent.appendChild(e);
+    return e;
+  };
+  const measures = [
+    ['accuracy', 'Accuracy', 'moves'], ['precision', 'Precision', 'moves'],
+    ['punish', 'Recall: punishments', 'positions'], ['critical', 'Recall: critical', 'positions'], ['all', 'Recall: all', 'positions'],
+  ];
+  const get = (side, key, m) => (data[side][key] || {})[m];
+  const signed = d => (d > 0 ? '+' : d < 0 ? '−' : '±') + Math.abs(d);
+  if (!data.games) {
+    el('p', '', 'No annotated games of yours yet.', root);
+    return;
+  }
+  el('div', 'muted', data.games + (data.games === 1 ? ' game' : ' games') + '. Each cell: you / your opponents, and the difference.', root);
+  el('div', 'muted', 'Precision: moves that are not ?!, ? or ??. Recall: positions where a ! move was found — right after the opponent’s ? or ?? (punishments), with only one or two ! moves (critical), or any (all).', root);
+
+  const table = (title, rows) => {
+    el('h2', '', title, root);
+    const t = el('table', '', undefined, root);
+    const head = el('tr', '', undefined, t);
+    el('th', '', '', head);
+    for (const [, label] of measures) el('th', '', label, head);
+    for (const [key, label] of rows) {
+      const tr = el('tr', '', undefined, t);
+      el('td', '', label, tr);
+      for (const [m, , unit] of measures) {
+        const td = el('td', '', undefined, tr);
+        const a = get('you', key, m), b = get('them', key, m);
+        el('span', '', (a ? a[0] : '–') + ' / ' + (b ? b[0] : '–'), td);
+        if (a && b) el('span', a[0] > b[0] ? ' up' : a[0] < b[0] ? ' down' : 'muted', '  ' + signed(a[0] - b[0]), td);
+        td.title = 'You: ' + (a ? a[1] : 0) + ' ' + unit + '\nOpponents: ' + (b ? b[1] : 0) + ' ' + unit;
+      }
+    }
+  };
+  table('Overall', [['all', 'All moves']]);
+  table('By phase', [['phase:opening', 'Opening'], ['phase:middlegame', 'Middlegame'], ['phase:endgame', 'Endgame']]);
+  table('By colour', [['color:white', 'White'], ['color:black', 'Black']]);
+  table('By piece', [['piece:pawn', 'Pawn'], ['piece:knight', 'Knight'], ['piece:bishop_light', 'Light-squared bishop'],
+    ['piece:bishop_dark', 'Dark-squared bishop'], ['piece:rook', 'Rook'], ['piece:queen', 'Queen'], ['piece:king', 'King']]);
+
+  el('h2', '', 'By square', root);
+  const controls = el('div', 'controls', undefined, root);
+  const select = options => {
+    const s = el('select', '', undefined, controls);
+    for (const [value, label] of options) el('option', '', label, s).value = value;
+    s.onchange = draw;
+    return s;
+  };
+  const measure = select(measures.map(([k, label]) => [k, label]));
+  const end = select([['to', 'Destination square'], ['from', 'Origin square']]);
+  const color = select([['white', 'Moves as White'], ['black', 'Moves as Black']]);
+  const boards = el('div', 'boards', undefined, root);
+  function draw() {
+    boards.textContent = '';
+    const m = measure.value, white = color.value === 'white';
+    for (const [who, title] of [['you', 'You'], ['them', 'Opponents'], ['diff', 'You − opponents']]) {
+      const b = el('div', 'board', undefined, boards);
+      el('b', '', title, b);
+      const g = el('div', 'grid', undefined, b);
+      for (let i = 0; i < 64; i++) {
+        const file = white ? i % 8 : 7 - (i % 8), rank = white ? 7 - (i >> 3) : i >> 3;
+        const name = 'abcdefgh'[file] + (rank + 1);
+        const key = end.value + ':' + color.value + ':' + name;
+        const sq = el('div', 'sq', undefined, g);
+        el('i', '', name, sq);
+        const a = get('you', key, m), c = get('them', key, m);
+        if (who === 'diff') {
+          if (a && c) {
+            const d = a[0] - c[0];
+            sq.appendChild(document.createTextNode(signed(d)));
+            const alpha = Math.min(Math.abs(d), 40) / 40 * .75;
+            sq.style.backgroundColor = d < 0 ? 'rgba(229,57,53,' + alpha + ')' : 'rgba(67,160,71,' + alpha + ')';
+          }
+          sq.title = name + '\nYou: ' + (a ? a[0] + '% of ' + a[1] : '–') + '\nOpponents: ' + (c ? c[0] + '% of ' + c[1] : '–');
+        } else {
+          const v = who === 'you' ? a : c;
+          if (v) {
+            sq.appendChild(document.createTextNode(v[0]));
+            sq.style.backgroundColor = 'hsla(' + v[0] * 1.2 + ', 65%, 45%, ' + (v[1] < 5 ? .25 : .6) + ')';
+            sq.title = name + ': ' + v[0] + '% of ' + v[1];
+          }
+        }
+      }
+    }
+  }
+  draw();
+  el('p', 'muted', 'Faded squares have fewer than 5 moves or positions. Recall counts the games annotated by this version on.', root);
+})();
+</script>

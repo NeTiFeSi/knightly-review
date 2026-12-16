@@ -41,6 +41,7 @@ from aqt.utils import showWarning, tooltip
 
 from . import settings
 from .runner import updater
+from .statistics import open_statistics
 from .vendor.knightly.engine import discover as kd
 from .vendor.knightly.engine import install as ki
 from .vendor.knightly.engine import maia as kmaia
@@ -689,6 +690,7 @@ def setup_menu() -> None:
     for label, fn in (
         ("Update now", start_update),
         ("Show progress", show_progress),
+        ("Statistics", open_statistics),
         ("Settings…", open_settings),
     ):
         a = menu.addAction(label)
