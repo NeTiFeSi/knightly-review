@@ -1,8 +1,8 @@
 """Annotate one game in place: a NAG and an evaluation on every move, and under every ?!, ? and ?? the ! moves, the
-opponent's likely replies (Maia-3), the ! answers to those, and so on until the line settles.
+opponent's likely replies (Maia-3), the ! answers to those, and so on until the line goes quiet.
 
 In a line, the side that made the mistake plays ! moves and its opponent plays Maia-3's moves. A line ends when the
-game is over, when it is stable, at `MAX_PLIES`, or after a set of more than `WIDE` moves.
+game is over, after a move that is quiet and threatens nothing forcing, at `MAX_PLIES`, or after a set of more than `WIDE` moves.
 """
 
 from __future__ import annotations
@@ -18,13 +18,12 @@ import chess.pgn
 
 from . import comments, nags
 from .engine.search import Searcher
-from .winpct import Eval, of_game_over
+from .quiet import is_forcing
+from .winpct import of_game_over
 
-MAX_PLIES = 8  # of a line, the alternative to the mistake being its first
+MAX_PLIES = 20  # of a line, the alternative to the mistake being its first
 WIDE = 5  # a set with more moves than this is annotated and not followed
 REPLY_MASS = 0.80
-STABLE_PLIES = 4  # two moves per side
-STABLE_RANGE = 2.0
 
 
 class Policy(Protocol):
@@ -41,7 +40,6 @@ class Annotator:
         self._workers = len(found)
         self._local = threading.local()
         self.maia, self.ratings = maia, ratings
-        self._evals: dict[chess.pgn.GameNode, Eval] = {}
         self._policies: dict[tuple, list[tuple[chess.Move, float]]] = {}
 
     @property
@@ -138,7 +136,6 @@ class Annotator:
                         pos.best, ev, mover, good=good, only=pos.only, probability=probability, trap=trap
                     )
         shown = of_game_over(after) if after.is_game_over() else ev
-        self._evals[node] = shown
         node.nags = {nag} - {0}
         text = comments.of_move(
             board,
@@ -161,22 +158,13 @@ class Annotator:
         return nag
 
     def _ended(self, node: chess.pgn.ChildNode, ply: int) -> bool:
-        if ply >= MAX_PLIES or node.board().is_game_over(claim_draw=True):
+        board = node.board()
+        if ply >= MAX_PLIES or board.is_game_over(claim_draw=True):
             return True
-        if ply < STABLE_PLIES:
+        if is_forcing(node.parent.board(), node.move):
             return False
-        evals, n = [], node
-        for _ in range(STABLE_PLIES):
-            before = n.parent.board()
-            if before.is_capture(n.move) or before.gives_check(n.move):
-                return False
-            evals.append(self._evals[n].win(chess.WHITE))
-            n = n.parent
-        start = self._evals.get(n)
-        if start is None:  # the game's first position
-            start = self.search.position(n.board()).best
-        evals.append(start.win(chess.WHITE))
-        return max(evals) - min(evals) < STABLE_RANGE
+        threat = self.search.threat(board)
+        return threat is None or not is_forcing(*threat)
 
     def _replies(self, node: chess.pgn.ChildNode, ply: int) -> tuple[list, list]:
         """Add the opponent's likely replies to `node` (at `ply`), and the ! moves as well when one of them is a
