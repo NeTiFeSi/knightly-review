@@ -32,8 +32,8 @@ class Options:
     time_classes: list[str] = field(default_factory=lambda: ["blitz", "rapid", "classical", "correspondence"])
     rated_only: bool = False
     stockfish_path: str = ""
-    threads: int = 0  # Stockfish processes at once, one thread each; 0 = half the CPU cores
-    hash_mb: int = 256
+    threads: int = 0  # Stockfish's threads; 0 = the CPU cores but one
+    hash_mb: int = 0  # Stockfish's hash; 0 = measured on this machine (engine/hash.py)
     depth: int = 12
     maia_model: str = ""  # the Maia-3 ONNX model; onnxruntime and numpy are looked for in lib/ next to it
 
@@ -54,4 +54,4 @@ class Options:
         return out
 
     def engine_threads(self) -> int:
-        return self.threads if self.threads > 0 else max(1, (os.cpu_count() or 2) // 2)
+        return self.threads if self.threads > 0 else max(1, (os.cpu_count() or 2) - 1)

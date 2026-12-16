@@ -38,6 +38,7 @@ class Walk(unittest.TestCase):
         for name, new in {
             "fetch": lambda *a: None,
             "open_engine": lambda _: mock.Mock(),
+            "with_hash": lambda opts, *_: opts,
             "open_maia": lambda _: object(),
             "annotate_one": annotate,
         }.items():

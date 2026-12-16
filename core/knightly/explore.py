@@ -166,11 +166,10 @@ def grow(game: chess.pgn.Game, path: Sequence[str], action: str, move: str, tree
 def expand(game: chess.pgn.Game, source: str, path: Sequence[str], action: str, move: str, opts: Options) -> list[str]:
     """`grow`, with Stockfish and Maia-3 opened for it. Returns the path to show."""
     with ExitStack() as stack:
-        searchers = []
-        for _ in range(opts.engine_threads()):
-            engine = walk.open_engine(opts)
-            stack.callback(engine.close)
-            searchers.append(Searcher(engine, opts.depth))
+        engine = walk.open_engine(opts)
+        stack.callback(engine.close)
         maia = walk.open_maia(opts)
         stack.callback(maia.close)
-        return grow(game, path, action, move, Annotator(searchers, maia, game_ratings(game.headers, source)))
+        return grow(
+            game, path, action, move, Annotator(Searcher(engine, opts.depth), maia, game_ratings(game.headers, source))
+        )

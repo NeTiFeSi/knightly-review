@@ -17,6 +17,7 @@ from typing import Any
 import chess.engine
 
 from . import http, pgnfiles, sources
+from .engine import hash as hash_size
 from .engine.discover import popen_kwargs
 from .engine.maia import OnnxMaia
 from .engine.search import Searcher
@@ -116,13 +117,13 @@ def my_games(opts: Options, cache) -> list[Game]:
 def annotate_one(
     game: Game,
     opts: Options,
-    engines: list[Any],
+    engine: Any,
     maia: Any,
     cancel: threading.Event,
     resume: threading.Event | None = None,
 ) -> Any:
     pg = pgnfiles.of_game(game)
-    Annotator([Searcher(e, opts.depth, cancel, resume) for e in engines], maia, pgnfiles.maia_ratings(game)).annotate(
+    Annotator(Searcher(engine, opts.depth, cancel, resume), maia, pgnfiles.maia_ratings(game)).annotate(
         pg, mine=game.user_is_white
     )
     return pg
@@ -130,10 +131,35 @@ def annotate_one(
 
 def open_engine(opts: Options):
     engine = chess.engine.SimpleEngine.popen_uci(opts.stockfish_path, **popen_kwargs())
-    # Shallow searches gain nothing from threads: `threads` is how many of these run at once.
-    wanted = {"Threads": 1, "Hash": max(16, opts.hash_mb // opts.engine_threads())}
+    wanted = {"Threads": opts.engine_threads(), "Hash": opts.hash_mb or hash_size.START_MB}
     engine.configure({k: v for k, v in wanted.items() if k in engine.options})
     return engine
+
+
+def with_hash(
+    opts: Options, cache, cancel: threading.Event | None = None, message: Message = lambda m: None
+) -> Options:
+    """`opts` with the hash size filled in: the one set, or the one measured for this Stockfish, threads and depth
+    (measured now if it never was)."""
+    if opts.hash_mb:
+        return opts
+    key = f"hash:{opts.stockfish_path}:{opts.engine_threads()}:{opts.depth}"
+    size = cache.get(key)
+    if not size:
+        message("Finding the best hash size for Stockfish on this computer…")
+        engine = open_engine(opts)
+        try:
+
+            def measured(mb: int) -> int:
+                engine.configure({"Hash": mb})
+                return hash_size.measure(engine, opts.depth, cancel)
+
+            size = hash_size.find(measured)
+        finally:
+            engine.close()
+        cache.set(key, size)
+        message(f"Stockfish: {opts.engine_threads()} threads, {size} MB of hash.")
+    return dataclasses.replace(opts, hash_mb=int(size))
 
 
 def open_maia(opts: Options):
@@ -167,18 +193,20 @@ def run(
         raise RuntimeError("Stockfish is not set up")
     if not opts.maia_model:
         raise RuntimeError("Maia-3 is not set up")
+    while resume is not None and not resume.wait(0.2):
+        if cancel.is_set():
+            raise http.Cancelled()
+    opts = with_hash(opts, cache, cancel, message)
     maia = open_maia(opts)
     for i, game in enumerate(todo, start=1):
         if cancel.is_set():
             raise http.Cancelled()
         message(f"Annotating game {i} of {len(todo)}: {game.white} – {game.black}")
         try:
-            with ExitStack() as stack:  # new engines per game: one that died is not used for the next
-                engines = []
-                for _ in range(opts.engine_threads()):
-                    engines.append(open_engine(opts))
-                    stack.callback(engines[-1].close)
-                annotated = annotate_one(game, opts, engines, maia, cancel, resume)
+            with ExitStack() as stack:  # a new engine per game: one that died is not used for the next
+                engine = open_engine(opts)
+                stack.callback(engine.close)
+                annotated = annotate_one(game, opts, engine, maia, cancel, resume)
             path = pgnfiles.write(folder, game, annotated)
         except http.Cancelled:
             raise
