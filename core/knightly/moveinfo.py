@@ -15,6 +15,18 @@ from .winpct import Eval, of_game_over
 
 _COMMAND = re.compile(r"\s*\[%kr[^\]]*\]")
 _COMMANDS = re.compile(r"\[%[^\]]*\]")
+_BEST = re.compile(r"\[%best ([a-h1-8qrbn]+) (\d+)\]")
+
+
+def best(move: chess.Move, good: int) -> str:
+    """On a move of the game, what the statistics need of the position it was played in: Stockfish's best move and how
+    many ! moves there were."""
+    return f"[%best {move.uci()} {good}]"
+
+
+def read_best(comment: str) -> tuple[chess.Move, int] | None:
+    found = _BEST.search(comment)
+    return (chess.Move.from_uci(found[1]), int(found[2])) if found else None
 
 
 def of_move(

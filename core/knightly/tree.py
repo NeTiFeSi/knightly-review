@@ -228,4 +228,6 @@ class Annotator:
             move, after, pos.best, ev, list(pos.lines), self._policy(board), self.maia, self.ratings
         )
         node.comment = moveinfo.put(node.comment, info)
+        if node.is_mainline():
+            node.comment += " " + moveinfo.best(pos.best_move, len(pos.good))
         return nag
