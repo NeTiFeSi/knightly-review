@@ -14,7 +14,7 @@ from typing import Protocol
 import chess
 import chess.pgn
 
-from . import comments, nags
+from . import comments, moveinfo, nags
 from .engine.search import Searcher
 from .winpct import of_game_over
 
@@ -178,4 +178,8 @@ class Annotator:
         node.comment = text
         node.set_eval(shown.pov())
         node.set_clock(clock)
+        info = moveinfo.of_move(
+            move, after, pos.best, ev, list(pos.lines), self._policy(board), self.maia, self.ratings
+        )
+        node.comment = moveinfo.put(node.comment, info)
         return nag

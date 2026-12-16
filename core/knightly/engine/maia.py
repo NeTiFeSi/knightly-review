@@ -125,6 +125,22 @@ class OnnxMaia:
         p /= p.sum()
         return [(moves[i], float(p[i])) for i in np.argsort(-p, kind="stable")]
 
+    def outcome(self, board: chess.Board, self_elo: int, oppo_elo: int) -> float:
+        """White's expected score (0 to 1) at `board` in a game between players of these ratings, the side to move
+        rated `self_elo`."""
+        import numpy as np
+
+        feed = {
+            "tokens": encode(history_of(board))[None],
+            "self_elo": np.asarray([self_elo], dtype=np.int64),
+            "oppo_elo": np.asarray([oppo_elo], dtype=np.int64),
+        }
+        z = self.session.run(["logits_value"], feed)[0][0].astype(np.float64)
+        p = np.exp(z - z.max())
+        _loss, draw, win = p / p.sum()
+        score = float(win + draw / 2)
+        return score if board.turn == chess.WHITE else 1 - score
+
     def close(self) -> None:
         self.session = None
 

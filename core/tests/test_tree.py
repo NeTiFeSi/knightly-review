@@ -7,10 +7,11 @@ import unittest
 import chess
 import chess.engine
 import chess.pgn
-from knightly import explore, nags
+from knightly import explore, moveinfo, nags
 from knightly.engine.search import Searcher
 from knightly.http import Cancelled
 from knightly.tree import Annotator
+from knightly.winpct import Eval
 
 
 class Engine:
@@ -229,6 +230,46 @@ class Grow(unittest.TestCase):
         game = chess.pgn.read_game(io.StringIO("1. e4 *"))
         with self.assertRaises(ValueError):
             explore.grow(game, [], "move", "e2e5", self.tree())
+
+
+class MoveInfo(unittest.TestCase):
+    def test_every_annotated_move_carries_its_numbers(self):
+        game = annotate("1. f3 *", BLUNDER)
+        e4 = moveinfo.read(game.variations[1].comment)
+        self.assertEqual(e4["sf"], 1)
+        self.assertEqual(e4["loss"], 0)
+        self.assertEqual(e4["p"], 0.45)
+        self.assertGreater(moveinfo.read(game.variations[0].comment)["loss"], 20)
+
+    def test_words_change_and_commands_stay(self):
+        out = moveinfo.with_text("Old. [%eval 0.3] [%kr sf=1]", "mine {x}")
+        self.assertEqual(out, "mine (x) [%eval 0.3] [%kr sf=1]")
+
+
+class Live(unittest.TestCase):
+    def setUp(self):
+        self.board = chess.Board()
+        uci = chess.Move.from_uci
+        self.evals = {uci("e2e4"): Eval(cp=40), uci("d2d4"): Eval(cp=35), uci("f2f3"): Eval(cp=-300)}
+        self.judged = explore.judge(self.board, self.evals, [(uci("e2e4"), 0.6), (uci("f2f3"), 0.1)])
+
+    def test_judge(self):
+        self.assertEqual([j["nag"] for j in self.judged], [nags.GOOD, nags.GOOD, nags.BLUNDER])
+        self.assertEqual(self.judged[0]["info"], {"sf": 1, "loss": 0, "maia": 1, "p": 0.6})
+
+    def test_refresh_marks_a_variation(self):
+        game = chess.pgn.read_game(io.StringIO("1. e4 (1. f3 $1) *"))
+        explore.refresh(game, self.evals, self.judged, mainline=True)
+        self.assertEqual(game.variations[1].nags, {nags.BLUNDER})
+        self.assertIn("[%eval -3.00]", game.variations[1].comment)
+
+    def test_refresh_never_makes_or_unmakes_a_mistake_of_the_game(self):
+        game = chess.pgn.read_game(io.StringIO("1. f3 $1 *"))
+        explore.refresh(game, self.evals, self.judged, mainline=True)
+        self.assertEqual(game.variations[0].nags, {nags.GOOD})
+        game = chess.pgn.read_game(io.StringIO("1. e4 $4 *"))
+        explore.refresh(game, self.evals, self.judged, mainline=True)
+        self.assertEqual(game.variations[0].nags, {nags.BLUNDER})
 
 
 class Parallel(unittest.TestCase):

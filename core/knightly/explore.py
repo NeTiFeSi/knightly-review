@@ -2,22 +2,22 @@
 
 from __future__ import annotations
 
-import io
 from collections.abc import Sequence
 from contextlib import ExitStack
 
 import chess
 import chess.pgn
 
-from . import pgnfiles, ratings, walk
+from . import moveinfo, nags, pgnfiles, ratings, walk
 from .engine.search import Searcher
 from .options import Options
 from .tree import Annotator
+from .winpct import Eval
 
 ACTIONS = ("move", "stockfish", "maia")
 
 
-def _ratings(headers: chess.pgn.Headers, source: str) -> dict[chess.Color, int]:
+def game_ratings(headers: chess.pgn.Headers, source: str) -> dict[chess.Color, int]:
     def one(tag: str, other: str) -> int:
         for value in (headers.get(tag, ""), headers.get(other, "")):
             if value.isdigit() and int(value) > 0:
@@ -27,11 +27,78 @@ def _ratings(headers: chess.pgn.Headers, source: str) -> dict[chess.Color, int]:
     return {chess.WHITE: one("WhiteElo", "BlackElo"), chess.BLACK: one("BlackElo", "WhiteElo")}
 
 
-def grow(game: chess.pgn.Game, path: Sequence[str], action: str, move: str, tree: Annotator) -> list[str]:
-    """Do `action` at the node that the UCI moves of `path` lead to. Returns the path of the node to show."""
+def find(game: chess.pgn.Game, path: Sequence[str]) -> chess.pgn.GameNode:
     node: chess.pgn.GameNode = game
     for uci in path:
         node = node.variation(node.board().parse_uci(uci))  # the card writes castling as king takes rook
+    return node
+
+
+def set_comment(game: chess.pgn.Game, path: Sequence[str], text: str) -> None:
+    node = find(game, path)
+    node.comment = moveinfo.with_text(node.comment, text)
+
+
+def judge(board: chess.Board, evals: dict[chess.Move, Eval], policy: Sequence[tuple[chess.Move, float]]) -> list[dict]:
+    """Every move of a live search at `board`, best first: what the card draws. `evals`: best first."""
+    if not evals:
+        return []
+    mover = board.turn
+    best_move, best = next(iter(evals.items()))
+    holding = {m for m, e in evals.items() if nags.holds(best, e, mover)}
+    if len(holding) == board.legal_moves.count():
+        holding = set()
+    only = holding == {best_move} and nags.is_only(best, [e for m, e in evals.items() if m != best_move], mover)
+    ranked = {m: (rank, p) for rank, (m, p) in enumerate(policy, start=1)}
+    out = []
+    for sf, (move, ev) in enumerate(evals.items(), start=1):
+        rank, p = ranked.get(move, (0, 0.0))
+        nag = 0
+        if len(evals) > 1:
+            nag = nags.refined(best, ev, mover, good=move in holding, only=only, probability=p, trap=0.0)
+        out.append(
+            {
+                "uci": board.uci(move, chess960=True),
+                "san": board.san(move),
+                "nag": nag,
+                "cp": ev.cp,
+                "mate": ev.mate,
+                "info": {"sf": sf, "loss": round(nags.loss(best, ev, mover), 1), "maia": rank, "p": round(p, 3)},
+            }
+        )
+    return out
+
+
+def refresh(node: chess.pgn.GameNode, evals: dict[chess.Move, Eval], judged: list[dict], mainline: bool) -> None:
+    """Put a deeper search's evaluations and marks on the moves already under `node`. A move of the game itself
+    keeps its mark when the new one would make it a mistake or stop it being one: the cards hang off those."""
+    board = node.board()
+    by_uci = {j["uci"]: j for j in judged}
+    for child in node.variations:
+        found = by_uci.get(board.uci(child.move, chess960=True))
+        if not found:
+            continue
+        old = next(iter(child.nags), 0)
+        new = found["nag"]
+        if old == nags.INTERESTING and new not in nags.BAD:
+            new = old
+        if not (mainline and child.is_main_variation()) or (old in nags.BAD) == (new in nags.BAD):
+            child.nags = {new} - {0}
+        ev = evals[child.move]
+        clock = child.clock()
+        if ev.pov() is not None:
+            child.set_eval(ev.pov())
+            child.set_clock(clock)
+        kept = {}
+        m = moveinfo.read(child.comment)
+        if "wdl" in m:
+            kept["wdl"] = m["wdl"]
+        child.comment = moveinfo.put(child.comment, {**found["info"], **kept})
+
+
+def grow(game: chess.pgn.Game, path: Sequence[str], action: str, move: str, tree: Annotator) -> list[str]:
+    """Do `action` at the node that the UCI moves of `path` lead to. Returns the path of the node to show."""
+    node = find(game, path)
     if action == "stockfish":
         tree.add_best(node)
     elif action == "maia":
@@ -44,11 +111,8 @@ def grow(game: chess.pgn.Game, path: Sequence[str], action: str, move: str, tree
     return list(path)
 
 
-def expand(text: str, source: str, path: Sequence[str], action: str, move: str, opts: Options) -> tuple[str, list[str]]:
-    """`grow` on the PGN `text`, with Stockfish and Maia-3 opened for it. Returns the new text and the path to show."""
-    game = chess.pgn.read_game(io.StringIO(text))
-    if game is None:
-        raise ValueError("the PGN could not be read")
+def expand(game: chess.pgn.Game, source: str, path: Sequence[str], action: str, move: str, opts: Options) -> list[str]:
+    """`grow`, with Stockfish and Maia-3 opened for it. Returns the path to show."""
     with ExitStack() as stack:
         searchers = []
         for _ in range(opts.engine_threads()):
@@ -57,5 +121,4 @@ def expand(text: str, source: str, path: Sequence[str], action: str, move: str, 
             searchers.append(Searcher(engine, opts.depth))
         maia = walk.open_maia(opts)
         stack.callback(maia.close)
-        shown = grow(game, path, action, move, Annotator(searchers, maia, _ratings(game.headers, source)))
-    return str(game) + "\n", shown
+        return grow(game, path, action, move, Annotator(searchers, maia, game_ratings(game.headers, source)))
