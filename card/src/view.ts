@@ -5,7 +5,7 @@ import { parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import type { Move } from 'chessops/types';
 import { makeUci, parseUci } from 'chessops/util';
-import { arrowsAt, draw, hover, LiveMove, newLayer } from './arrows';
+import { arrowsAt, draw, hover, kindOf, LiveMove, newLayer } from './arrows';
 import { Board } from './board';
 import { formatEval, whiteShare, Evaluation } from './eval';
 import { label, writeMoves } from './movelist';
@@ -36,6 +36,11 @@ declare global {
     KnightlyDesktop?: boolean;
     pycmd?: (message: string) => void;
   }
+}
+
+/** Whether a move is one to ask the add-on for a comment on: not a good one, and not commented yet. */
+function unexplained(node: MoveNode | undefined): boolean {
+  return !node || (!node.info.why && !node.nags.some(n => kindOf(n) === 'good'));
 }
 
 function pathTo(node: MoveNode): string[] {
@@ -238,6 +243,14 @@ export class CardView {
     this.writeList();
     this.describe();
     this.go(before);
+    if (window.KnightlyDesktop) {
+      // The mistake, and a different wrong try from the front, get their comment if they have none yet.
+      const moves = new Set<string>();
+      if (unexplained(this.mistake)) moves.add(this.mistake.uci!);
+      const first = recall(this.key);
+      if (first && unexplained(before.children.find(c => c.uci === first.uci))) moves.add(first.uci);
+      if (moves.size) send({ op: 'add', action: 'explain', move: [...moves].join(' '), path: pathTo(before) });
+    }
   }
 
   private bar(row: HTMLElement, name: string, flip: boolean): Bar {
@@ -323,8 +336,9 @@ export class CardView {
     if (!this.played.has(at)) this.played.set(at, new Set());
     this.played.get(at)!.add(uci);
     const known = this.current.children.find(c => c.uci === uci);
-    if (known) this.go(known);
-    else this.expand('move', uci);
+    if (!known) return this.expand('move', uci);
+    if (unexplained(known)) send({ op: 'add', action: 'explain', move: uci, path: pathTo(this.current) });
+    this.go(known);
   }
 
   private expand(action: Action, move = ''): void {

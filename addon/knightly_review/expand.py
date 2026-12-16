@@ -163,6 +163,7 @@ class Session:
         self.game = _read(text)
         self.dirty = False
         self.busy = False
+        self.waiting: list[tuple[list[str], str, str]] = []
         self.path: list[str] = []
         self.generation = -1
         self.live = Live(opts, explore.game_ratings(self.game.headers, self.source), self._report)
@@ -187,7 +188,8 @@ class Session:
 
     def add(self, path: list[str], action: str, move: str) -> None:
         if self.busy:
-            return _send({"type": "error", "error": "Still working on the last request. Try again in a moment."})
+            self.waiting.append((path, action, move))
+            return
         copy = _read(str(self.game))
         self.busy = True
 
@@ -202,11 +204,17 @@ class Session:
                 shown = future.result()
             except Exception as e:
                 log.exception("expanding %s failed", self.key)
-                return _send({"type": "error", "error": f"Could not expand: {e}"})
-            if str(copy) != str(self.game):
-                self.dirty = True
-            self.game = copy
-            _send({"type": "game", "pgn": str(self.game), "path": shown, "dirty": self.dirty})
+                _send({"type": "error", "error": f"Could not expand: {e}"})
+            else:
+                if str(copy) != str(self.game):
+                    self.dirty = True
+                self.game = copy
+                reply = {"type": "game", "pgn": str(self.game), "dirty": self.dirty}
+                if action != "explain":  # an explanation arrives behind the player's back and moves nothing
+                    reply["path"] = shown
+                _send(reply)
+            if self.waiting:
+                self.add(*self.waiting.pop(0))
 
         mw.taskman.run_in_background(work, done, uses_collection=False)
 

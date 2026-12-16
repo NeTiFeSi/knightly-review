@@ -32,6 +32,8 @@ export interface MoveInfo {
   maia?: number;
   p?: number;
   wdl?: number;
+  /** 1: the move has its expected / unexpected / playable comment. */
+  why?: number;
 }
 
 export function parseInfo(text: string): MoveInfo {
