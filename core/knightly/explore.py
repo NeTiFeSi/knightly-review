@@ -22,6 +22,14 @@ LIVE_GAP = 5.0  # loses less expected score than this
 LIVE_SETTLE = 10  # no line is added, and nothing reported, before this depth
 
 
+def _wider(best: Eval, last: Eval, mover: chess.Color) -> bool:
+    """Whether a live search whose lines go from `best` to `last` needs one more. From a forced mate, it takes lines
+    until one is no mate, or a mate for the other side; otherwise until one loses `LIVE_GAP`."""
+    if best.mate is not None:
+        return last.mate is not None and last.winner == best.winner
+    return nags.loss(best, last, mover) < LIVE_GAP
+
+
 def live_lines(
     board: chess.Board, search: Callable[[int], AbstractContextManager[Any]]
 ) -> Iterator[tuple[int, dict[chess.Move, Eval]]]:
@@ -45,7 +53,7 @@ def live_lines(
                 if depth < LIVE_SETTLE:
                     continue
                 best, last = next(iter(evals.values())), list(evals.values())[-1]
-                if n < legal and nags.loss(best, last, board.turn) < LIVE_GAP:
+                if n < legal and _wider(best, last, board.turn):
                     widen = True
                     break
                 if depth >= reported:

@@ -31,13 +31,23 @@ class Position:
 
 
 class Searcher:
-    def __init__(self, engine: Any, depth: int, cancel: threading.Event | None = None):
-        """`engine`: a python-chess `SimpleEngine` (or anything with its `analyse`)."""
-        self.engine, self.depth, self.cancel = engine, depth, cancel
+    def __init__(
+        self,
+        engine: Any,
+        depth: int,
+        cancel: threading.Event | None = None,
+        resume: threading.Event | None = None,
+    ):
+        """`engine`: a python-chess `SimpleEngine` (or anything with its `analyse`). While `resume` is given and not
+        set, no new search starts."""
+        self.engine, self.depth, self.cancel, self.resume = engine, depth, cancel, resume
         self._positions: dict[str, Position] = {}
         self._moves: dict[tuple[str, chess.Move], Eval] = {}
 
     def _lines(self, board: chess.Board, n: int, root: list[chess.Move] | None = None) -> dict[chess.Move, Eval]:
+        while self.resume is not None and not self.resume.wait(0.2):
+            if self.cancel is not None and self.cancel.is_set():
+                break
         if self.cancel is not None and self.cancel.is_set():
             raise Cancelled()
         limit = chess.engine.Limit(depth=self.depth, time=SECONDS)

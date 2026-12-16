@@ -284,7 +284,9 @@ class LiveLines(unittest.TestCase):
                     "depth": d,
                     "multipv": i + 1,
                     "pv": [moves[i]],
-                    "score": chess.engine.PovScore(chess.engine.Cp(scores[i]), chess.WHITE),
+                    "score": chess.engine.PovScore(
+                        chess.engine.Cp(scores[i]) if isinstance(scores[i], int) else scores[i], chess.WHITE
+                    ),
                 }
                 for d in depths
                 for i in range(n)
@@ -300,6 +302,22 @@ class LiveLines(unittest.TestCase):
     def test_two_lines_when_the_second_already_loses(self):
         asked, _ = self.run_search([50, -300])
         self.assertEqual(asked, [2])
+
+    def test_from_a_mate_until_a_line_is_no_mate(self):
+        mate = chess.engine.Mate
+        # +950 is within 5 of a mate's 100 %: it must stop the search all the same
+        asked, _ = self.run_search([mate(2), mate(3), mate(7), 950, 900])
+        self.assertEqual(asked, [2, 3, 4])
+
+    def test_from_a_mate_until_a_line_is_mated(self):
+        mate = chess.engine.Mate
+        asked, _ = self.run_search([mate(2), mate(5), mate(-3), mate(-2)])
+        self.assertEqual(asked, [2, 3])
+
+    def test_when_being_mated_every_mated_line_is_taken(self):
+        mate = chess.engine.Mate
+        asked, _ = self.run_search([mate(-6), mate(-4), mate(-2), mate(3)])
+        self.assertEqual(asked, [2, 3, 4])
 
     def test_reports_deepen(self):
         _, out = self.run_search([50, -300])
@@ -351,6 +369,25 @@ class Explain(unittest.TestCase):
         tree = Annotator(Searcher(Engine(BLUNDER, -400), 1), Maia(), {True: 1500, False: 1500})
         self.assertEqual(explore.grow(game, [], "explain", "f2f3 h2h4", tree), [])
         self.assertTrue(all(moveinfo.read(v.comment).get("why") for v in game.variations))
+
+
+class Pause(unittest.TestCase):
+    def test_no_search_until_resumed(self):
+        resume = threading.Event()
+        searcher = Searcher(Engine(), 1, resume=resume)
+        thread = threading.Thread(target=searcher.position, args=(chess.Board(),))
+        thread.start()
+        thread.join(0.5)
+        self.assertTrue(thread.is_alive())
+        resume.set()
+        thread.join(5)
+        self.assertFalse(thread.is_alive())
+
+    def test_cancelling_ends_the_wait(self):
+        cancel = threading.Event()
+        cancel.set()
+        with self.assertRaises(Cancelled):
+            Searcher(Engine(), 1, cancel, threading.Event()).position(chess.Board())
 
 
 class Parallel(unittest.TestCase):

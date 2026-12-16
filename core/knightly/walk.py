@@ -113,9 +113,16 @@ def my_games(opts: Options, cache) -> list[Game]:
     return sorted(found.values(), key=lambda g: g.end_ts, reverse=True)
 
 
-def annotate_one(game: Game, opts: Options, engines: list[Any], maia: Any, cancel: threading.Event) -> Any:
+def annotate_one(
+    game: Game,
+    opts: Options,
+    engines: list[Any],
+    maia: Any,
+    cancel: threading.Event,
+    resume: threading.Event | None = None,
+) -> Any:
     pg = pgnfiles.of_game(game)
-    Annotator([Searcher(e, opts.depth, cancel) for e in engines], maia, pgnfiles.maia_ratings(game)).annotate(
+    Annotator([Searcher(e, opts.depth, cancel, resume) for e in engines], maia, pgnfiles.maia_ratings(game)).annotate(
         pg, mine=game.user_is_white
     )
     return pg
@@ -142,8 +149,9 @@ def run(
     on_file: Callable[[Path], None] = lambda p: None,
     force: bool = False,
     limit: int = 0,
+    resume: threading.Event | None = None,
 ) -> Result:
-    """`on_file` is called with each file as it is written. `limit`: at most so many games (0 = all). Raises
+    """While `resume` is given and not set, the annotation waits. `on_file` is called with each file as it is written. `limit`: at most so many games (0 = all). Raises
     `http.Cancelled` when `cancel` is set."""
     cancel = cancel or threading.Event()
     res = Result()
@@ -170,7 +178,7 @@ def run(
                 for _ in range(opts.engine_threads()):
                     engines.append(open_engine(opts))
                     stack.callback(engines[-1].close)
-                annotated = annotate_one(game, opts, engines, maia, cancel)
+                annotated = annotate_one(game, opts, engines, maia, cancel, resume)
             path = pgnfiles.write(folder, game, annotated)
         except http.Cancelled:
             raise
