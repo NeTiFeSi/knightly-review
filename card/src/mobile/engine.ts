@@ -7,11 +7,11 @@ import { judge, likely, Line, Policy } from './judge';
 import { encode, legalMoves, outcomeOf, policyOf } from './maia';
 
 const FILES = {
-  stockfish: '_kr_stockfish.js',
-  ort: '_kr_ort.js',
-  ortModule: '_kr_ort.mjs',
-  ortWasm: '_kr_ort.wasm',
-  maia: '_kr_maia3.onnx',
+  stockfish: '_krg_stockfish.js',
+  ort: '_krg_ort.js',
+  ortModule: '_krg_ort.mjs',
+  ortWasm: '_krg_ort.wasm',
+  maia: '_krg_maia3.onnx',
 };
 const MAX_DEPTH = 24; // a phone's battery is the limit
 const SETTLE = 10;
@@ -39,7 +39,7 @@ class Stockfish {
   private queue: Promise<void> = Promise.resolve();
 
   constructor(onError: (message: string) => void) {
-    this.worker = new Worker(new URL(FILES.stockfish + '#_kr_stockfish.wasm', document.baseURI).href);
+    this.worker = new Worker(new URL(FILES.stockfish + '#_krg_stockfish.wasm', document.baseURI).href);
     this.worker.onmessage = e => this.onLine(String(e.data));
     this.worker.onerror = e => onError(e.message || 'Stockfish did not start');
     this.worker.postMessage('uci');

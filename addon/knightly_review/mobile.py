@@ -21,18 +21,18 @@ _SF = "https://github.com/nmrugg/stockfish.js/releases/download/v19.0.2/stockfis
 _ORT = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/"
 # The name in the media folder -> where it comes from, and its SHA-256.
 FILES = {
-    "_kr_stockfish.js": (_SF + ".js", "2ecba87750dc4dbd47085c1975610980f0cedba87ebab2e47a91f43ba5c3404c"),
-    "_kr_stockfish.wasm": (_SF + ".wasm", "ee4f115bdb2d32cadf96cada104a05b5ec257d7ad6f57582190b49bc71f096de"),
-    "_kr_ort.js": (_ORT + "ort.wasm.min.js", "b8a78c408c40da65fdc8ba0846f7b2948e92a4c6d6b23cc8e4165e428ad95443"),
-    "_kr_ort.mjs": (
+    "_krg_stockfish.js": (_SF + ".js", "2ecba87750dc4dbd47085c1975610980f0cedba87ebab2e47a91f43ba5c3404c"),
+    "_krg_stockfish.wasm": (_SF + ".wasm", "ee4f115bdb2d32cadf96cada104a05b5ec257d7ad6f57582190b49bc71f096de"),
+    "_krg_ort.js": (_ORT + "ort.wasm.min.js", "b8a78c408c40da65fdc8ba0846f7b2948e92a4c6d6b23cc8e4165e428ad95443"),
+    "_krg_ort.mjs": (
         _ORT + "ort-wasm-simd-threaded.mjs",
         "30ed0b5cd1182ede931fea448afb567d4dc705ec957af09f108a2be5f770dac3",
     ),
-    "_kr_ort.wasm": (
+    "_krg_ort.wasm": (
         _ORT + "ort-wasm-simd-threaded.wasm",
         "4b884c203b0fa48d057be3332c65513ff85aa3c5bddd6946acc0fab7ecda001d",
     ),
-    "_kr_maia3.onnx": (maia.MODEL_URL, maia.MODEL_SHA256),
+    "_krg_maia3.onnx": (maia.MODEL_URL, maia.MODEL_SHA256),
 }
 SCRIPT = "_kr_mobile.js"  # ours, shipped with the card
 

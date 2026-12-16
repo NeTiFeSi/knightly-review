@@ -38,16 +38,16 @@ class MobileTest(unittest.TestCase):
 
     def sync(self):
         self.m.sync_media(self.col, self.folder, self.dir)
-        return sorted(p.name for p in self.media.glob("_kr_*"))
+        return sorted(p.name for p in self.media.glob("_kr*"))
 
     def test_the_files_go_into_the_media_and_come_back_when_removed(self):
         everything = sorted([*self.m.FILES, self.m.SCRIPT])
         self.assertEqual(self.sync(), everything)
-        self.col.media.trash_files(["_kr_maia3.onnx"])
+        self.col.media.trash_files(["_krg_maia3.onnx"])
         self.assertEqual(self.sync(), everything)
 
     def test_nothing_until_everything_is_downloaded(self):
-        (self.folder / "_kr_ort.wasm").unlink()
+        (self.folder / "_krg_ort.wasm").unlink()
         self.assertEqual(self.sync(), [])
 
     def test_a_new_version_of_the_script_replaces_the_old(self):
@@ -57,11 +57,11 @@ class MobileTest(unittest.TestCase):
         self.assertEqual((self.media / self.m.SCRIPT).read_text(), "newer!")
 
     def test_a_download_that_is_not_the_pinned_file_is_refused(self):
-        (self.folder / "_kr_ort.js").unlink()
+        (self.folder / "_krg_ort.js").unlink()
         response = mock.Mock(content=b"something else")
         with mock.patch.object(self.m.http, "get", return_value=response), self.assertRaises(RuntimeError):
             self.m.download(self.folder)
-        self.assertFalse((self.folder / "_kr_ort.js").exists())
+        self.assertFalse((self.folder / "_krg_ort.js").exists())
 
 
 if __name__ == "__main__":
