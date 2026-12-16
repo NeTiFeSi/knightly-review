@@ -451,7 +451,7 @@ export class CardView {
     this.fillBar(this.sfBar!, ev ? whiteShare(ev) : undefined, ev ? formatEval(ev) : '');
     const wdl = this.live && this.live.wdl !== null ? this.live.wdl : node.info.wdl;
     this.fillBar(this.maiaBar!, wdl, wdl === undefined ? '' : Math.round(wdl * 100) + '%');
-    if (this.depth) this.depth.textContent = this.live ? 'Stockfish, depth ' + this.live.depth : '';
+    if (this.depth) this.depth.textContent = this.live ? 'Stockfish, depth ' + this.live.depth + ', multipv ' + this.live.moves.length : '';
   }
 
   private fillBar(bar: Bar, share: number | undefined, text: string): void {
