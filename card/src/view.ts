@@ -595,7 +595,7 @@ export class CardView {
     this.paint();
   }
 
-  private say(kind: '' | 'good' | 'bad', text: string): void {
+  private say(kind: '' | 'good' | 'bad' | `grade-${1 | 2 | 3 | 4}`, text: string): void {
     this.status.className = 'kr-status' + (kind ? ' kr-' + kind : '');
     this.status.textContent = text;
   }
@@ -668,12 +668,13 @@ export class CardView {
     const best = answers(this.mistake).map(label).join(', ');
     const a = recall(this.key);
     const tail = ' In the game: ' + label(this.mistake) + '.' + (best ? ' ! moves: ' + best + '.' : '');
-    const grade = ' Suggested: ' + GRADES[a ? easeOf(a.progress) : 1] + '.';
-    if (!a) return this.say('', tail.trim() + grade);
+    const ease = a ? easeOf(a.progress) : 1;
+    const grade = ' Suggested: ' + GRADES[ease] + '.';
+    if (!a) return this.say(`grade-${ease}`, tail.trim() + grade);
     const move = parseUci(a.uci);
     const pos = Chess.fromSetup(parseFen(this.mistake.parent!.fen).unwrap()).unwrap();
     const san = move ? makeSan(pos, move) : a.uci;
-    this.say(a.verdict === 'right' ? 'good' : 'bad', 'You played ' + san + '.' + tail + grade);
+    this.say(`grade-${ease}`, 'You played ' + san + '.' + tail + grade);
   }
 
   /** Arrows, bars and depth for the current position, from the file and from the live search. */
