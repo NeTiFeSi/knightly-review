@@ -120,17 +120,10 @@ class Stats:
         return {"games": self.games, **sides}
 
 
-class _Mainline(chess.pgn.GameBuilder):
-    """Reads a game without its variations."""
-
-    def begin_variation(self) -> chess.pgn.SkipType:
-        return chess.pgn.SKIP
-
-
 def _games(paths: Iterable[Path]) -> Iterator[chess.pgn.Game]:
     for path in paths:
         try:
-            game = chess.pgn.read_game(io.StringIO(path.read_text(encoding="utf-8-sig")), Visitor=_Mainline)
+            game = chess.pgn.read_game(io.StringIO(path.read_text(encoding="utf-8-sig")))
         except (OSError, UnicodeDecodeError, ValueError):
             log.exception("could not read %s", path)
             continue
