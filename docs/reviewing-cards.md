@@ -4,6 +4,10 @@ This page explains what a card asks of you, how it grades your moves, and what t
 
 > **Related articles:** [Getting started](getting-started.md) · [Settings](settings.md#card-settings) · [Move grades](move-grades.md) · [Mobile](mobile.md)
 
+https://github.com/user-attachments/assets/57f98665-38a8-4524-8d9c-c6261343d207
+
+*Hint, a wrong move, the play-out, the back and its stats (47 s, with sound). [MP4 file](video/solve-a-card.mp4).*
+
 ## What a note holds
 
 By default a note is a **review note**: your game, annotated, with one card at one of your mistakes (a game gives its biggest mistakes first, up to its limits; see [How cards are made](how-cards-are-made.md#the-notes)). There is no solution tree and no punishment card; the card judges your answer when you give it.

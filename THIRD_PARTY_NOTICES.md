@@ -75,3 +75,18 @@ Ashton Anderson, "Chessformer: A Unified Architecture for Chess Modeling", ICLR 
     SHA-256. The model card states no licence; the maia3 code is AGPL-3.0;
   - [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT) and [NumPy](https://numpy.org/) (BSD-3-Clause), the
     official wheels from PyPI for the Python Anki runs, checked by their SHA-256.
+
+## Used to make the documentation videos, not distributed in the add-on
+
+- [Piper](https://github.com/OHF-Voice/piper1-gpl) (GPL-3.0) speaks the narration, with the `en_GB-alba-medium` voice,
+  trained on a Scottish English speech dataset from the Centre for Speech Technology Research, University of
+  Edinburgh ([CC BY 4.0](https://datashare.ed.ac.uk/handle/10283/3270)). Both are downloaded by
+  `card/e2e/video.mjs setup` into a cache folder, not stored in the repository. The videos in `docs/video/` carry the
+  synthetic voice.
+- The background music is "Chess Tactician" by advikgam, from [Pixabay](https://pixabay.com/music/rock-chess-tactician-307666/),
+  under the [Pixabay Content License](https://pixabay.com/service/license-summary/): free to use in a video, without
+  attribution, but not to redistribute as a file of its own. Only the finished videos in `docs/video/` are in the
+  repository, with the music mixed in; the track itself is not. A CC0 recording of Bach's *Well-Tempered Clavier*,
+  Prelude and Fugue No. 1 (Musopen, on
+  [Wikimedia Commons](https://commons.wikimedia.org/wiki/File:JS_Bach_-_Well_Tempered_Clavier_-_Prelude_in_Fugue_No.1_in_C_major.ogg))
+  is the free alternative `video.mjs setup` downloads.

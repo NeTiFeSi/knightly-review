@@ -31,3 +31,9 @@ Knightly Review is an Anki add-on that pulls your Lichess and Chess.com games, f
 ## Writing these pages
 
 See "Writing docs" in [CONTRIBUTING](../CONTRIBUTING.md#writing-docs).
+
+## Videos
+
+Short screen recordings with a synthetic voice and captions, one per task:
+[First cards](video/first-cards.mp4) · [Solve a card](video/solve-a-card.mp4) · [Settings](video/settings.mp4) ·
+[On the phone](video/on-the-phone.mp4). How they are made: [video/README.md](video/README.md).

@@ -4,6 +4,10 @@ This page lists the add-on's settings. There are two places for them: the **sett
 
 > **Related articles:** [Getting started](getting-started.md) · [Reviewing cards](reviewing-cards.md) · [How cards are made](how-cards-are-made.md)
 
+https://github.com/user-attachments/assets/79c7fb0c-66c0-4d00-b544-30aeeb216490
+
+*The settings window and the ⚙ on a card (41 s, with sound). [MP4 file](video/settings.mp4).*
+
 ## Settings window
 
 Open **Tools → Knightly Review → Settings…**. Each page has a short explanation at its top. **Games** and **Puzzles** come first; the pages under **Advanced** are Engine, Annotating, Which mistakes, Other players and Notes in Anki. The window says which starting profile your settings match (see [Starting profiles](#starting-profiles)), or **Custom** when you changed some of the values a profile sets.
