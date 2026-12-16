@@ -2,8 +2,9 @@
 
 from __future__ import annotations
 
-from collections.abc import Sequence
-from contextlib import ExitStack
+from collections.abc import Callable, Iterator, Sequence
+from contextlib import AbstractContextManager, ExitStack
+from typing import Any
 
 import chess
 import chess.pgn
@@ -15,6 +16,46 @@ from .tree import Annotator
 from .winpct import Eval
 
 ACTIONS = ("move", "stockfish", "maia")
+
+LIVE_LINES = 2  # the live search starts with this many lines, and takes one more while its last line
+LIVE_GAP = 5.0  # loses less expected score than this
+LIVE_SETTLE = 10  # no line is added, and nothing reported, before this depth
+
+
+def live_lines(
+    board: chess.Board, search: Callable[[int], AbstractContextManager[Any]]
+) -> Iterator[tuple[int, dict[chess.Move, Eval]]]:
+    """(depth, evaluations best first) as a search of `board` deepens. `search(n)` opens one with `n` lines, giving
+    python-chess infos."""
+    legal = board.legal_moves.count()
+    n, reported = min(LIVE_LINES, legal), 0
+    while True:
+        lines: dict[int, Any] = {}
+        widen, latest = False, None
+        with search(n) as infos:
+            for info in infos:
+                if not info.get("pv") or "score" not in info or info.get("lowerbound") or info.get("upperbound"):
+                    continue
+                lines[info.get("multipv", 1)] = info
+                depth = info.get("depth", 0)
+                if len(lines) != n or any(i.get("depth") != depth for i in lines.values()):
+                    continue
+                evals = {lines[i]["pv"][0]: Eval.of(lines[i]["score"]) for i in range(1, n + 1)}
+                latest = (depth, evals)
+                if depth < LIVE_SETTLE:
+                    continue
+                best, last = next(iter(evals.values())), list(evals.values())[-1]
+                if n < legal and nags.loss(best, last, board.turn) < LIVE_GAP:
+                    widen = True
+                    break
+                if depth >= reported:
+                    reported = depth
+                    yield latest
+        if not widen:
+            if latest and not reported:  # it ended before `LIVE_SETTLE`
+                yield latest
+            return
+        n += 1
 
 
 def game_ratings(headers: chess.pgn.Headers, source: str) -> dict[chess.Color, int]:

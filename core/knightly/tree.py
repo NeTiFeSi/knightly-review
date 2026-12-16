@@ -1,5 +1,5 @@
-"""Annotate one game in place: a NAG and an evaluation on every move, and under every ?!, ? and ?? the ! moves, each
-with the opponent's likely replies (Maia-3). Nothing is expanded past those replies on its own; `add_move`, `add_best`
+"""Annotate one game in place: a NAG and an evaluation on every move, and under every ?!, ? and ?? the ! moves. Only
+Stockfish's best one is followed, by the reply Maia-3 finds most likely; the others are leaves. `add_move`, `add_best`
 and `add_replies` grow the tree where the player asks for it.
 """
 
@@ -63,20 +63,19 @@ class Annotator:
         mainline = list(game.mainline())
         marked = self._mark_all([(n, None) for n in mainline])
         mistakes = [n for n, nag in zip(mainline, marked, strict=True) if nag in nags.BAD]
-        good = self._each(lambda n: self.search.position(n.parent.board()).good, mistakes)
-        alts = [
-            node.parent.add_variation(move)
-            for node, moves in zip(mistakes, good, strict=True)
-            for move in moves
-            if not node.parent.has_variation(move)
-        ]
-        self._mark_all([(n, None) for n in alts])
-        replies = []
-        for alt in alts:
-            board = alt.board()
-            if not board.is_game_over():
-                replies += [(alt.add_variation(move), p) for move, p in self._likely(board)]
-        self._mark_all(replies)
+        positions = self._each(lambda n: self.search.position(n.parent.board()), mistakes)
+        alts, replies = [], []
+        for node, pos in zip(mistakes, positions, strict=True):
+            for move in pos.good:
+                if node.parent.has_variation(move):
+                    continue
+                alt = node.parent.add_variation(move)
+                alts.append(alt)
+                board = alt.board()
+                if move == pos.best_move and not board.is_game_over():
+                    reply, p = self._policy(board)[0]
+                    replies.append((alt.add_variation(reply), p))
+        self._mark_all([*((n, None) for n in alts), *replies])
 
     def _mark_all(self, moves: list[tuple[chess.pgn.ChildNode, float | None]]) -> list[int]:
         return self._each(lambda job: self._mark(*job), moves)

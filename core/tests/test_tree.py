@@ -1,5 +1,6 @@
 """The tree rules, on a scripted engine and a scripted Maia: no Stockfish, no model."""
 
+import contextlib
 import io
 import threading
 import unittest
@@ -147,27 +148,22 @@ class Mates(unittest.TestCase):
 
 
 class Lines(unittest.TestCase):
-    def test_replies_add_up_to_eighty_percent(self):
+    def test_the_best_move_gets_the_likeliest_reply_and_nothing_more(self):
         def pick(board):
-            return {"e5": 0.5, "c5": 0.35, "e6": 0.1} if len(board.move_stack) == 1 else top(1)(board)
+            return {"e5": 0.5, "c5": 0.35} if len(board.move_stack) == 1 else top(1)(board)
 
-        game = annotate("1. f3 *", {"e4": 30, "f3": -300}, Maia(pick), default=-400)
+        game = annotate("1. f3 *", BLUNDER, Maia(pick))
         e4 = game.variations[1]
-        likely = [v for v in e4.variations if "Played by" in v.comment]
-        self.assertEqual([e4.board().san(v.move) for v in likely], ["e5", "c5"])
-        self.assertIn("Played by 50% at 1400.", likely[0].comment)
+        self.assertEqual([e4.board().san(v.move) for v in e4.variations], ["e5"])
+        self.assertIn("Played by 50% at 1400.", e4.variations[0].comment)
+        self.assertEqual(depth(e4), 1)
 
-    def test_nothing_past_the_first_replies(self):
-        game = annotate("1. f3 *", BLUNDER)
-        for alt in game.variations[1:]:
-            self.assertEqual(depth(alt), 1)
-
-    def test_every_alternative_gets_replies(self):
+    def test_the_other_good_moves_are_leaves(self):
         table = {m: 30 for m in ("e4", "d4", "c4", "Nf3", "g3", "b3")} | {"f3": -300}
         game = annotate("1. f3 *", table)
         alts = game.variations[1:]
         self.assertEqual(len(alts), 6)
-        self.assertTrue(all(depth(alt) == 1 for alt in alts))
+        self.assertEqual(sorted(depth(alt) for alt in alts), [0, 0, 0, 0, 0, 1])
 
     def test_mate_on_the_board_ends_the_line(self):
         fen = "6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1"
@@ -270,6 +266,44 @@ class Live(unittest.TestCase):
         game = chess.pgn.read_game(io.StringIO("1. e4 $4 *"))
         explore.refresh(game, self.evals, self.judged, mainline=True)
         self.assertEqual(game.variations[0].nags, {nags.BLUNDER})
+
+
+class LiveLines(unittest.TestCase):
+    """The live search widens until its last line loses 5 or more."""
+
+    def run_search(self, scores, depths=range(1, 15)):
+        board = chess.Board()
+        moves = list(board.legal_moves)[: len(scores)]
+        asked = []
+
+        @contextlib.contextmanager
+        def search(n):
+            asked.append(n)
+            yield (
+                {
+                    "depth": d,
+                    "multipv": i + 1,
+                    "pv": [moves[i]],
+                    "score": chess.engine.PovScore(chess.engine.Cp(scores[i]), chess.WHITE),
+                }
+                for d in depths
+                for i in range(n)
+            )
+
+        return asked, list(explore.live_lines(board, search))
+
+    def test_stops_at_the_first_line_that_loses_enough(self):
+        asked, out = self.run_search([50, 45, 40, -200, -300])
+        self.assertEqual(asked, [2, 3, 4])
+        self.assertEqual(len(out[-1][1]), 4)
+
+    def test_two_lines_when_the_second_already_loses(self):
+        asked, _ = self.run_search([50, -300])
+        self.assertEqual(asked, [2])
+
+    def test_reports_deepen(self):
+        _, out = self.run_search([50, -300])
+        self.assertEqual([d for d, _ in out], sorted(d for d, _ in out))
 
 
 class Parallel(unittest.TestCase):
