@@ -8,7 +8,7 @@ Annotates your own Lichess and Chess.com games with Stockfish and Maia-3, and gi
 
 **One Anki note per game, one card per mistake of yours.** The front is the position before the mistake: play a move, and it is checked against the `!` moves. The back is the annotated game, opened at the mistake. Edit the PGN and the card follows.
 
-**Statistics**, in *Tools → Knightly Review → Statistics*: your games against your opponents'. How often you found the good move (when there was one, when only one was good, after their mistake, when few players at your rating would see it), errors per move, time used, and how often a won game was won and a lost one saved. By phase and colour, and by piece and square: how often you made a good move with a knight when other pieces had good moves too, or moved to e4 when no good move went there.
+**Statistics**, in *Tools → Knightly Review → Statistics*: your games against your opponents'. How often you found the good move (when there was one, when only one was good, after their mistake, when few players at your rating would see it), errors per move, time used, and how often a won game was won and a lost one saved. Wins, draws and losses by colour and by opening. And by phase, piece and square: how often you made a good move with a knight when other pieces had good moves too, or moved to e4 when no good move went there.
 
 ## How a game is annotated
 

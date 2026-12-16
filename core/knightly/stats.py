@@ -1,4 +1,4 @@
-"""Your moves against your opponents', over all your annotated games, in total and by phase, colour, piece and square.
+"""Your moves against your opponents', over all your annotated games, in total and by phase, piece and square; and your results, by colour and by opening.
 
 - accuracy: Lichess's, of the moves' losses.
 - `good`, `only`, `brilliant`: how many of the positions that offered a !!/□/!/!? move, a single move, or a single move
@@ -25,7 +25,7 @@ from typing import Any
 import chess
 import chess.pgn
 
-from . import moveinfo, nags, pgnfiles, summary
+from . import moveinfo, nags, openings, pgnfiles, summary
 
 log = logging.getLogger(__name__)
 
@@ -55,14 +55,12 @@ def piece(board: chess.Board, move: chess.Move) -> str:
 
 
 def _keys(board: chess.Board, move: chess.Move, phase: str) -> tuple[str, ...]:
-    color = "white" if board.turn else "black"
     return (
         "all",
         f"phase:{phase}",
-        f"color:{color}",
         f"piece:{piece(board, move)}",
-        f"from:{color}:{chess.square_name(move.from_square)}",
-        f"to:{color}:{chess.square_name(move.to_square)}",
+        f"from:{chess.square_name(move.from_square)}",
+        f"to:{chess.square_name(move.to_square)}",
     )
 
 
@@ -116,6 +114,8 @@ def _clock(node: chess.pgn.ChildNode, control: tuple[float, float] | None) -> tu
 class Stats:
     def __init__(self) -> None:
         self.games = 0
+        self._openings: dict[str, dict[str, list[int]]] = {"white": {}, "black": {}}  # [won, drawn, lost]
+        self._results = {"white": [0, 0, 0], "black": [0, 0, 0]}
         self._buckets: dict[str, dict[str, _Bucket]] = {s: {} for s in SIDES}
 
     def _at(self, side: str, key: str) -> _Bucket:
@@ -134,6 +134,13 @@ class Stats:
         points = {"1-0": 1.0, "0-1": 0.0, "1/2-1/2": 0.5}.get(game.headers.get("Result", "*"))
         if points is None:
             return
+        yours = points if mine else 1 - points
+        outcome = {1.0: 0, 0.5: 1, 0.0: 2}[yours]
+        color_name = chess.COLOR_NAMES[mine]
+        self._results[color_name][outcome] += 1
+        name = openings.find(game.board(), game.mainline_moves())[1]
+        family = name.split(":")[0] if name else "Other"
+        self._openings[color_name].setdefault(family, [0, 0, 0])[outcome] += 1
         for color in chess.COLORS:
             bucket = self._at(SIDES[color != mine], "all")
             score = points if color else 1 - points
@@ -210,10 +217,11 @@ class Stats:
             self._at(side, key).count("anyway_error", key in played and not clean)
 
     def result(self) -> dict[str, Any]:
-        """`{"games": n, "you": {key: {measure: [...]}}, "them": {…}}`. A share is `[percent, so many, out of]`;
-        accuracy is `[value, moves]` and a time `[seconds per move, moves]`."""
+        """`{"games": n, "you": {key: {measure: [...]}}, "them": {…}, "results": {colour: [won, drawn, lost]},
+        "openings": {colour: {opening: [won, drawn, lost]}}}`. A share is `[percent, so many, out of]`; accuracy is
+        `[value, moves]` and a time `[seconds per move, moves]`."""
         sides = {s: {k: b.result() for k, b in found.items()} for s, found in self._buckets.items()}
-        return {"games": self.games, **sides}
+        return {"games": self.games, "results": self._results, "openings": self._openings, **sides}
 
 
 def _games(paths: Iterable[Path]) -> Iterator[chess.pgn.Game]:

@@ -31,12 +31,11 @@ class Sides(unittest.TestCase):
         self.assertEqual(r["them"]["all"]["errors"], [0, 0, 2])
         self.assertEqual(of(self.PGN, chess.BLACK)["you"], r["them"])
 
-    def test_by_piece_square_colour_and_phase(self):
+    def test_by_piece_square_and_phase(self):
         you = of(self.PGN)["you"]
         self.assertEqual(you["piece:knight"]["errors"], [100, 1, 1])
         self.assertEqual(you["piece:pawn"]["errors"], [0, 0, 1])
-        self.assertEqual(you["from:white:g1"], you["to:white:f3"])
-        self.assertEqual(you["color:white"]["errors"], [50, 1, 2])
+        self.assertEqual(you["from:g1"], you["to:f3"])
         self.assertEqual(you["phase:opening"]["errors"], [50, 1, 2])
 
     def test_accuracy(self):
@@ -58,19 +57,19 @@ class Choices(unittest.TestCase):
         you = self.you("Nf3", "$1", "g1f3,e2e4")
         self.assertEqual(you["piece:knight"]["chosen"], [100, 1, 1])
         self.assertEqual(you["piece:pawn"]["chosen"], [0, 0, 1])
-        self.assertEqual(you["to:white:f3"]["chosen"], [100, 1, 1])
-        self.assertEqual(you["to:white:e4"]["chosen"], [0, 0, 1])
+        self.assertEqual(you["to:f3"]["chosen"], [100, 1, 1])
+        self.assertEqual(you["to:e4"]["chosen"], [0, 0, 1])
 
     def test_no_choice_when_every_good_move_is_of_that_kind(self):
         you = self.you("e4", "$1", "e2e4,d2d4")
         self.assertNotIn("chosen", you["piece:pawn"])
-        self.assertEqual(you["to:white:e4"]["chosen"], [100, 1, 1])
+        self.assertEqual(you["to:e4"]["chosen"], [100, 1, 1])
 
     def test_played_when_it_had_no_good_move(self):
         you = self.you("Nf3", "$2", "e2e4,d2d4")
         self.assertEqual(you["piece:knight"]["anyway"], [100, 1, 1])
         self.assertEqual(you["piece:knight"]["anyway_error"], [100, 1, 1])
-        self.assertEqual(you["to:white:h3"]["anyway"], [0, 0, 1])
+        self.assertEqual(you["to:h3"]["anyway"], [0, 0, 1])
         self.assertNotIn("piece:queen", you)  # it could not move
 
     def test_played_without_error(self):
@@ -129,6 +128,15 @@ class Games(unittest.TestCase):
         r = of(pgn)
         self.assertEqual(r["you"]["all"]["conversion"], [0, 0, 1])
         self.assertEqual(r["them"]["all"]["resilience"], [100, 1, 1])
+
+
+class Results(unittest.TestCase):
+    def test_by_colour_and_opening(self):
+        pgn = '[Result "1-0"]\n\n1. e4 c5 1-0'
+        r = of(pgn)
+        self.assertEqual(r["results"], {"white": [1, 0, 0], "black": [0, 0, 0]})
+        self.assertEqual(r["openings"]["white"], {"Sicilian Defense": [1, 0, 0]})
+        self.assertEqual(of(pgn, chess.BLACK)["openings"]["black"], {"Sicilian Defense": [0, 0, 1]})
 
 
 class Recorded(unittest.TestCase):
