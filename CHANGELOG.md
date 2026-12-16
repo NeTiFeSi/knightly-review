@@ -7,6 +7,12 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
+- **New documentation, with videos.** `docs/` is rewritten in the style of the Arch Wiki: one page per subject
+  (installation, getting started, reviewing cards, settings, move grades, tags, how cards are made, mobile, tips,
+  troubleshooting, command line), and the README is now a short front page with a video of a first run. Four short
+  narrated videos and one long video with music are made from storyboards in `docs/video`, by
+  `card/e2e/video.mjs` and `card/e2e/video-full.mjs`. `tools/check_docs.py` runs in CI and fails on a broken link,
+  an unused picture or video, an unknown video action, or a setting key that is not in the source.
 - **Review notes (#138), on by default.** A note is now your annotated game, and its card asks for a move at the biggest
   mistake of the game that has no card yet. There is no solution tree and no punishment card. A move the note stores as
   good is accepted at once; any other move is judged on the card by Stockfish lite (30 000 nodes), accepted if it loses

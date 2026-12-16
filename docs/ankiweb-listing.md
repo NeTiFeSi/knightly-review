@@ -17,26 +17,31 @@ Your nightly chess reps, made from your own games.
 
 Knightly Review pulls your Lichess and Chess.com games, finds your mistakes with Stockfish, and turns the ones that
 cost you the most wins into interactive Anki cards: openings, tactics and endgames. The card shows your game up to the
-mistake and asks you to find a better move on a real board.
+mistake and asks you to find a better move on a real board. Then you play the position out against a human-like
+opponent, so you learn to keep the advantage, not only to find one move.
 
 - **Your games, your mistakes.** Lichess and Chess.com, fetched in the background; new games are picked up
-  automatically.
-- **Judged by an engine.** Stockfish scores every legal move in every position, so accepted alternatives count, so accepted alternatives count
-  and forced mates are respected.
-- **Interactive cards.** Hints, move-grade badges, arrows you can draw, optional timed puzzles. Settings on the card
-  sync to AnkiDroid, AnkiMobile and AnkiWeb through Anki's normal sync.
+  automatically. Add other players (a master, a rival) for "guess the move" cards.
+- **Judged by an engine.** Stockfish scores the moves, so accepted alternatives count and forced mates are respected.
+  A move that lets the advantage slip gets a hint, and the play-out goes on.
+- **Interactive cards.** Hints, move-grade badges, arrows you can draw, optional timed puzzles. The card grades itself
+  if you like. Settings on the card sync to AnkiDroid, AnkiMobile and AnkiWeb through Anki's normal sync.
+- **Easy to start.** A welcome window with three starting profiles (Casual, Serious, Coach) and a progress window
+  with sample puzzles to play while the first update runs.
 - **Organised.** Tags for phase, colour, time control, result, opening, severity and tactical motif.
 - **Private.** Everything runs on your computer. The only network traffic is to Lichess, Chess.com and, if you ask for
   it, the Stockfish download.
 
 Requires Stockfish. The add-on finds an installed one or can download the official build for you.
 
+Documentation and videos: https://github.com/NeTiFeSi/knightly-review#readme
+
 Free and open source (AGPL-3.0-or-later): https://github.com/NeTiFeSi/knightly-review
 
 ## Screenshots to upload (from `docs/img/`)
 
 1. `front.png`: the card front
-2. `wrong-move.png`: the answer after a wrong move
+2. `back.png`: the back, with the graded moves and the game's arrows
 3. `addon-settings.png`: the settings window
 4. `progress.png`: the progress window
 
