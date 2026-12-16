@@ -229,5 +229,7 @@ class Annotator:
         )
         node.comment = moveinfo.put(node.comment, info)
         if node.is_mainline():
-            node.comment += " " + moveinfo.best(pos.best_move, len(pos.good))
+            policy = dict(self._policy(board))
+            rare = sum(policy.get(m, 0.0) < nags.RARE for m in pos.good)
+            node.comment += " " + moveinfo.best(pos.best_move, len(pos.good), pos.only, rare)
         return nag

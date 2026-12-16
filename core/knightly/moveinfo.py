@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
+from dataclasses import dataclass
 from typing import Any
 
 import chess
@@ -15,18 +16,29 @@ from .winpct import Eval, of_game_over
 
 _COMMAND = re.compile(r"\s*\[%kr[^\]]*\]")
 _COMMANDS = re.compile(r"\[%[^\]]*\]")
-_BEST = re.compile(r"\[%best ([a-h1-8qrbn]+) (\d+)\]")
+_BEST = re.compile(r"\[%best ([a-h1-8qrbn]+) (\d+)(?: ([01]) (\d+))?\]")
 
 
-def best(move: chess.Move, good: int) -> str:
-    """On a move of the game, what the statistics need of the position it was played in: Stockfish's best move and how
-    many ! moves there were."""
-    return f"[%best {move.uci()} {good}]"
+@dataclass(frozen=True)
+class Best:
+    """What the statistics need of the position a move of the game was played in."""
+
+    move: chess.Move  # Stockfish's best
+    good: int  # how many ! moves there were
+    only: bool | None = None  # a single move held; None: the game was annotated before this was recorded
+    rare: int | None = None  # how many of the ! moves Maia-3 gives under 10 % at the mover's rating
 
 
-def read_best(comment: str) -> tuple[chess.Move, int] | None:
-    found = _BEST.search(comment)
-    return (chess.Move.from_uci(found[1]), int(found[2])) if found else None
+def best(move: chess.Move, good: int, only: bool, rare: int) -> str:
+    return f"[%best {move.uci()} {good} {int(only)} {rare}]"
+
+
+def read_best(comment: str) -> Best | None:
+    m = _BEST.search(comment)
+    if not m:
+        return None
+    move = chess.Move.from_uci(m[1])
+    return Best(move, int(m[2])) if m[3] is None else Best(move, int(m[2]), m[3] == "1", int(m[4]))
 
 
 def of_move(

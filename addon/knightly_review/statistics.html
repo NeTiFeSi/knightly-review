@@ -2,11 +2,14 @@
   body { margin: 0; font-size: 14px; }
   #kr-stats { max-width: 1060px; margin: 0 auto; padding: 16px 20px 32px; --you: #2e7d32; --them: #c62828; --line: rgba(128,128,128,.25); }
   #kr-stats h2 { font-size: 15px; margin: 26px 0 8px; }
+  #kr-stats h2 select { font-weight: 400; margin-left: 10px; }
   #kr-stats .muted { opacity: .65; font-size: 12px; }
   #kr-stats table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
   #kr-stats th, #kr-stats td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: right; }
   #kr-stats th:first-child, #kr-stats td:first-child { text-align: left; }
   #kr-stats th { font-weight: 600; font-size: 12px; }
+  #kr-stats tr.group td { padding-top: 16px; font-size: 12px; font-weight: 600; opacity: .7; }
+  #kr-stats .n { opacity: .6; font-size: 12px; margin-left: 6px; }
   #kr-stats .up { color: var(--you); } #kr-stats .down { color: var(--them); }
   .nightMode #kr-stats { --you: #66bb6a; --them: #ef5350; }
   #kr-stats .controls { display: flex; gap: 10px; margin-bottom: 12px; }
@@ -15,9 +18,10 @@
   #kr-stats .board { flex: 1 1 280px; max-width: 340px; }
   #kr-stats .board b { display: block; text-align: center; margin-bottom: 6px; }
   #kr-stats .grid { display: grid; grid-template-columns: repeat(8, 1fr); border: 1px solid var(--line); }
-  #kr-stats .sq { aspect-ratio: 1; display: flex; align-items: center; justify-content: center; font-size: 11px;
-    position: relative; box-shadow: inset 0 0 0 .5px var(--line); }
-  #kr-stats .sq i { position: absolute; left: 2px; bottom: 1px; font-size: 8px; font-style: normal; opacity: .45; }
+  #kr-stats .sq { aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    font-size: 11px; position: relative; box-shadow: inset 0 0 0 .5px var(--line); }
+  #kr-stats .sq small { font-size: 8px; opacity: .7; }
+  #kr-stats .sq i { position: absolute; left: 2px; top: 1px; font-size: 8px; font-style: normal; opacity: .45; }
 </style>
 <div id="kr-stats"></div>
 <script>
@@ -31,58 +35,108 @@
     if (parent) parent.appendChild(e);
     return e;
   };
-  const measures = [
-    ['accuracy', 'Accuracy', 'moves'], ['precision', 'Precision', 'moves'],
-    ['punish', 'Recall: punishments', 'positions'], ['critical', 'Recall: critical', 'positions'], ['all', 'Recall: all', 'positions'],
+  // kind: share [%, n, of] · score [value, moves] · time [seconds, moves]. better: +1 higher, -1 lower, 0 neither.
+  const M = {
+    accuracy: ['Accuracy', 'score', 1], precision: ['Precision', 'share', 1],
+    punish: ['Recall: punishments', 'share', 1], critical: ['Recall: critical', 'share', 1], all: ['Recall: all', 'share', 1],
+    good: ['Good moves (!! □ ! !?)', 'share', 1], only: ['Single moves (□)', 'share', 1],
+    brilliant: ['Brilliant moves (!!)', 'share', 1], creative: ['Creativity', 'share', 1],
+    errors: ['All errors', 'share', -1], dubious: ['Inaccuracies (?!)', 'share', -1],
+    mistake: ['Mistakes (?)', 'share', -1], blunder: ['Blunders (??)', 'share', -1],
+    time: ['Time per move', 'time', 0], time_fine: ['Time per move without error', 'time', 0],
+    time_bad: ['Time per error', 'time', 0], fast_errors: ['Errors played in under 5 s', 'share', -1],
+    trouble_errors: ['Errors in time trouble (<10% of clock)', 'share', -1],
+    conversion: ['Won after being winning (80%)', 'share', 1], resilience: ['Saved after being lost (20%)', 'share', 1],
+  };
+  const groups = [
+    ['Quality', ['accuracy', 'precision']],
+    ['Moves found', ['good', 'only', 'brilliant', 'creative']],
+    ['Recall', ['punish', 'critical', 'all']],
+    ['Errors', ['errors', 'dubious', 'mistake', 'blunder']],
+    ['Time', ['time', 'time_fine', 'time_bad', 'fast_errors', 'trouble_errors']],
   ];
   const get = (side, key, m) => (data[side][key] || {})[m];
-  const signed = d => (d > 0 ? '+' : d < 0 ? '−' : '±') + Math.abs(d);
+  const signed = d => (d > 0 ? '+' : d < 0 ? '−' : '±') + Math.abs(Math.round(d * 10) / 10);
+  const value = (td, m, v) => {
+    if (!v) return void td.appendChild(document.createTextNode('–'));
+    const kind = M[m][1];
+    el('span', '', v[0] + (kind === 'share' ? '%' : kind === 'time' ? ' s' : ''), td);
+    el('span', 'n', kind === 'share' ? v[1] + '/' + v[2] : v[1] + ' moves', td);
+  };
+  const diff = (td, m, a, b) => {
+    if (!a || !b) return;
+    const d = a[0] - b[0], good = d * M[m][2];
+    el('span', good > 0 ? 'up' : good < 0 ? 'down' : 'muted', signed(d), td);
+  };
   if (!data.games) {
     el('p', '', 'No annotated games of yours yet.', root);
     return;
   }
-  el('div', 'muted', data.games + (data.games === 1 ? ' game' : ' games') + '. Each cell: you / your opponents, and the difference.', root);
-  el('div', 'muted', 'Precision: moves that are not ?!, ? or ??. Recall: positions where a ! move was found — right after the opponent’s ? or ?? (punishments), with only one or two ! moves (critical), or any (all).', root);
+  el('div', 'muted', data.games + (data.games === 1 ? ' game' : ' games') + '. Beside each percentage: how many, out of how many positions or moves.', root);
+  el('div', 'muted', 'Creativity: of the positions with a ! move that Maia-3 gives under 10% at the player’s rating, how often such a move was played.', root);
 
-  const table = (title, rows) => {
-    el('h2', '', title, root);
+  const table = heads => {
     const t = el('table', '', undefined, root);
-    const head = el('tr', '', undefined, t);
-    el('th', '', '', head);
-    for (const [, label] of measures) el('th', '', label, head);
-    for (const [key, label] of rows) {
-      const tr = el('tr', '', undefined, t);
-      el('td', '', label, tr);
-      for (const [m, , unit] of measures) {
-        const td = el('td', '', undefined, tr);
-        const a = get('you', key, m), b = get('them', key, m);
-        el('span', '', (a ? a[0] : '–') + ' / ' + (b ? b[0] : '–'), td);
-        if (a && b) el('span', a[0] > b[0] ? ' up' : a[0] < b[0] ? ' down' : 'muted', '  ' + signed(a[0] - b[0]), td);
-        td.title = 'You: ' + (a ? a[1] : 0) + ' ' + unit + '\nOpponents: ' + (b ? b[1] : 0) + ' ' + unit;
-      }
-    }
+    const tr = el('tr', '', undefined, t);
+    for (const h of heads) el('th', '', h, tr);
+    return t;
   };
-  table('Overall', [['all', 'All moves']]);
-  table('By phase', [['phase:opening', 'Opening'], ['phase:middlegame', 'Middlegame'], ['phase:endgame', 'Endgame']]);
-  table('By colour', [['color:white', 'White'], ['color:black', 'Black']]);
-  table('By piece', [['piece:pawn', 'Pawn'], ['piece:knight', 'Knight'], ['piece:bishop_light', 'Light-squared bishop'],
-    ['piece:bishop_dark', 'Dark-squared bishop'], ['piece:rook', 'Rook'], ['piece:queen', 'Queen'], ['piece:king', 'King']]);
+  const row = (t, label, key, m) => {
+    const tr = el('tr', '', undefined, t);
+    el('td', '', label, tr);
+    const a = get('you', key, m), b = get('them', key, m);
+    value(el('td', '', undefined, tr), m, a);
+    value(el('td', '', undefined, tr), m, b);
+    diff(el('td', '', undefined, tr), m, a, b);
+  };
+  el('h2', '', 'Overall', root);
+  let t = table(['', 'You', 'Opponents', 'Difference']);
+  for (const [name, list] of [...groups, ['Games', ['conversion', 'resilience']]]) {
+    const tr = el('tr', 'group', undefined, t);
+    el('td', '', name, tr).colSpan = 4;
+    for (const m of list) row(t, M[m][0], 'all', m);
+  }
+
+  const inDimensions = groups.flatMap(g => g[1]);
+  const sections = [
+    ['By phase', [['phase:opening', 'Opening'], ['phase:middlegame', 'Middlegame'], ['phase:endgame', 'Endgame']]],
+    ['By colour', [['color:white', 'White'], ['color:black', 'Black']]],
+    ['By piece', [['piece:pawn', 'Pawn'], ['piece:knight', 'Knight'], ['piece:bishop_light', 'Light-squared bishop'],
+      ['piece:bishop_dark', 'Dark-squared bishop'], ['piece:rook', 'Rook'], ['piece:queen', 'Queen'], ['piece:king', 'King']]],
+  ];
+  const select = (parent, keys, change) => {
+    const s = el('select', '', undefined, parent);
+    for (const k of keys) el('option', '', M[k][0], s).value = k;
+    s.onchange = change;
+    return s;
+  };
+  for (const [title, rows] of sections) {
+    const h = el('h2', '', title, root);
+    let body;
+    const s = select(h, inDimensions, () => fill());
+    body = table(['', 'You', 'Opponents', 'Difference']);
+    const fill = () => {
+      while (body.rows.length > 1) body.deleteRow(1);
+      for (const [key, label] of rows) row(body, label, key, s.value);
+    };
+    fill();
+  }
 
   el('h2', '', 'By square', root);
   const controls = el('div', 'controls', undefined, root);
-  const select = options => {
+  const measure = select(controls, inDimensions, () => draw());
+  const choose = options => {
     const s = el('select', '', undefined, controls);
-    for (const [value, label] of options) el('option', '', label, s).value = value;
-    s.onchange = draw;
+    for (const [v, label] of options) el('option', '', label, s).value = v;
+    s.onchange = () => draw();
     return s;
   };
-  const measure = select(measures.map(([k, label]) => [k, label]));
-  const end = select([['to', 'Destination square'], ['from', 'Origin square']]);
-  const color = select([['white', 'Moves as White'], ['black', 'Moves as Black']]);
+  const end = choose([['to', 'Destination square'], ['from', 'Origin square']]);
+  const color = choose([['white', 'Moves as White'], ['black', 'Moves as Black']]);
   const boards = el('div', 'boards', undefined, root);
   function draw() {
     boards.textContent = '';
-    const m = measure.value, white = color.value === 'white';
+    const m = measure.value, [label, kind, better] = M[m], white = color.value === 'white';
     for (const [who, title] of [['you', 'You'], ['them', 'Opponents'], ['diff', 'You − opponents']]) {
       const b = el('div', 'board', undefined, boards);
       el('b', '', title, b);
@@ -94,26 +148,27 @@
         const sq = el('div', 'sq', undefined, g);
         el('i', '', name, sq);
         const a = get('you', key, m), c = get('them', key, m);
+        const say = v => v ? (kind === 'share' ? v[0] + '% (' + v[1] + '/' + v[2] + ')' : v[0] + (kind === 'time' ? ' s' : '') + ' (' + v[1] + ' moves)') : '–';
+        sq.title = name + '\nYou: ' + say(a) + '\nOpponents: ' + say(c);
         if (who === 'diff') {
-          if (a && c) {
-            const d = a[0] - c[0];
-            sq.appendChild(document.createTextNode(signed(d)));
-            const alpha = Math.min(Math.abs(d), 40) / 40 * .75;
-            sq.style.backgroundColor = d < 0 ? 'rgba(229,57,53,' + alpha + ')' : 'rgba(67,160,71,' + alpha + ')';
-          }
-          sq.title = name + '\nYou: ' + (a ? a[0] + '% of ' + a[1] : '–') + '\nOpponents: ' + (c ? c[0] + '% of ' + c[1] : '–');
+          if (!a || !c) continue;
+          const d = a[0] - c[0], good = d * better;
+          el('span', '', signed(d), sq);
+          const alpha = Math.min(Math.abs(d), 40) / 40 * .75;
+          if (good) sq.style.backgroundColor = good < 0 ? 'rgba(229,57,53,' + alpha + ')' : 'rgba(67,160,71,' + alpha + ')';
         } else {
           const v = who === 'you' ? a : c;
-          if (v) {
-            sq.appendChild(document.createTextNode(v[0]));
-            sq.style.backgroundColor = 'hsla(' + v[0] * 1.2 + ', 65%, 45%, ' + (v[1] < 5 ? .25 : .6) + ')';
-            sq.title = name + ': ' + v[0] + '% of ' + v[1];
-          }
+          if (!v) continue;
+          el('span', '', String(v[0]), sq);
+          el('small', '', kind === 'share' ? v[1] + '/' + v[2] : String(v[1]), sq);
+          const n = kind === 'share' ? v[2] : v[1];
+          const hue = better > 0 ? v[0] * 1.2 : better < 0 ? (100 - v[0]) * 1.2 : 210;
+          sq.style.backgroundColor = 'hsla(' + hue + ', 65%, 45%, ' + (n < 5 ? .25 : .6) + ')';
         }
       }
     }
   }
   draw();
-  el('p', 'muted', 'Faded squares have fewer than 5 moves or positions. Recall counts the games annotated by this version on.', root);
+  el('p', 'muted', 'Faded squares have fewer than 5 moves or positions. Recall, moves found and creativity count only the games annotated by this version on.', root);
 })();
 </script>
