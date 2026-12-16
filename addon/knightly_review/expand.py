@@ -7,6 +7,7 @@ until the player saves, from the card or when asked on leaving it.
 
 from __future__ import annotations
 
+import contextlib
 import html
 import io
 import json
@@ -15,7 +16,7 @@ import os
 import re
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
 from pathlib import Path
 from typing import Any
 
@@ -27,9 +28,8 @@ from . import collection as kc
 from . import settings
 from .vendor.chess import engine as v_engine
 from .vendor.chess import pgn as v_pgn
-from .vendor.knightly import explore, moveinfo, pgnfiles, walk
+from .vendor.knightly import database, explore, moveinfo, pgnfiles, walk
 from .vendor.knightly.engine.discover import popen_kwargs
-from .vendor.knightly.winpct import Eval
 
 log = logging.getLogger(__name__)
 
@@ -108,31 +108,49 @@ class Live:
             return
         me = board.turn
         policy = maia.policy(board, self.ratings[me], self.ratings[not me])
-        count = board.legal_moves.count()
-        with self._cond:
-            if generation != self._generation or self._closed:
-                return
-            search = self._search = engine.analysis(board, v_engine.Limit(depth=MAX_DEPTH), multipv=count)
-        lines: dict[int, Any] = {}
-        sent, latest = 0.0, None
-        try:
-            with search:
-                for info in search:
-                    if not info.get("pv") or "score" not in info or info.get("lowerbound") or info.get("upperbound"):
-                        continue
-                    lines[info.get("multipv", 1)] = info
-                    depth = info.get("depth", 0)
-                    if len(lines) == count and all(i.get("depth") == depth for i in lines.values()):
-                        evals = {lines[i]["pv"][0]: Eval.of(lines[i]["score"]) for i in range(1, count + 1)}
-                        latest = (depth, evals)
-                        if time.monotonic() - sent >= PUSH_EVERY:
-                            self.report(generation, depth, evals, policy, wdl)
-                            sent, latest = time.monotonic(), None
-            if latest:
-                self.report(generation, *latest, policy, wdl)
-        finally:
+
+        @contextlib.contextmanager
+        def search(lines: int) -> Iterator[Any]:
             with self._cond:
-                self._search = None
+                if generation != self._generation or self._closed:
+                    running = None
+                else:
+                    limit = v_engine.Limit(depth=MAX_DEPTH)
+                    running = self._search = engine.analysis(board, limit, multipv=lines)
+            if running is None:
+                yield ()
+                return
+            try:
+                with running:
+                    yield running
+            finally:
+                with self._cond:
+                    self._search = None
+
+        sent, latest = 0.0, None
+        for depth, evals in explore.live_lines(board, search):
+            latest = (depth, evals)
+            if time.monotonic() - sent >= PUSH_EVERY:
+                self.report(generation, depth, evals, policy, wdl)
+                sent, latest = time.monotonic(), None
+        if latest:
+            self.report(generation, *latest, policy, wdl)
+
+
+_index: tuple[Any, Any] | None = None  # (what it was built from, the index)
+_index_lock = threading.Lock()
+
+
+def _database(opts: Any) -> Any:
+    """Your games by position, built again only when the games changed."""
+    global _index
+    cache = settings.CACHE_PATH
+    files = pgnfiles.existing(Path(opts.pgn_dir).expanduser())
+    stamp = (opts.pgn_dir, frozenset(files), cache.stat().st_mtime if cache.exists() else 0, repr(opts.accounts))
+    with _index_lock:
+        if _index is None or _index[0] != stamp:
+            _index = (stamp, database.build(opts, cache))
+        return _index[1]
 
 
 class Session:
@@ -152,7 +170,20 @@ class Session:
     def open(self, path: list[str]) -> None:
         node = explore.find(self.game, path)
         self.path = path
-        self.generation = self.live.look(node.board())
+        board = node.board()
+        self.generation = self.live.look(board)
+
+        def done(future: Any) -> None:
+            if _session is not self or self.path != path:
+                return
+            try:
+                data = future.result().at(board)
+            except Exception:
+                log.exception("the game database could not be read")
+                return
+            _send({"type": "database", "path": path, "data": data})
+
+        mw.taskman.run_in_background(lambda: _database(self.opts), done, uses_collection=False)
 
     def add(self, path: list[str], action: str, move: str) -> None:
         if self.busy:

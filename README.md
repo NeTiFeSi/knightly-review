@@ -22,7 +22,7 @@ Scores are Stockfish's evaluation turned into expected score with [Lichess's win
 | `!!` | a `□` that Maia-3 gives under 10% at your rating |
 | `!?` | loses at most 5%, and the opponent's likely replies are mistakes |
 
-Every `?!`, `?` and `??` gets all the `!` moves as variations, and each of those gets the replies a player at your opponent's rating would make (Maia-3, most likely first, up to 80%). The tree stops there. The back of a card opens at the position before your mistake, with arrows on the good moves and on the one you played, each with Stockfish's and Maia-3's rank for it. On desktop Stockfish keeps analysing the position you are looking at, and you can play moves, add Stockfish's or Maia-3's moves and write comments. When you leave the card you choose whether to save them to the game.
+Every `?!`, `?` and `??` gets all the `!` moves as variations. Stockfish's best one is followed by the reply a player at your opponent's rating is most likely to make (Maia-3); the tree stops there. The back of a card opens at the position before your mistake, with arrows on the good moves and on the one you played, each with Stockfish's and Maia-3's rank for it. On desktop Stockfish keeps analysing the position you are looking at, and you can play moves, add Stockfish's or Maia-3's moves and write comments. When you leave the card you choose whether to save them to the game. If other games of yours reached the position, the card shows what you played there and how it went.
 
 Comments are sentences filled in from those numbers. No language model is involved.
 
