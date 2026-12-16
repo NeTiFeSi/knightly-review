@@ -16,8 +16,6 @@ from .options import Options
 from .tree import Annotator
 from .winpct import Eval
 
-ACTIONS = ("move", "explain", "stockfish", "maia")
-
 LIVE_LINES = 2  # the live search starts with this many lines, and takes one more while its last line
 LIVE_GAP = 5.0  # loses less expected score than this
 LIVE_SETTLE = 10  # no line is added, and nothing reported, before this depth

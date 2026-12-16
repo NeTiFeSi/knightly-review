@@ -55,7 +55,7 @@ class History:
     """Your other games, as the summaries look at them. Built once for a run."""
 
     def __init__(self, games: Sequence[Game], folder: Path | None = None):
-        real = [g for g in games if not g.start_ply and g.result != "*"]
+        real = [g for g in games if g.result != "*"]
         self.games = sorted(real, key=lambda g: g.end_ts)
         self.folder = folder
         self.positions: dict[str, list[Seen]] = {}
@@ -478,7 +478,7 @@ def account_status(game: Game, session: Any = None) -> str:
     """Whether the opponent's account is still there, as the site says it today. Empty when it can't be told."""
     name = _opponent(game)
     where = game.source if game.source != "pgn" else game.url
-    if not name or game.start_ply:
+    if not name:
         return ""
     s = session or http.session()
     today = time.strftime("%Y-%m-%d")
@@ -529,7 +529,7 @@ def add(
     nodes = list(pg.mainline())
     if not nodes:
         return
-    first = before(pg, game, history) if not game.start_ply else []
+    first = before(pg, game, history)
     if first:
         book = book_plies(pg)
         _append(nodes[book - 1] if book else pg, BEFORE, first)

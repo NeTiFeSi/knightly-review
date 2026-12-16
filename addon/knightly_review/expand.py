@@ -318,13 +318,6 @@ _index: tuple[Any, Any] | None = None  # (what it was built from, the index)
 _index_lock = threading.Lock()
 
 
-def forget_database() -> None:
-    """The games changed in a way the index's stamp may not show."""
-    global _index
-    with _index_lock:
-        _index = None
-
-
 def _database(opts: Any) -> Any:
     """Your games by position, built again only when the games changed."""
     global _index

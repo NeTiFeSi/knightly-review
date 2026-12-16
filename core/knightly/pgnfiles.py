@@ -65,8 +65,6 @@ def of_game(game: Game) -> chess.pgn.Game:
         h["BlackElo"] = game.black_elo
     if game.clock_start:
         h["TimeControl"] = f"{game.clock_start:g}+{game.clock_increment:g}"
-    if game.start_ply:
-        h["KnightlyFrom"] = str(game.start_ply)
     node: chess.pgn.GameNode = pg
     for ply, uci in enumerate(game.moves):
         node = node.add_variation(chess.Move.from_uci(uci))

@@ -68,10 +68,7 @@ def mistakes(text: str, names: Iterable[str]) -> list[int]:
         return []
     mine = {n.strip().lower() for n in names if n.strip()}
     sides = {side for side, h in ((True, "White"), (False, "Black")) if game.headers.get(h, "").lower() in mine}
-    # A game played out from a position of another one has cards only for what was played out.
-    start = game.headers.get("KnightlyFrom", "")
-    after = int(start) if start.isdigit() else 0
-    return [n.ply() for n in list(game.mainline())[after:] if n.nags & set(BAD) and n.parent.turn() in sides]
+    return [n.ply() for n in game.mainline() if n.nags & set(BAD) and n.parent.turn() in sides]
 
 
 def cards_field(plies: Iterable[int]) -> str:

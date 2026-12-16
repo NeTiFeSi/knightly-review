@@ -84,10 +84,6 @@ def history_of(board: chess.Board) -> list[chess.Board]:
     return out[::-1]
 
 
-def legal_indices(board: chess.Board) -> list[int]:
-    return [move_index(board, m.uci()) for m in board.legal_moves]
-
-
 # ---------------------------------------------------------------- the backends
 
 
