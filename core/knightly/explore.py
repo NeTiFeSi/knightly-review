@@ -118,14 +118,24 @@ def judge(board: chess.Board, evals: dict[chess.Move, Eval], policy: Sequence[tu
     return out
 
 
-def refresh(node: chess.pgn.GameNode, evals: dict[chess.Move, Eval], judged: list[dict], mainline: bool) -> None:
-    """Put a deeper search's evaluations and marks on the moves already under `node`. A move of the game itself
-    keeps its mark when the new one would make it a mistake or stop it being one: the cards hang off those."""
+def refresh(
+    node: chess.pgn.GameNode,
+    evals: dict[chess.Move, Eval],
+    judged: list[dict],
+    mainline: bool,
+    depth: int,
+    floor: int,
+) -> None:
+    """Put the evaluations and marks of a search to `depth` on the moves under `node` that were searched less deep
+    (`floor`: the depth of an evaluation that doesn't say). A move of the game itself keeps its mark when the new one
+    would make it a mistake or stop it being one: the cards hang off those."""
     board = node.board()
     by_uci = {j["uci"]: j for j in judged}
     for child in node.variations:
         found = by_uci.get(board.uci(child.move, chess960=True))
         if not found:
+            continue
+        if child.eval() is not None and depth <= (child.eval_depth() or floor):
             continue
         old = next(iter(child.nags), 0)
         new = found["nag"]
@@ -136,7 +146,7 @@ def refresh(node: chess.pgn.GameNode, evals: dict[chess.Move, Eval], judged: lis
         ev = evals[child.move]
         clock = child.clock()
         if ev.pov() is not None:
-            child.set_eval(ev.pov())
+            child.set_eval(ev.pov(), depth)
             child.set_clock(clock)
         kept = {}
         m = moveinfo.read(child.comment)

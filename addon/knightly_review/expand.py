@@ -229,7 +229,7 @@ class Session:
                 return
             node = explore.find(self.game, self.path)
             judged = explore.judge(node.board(), evals, policy)
-            explore.refresh(node, evals, judged, mainline=node.is_mainline())
+            explore.refresh(node, evals, judged, mainline=node.is_mainline(), depth=depth, floor=self.opts.depth)
             _send(
                 {
                     "type": "live",

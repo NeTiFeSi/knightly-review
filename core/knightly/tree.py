@@ -222,7 +222,7 @@ class Annotator:
             text = " ".join(t for t in (comments.of_reply(reply, self.ratings[mover]), text) if t)
         clock = node.clock()
         node.comment = text
-        node.set_eval(shown.pov())
+        node.set_eval(shown.pov(), self.search.depth)
         node.set_clock(clock)
         info = moveinfo.of_move(
             move, after, pos.best, ev, list(pos.lines), self._policy(board), self.maia, self.ratings

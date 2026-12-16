@@ -255,16 +255,22 @@ class Live(unittest.TestCase):
 
     def test_refresh_marks_a_variation(self):
         game = chess.pgn.read_game(io.StringIO("1. e4 (1. f3 $1) *"))
-        explore.refresh(game, self.evals, self.judged, mainline=True)
+        explore.refresh(game, self.evals, self.judged, mainline=True, depth=20, floor=12)
         self.assertEqual(game.variations[1].nags, {nags.BLUNDER})
-        self.assertIn("[%eval -3.00]", game.variations[1].comment)
+        self.assertIn("[%eval -3.00,20]", game.variations[1].comment)
+
+    def test_refresh_replaces_only_a_shallower_evaluation(self):
+        for stored, floor, replaced in (("0.50,19", 12, True), ("0.50,20", 12, False), ("0.50", 25, False)):
+            game = chess.pgn.read_game(io.StringIO("1. e4 (1. f3 { [%eval " + stored + "] }) *"))
+            explore.refresh(game, self.evals, self.judged, mainline=True, depth=20, floor=floor)
+            self.assertEqual("-3.00,20" in game.variations[1].comment, replaced, stored)
 
     def test_refresh_never_makes_or_unmakes_a_mistake_of_the_game(self):
         game = chess.pgn.read_game(io.StringIO("1. f3 $1 *"))
-        explore.refresh(game, self.evals, self.judged, mainline=True)
+        explore.refresh(game, self.evals, self.judged, mainline=True, depth=20, floor=12)
         self.assertEqual(game.variations[0].nags, {nags.GOOD})
         game = chess.pgn.read_game(io.StringIO("1. e4 $4 *"))
-        explore.refresh(game, self.evals, self.judged, mainline=True)
+        explore.refresh(game, self.evals, self.judged, mainline=True, depth=20, floor=12)
         self.assertEqual(game.variations[0].nags, {nags.BLUNDER})
 
 
