@@ -1,0 +1,106 @@
+// The annotated game as a move list in the manner of a Lichess study: the game in two columns, its comments and
+// variations in blocks between the rows.
+import type { MoveNode } from './moves';
+
+const GLYPHS: Record<number, [string, string]> = {
+  1: ['!', 'good'],
+  2: ['?', 'mistake'],
+  3: ['!!', 'brilliant'],
+  4: ['??', 'blunder'],
+  5: ['!?', 'interesting'],
+  6: ['?!', 'dubious'],
+  7: ['□', 'singular'],
+};
+
+export function glyph(node: MoveNode): [string, string] | undefined {
+  for (const n of node.nags) if (GLYPHS[n]) return GLYPHS[n];
+  return undefined;
+}
+
+export function label(node: MoveNode): string {
+  const g = glyph(node);
+  return node.san! + (g ? g[0] : '');
+}
+
+function h(tag: string, cls: string, text?: string): HTMLElement {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text !== undefined) el.textContent = text;
+  return el;
+}
+
+export function writeMoves(
+  into: HTMLElement,
+  root: MoveNode,
+  mistake: MoveNode,
+  links: Map<MoveNode, HTMLElement>,
+  format: (node: MoveNode) => string,
+  onClick: (node: MoveNode) => void,
+): void {
+  into.textContent = '';
+  links.clear();
+
+  const link = (node: MoveNode, cls: string): HTMLElement => {
+    const g = glyph(node);
+    const el = h('span', cls + ' kr-move' + (g ? ' kr-nag-' + g[1] : '') + (node === mistake ? ' kr-puzzle-move' : ''));
+    const san = h('span', 'kr-san', node.san);
+    if (g) san.appendChild(h('span', 'kr-glyph', g[0]));
+    el.appendChild(san);
+    if (node.eval) el.appendChild(h('span', 'kr-ev', format(node)));
+    el.addEventListener('click', () => onClick(node));
+    links.set(node, el);
+    return el;
+  };
+  const number = (node: MoveNode) => Math.ceil(node.ply / 2) + (node.turn === 'black' ? '.' : '…');
+
+  /** One variation, starting with `first`: moves in running text, its own side lines as nested blocks. */
+  const variation = (first: MoveNode): HTMLElement => {
+    const box = h('div', 'kr-var');
+    let line = h('div', 'kr-var-line');
+    box.appendChild(line);
+    let node: MoveNode | undefined = first;
+    let siblings: MoveNode[] = [];
+    let numbered = true;
+    while (node) {
+      if (node.turn === 'black' || numbered) line.appendChild(h('span', 'kr-num', number(node)));
+      line.appendChild(link(node, 'kr-inline'));
+      numbered = false;
+      if (node.comment) {
+        line.appendChild(h('span', 'kr-comment', node.comment));
+        numbered = true;
+      }
+      if (siblings.length) {
+        for (const s of siblings) box.appendChild(variation(s));
+        line = h('div', 'kr-var-line');
+        box.appendChild(line);
+        numbered = true;
+      }
+      siblings = node.children.slice(1);
+      node = node.children[0];
+    }
+    if (!line.childNodes.length) line.remove();
+    return box;
+  };
+
+  if (root.comment) into.appendChild(h('div', 'kr-note', root.comment));
+  let row: HTMLElement | undefined;
+  for (let at = root; at.children.length; at = at.children[0]) {
+    const [node, ...rest] = at.children;
+    const white = node.turn === 'black';
+    if (white || !row) {
+      row = h('div', 'kr-row');
+      row.appendChild(h('span', 'kr-index', String(Math.ceil(node.ply / 2))));
+      if (!white) row.appendChild(h('span', 'kr-cell kr-gap', '…'));
+      into.appendChild(row);
+    }
+    row.appendChild(link(node, 'kr-cell'));
+    if (node.comment || rest.length) {
+      if (white && node.children.length) row.appendChild(h('span', 'kr-cell kr-gap', '…'));
+      const aside = h('div', 'kr-aside');
+      if (node.comment) aside.appendChild(h('div', 'kr-note', node.comment));
+      for (const alt of rest) aside.appendChild(variation(alt));
+      into.appendChild(aside);
+      row = undefined;
+    } else if (!white) row = undefined;
+  }
+}

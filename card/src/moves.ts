@@ -20,8 +20,25 @@ export interface MoveNode {
   nags: number[];
   comment: string;
   eval?: Evaluation;
+  info: MoveInfo;
   parent?: MoveNode;
   children: MoveNode[];
+}
+
+/** The `[%kr …]` numbers of a move; `wdl` is Maia-3's expected score for White in the position after it. */
+export interface MoveInfo {
+  sf?: number;
+  loss?: number;
+  maia?: number;
+  p?: number;
+  wdl?: number;
+}
+
+export function parseInfo(text: string): MoveInfo {
+  const out: Record<string, number> = {};
+  const m = /\[%kr([^\]]*)\]/.exec(text);
+  for (const [, k, v] of (m ? m[1] : '').matchAll(/(\w+)=([\d.eE+-]+)/g)) out[k] = parseFloat(v);
+  return out;
 }
 
 export interface AnnotatedGame {
@@ -41,7 +58,8 @@ export function parseGame(pgn: string): AnnotatedGame | undefined {
     check: pos.isCheck(),
     ply: (pos.fullmoves - 1) * 2 + (pos.turn === 'white' ? 0 : 1),
     nags: [],
-    comment: '',
+    comment: (g.comments || []).join(' ').replace(/\[%[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim(),
+    info: {},
     children: [],
   };
   build(g.moves, root, pos);
@@ -66,6 +84,7 @@ function build(src: Node<PgnNodeData>, parent: MoveNode, pos: Chess): void {
       nags: child.data.nags ? child.data.nags.slice() : [],
       comment: parsed.text.replace(/\[%[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim(),
       eval: parsed.evaluation,
+      info: parseInfo((child.data.comments || []).join(' ')),
       parent,
       children: [],
     };

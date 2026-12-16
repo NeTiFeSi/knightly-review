@@ -1,29 +1,24 @@
-// One mounted card. Front: the position before the mistake, and your move is checked against the ! moves.
-// Back: the annotated game, opened at the mistake.
+// One mounted card. Front: the position before the mistake, and your move is checked against the ! moves. Back: the
+// same position with the answer drawn on it, beside the annotated game; on desktop, Stockfish and Maia-3 follow along.
 import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import type { Move } from 'chessops/types';
 import { makeUci, parseUci } from 'chessops/util';
+import { arrowsAt, draw, LiveMove, newLayer } from './arrows';
 import { Board } from './board';
-import { formatEval, whiteShare } from './eval';
+import { formatEval, whiteShare, Evaluation } from './eval';
+import { label, writeMoves } from './movelist';
 import { cancelZoom } from './zoom';
 import { AnnotatedGame, answers, check, mistakeAt, MoveNode, parseGame, Verdict } from './moves';
 
-const GLYPHS: Record<number, [string, string]> = {
-  1: ['!', 'good'],
-  2: ['?', 'mistake'],
-  3: ['!!', 'brilliant'],
-  4: ['??', 'blunder'],
-  5: ['!?', 'interesting'],
-  6: ['?!', 'dubious'],
-  7: ['□', 'singular'],
-};
-
 export type Side = 'front' | 'back';
 
-/** The add-on's answer to an expansion: the game's new PGN and the move to show (UCIs from the start). */
-export type Expanded = { pgn: string; path: string[] } | { error: string };
+/** What the add-on tells the back. Paths are UCIs from the start of the game. */
+export type Message =
+  | { type: 'game'; pgn: string; path?: string[]; dirty: boolean }
+  | { type: 'live'; pgn: string; path: string[]; depth: number; moves: LiveMove[]; wdl: number | null }
+  | { type: 'error'; error: string };
 
 type Action = 'move' | 'stockfish' | 'maia';
 
@@ -78,14 +73,14 @@ function h(tag: string, cls: string, text?: string): HTMLElement {
   return el;
 }
 
-function glyph(node: MoveNode): [string, string] | undefined {
-  for (const n of node.nags) if (GLYPHS[n]) return GLYPHS[n];
-  return undefined;
+interface Bar {
+  el: HTMLElement;
+  fill: HTMLElement;
+  text: HTMLElement;
 }
 
-function label(node: MoveNode): string {
-  const g = glyph(node);
-  return node.san! + (g ? g[0] : '');
+function send(message: object): void {
+  window.pycmd?.('knightly:' + JSON.stringify(message));
 }
 
 export class CardView {
@@ -93,9 +88,18 @@ export class CardView {
   private current!: MoveNode;
   private status!: HTMLElement;
   private moves?: HTMLElement;
-  private bar?: HTMLElement;
+  private sfBar?: Bar;
+  private maiaBar?: Bar;
+  private layer?: SVGElement;
+  private depth?: HTMLElement;
+  private note?: HTMLTextAreaElement;
+  private noteTimer?: number;
+  private saveButton?: HTMLButtonElement;
   private readonly links = new Map<MoveNode, HTMLElement>();
   private readonly engineButtons: HTMLButtonElement[] = [];
+  /** The moves played during this review, by the path of the position they were played in. */
+  private readonly played = new Map<string, Set<string>>();
+  private live?: { depth: number; moves: LiveMove[]; wdl: number | null };
   private busy = false;
   private readonly key: string;
 
@@ -135,10 +139,10 @@ export class CardView {
     const col = h('div', 'kr-board-col');
     const row = h('div', 'kr-board-row');
     if (this.side === 'back') {
-      this.bar = h('div', 'kr-evalbar' + (before.turn === 'black' ? ' kr-flip' : ''));
-      this.bar.appendChild(h('div', 'kr-evalbar-fill'));
-      this.bar.appendChild(h('div', 'kr-evalbar-text'));
-      row.appendChild(this.bar);
+      const flip = before.turn === 'black';
+      this.sfBar = this.bar(row, 'SF', flip);
+      this.maiaBar = this.bar(row, 'Maia', flip);
+      this.maiaBar.el.classList.add('kr-evalbar-maia');
     }
     const wrap = h('div', 'kr-board-wrap');
     const el = h('div', 'kr-board');
@@ -160,20 +164,95 @@ export class CardView {
       this.ask();
       return;
     }
+    this.layer = newLayer();
+    wrap.appendChild(this.layer);
     this.button(controls, '◀', () => this.prev());
     this.button(controls, '▶', () => this.next());
-    this.button(controls, 'Back to the mistake', () => this.go(this.mistake));
-    if (window.KnightlyDesktop) {
-      this.engineButtons.push(
-        this.button(controls, 'Stockfish', () => this.expand('stockfish')),
-        this.button(controls, 'Maia', () => this.expand('maia')),
-      );
+    this.button(controls, 'Puzzle position', () => this.go(this.mistake.parent!));
+    const legend = h('div', 'kr-legend');
+    for (const [kind, text] of [
+      ['good', 'good'],
+      ['neutral', 'playable'],
+      ['bad', 'mistake'],
+    ]) {
+      const item = h('span', 'kr-legend-item');
+      item.appendChild(h('i', 'kr-swatch kr-swatch-' + kind));
+      item.appendChild(document.createTextNode(text));
+      legend.appendChild(item);
     }
+    legend.appendChild(h('span', 'kr-legend-keys', 'SF rank −win% lost · M Maia rank, % of players'));
+    col.appendChild(legend);
+    const side = h('div', 'kr-side-col');
     this.moves = h('div', 'kr-moves');
-    main.appendChild(this.moves);
-    this.writeLine(this.moves, this.game.root);
+    side.appendChild(this.moves);
+    if (window.KnightlyDesktop) {
+      const tools = h('div', 'kr-tools');
+      this.engineButtons.push(
+        this.button(tools, 'Add best moves', () => this.expand('stockfish')),
+        this.button(tools, 'Add Maia moves', () => this.expand('maia')),
+      );
+      this.saveButton = this.button(tools, 'Save analysis', () => {
+        this.flushNote();
+        send({ op: 'save' });
+      });
+      this.saveButton.classList.add('kr-save');
+      this.saveButton.hidden = true;
+      this.depth = h('span', 'kr-depth');
+      tools.appendChild(this.depth);
+      side.appendChild(tools);
+      this.note = h('textarea', 'kr-note-edit') as HTMLTextAreaElement;
+      this.note.placeholder = 'Comment on this position…';
+      this.note.rows = 3;
+      this.note.addEventListener('input', () => {
+        window.clearTimeout(this.noteTimer);
+        const path = pathTo(this.current);
+        this.noteTimer = window.setTimeout(() => this.sendNote(path), 300);
+      });
+      this.note.addEventListener('blur', () => this.flushNote());
+      // Keys typed here are text, not the reviewer's shortcuts.
+      for (const t of ['keydown', 'keypress', 'keyup']) this.note.addEventListener(t, e => e.stopPropagation());
+      side.appendChild(this.note);
+    }
+    main.appendChild(side);
+    this.writeList();
     this.describe();
-    this.go(this.mistake);
+    this.go(before);
+  }
+
+  private bar(row: HTMLElement, name: string, flip: boolean): Bar {
+    const col = h('div', 'kr-bar-col');
+    const el = h('div', 'kr-evalbar' + (flip ? ' kr-flip' : ''));
+    const fill = el.appendChild(h('div', 'kr-evalbar-fill'));
+    const text = el.appendChild(h('div', 'kr-evalbar-text'));
+    col.appendChild(el);
+    col.appendChild(h('div', 'kr-bar-name', name));
+    row.appendChild(col);
+    return { el, fill, text };
+  }
+
+  private writeList(): void {
+    const top = this.moves!.scrollTop;
+    writeMoves(
+      this.moves!,
+      this.game.root,
+      this.mistake,
+      this.links,
+      n => formatEval(n.eval!),
+      n => this.go(n),
+    );
+    this.moves!.scrollTop = top;
+    this.links.get(this.current)?.classList.add('kr-active');
+  }
+
+  private sendNote(path: string[]): void {
+    this.noteTimer = undefined;
+    send({ op: 'comment', path, text: this.note!.value });
+  }
+
+  private flushNote(): void {
+    if (this.noteTimer === undefined) return;
+    window.clearTimeout(this.noteTimer);
+    this.sendNote(pathTo(this.current));
   }
 
   private button(parent: HTMLElement, text: string, onClick: () => void): HTMLButtonElement {
@@ -186,16 +265,20 @@ export class CardView {
 
   private play(move: Move): void {
     const uci = makeUci(move);
+    const at = pathTo(this.current).join(' ');
+    if (!this.played.has(at)) this.played.set(at, new Set());
+    this.played.get(at)!.add(uci);
     const known = this.current.children.find(c => c.uci === uci);
     if (known) this.go(known);
     else this.expand('move', uci);
   }
 
   private expand(action: Action, move = ''): void {
-    if (this.busy || !window.pycmd) return this.go(this.current);
+    if (this.busy) return this.go(this.current);
+    this.flushNote();
     this.setBusy(true);
     this.say('', action === 'maia' ? 'Asking Maia-3…' : 'Asking Stockfish…');
-    window.pycmd('knightly:' + JSON.stringify({ action, move, path: pathTo(this.current) }));
+    send({ op: 'add', action, move, path: pathTo(this.current) });
   }
 
   private setBusy(busy: boolean): void {
@@ -203,28 +286,36 @@ export class CardView {
     for (const b of this.engineButtons) b.disabled = busy;
   }
 
-  /** The add-on answered an `expand`. */
-  expanded(res: Expanded): void {
-    if (this.side !== 'back' || !this.busy) return;
-    this.setBusy(false);
-    if ('error' in res) {
+  /** A message from the add-on. */
+  message(msg: Message): void {
+    if (this.side !== 'back') return;
+    if (msg.type === 'error') {
+      this.setBusy(false);
       this.go(this.current);
-      return this.say('bad', res.error);
+      return this.say('bad', msg.error);
     }
-    const game = parseGame(res.pgn);
+    const game = parseGame(msg.pgn);
     const mistake = game && mistakeAt(game, this.mistake.ply);
-    if (!game || !mistake) return this.say('bad', 'The expanded game could not be read.');
-    const had = this.links.size;
+    if (!game || !mistake) return;
+    const here = pathTo(this.current);
     this.game = game;
     this.mistake = mistake;
-    let node = game.root;
-    for (const uci of res.path) node = node.children.find(c => c.uci === uci) || node;
-    this.links.clear();
-    this.moves!.textContent = '';
-    this.writeLine(this.moves!, game.root);
-    if (this.links.size === had) this.say('', 'Nothing new: those moves are already here.');
-    else this.describe();
-    this.go(node);
+    const find = (path: string[]) => path.reduce((n, uci) => n.children.find(c => c.uci === uci) || n, game.root);
+    this.current = find(here);
+    if (msg.type === 'game') {
+      if (this.saveButton) this.saveButton.hidden = !msg.dirty;
+      this.writeList();
+      if (msg.path) {
+        this.setBusy(false);
+        this.describe();
+        this.go(find(msg.path));
+      }
+      return;
+    }
+    if (msg.path.join(' ') !== here.join(' ')) return;
+    this.live = msg;
+    this.writeList();
+    this.paint();
   }
 
   private say(kind: '' | 'good' | 'bad', text: string): void {
@@ -264,43 +355,36 @@ export class CardView {
     this.say(a.verdict === 'right' ? 'good' : 'bad', 'You played ' + san + '.' + tail);
   }
 
-  private writeMove(into: HTMLElement, node: MoveNode, numbered: boolean): void {
-    const wrap = h('span', 'kr-move-wrap');
-    const white = node.turn === 'black';
-    if (white || numbered) wrap.appendChild(h('span', 'kr-num', Math.ceil(node.ply / 2) + (white ? '.' : '…')));
-    const g = glyph(node);
-    const link = h('span', 'kr-move' + (g ? ' kr-nag-' + g[1] : '') + (node === this.mistake ? ' kr-puzzle-move' : ''));
-    link.appendChild(h('span', 'kr-san', node.san));
-    if (g) link.appendChild(h('span', 'kr-glyph', g[0]));
-    if (node.eval) link.appendChild(h('span', 'kr-ev', formatEval(node.eval)));
-    link.addEventListener('click', () => this.go(node));
-    this.links.set(node, link);
-    wrap.appendChild(link);
-    into.appendChild(wrap);
-    if (node.comment) into.appendChild(h('span', 'kr-comment', node.comment));
+  /** Arrows, bars and depth for the current position, from the file and from the live search. */
+  private paint(): void {
+    const node = this.current;
+    const played = new Set(this.played.get(pathTo(node).join(' ')) || []);
+    const before = this.mistake.parent!;
+    const first = node === before && recall(this.key);
+    if (first) played.add(first.uci);
+    const live = this.live ? this.live.moves : [];
+    draw(this.layer!, arrowsAt(node, this.mistake, played, live), before.turn);
+    let ev: Evaluation | undefined = node.eval;
+    const best = live[0];
+    if (best && best.mate !== null) ev = { mate: best.mate } as Evaluation;
+    else if (best && best.cp !== null) ev = { pawns: best.cp / 100 } as Evaluation;
+    this.fillBar(this.sfBar!, ev ? whiteShare(ev) : undefined, ev ? formatEval(ev) : '');
+    const wdl = this.live && this.live.wdl !== null ? this.live.wdl : node.info.wdl;
+    this.fillBar(this.maiaBar!, wdl, wdl === undefined ? '' : Math.round(wdl * 100) + '%');
+    if (this.depth) this.depth.textContent = this.live ? 'Stockfish, depth ' + this.live.depth : '';
   }
 
-  /** The moves after `from`: its first child's line, each sibling as a nested variation. */
-  private writeLine(into: HTMLElement, from: MoveNode): void {
-    let at = from;
-    let numbered = true;
-    while (at.children.length) {
-      const [first, ...rest] = at.children;
-      this.writeMove(into, first, numbered);
-      numbered = !!first.comment || rest.length > 0;
-      for (const alt of rest) {
-        const box = h('div', 'kr-var');
-        this.writeMove(box, alt, true);
-        this.writeLine(box, alt);
-        into.appendChild(box);
-      }
-      at = first;
-    }
+  private fillBar(bar: Bar, share: number | undefined, text: string): void {
+    bar.el.classList.toggle('kr-evalbar-none', share === undefined);
+    bar.fill.style.height = (share === undefined ? 50 : share * 100) + '%';
+    bar.text.textContent = text;
   }
 
   private go(node: MoveNode): void {
+    this.flushNote();
     const old = this.current && this.links.get(this.current);
     if (old) old.classList.remove('kr-active');
+    const moved = !this.current || pathTo(this.current).join(' ') !== pathTo(node).join(' ') || !this.live;
     this.current = node;
     this.board.show(node, { movable: !!window.KnightlyDesktop && !this.busy });
     const link = this.links.get(node);
@@ -310,13 +394,12 @@ export class CardView {
       const r = link.getBoundingClientRect();
       if (r.top < box.top || r.bottom > box.bottom) this.moves.scrollTop += r.top - box.top - box.height / 3;
     }
-    if (this.bar) {
-      const fill = this.bar.firstChild as HTMLElement;
-      const text = this.bar.lastChild as HTMLElement;
-      this.bar.classList.toggle('kr-evalbar-none', !node.eval);
-      fill.style.height = (node.eval ? whiteShare(node.eval) * 100 : 50) + '%';
-      text.textContent = node.eval ? formatEval(node.eval) : '';
+    if (moved) {
+      this.live = undefined;
+      if (window.KnightlyDesktop) send({ op: 'open', path: pathTo(node) });
     }
+    if (this.note && document.activeElement !== this.note) this.note.value = node.comment;
+    this.paint();
   }
 
   prev(): void {

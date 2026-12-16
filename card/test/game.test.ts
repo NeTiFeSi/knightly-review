@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseUci } from 'chessops/util';
-import { answers, check, mistakeAt, parseGame } from '../src/moves';
+import { arrowsAt, kindOf, labelLines, widthOf } from '../src/arrows';
+import { answers, check, mistakeAt, parseGame, parseInfo } from '../src/moves';
 
 const PGN = `[White "me"]
 [Black "you"]
@@ -57,5 +58,41 @@ describe('checking a move', () => {
   it('refuses an unmarked variation and a move that is not there', () => {
     expect(verdict('a2a3')).toBe('wrong');
     expect(verdict('h2h3')).toBe('wrong');
+  });
+});
+
+describe('the arrows', () => {
+  const before = mistake.parent!;
+  const sans = (played: string[], live: Parameters<typeof arrowsAt>[3] = []) =>
+    arrowsAt(before, mistake, new Set(played), live).map(a => a.uci);
+
+  it('are the accepted moves and the mistake', () => {
+    expect(sans([])).toEqual(['d1h5', 'g1f3', 'b1c3', 'd2d4', 'f1c4']);
+  });
+
+  it('include what was played during the review', () => {
+    expect(sans(['a2a3'])).toContain('a2a3');
+    expect(sans(['h2h3'])).toContain('h2h3');
+  });
+
+  it('include a move the live search finds good, and no other', () => {
+    const move = (uci: string, nag: number) => ({ uci, nag, san: '', cp: 0, mate: null, info: {} });
+    const all = sans([], [move('b2b3', 1), move('g2g4', 4)]);
+    expect(all).toContain('b2b3');
+    expect(all).not.toContain('g2g4');
+  });
+
+  it('are coloured by the mark', () => {
+    expect([1, 3, 7, 2, 4, 6, 0].map(kindOf)).toEqual(['good', 'good', 'good', 'bad', 'bad', 'bad', 'neutral']);
+  });
+
+  it('are wider for a worse mistake and for a better move', () => {
+    expect(widthOf('bad', 25)).toBeGreaterThan(widthOf('bad', 6));
+    expect(widthOf('good', 0)).toBeGreaterThan(widthOf('good', 2));
+  });
+
+  it('carry both engines\u2019 numbers', () => {
+    const info = parseInfo('words [%eval 0.3] [%kr loss=1.3 sf=2 maia=1 p=0.42 wdl=0.55]');
+    expect(labelLines({ uci: 'e2e4', nag: 1, info })).toEqual(['SF2 −1.3%', 'M1 42%']);
   });
 });

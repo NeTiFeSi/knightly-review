@@ -4,7 +4,7 @@ import baseCss from 'chessground/assets/chessground.base.css';
 import boardCss from 'chessground/assets/chessground.brown.css';
 import piecesCss from 'chessground/assets/chessground.cburnett.css';
 import { clozeOrdinal, fieldHtmlToText } from './field';
-import { CardView, Expanded } from './view';
+import { CardView, Message } from './view';
 
 let current: CardView | undefined;
 let keysBound = false;
@@ -22,6 +22,7 @@ function bindKeys(): void {
   keysBound = true;
   document.addEventListener('keydown', e => {
     if (!current || !document.getElementById('kr-root') || e.ctrlKey || e.metaKey || e.altKey) return;
+    if (e.target instanceof HTMLTextAreaElement) return;
     if (e.key === 'ArrowLeft') {
       current.prev();
       e.preventDefault();
@@ -67,7 +68,7 @@ export function mount(): void {
   current = made;
 }
 
-/** Called by the add-on when an expansion the back asked for is ready. */
-export function expanded(res: Expanded): void {
-  current?.expanded(res);
+/** Called by the add-on with the live analysis and with what the back asked for. */
+export function message(msg: Message): void {
+  current?.message(msg);
 }
