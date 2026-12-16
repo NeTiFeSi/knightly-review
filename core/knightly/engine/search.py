@@ -1,5 +1,4 @@
-"""Stockfish, asked what the annotator needs: a position's best moves, what one move is worth, and what the side that
-just moved threatens."""
+"""Stockfish, asked the two things the annotator needs: a position's best moves, and what one move is worth."""
 
 from __future__ import annotations
 
@@ -37,7 +36,6 @@ class Searcher:
         self.engine, self.depth, self.cancel = engine, depth, cancel
         self._positions: dict[str, Position] = {}
         self._moves: dict[tuple[str, chess.Move], Eval] = {}
-        self._threats: dict[str, chess.Move | None] = {}
 
     def _lines(self, board: chess.Board, n: int, root: list[chess.Move] | None = None) -> dict[chess.Move, Eval]:
         if self.cancel is not None and self.cancel.is_set():
@@ -83,15 +81,3 @@ class Searcher:
             lines = self._lines(board, 1, [move])
             self._moves[key] = next(iter(lines.values()))
         return self._moves[key]
-
-    def threat(self, board: chess.Board) -> tuple[chess.Board, chess.Move] | None:
-        """What the side that just moved would play if it could move again: the position after a null move and the
-        best move there. None when it has no move. `board` must not be in check."""
-        passed = board.copy(stack=False)
-        passed.push(chess.Move.null())
-        passed.clear_stack()
-        key = passed.fen()
-        if key not in self._threats:
-            self._threats[key] = next(iter(self._lines(passed, 1))) if any(passed.legal_moves) else None
-        move = self._threats[key]
-        return (passed, move) if move else None

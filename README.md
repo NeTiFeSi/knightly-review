@@ -22,7 +22,7 @@ Scores are Stockfish's evaluation turned into expected score with [Lichess's win
 | `!!` | a `□` that Maia-3 gives under 10% at your rating |
 | `!?` | loses at most 5%, and the opponent's likely replies are mistakes |
 
-Every `?!`, `?` and `??` gets all the `!` moves as variations. Each of those gets the replies a player at your opponent's rating would make (Maia-3, most likely first, up to 80%), each reply gets the `!` answers, and so on. A set of more than five moves is evaluated and the line stops there. A line also stops at a quiet move, at mate, or after 20 plies. A move is quiet when neither it nor its threat (Stockfish's best move if the same side could move again) is a check, a capture, a promotion or an attack on a piece that would win material.
+Every `?!`, `?` and `??` gets all the `!` moves as variations, and each of those gets the replies a player at your opponent's rating would make (Maia-3, most likely first, up to 80%). The tree stops there. From the back of a card, on desktop, you grow it where you want: play a move on the board, or ask for Stockfish's `!` moves or Maia-3's likely moves in the position you are looking at. What you add is evaluated, marked and saved to the game.
 
 Comments are sentences filled in from those numbers. No language model is involved.
 

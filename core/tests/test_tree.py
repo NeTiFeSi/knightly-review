@@ -3,20 +3,14 @@
 import io
 import threading
 import unittest
-from unittest import mock
 
 import chess
 import chess.engine
 import chess.pgn
-from knightly import nags
+from knightly import explore, nags
 from knightly.engine.search import Searcher
 from knightly.http import Cancelled
 from knightly.tree import Annotator
-
-
-def forcing(value=True):
-    """Every move, and every threat, is forcing (or none is)."""
-    return mock.patch("knightly.tree.is_forcing", lambda board, move: value)
 
 
 class Engine:
@@ -89,7 +83,6 @@ def depth(node):
 BLUNDER = {"e4": 30, "d4": 25, "f3": -300}
 
 
-@forcing()
 class Mainline(unittest.TestCase):
     def test_blunder_gets_every_good_move_as_a_variation(self):
         game = annotate("1. f3 *", BLUNDER)
@@ -123,7 +116,6 @@ class Mainline(unittest.TestCase):
         self.assertEqual(game.variations[0].clock(), 179)
 
 
-@forcing()
 class Refined(unittest.TestCase):
     def test_only(self):
         game = annotate("1. e4 *", {"e4": 30}, Maia(lambda b: {"e4": 0.5} if b.fen() == chess.STARTING_FEN else {}))
@@ -144,7 +136,6 @@ class Refined(unittest.TestCase):
         self.assertEqual(game.variations[0].nags, {nags.INTERESTING})
 
 
-@forcing()
 class Mates(unittest.TestCase):
     def test_delayed_mate(self):
         game = annotate("1. e4 *", {"d4": chess.engine.Mate(3), "e4": chess.engine.Mate(5)})
@@ -154,7 +145,6 @@ class Mates(unittest.TestCase):
         self.assertEqual(game.board().san(alt.move), "d4")
 
 
-@forcing()
 class Lines(unittest.TestCase):
     def test_replies_add_up_to_eighty_percent(self):
         def pick(board):
@@ -166,52 +156,17 @@ class Lines(unittest.TestCase):
         self.assertEqual([e4.board().san(v.move) for v in likely], ["e5", "c5"])
         self.assertIn("Played by 50% at 1400.", likely[0].comment)
 
-    def test_a_bad_reply_gets_the_good_replies_too(self):
-        def pick(board):
-            return {"f6": 0.9} if len(board.move_stack) == 1 else top(1)(board)
+    def test_nothing_past_the_first_replies(self):
+        game = annotate("1. f3 *", BLUNDER)
+        for alt in game.variations[1:]:
+            self.assertEqual(depth(alt), 1)
 
-        game = annotate("1. f3 *", {"e4": 30, "f3": -300, "e4 e5": 0, "e4 f6": -600}, Maia(pick))
-        e4 = game.variations[1]
-        self.assertEqual({e4.board().san(v.move) for v in e4.variations}, {"f6", "e5"})
-
-    @mock.patch("knightly.tree.MAX_PLIES", 10)  # the scripted moves repeat into a draw before 20
-    def test_the_cap(self):
-        # evaluations that swing by ply keep the line unstable
-        class Swing(Engine):
-            def _score(self, board, move):
-                if not board.move_stack:
-                    return super()._score(board, move)
-                best = min(board.legal_moves, key=lambda m: m.uci())
-                base = 100 if len(board.move_stack) % 4 < 2 else 300
-                return chess.engine.PovScore(chess.engine.Cp(base if move == best else base - 500), board.turn)
-
-        def best(board):
-            m = min(board.legal_moves, key=lambda m: m.uci())
-            return {board.san(m): 0.9}
-
-        game = chess.pgn.read_game(io.StringIO("1. f3 *"))
-        Annotator(Searcher(Swing({"e4": 30, "f3": -300}, -400), 1), Maia(best), {True: 1500, False: 1500}).annotate(
-            game
-        )
-        self.assertEqual(depth(game.variations[1]) + 1, 10)
-
-    def test_more_than_five_alternatives_get_replies_and_stop(self):
+    def test_every_alternative_gets_replies(self):
         table = {m: 30 for m in ("e4", "d4", "c4", "Nf3", "g3", "b3")} | {"f3": -300}
         game = annotate("1. f3 *", table)
         alts = game.variations[1:]
         self.assertEqual(len(alts), 6)
-        for alt in alts:
-            self.assertEqual(depth(alt), 1)
-
-    def test_more_than_five_replies_stop_the_line(self):
-        def pick(board):
-            return top(8)(board) if len(board.move_stack) == 1 else top(1)(board)
-
-        game = annotate("1. f3 *", {"e4": 30, "f3": -300}, Maia(pick), default=-400)
-        e4 = game.variations[1]
-        likely = [v for v in e4.variations if "Played by" in v.comment]
-        self.assertGreater(len(likely), 5)
-        self.assertTrue(all(not v.variations for v in likely))
+        self.assertTrue(all(depth(alt) == 1 for alt in alts))
 
     def test_mate_on_the_board_ends_the_line(self):
         fen = "6k1/5ppp/8/8/8/8/8/R5K1 w - - 0 1"
@@ -221,22 +176,54 @@ class Lines(unittest.TestCase):
         self.assertEqual(mate.variations, [])
 
 
-class Quiet(unittest.TestCase):
-    def test_a_quiet_alternative_without_a_threat_gets_no_replies(self):
-        with forcing(False):
-            game = annotate("1. f3 *", BLUNDER)
-        self.assertTrue(all(not v.variations for v in game.variations[1:]))
+class OnDemand(unittest.TestCase):
+    def setUp(self):
+        self.game = chess.pgn.read_game(io.StringIO("1. e4 *"))
+        self.node = self.game.variations[0]
+        self.tree = Annotator(Searcher(Engine({"e4 e5": 0}, -400), 1), Maia(top(2)), {True: 1500, False: 1500})
 
-    def test_a_quiet_move_with_a_forcing_threat_is_followed(self):
-        def only_threats(board, move):
-            return not board.move_stack  # the threat's position comes without a history
+    def sans(self):
+        return [self.node.board().san(v.move) for v in self.node.variations]
 
-        with mock.patch("knightly.tree.is_forcing", only_threats):
-            game = annotate("1. f3 *", BLUNDER)
-        self.assertTrue(all(v.variations for v in game.variations[1:]))
+    def test_a_move(self):
+        child = self.tree.add_move(self.node, chess.Move.from_uci("f7f6"))
+        self.assertEqual(self.sans(), ["f6"])
+        self.assertIn("[%eval", child.comment)
+        self.assertIs(self.tree.add_move(self.node, chess.Move.from_uci("f7f6")), child)
+
+    def test_best(self):
+        self.tree.add_best(self.node)
+        self.assertEqual(self.sans(), ["e5"])
+        self.assertTrue(self.node.variations[0].nags)
+
+    def test_replies(self):
+        self.tree.add_replies(self.node)
+        self.tree.add_replies(self.node)
+        self.assertEqual(len(self.sans()), 2)
+        self.assertIn("Played by 45%", self.node.variations[0].comment)
 
 
-@forcing()
+class Grow(unittest.TestCase):
+    def tree(self):
+        return Annotator(Searcher(Engine(), 1), Maia(top(2)), {True: 1500, False: 1500})
+
+    def test_a_move_deep_in_the_tree(self):
+        game = chess.pgn.read_game(io.StringIO("1. e4 e5 (1... c5) *"))
+        path = explore.grow(game, ["e2e4", "c7c5"], "move", "g1f3", self.tree())
+        self.assertEqual(path, ["e2e4", "c7c5", "g1f3"])
+        self.assertIn("2. Nf3", str(game))
+
+    def test_maia_keeps_the_place(self):
+        game = chess.pgn.read_game(io.StringIO("1. e4 *"))
+        self.assertEqual(explore.grow(game, ["e2e4"], "maia", "", self.tree()), ["e2e4"])
+        self.assertEqual(len(game.variations[0].variations), 2)
+
+    def test_an_illegal_move(self):
+        game = chess.pgn.read_game(io.StringIO("1. e4 *"))
+        with self.assertRaises(ValueError):
+            explore.grow(game, [], "move", "e2e5", self.tree())
+
+
 class Parallel(unittest.TestCase):
     def test_the_same_tree_with_several_engines(self):
         def run(n):

@@ -9,7 +9,7 @@ Knightly Review is now about one thing: annotating your own games and reviewing 
 
 ### Added
 
-- Each game is annotated into its own PGN file (`~/Knightly Review` by default): win%-based marks, `□`, `!!` and `!?` with Maia-3, the `!` moves at every mistake, and variations with the replies players at your opponent's rating make. A line stops at a move that is quiet and threatens nothing.
+- Each game is annotated into its own PGN file (`~/Knightly Review` by default): win%-based marks, `□`, `!!` and `!?` with Maia-3, the `!` moves at every mistake, and variations with the replies players at your opponent's rating make. On desktop, the back of a card expands the tree on demand with Stockfish and Maia-3.
 - A new note type, "Knightly Review Games": one note per game, one card per mistake of yours. Your move is checked against the `!` moves, and the back is the annotated game.
 - `knightly annotate` does the same from the command line.
 

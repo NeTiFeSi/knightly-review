@@ -1,8 +1,6 @@
-"""Annotate one game in place: a NAG and an evaluation on every move, and under every ?!, ? and ?? the ! moves, the
-opponent's likely replies (Maia-3), the ! answers to those, and so on until the line goes quiet.
-
-In a line, the side that made the mistake plays ! moves and its opponent plays Maia-3's moves. A line ends when the
-game is over, after a move that is quiet and threatens nothing forcing, at `MAX_PLIES`, or after a set of more than `WIDE` moves.
+"""Annotate one game in place: a NAG and an evaluation on every move, and under every ?!, ? and ?? the ! moves, each
+with the opponent's likely replies (Maia-3). Nothing is expanded past those replies on its own; `add_move`, `add_best`
+and `add_replies` grow the tree where the player asks for it.
 """
 
 from __future__ import annotations
@@ -18,11 +16,8 @@ import chess.pgn
 
 from . import comments, nags
 from .engine.search import Searcher
-from .quiet import is_forcing
 from .winpct import of_game_over
 
-MAX_PLIES = 20  # of a line, the alternative to the mistake being its first
-WIDE = 5  # a set with more moves than this is annotated and not followed
 REPLY_MASS = 0.80
 
 
@@ -66,22 +61,50 @@ class Annotator:
 
     def annotate(self, game: chess.pgn.Game) -> None:
         mainline = list(game.mainline())
-        marked = self._each(self._mark, mainline)
+        marked = self._mark_all([(n, None) for n in mainline])
         mistakes = [n for n, nag in zip(mainline, marked, strict=True) if nag in nags.BAD]
         good = self._each(lambda n: self.search.position(n.parent.board()).good, mistakes)
-        lines = []
-        for node, moves in zip(mistakes, good, strict=True):
-            for move in moves:
-                if not node.parent.has_variation(move):
-                    lines.append((node.parent.add_variation(move), len(moves) > WIDE))
-        self._each(lambda job: self._line(*job), lines)
+        alts = [
+            node.parent.add_variation(move)
+            for node, moves in zip(mistakes, good, strict=True)
+            for move in moves
+            if not node.parent.has_variation(move)
+        ]
+        self._mark_all([(n, None) for n in alts])
+        replies = []
+        for alt in alts:
+            board = alt.board()
+            if not board.is_game_over():
+                replies += [(alt.add_variation(move), p) for move, p in self._likely(board)]
+        self._mark_all(replies)
 
-    def _line(self, alt: chess.pgn.ChildNode, wide: bool) -> None:
-        self._mark(alt)
-        if wide:
-            self._replies(alt, 1)
-        else:
-            self._after_best(alt, 1)
+    def _mark_all(self, moves: list[tuple[chess.pgn.ChildNode, float | None]]) -> list[int]:
+        return self._each(lambda job: self._mark(*job), moves)
+
+    def add_move(self, node: chess.pgn.GameNode, move: chess.Move) -> chess.pgn.ChildNode:
+        """`move` as a variation of `node`, annotated; the variation that is already there otherwise."""
+        if node.has_variation(move):
+            return node.variation(move)
+        child = node.add_variation(move)
+        self._mark_all([(child, None)])
+        return child
+
+    def add_best(self, node: chess.pgn.GameNode) -> None:
+        """The ! moves at `node` (the best move, when every move holds)."""
+        board = node.board()
+        if board.is_game_over():
+            return
+        pos = self._each(lambda b: self.search.position(b), [board])[0]
+        new = [node.add_variation(m) for m in pos.good or (pos.best_move,) if not node.has_variation(m)]
+        self._mark_all([(n, None) for n in new])
+
+    def add_replies(self, node: chess.pgn.GameNode) -> None:
+        """The moves Maia-3 expects at `node`, most likely first, up to `REPLY_MASS`."""
+        board = node.board()
+        if board.is_game_over():
+            return
+        new = [(node.add_variation(m), p) for m, p in self._likely(board) if not node.has_variation(m)]
+        self._mark_all(new)
 
     def _policy(self, board: chess.Board) -> list[tuple[chess.Move, float]]:
         key = (board.fen(), tuple(board.move_stack[-7:]))
@@ -156,58 +179,3 @@ class Annotator:
         node.set_eval(shown.pov())
         node.set_clock(clock)
         return nag
-
-    def _ended(self, node: chess.pgn.ChildNode, ply: int) -> bool:
-        board = node.board()
-        if ply >= MAX_PLIES or board.is_game_over(claim_draw=True):
-            return True
-        if is_forcing(node.parent.board(), node.move):
-            return False
-        threat = self.search.threat(board)
-        return threat is None or not is_forcing(*threat)
-
-    def _replies(self, node: chess.pgn.ChildNode, ply: int) -> tuple[list, list]:
-        """Add the opponent's likely replies to `node` (at `ply`), and the ! moves as well when one of them is a
-        mistake. Returns (the replies, the ! moves added)."""
-        if self._ended(node, ply):
-            return [], []
-        board = node.board()
-        replies = []
-        for move, p in self._likely(board):
-            child = node.add_variation(move)
-            replies.append((child, self._mark(child, reply=p)))
-        added = []
-        if any(nag in nags.BAD for _, nag in replies):
-            for move in self.search.position(board).good:
-                if not node.has_variation(move):
-                    child = node.add_variation(move)
-                    self._mark(child)
-                    added.append(child)
-        return [c for c, _ in replies], added
-
-    def _after_best(self, node: chess.pgn.ChildNode, ply: int) -> None:
-        """`node` is a ! move at `ply`: the opponent answers."""
-        replies, added = self._replies(node, ply)
-        if len(replies) <= WIDE:
-            for child in replies:
-                self._after_reply(child, ply + 1)
-        if added:
-            good = self.search.position(node.board()).good
-            if len(good) <= WIDE:
-                for child in added:
-                    self._after_reply(child, ply + 1)
-
-    def _after_reply(self, node: chess.pgn.ChildNode, ply: int) -> None:
-        """`node` is the opponent's move at `ply`: the ! moves answer it (the best move, when every move holds)."""
-        if self._ended(node, ply):
-            return
-        pos = self.search.position(node.board())
-        moves = pos.good or (pos.best_move,)
-        children = [node.add_variation(m) for m in moves]
-        for child in children:
-            self._mark(child)
-        for child in children:
-            if len(moves) > WIDE:
-                self._replies(child, ply + 1)
-            else:
-                self._after_best(child, ply + 1)
