@@ -22,6 +22,25 @@ const GLYPHS: Record<number, [string, string]> = {
 
 export type Side = 'front' | 'back';
 
+/** The add-on's answer to an expansion: the game's new PGN and the move to show (UCIs from the start). */
+export type Expanded = { pgn: string; path: string[] } | { error: string };
+
+type Action = 'move' | 'stockfish' | 'maia';
+
+declare global {
+  interface Window {
+    /** Set by the add-on on Anki desktop, where Stockfish and Maia-3 can be asked. */
+    KnightlyDesktop?: boolean;
+    pycmd?: (message: string) => void;
+  }
+}
+
+function pathTo(node: MoveNode): string[] {
+  const out: string[] = [];
+  for (let n = node; n.parent; n = n.parent) out.unshift(n.uci!);
+  return out;
+}
+
 interface Attempt {
   uci: string;
   verdict: Verdict;
@@ -76,13 +95,15 @@ export class CardView {
   private moves?: HTMLElement;
   private bar?: HTMLElement;
   private readonly links = new Map<MoveNode, HTMLElement>();
+  private readonly engineButtons: HTMLButtonElement[] = [];
+  private busy = false;
   private readonly key: string;
 
   private constructor(
     private readonly root: HTMLElement,
     private readonly side: Side,
-    private readonly game: AnnotatedGame,
-    private readonly mistake: MoveNode,
+    private game: AnnotatedGame,
+    private mistake: MoveNode,
     pgn: string,
   ) {
     this.key = mistake.ply + ':' + (game.headers.get('Site') || '') + ':' + pgn.length;
@@ -131,7 +152,7 @@ export class CardView {
     main.appendChild(col);
     this.root.appendChild(main);
     cancelZoom(wrap, this.root);
-    this.board = new Board(el, before.turn, before.fen, m => this.answer(m));
+    this.board = new Board(el, before.turn, before.fen, m => (this.side === 'front' ? this.answer(m) : this.play(m)));
 
     if (this.side === 'front') {
       remember(this.key, undefined);
@@ -142,6 +163,12 @@ export class CardView {
     this.button(controls, '◀', () => this.prev());
     this.button(controls, '▶', () => this.next());
     this.button(controls, 'Back to the mistake', () => this.go(this.mistake));
+    if (window.KnightlyDesktop) {
+      this.engineButtons.push(
+        this.button(controls, 'Stockfish', () => this.expand('stockfish')),
+        this.button(controls, 'Maia', () => this.expand('maia')),
+      );
+    }
     this.moves = h('div', 'kr-moves');
     main.appendChild(this.moves);
     this.writeLine(this.moves, this.game.root);
@@ -149,11 +176,55 @@ export class CardView {
     this.go(this.mistake);
   }
 
-  private button(parent: HTMLElement, text: string, onClick: () => void): void {
+  private button(parent: HTMLElement, text: string, onClick: () => void): HTMLButtonElement {
     const b = h('button', 'kr-btn', text) as HTMLButtonElement;
     b.type = 'button';
     b.addEventListener('click', onClick);
     parent.appendChild(b);
+    return b;
+  }
+
+  private play(move: Move): void {
+    const uci = makeUci(move);
+    const known = this.current.children.find(c => c.uci === uci);
+    if (known) this.go(known);
+    else this.expand('move', uci);
+  }
+
+  private expand(action: Action, move = ''): void {
+    if (this.busy || !window.pycmd) return this.go(this.current);
+    this.setBusy(true);
+    this.say('', action === 'maia' ? 'Asking Maia-3…' : 'Asking Stockfish…');
+    window.pycmd('knightly:' + JSON.stringify({ action, move, path: pathTo(this.current) }));
+  }
+
+  private setBusy(busy: boolean): void {
+    this.busy = busy;
+    for (const b of this.engineButtons) b.disabled = busy;
+  }
+
+  /** The add-on answered an `expand`. */
+  expanded(res: Expanded): void {
+    if (this.side !== 'back' || !this.busy) return;
+    this.setBusy(false);
+    if ('error' in res) {
+      this.go(this.current);
+      return this.say('bad', res.error);
+    }
+    const game = parseGame(res.pgn);
+    const mistake = game && mistakeAt(game, this.mistake.ply);
+    if (!game || !mistake) return this.say('bad', 'The expanded game could not be read.');
+    const had = this.links.size;
+    this.game = game;
+    this.mistake = mistake;
+    let node = game.root;
+    for (const uci of res.path) node = node.children.find(c => c.uci === uci) || node;
+    this.links.clear();
+    this.moves!.textContent = '';
+    this.writeLine(this.moves!, game.root);
+    if (this.links.size === had) this.say('', 'Nothing new: those moves are already here.');
+    else this.describe();
+    this.go(node);
   }
 
   private say(kind: '' | 'good' | 'bad', text: string): void {
@@ -231,7 +302,7 @@ export class CardView {
     const old = this.current && this.links.get(this.current);
     if (old) old.classList.remove('kr-active');
     this.current = node;
-    this.board.show(node, { movable: false });
+    this.board.show(node, { movable: !!window.KnightlyDesktop && !this.busy });
     const link = this.links.get(node);
     if (link && this.moves) {
       link.classList.add('kr-active');

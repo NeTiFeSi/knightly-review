@@ -4,7 +4,7 @@ import baseCss from 'chessground/assets/chessground.base.css';
 import boardCss from 'chessground/assets/chessground.brown.css';
 import piecesCss from 'chessground/assets/chessground.cburnett.css';
 import { clozeOrdinal, fieldHtmlToText } from './field';
-import { CardView } from './view';
+import { CardView, Expanded } from './view';
 
 let current: CardView | undefined;
 let keysBound = false;
@@ -65,4 +65,9 @@ export function mount(): void {
   );
   if (typeof made === 'string') return fail(made);
   current = made;
+}
+
+/** Called by the add-on when an expansion the back asked for is ready. */
+export function expanded(res: Expanded): void {
+  current?.expanded(res);
 }
