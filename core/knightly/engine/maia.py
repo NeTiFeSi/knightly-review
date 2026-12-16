@@ -96,6 +96,16 @@ def encode(history: Sequence[chess.Board]):
     return out
 
 
+def history_of(board: chess.Board) -> list[chess.Board]:
+    """The positions up to `board`'s (oldest first, the current one last), as far as its move stack goes."""
+    b = board.copy()
+    out = [b.copy(stack=False)]
+    while b.move_stack and len(out) < HISTORY:
+        b.pop()
+        out.append(b.copy(stack=False))
+    return out[::-1]
+
+
 def legal_indices(board: chess.Board) -> list[int]:
     return [move_index(board, m.uci()) for m in board.legal_moves]
 
@@ -146,6 +156,25 @@ class OnnxMaia:
             lse = top[:, 0] + np.log(np.exp(logits - top).sum(axis=1))
             out[a : a + len(logits)] = logits[np.arange(len(logits)), target[pos]] - lse
         return out.reshape(len(positions), k).tolist()
+
+    def policy(self, board: chess.Board, self_elo: int, oppo_elo: int) -> list[tuple[chess.Move, float]]:
+        """The probability of each legal move of `board` for a player rated `self_elo` facing one rated `oppo_elo`,
+        most likely first. The model sees the last positions on the board's move stack."""
+        import numpy as np
+
+        feed = {
+            "tokens": encode(history_of(board))[None],
+            "self_elo": np.asarray([self_elo], dtype=np.int64),
+            "oppo_elo": np.asarray([oppo_elo], dtype=np.int64),
+        }
+        logits = self.session.run(["logits_move"], feed)[0][0].astype(np.float64)
+        moves = list(board.legal_moves)
+        if not moves:
+            return []
+        z = logits[[move_index(board, m.uci()) for m in moves]]
+        p = np.exp(z - z.max())
+        p /= p.sum()
+        return [(moves[i], float(p[i])) for i in np.argsort(-p, kind="stable")]
 
     def close(self) -> None:
         self.session = None
