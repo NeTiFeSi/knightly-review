@@ -58,13 +58,23 @@ function copyEngineMedia() {
   for (const [name, src] of Object.entries(ENGINE_MEDIA)) copyFileSync(src, 'dist/' + name);
 }
 
+/** The annotated-game card: its own bundle and templates → dist/game/. */
+const gameOptions = { ...options, entryPoints: ['src/game/main.ts'], globalName: 'KnightlyGame', outfile: 'dist/game/_knightly_game.js' };
+function writeGameTemplates() {
+  mkdirSync('dist/game', { recursive: true });
+  for (const name of ['front.html', 'back.html', 'style.css']) copyFileSync('templates/game/' + name, 'dist/game/' + name);
+}
+
 writeTemplates();
+writeGameTemplates();
 copyEngineMedia();
 if (watch) {
   const ctx = await esbuild.context(options);
   await ctx.watch();
+  await (await esbuild.context(gameOptions)).watch();
   await (await esbuild.context(engineOptions)).watch();
 } else {
   await esbuild.build(options);
+  await esbuild.build(gameOptions);
   await esbuild.build(engineOptions);
 }
