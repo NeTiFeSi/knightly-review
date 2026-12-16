@@ -2,7 +2,9 @@
 
 Your nightly chess reps, made from your own games. knightly-review pulls your Lichess/Chess.com games, finds your mistakes with an engine, and turns the ones costing you the most wins into interactive Anki cards: openings, tactics and endgames.
 
-![Solving a puzzle](docs/img/solve.gif)
+https://github.com/user-attachments/assets/433cc2c4-7fa5-4f44-a7be-cdbac91b0a0f
+
+*From an empty Anki to the first review, in two minutes (with music, no words). [MP4 file](docs/video/full-walkthrough.mp4).*
 
 ## Install
 
