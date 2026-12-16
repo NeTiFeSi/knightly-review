@@ -6,6 +6,7 @@ import { Board } from './board';
 import { formatEval, whiteShare, Evaluation } from './eval';
 import { choose, Match, Ply, thinkingTime } from './match';
 import { AnnotatedGame, formatClock, MoveNode } from './moves';
+import { cancelZoom } from './zoom';
 import type { Assessment } from './mobile/engine';
 
 const SYMBOLS: Record<number, [string, string]> = {
@@ -73,6 +74,7 @@ export class PlayView {
     const el = wrap.appendChild(h('div', 'kr-board'));
     row.append(col, wrap);
     root.append(this.clocks.top, row, this.clocks.bottom, this.status, this.tools, this.list);
+    cancelZoom(wrap, root);
     this.board = new Board(el, mine, from.fen, m => void this.mine(m));
     this.showEval(from.eval);
     this.timer = window.setInterval(() => this.tick(), 200);
