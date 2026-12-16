@@ -210,6 +210,9 @@ export class CardView {
     side.appendChild(this.moves);
     if (window.KnightlyDesktop) {
       const tools = h('div', 'kr-tools');
+      this.button(tools, 'Play from here', () =>
+        send({ op: 'play', path: pathTo(this.current), color: this.mistake.parent!.turn }),
+      );
       this.saveButton = this.button(tools, 'Save analysis', () => {
         this.flushNote();
         send({ op: 'save' });

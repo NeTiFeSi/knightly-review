@@ -35,13 +35,19 @@ def _score(result: str, white: bool) -> float | None:
     return points if points is None or white else 1 - points
 
 
+def _skip(headers: chess.pgn.Headers) -> int:
+    value = headers.get("KnightlyFrom", "")
+    return int(value) if value.isdigit() else 0
+
+
 class Index:
     def __init__(self) -> None:
         self.games: list[Entry] = []
         self._seen: set[str] = set()
         self._at: dict[str, list[tuple[int, chess.Move | None]]] = {}
 
-    def add(self, key: str, entry: Entry, start: chess.Board, moves: Iterable[chess.Move]) -> None:
+    def add(self, key: str, entry: Entry, start: chess.Board, moves: Iterable[chess.Move], skip: int = 0) -> None:
+        """`skip`: plies at the start whose positions don't count as this game's."""
         if key in self._seen:
             return
         self._seen.add(key)
@@ -49,9 +55,9 @@ class Index:
         self.games.append(entry)
         board, here = start.copy(stack=False), set()
         moves = list(moves)[:PLIES]
-        for move in [*moves, None]:
+        for ply, move in enumerate([*moves, None]):
             position = board.epd()
-            if position not in here:  # a game that repeats a position counts once
+            if ply >= skip and position not in here:  # a game that repeats a position counts once
                 here.add(position)
                 self._at.setdefault(position, []).append((number, move))
             if move is None or not board.is_legal(move):
@@ -100,14 +106,14 @@ def build(opts: Options, cache_path: Path | None) -> Index:
         white, black = h.get("White", "?"), h.get("Black", "?")
         mine = white.lower() in names or black.lower() not in names
         entry = Entry(white, black, h.get("Date", ""), _score(h.get("Result", "*"), mine))
-        index.add(key, entry, game.board(), game.mainline_moves())
+        index.add(key, entry, game.board(), game.mainline_moves(), _skip(h))
     if cache_path is not None and cache_path.exists():
         cache = SqliteCache(cache_path)
         try:
             for g in walk.my_games(opts, cache):
                 header = pgnfiles.of_game(g).headers
                 entry = Entry(g.white, g.black, header.get("Date", ""), _score(g.result, g.user_is_white))
-                index.add(pgnfiles.key(g), entry, chess.Board(), (chess.Move.from_uci(m) for m in g.moves))
+                index.add(pgnfiles.key(g), entry, chess.Board(), (chess.Move.from_uci(m) for m in g.moves), g.start_ply)
         finally:
             cache.close()
     return index

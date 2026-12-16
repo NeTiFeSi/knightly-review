@@ -32,6 +32,8 @@ class Game:
     clocks: list[float] = field(default_factory=list)
     clock_start: float = 0.0
     clock_increment: float = 0.0
+    # For a game played out from a position of another one: the plies before that position, which are not of this game.
+    start_ply: int = 0
 
     @property
     def key(self) -> str:

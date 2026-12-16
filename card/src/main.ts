@@ -4,6 +4,7 @@ import baseCss from 'chessground/assets/chessground.base.css';
 import boardCss from 'chessground/assets/chessground.brown.css';
 import piecesCss from 'chessground/assets/chessground.cburnett.css';
 import { clozeOrdinal, fieldHtmlToText } from './field';
+import { PlayState, PlayView } from './play';
 import { CardView, Message } from './view';
 
 let current: CardView | undefined;
@@ -71,4 +72,15 @@ export function mount(): void {
 /** Called by the add-on with the live analysis and with what the back asked for. */
 export function message(msg: Message): void {
   current?.message(msg);
+}
+
+let playing: PlayView | undefined;
+
+/** Called by the add-on in its "play from here" window, first without a state and then with each one. */
+export function play(state?: PlayState): void {
+  if (!playing) {
+    injectStyles();
+    playing = new PlayView(document.getElementById('kr-play')!);
+  }
+  if (state) playing.show(state);
 }

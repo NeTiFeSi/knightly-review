@@ -59,6 +59,12 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(sorted(c.ord + 1 for c in note.cards()), [1, 3])
         self.assertIn("Loses 12%.", note["PGN"])
 
+    def test_a_game_played_from_a_position_has_cards_only_for_what_was_played(self):
+        self.file.write_text('[KnightlyFrom "2"]\n' + PGN)
+        self.assertEqual(self.sync().cards, 1)
+        (note,) = self.notes()
+        self.assertEqual([c.ord + 1 for c in note.cards()], [3])
+
     def test_the_other_side_has_no_mistakes(self):
         self.assertEqual(self.sync(("them",)).cards, 0)
         self.assertEqual(self.notes(), [])

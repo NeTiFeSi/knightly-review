@@ -260,3 +260,9 @@
   background: var(--kr-bad-bg); color: var(--kr-bad); font-weight: 600;
 }
 
+
+/* The "play from here" window */
+.kr-play { display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.kr-play .kr-board-wrap { position: relative; width: min(94vw, calc(100vh - 150px)); aspect-ratio: 1; }
+.kr-play .kr-board { position: absolute; inset: 0; }
+.kr-play .kr-status { margin: 0; text-align: center; }

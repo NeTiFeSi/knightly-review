@@ -25,7 +25,7 @@ from aqt.reviewer import Reviewer
 from aqt.utils import askUser, tooltip
 
 from . import collection as kc
-from . import settings
+from . import play, settings
 from .vendor.chess import engine as v_engine
 from .vendor.chess import pgn as v_pgn
 from .vendor.knightly import database, explore, moveinfo, pgnfiles, walk
@@ -139,6 +139,13 @@ class Live:
 
 _index: tuple[Any, Any] | None = None  # (what it was built from, the index)
 _index_lock = threading.Lock()
+
+
+def forget_database() -> None:
+    """The games changed in a way the index's stamp may not show."""
+    global _index
+    with _index_lock:
+        _index = None
 
 
 def _database(opts: Any) -> Any:
@@ -308,6 +315,8 @@ def _handle(request: dict[str, Any]) -> None:
         _session.add(path, request["action"], request.get("move", ""))
     elif op == "comment":
         _session.comment(path, request["text"])
+    elif op == "play":
+        play.start(_session.game, _session.source, path, request["color"], opts)
     elif op == "save":
         _session.save()
         _send({"type": "game", "pgn": str(_session.game), "dirty": False})
@@ -336,6 +345,7 @@ def _on_answer(proceed: tuple[bool, Any], reviewer: Any, card: Any) -> tuple[boo
 
 
 def setup() -> None:
+    play.setup()
     gui_hooks.webview_did_receive_js_message.append(_on_message)
     gui_hooks.card_will_show.append(_on_card_html)
     gui_hooks.reviewer_will_answer_card.append(_on_answer)
