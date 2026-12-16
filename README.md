@@ -19,7 +19,7 @@ Scores are Stockfish's evaluation turned into expected score with [Lichess's win
 | `??` | loses over 20% |
 | `!` | within 2% of the best move, when not every legal move is |
 | `□` | the only move within 2%; every other move loses 10% or more |
-| `!!` | a `!` or `□` that Maia-3 gives under 10% at your rating |
+| `!!` | a `□` that Maia-3 gives under 10% at your rating |
 | `!?` | loses at most 5%, and the opponent's likely replies are mistakes |
 
 Every `?!`, `?` and `??` gets all the `!` moves as variations. Each of those gets the replies a player at your opponent's rating would make (Maia-3, most likely first, up to 80%), each reply gets the `!` answers, and so on. A set of more than five moves is evaluated and the line stops there. A line also stops when it is stable (two moves each with no capture or check and the score moving under 2%), at mate, or after 8 plies.

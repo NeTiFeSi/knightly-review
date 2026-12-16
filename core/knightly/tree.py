@@ -152,7 +152,7 @@ class Annotator:
         )
         if reply is not None:
             if nag == nags.BRILLIANT:  # its own sentence is how often the move is played
-                text = "The only move." if pos.only else ""
+                text = "The only move."
             text = " ".join(t for t in (comments.of_reply(reply, self.ratings[mover]), text) if t)
         clock = node.clock()
         node.comment = text

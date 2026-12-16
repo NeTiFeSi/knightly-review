@@ -38,8 +38,7 @@ def of_move(
     if nag in nags.BAD:
         return f"Loses {_pct(lost)} ({_pct(best)} → {_pct(now)}). Best was {best_san} ({_pct(best)})."
     if nag == nags.BRILLIANT:
-        found = f"Played by {probability:.0%} of players rated {rating}."
-        return f"The only move. {found}" if pos.only else found
+        return f"The only move. Played by {probability:.0%} of players rated {rating}."
     if nag == nags.ONLY:
         return "The only move: every other loses 10% or more."
     if nag == nags.INTERESTING:

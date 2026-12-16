@@ -6,7 +6,7 @@ Basic, by the mover's loss of expected score against the best move:
   ??  over 20 (also when a forced mate is lost)
   !   within 2, when not every legal move is
 Refined, in this order of priority:
-  !!  a ! or □ that Maia-3 gives under 10 % at the mover's rating
+  !!  a □ that Maia-3 gives under 10 % at the mover's rating
   □   the only move within 2; every other legal move loses 10 or more
   !?  loses at most 5, and ? / ?? replies hold over half of Maia-3's probability for the opponent
 """
@@ -82,10 +82,8 @@ def refined(
     base = bad(best, move, mover)
     if base:
         return base
-    if good and probability < RARE:
-        return BRILLIANT
     if good and only:
-        return ONLY
+        return BRILLIANT if probability < RARE else ONLY
     if loss(best, move, mover) <= INACCURACY + EPS and trap > TRAP:
         return INTERESTING
     return GOOD if good else 0

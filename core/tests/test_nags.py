@@ -74,9 +74,9 @@ class Refined(unittest.TestCase):
         self.assertEqual(self.nag(only=True), n.ONLY)
 
     def test_brilliant(self):
-        self.assertEqual(self.nag(p=0.099), n.BRILLIANT)
-        self.assertEqual(self.nag(p=0.10), n.GOOD)
-        self.assertEqual(self.nag(only=True, p=0.04), n.BRILLIANT)
+        self.assertEqual(self.nag(only=True, p=0.099), n.BRILLIANT)
+        self.assertEqual(self.nag(only=True, p=0.10), n.ONLY)
+        self.assertEqual(self.nag(p=0.04), n.GOOD)
 
     def test_rare_but_not_good(self):
         self.assertEqual(self.nag(win=66, good=False, p=0.01), 0)
@@ -88,7 +88,7 @@ class Refined(unittest.TestCase):
 
     def test_priority(self):
         self.assertEqual(self.nag(only=True, trap=0.9), n.ONLY)
-        self.assertEqual(self.nag(p=0.01, trap=0.9), n.BRILLIANT)
+        self.assertEqual(self.nag(only=True, p=0.01, trap=0.9), n.BRILLIANT)
 
     def test_a_bad_move_stays_bad(self):
         self.assertEqual(self.nag(win=55, good=False, p=0.01, trap=0.9), n.MISTAKE)
