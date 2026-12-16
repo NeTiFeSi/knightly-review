@@ -22,7 +22,6 @@ from .vendor.knightly.cache import SqliteCache
 log = logging.getLogger(__name__)
 
 PREFIX = "knightly-play:"
-PAUSE = 0.6  # seconds Maia-3 takes at least, so its move can be followed
 
 
 class PlayWindow(QDialog):
@@ -45,7 +44,14 @@ class PlayWindow(QDialog):
         bundle = (kc.CARD_DIR / kc.BUNDLE).read_text(encoding="utf-8")
         self.web.stdHtml(f'<div id="kr-play"></div><script>{bundle}\nKnightlyGame.play();</script>', context=self)
         self.finished.connect(self._closing)
+        self.timer = QTimer(self)
+        self.timer.timeout.connect(self._tick)
+        self.timer.start(200)
         self.show()
+
+    def _tick(self) -> None:
+        if self.match.tick(time.monotonic()):
+            self._draw()
 
     def _closing(self) -> None:
         global _window
@@ -66,7 +72,15 @@ class PlayWindow(QDialog):
             "last": last,
             "over": self.match.said(),
             "saved": self.saved,
+            "clocks": None,
         }
+        now = time.monotonic()
+        if self.match.left is not None:
+            state["clocks"] = {
+                "white": self.match.remaining(chess.WHITE, now),
+                "black": self.match.remaining(chess.BLACK, now),
+                "running": self.match.since is not None and not state["over"],
+            }
         if self.error:
             state["error"] = self.error
         self.web.eval(f"KnightlyGame.play({json.dumps(state)})")
@@ -81,8 +95,8 @@ class PlayWindow(QDialog):
             start = time.monotonic()
             if self.maia is None:
                 self.maia = walk.open_maia(self.opts)
-            time.sleep(max(0.0, PAUSE - (time.monotonic() - start)))
-            match.reply(self.maia)
+            time.sleep(max(0.0, match.thinking_time(start) - (time.monotonic() - start)))
+            match.reply(self.maia, now=time.monotonic)
 
         def done(future: Any) -> None:
             self.thinking = False
@@ -129,13 +143,15 @@ class PlayWindow(QDialog):
             return
         if op == "move":
             try:
-                self.match.move(request["uci"])
+                self.match.move(request["uci"], time.monotonic())
             except ValueError:
                 log.warning("an illegal move from the board: %s", request.get("uci"))
         elif op == "resign":
             self.match.resign()
         elif op == "save":
             self._save()
+        elif op == "ready":
+            self.match.start_clock(time.monotonic())
         self._draw()
         self._reply()
 

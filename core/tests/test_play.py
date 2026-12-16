@@ -76,6 +76,30 @@ class Match(unittest.TestCase):
         self.assertEqual(headers["KnightlyFrom"], "5")
         self.assertEqual(headers["Result"], "1-0")
 
+    def timed(self):
+        text = '[TimeControl "180+2"]\n' + SOURCE.replace("e4 e5", "e4 { [%clk 0:02:50] } e5 { [%clk 0:02:40] }")
+        return play.Match(chess.pgn.read_game(io.StringIO(text)), "lichess", ["e2e4", "e7e5"], chess.WHITE)
+
+    def test_the_clocks_go_on_from_the_position_with_time_to_settle_in(self):
+        m = self.timed()
+        self.assertEqual(m.left, {chess.WHITE: 180.0, chess.BLACK: 160.0})
+        m.start_clock(100)
+        self.assertEqual(m.remaining(chess.WHITE, 130), 150)
+        m.move("g1f3", now=130)
+        self.assertEqual(m.left[chess.WHITE], 152)
+        self.assertEqual(m.clocks, [170, 160, 152])
+
+    def test_running_out_of_time_loses(self):
+        m = self.timed()
+        m.start_clock(0)
+        self.assertTrue(m.tick(500))
+        self.assertEqual(m.said(), "You ran out of time.")
+        self.assertEqual(m.game(self.opts).termination, "outoftime")
+
+    def test_no_time_control_no_clock(self):
+        self.assertIsNone(self.match.remaining(chess.WHITE, 5))
+        self.assertFalse(self.match.tick(1e9))
+
     def test_the_explorer_counts_only_what_was_played(self):
         g = self.finish()
         index = database.Index()
