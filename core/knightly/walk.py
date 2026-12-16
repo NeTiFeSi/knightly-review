@@ -143,7 +143,7 @@ def with_hash(
     (measured now if it never was)."""
     if opts.hash_mb:
         return opts
-    key = f"hash:{opts.stockfish_path}:{opts.engine_threads()}:{opts.depth}"
+    key = f"hash2:{opts.stockfish_path}:{opts.engine_threads()}:{opts.depth}"
     size = cache.get(key)
     if not size:
         message("Finding the best hash size for Stockfish on this computer…")

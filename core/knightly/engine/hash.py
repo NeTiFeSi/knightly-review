@@ -1,8 +1,8 @@
 """How much hash the annotation's Stockfish gets: measured, so that a search leaves about 30 % of it free.
 
-The measurement searches a few middlegame positions as the annotation does (its depth, its number of lines, the
-configured threads) and reads how full Stockfish says the hash got. Usage falls as the hash grows, so the size is
-scaled towards the target and measured again.
+Stockfish plays against itself at the annotation's depth and threads, searching every legal move of each position and
+keeping its hash from one move to the next, and says after each search how full the hash got. Usage falls as the hash
+grows, so the size is scaled towards the target and the game is played again.
 """
 
 from __future__ import annotations
@@ -16,7 +16,6 @@ import chess
 import chess.engine
 
 from ..http import Cancelled
-from .search import LINES
 
 log = logging.getLogger(__name__)
 
@@ -25,25 +24,27 @@ ACCEPT = (550, 750)
 START_MB, MAX_MB = 16, 4096
 ROUNDS = 8
 
-POSITIONS = (
-    "r1bqkb1r/pppp1ppp/2n2n2/4p3/2B1P3/5N2/PPPP1PPP/RNBQK2R w KQkq - 4 4",
-    "r1b2rk1/ppqnbppp/2pp1n2/3Pp3/2P1P3/2NB1N2/PP3PPP/R1BQ1RK1 w - - 1 9",
-    "rnbq1rk1/ppp1bppp/4pn2/3p4/2PP4/5NP1/PP2PPBP/RNBQ1RK1 b - - 3 6",
-    "r2q1rk1/1b1nbppp/pp1ppn2/8/2PQP3/1PN2NP1/P4PBP/R1BR2K1 w - - 1 12",
-    "2rq1rk1/pb1nbppp/1p2pn2/2pp4/3P4/1PNBPN2/PBQ2PPP/2RR2K1 b - - 5 12",
-)
+PLIES = 24  # of the self-play game
 
 
 def measure(engine: Any, depth: int, cancel: threading.Event | None = None) -> int:
-    """How full the hash gets, in permille: the fullest of the searches of `POSITIONS`."""
-    fullest = 0
-    for fen in POSITIONS:
+    """How full the hash gets over a game Stockfish plays against itself, in permille: the 90th percentile of its
+    searches, so that one odd position does not set the size."""
+    board = chess.Board()
+    game = object()  # a new one makes python-chess send ucinewgame: each measurement starts with an empty hash
+    used: list[int] = []
+    while len(used) < PLIES and not board.is_game_over():
         if cancel is not None and cancel.is_set():
             raise Cancelled()
-        # A new `game` makes python-chess send ucinewgame, which empties the hash.
-        infos = engine.analyse(chess.Board(fen), chess.engine.Limit(depth=depth), multipv=LINES, game=object())
-        fullest = max([fullest, *(i.get("hashfull", 0) for i in infos)])
-    return fullest
+        limit = chess.engine.Limit(depth=depth)
+        infos = engine.analyse(board, limit, multipv=board.legal_moves.count(), game=game)
+        used.append(max(i.get("hashfull", 0) for i in infos))
+        best = next((i["pv"][0] for i in infos if i.get("pv")), None)
+        if best is None:
+            break
+        board.push(best)
+    log.info("hashfull by move (%%): %s", " ".join(str(u // 10) for u in used))
+    return sorted(used)[len(used) * 9 // 10] if used else 0
 
 
 def find(measured: Callable[[int], int]) -> int:
