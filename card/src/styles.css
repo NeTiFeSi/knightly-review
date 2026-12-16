@@ -184,6 +184,30 @@
   border-radius: 6px; border: 1px solid var(--kr-border); background: var(--kr-surface); color: var(--kr-fg);
 }
 
+/* Your games with the position */
+.kr-db {
+  border: 1px solid var(--kr-border); border-radius: 6px; background: var(--kr-surface); padding: 6px 8px;
+  font-size: 13px; max-height: 260px; overflow-y: auto;
+}
+.kr-db[hidden] { display: none; }
+.kr-db-title { font-weight: 600; margin-bottom: 4px; }
+.kr-root button.kr-db-row {
+  display: grid; grid-template-columns: 4.5em 2.5em 1fr; gap: 8px; align-items: center; width: 100%; margin: 0;
+  padding: 3px 4px; border: 0; border-radius: 4px; background: none; box-shadow: none; color: inherit; font: inherit;
+  text-align: left; cursor: pointer; min-height: 0; height: auto;
+}
+.kr-root button.kr-db-row:hover { background: rgba(127, 127, 127, 0.16); }
+.kr-db-san { font-weight: 600; }
+.kr-db-count { color: var(--kr-muted); text-align: right; font-variant-numeric: tabular-nums; }
+.kr-db-bar {
+  display: flex; height: 16px; border-radius: 3px; overflow: hidden; border: 1px solid var(--kr-border);
+}
+.kr-db-bar span { flex-basis: 0; text-align: center; font-size: 10px; line-height: 16px; font-weight: 600; }
+.kr-db-win { background: #009e73; color: #fff; }
+.kr-db-draw { background: #9aa0a6; color: #111; }
+.kr-db-loss { background: #d55e00; color: #fff; }
+.kr-db-game { color: var(--kr-muted); font-size: 12px; margin-top: 4px; }
+
 /* Arrows. Okabe-Ito colours, which stay apart with the common colour-vision deficiencies; every arrow also carries
    its numbers as text, and the move list its mark. */
 .kr-root { --kr-arrow-good: #009e73; --kr-arrow-neutral: #f0e442; --kr-arrow-bad: #d55e00; }

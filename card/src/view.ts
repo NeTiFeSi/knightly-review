@@ -18,7 +18,15 @@ export type Side = 'front' | 'back';
 export type Message =
   | { type: 'game'; pgn: string; path?: string[]; dirty: boolean }
   | { type: 'live'; pgn: string; path: string[]; depth: number; moves: LiveMove[]; wdl: number | null }
+  | { type: 'database'; path: string[]; data: Database }
   | { type: 'error'; error: string };
+
+/** The player's games that reached a position. Results are the player's. */
+interface Database {
+  games: number;
+  moves: { uci: string; san: string; games: number; win: number; draw: number; loss: number }[];
+  list: { white: string; black: string; date: string; score: number | null }[];
+}
 
 type Action = 'move' | 'stockfish' | 'maia';
 
@@ -95,6 +103,7 @@ export class CardView {
   private note?: HTMLTextAreaElement;
   private noteTimer?: number;
   private saveButton?: HTMLButtonElement;
+  private database?: HTMLElement;
   private readonly links = new Map<MoveNode, HTMLElement>();
   private readonly engineButtons: HTMLButtonElement[] = [];
   /** The moves played during this review, by the path of the position they were played in. */
@@ -212,6 +221,9 @@ export class CardView {
       // Keys typed here are text, not the reviewer's shortcuts.
       for (const t of ['keydown', 'keypress', 'keyup']) this.note.addEventListener(t, e => e.stopPropagation());
       side.appendChild(this.note);
+      this.database = h('div', 'kr-db');
+      this.database.hidden = true;
+      side.appendChild(this.database);
     }
     main.appendChild(side);
     this.writeList();
@@ -242,6 +254,39 @@ export class CardView {
     );
     this.moves!.scrollTop = top;
     this.links.get(this.current)?.classList.add('kr-active');
+  }
+
+  private showDatabase(data?: Database): void {
+    const box = this.database;
+    if (!box) return;
+    box.textContent = '';
+    box.hidden = !data || data.games < 2;
+    if (!data || box.hidden) return;
+    box.appendChild(h('div', 'kr-db-title', 'Your games with this position: ' + data.games));
+    for (const m of data.moves) {
+      const row = h('button', 'kr-db-row') as HTMLButtonElement;
+      row.type = 'button';
+      row.appendChild(h('span', 'kr-db-san', m.san));
+      row.appendChild(h('span', 'kr-db-count', String(m.games)));
+      const bar = row.appendChild(h('span', 'kr-db-bar'));
+      const known = m.win + m.draw + m.loss;
+      for (const kind of ['win', 'draw', 'loss'] as const) {
+        if (!m[kind]) continue;
+        const share = Math.round((100 * m[kind]) / known);
+        const part = bar.appendChild(h('span', 'kr-db-' + kind, share >= 18 ? share + '%' : ''));
+        part.style.flexGrow = String(m[kind]);
+      }
+      row.title = m.win + ' won, ' + m.draw + ' drawn, ' + m.loss + ' lost';
+      row.addEventListener('click', () => {
+        const move = parseUci(m.uci);
+        if (move) this.play(move);
+      });
+      box.appendChild(row);
+    }
+    for (const g of data.list) {
+      const score = g.score === null ? '*' : g.score === 1 ? 'won' : g.score === 0 ? 'lost' : 'draw';
+      box.appendChild(h('div', 'kr-db-game', [g.date, g.white + ' – ' + g.black, score].filter(x => x).join(' · ')));
+    }
   }
 
   private sendNote(path: string[]): void {
@@ -293,6 +338,10 @@ export class CardView {
       this.setBusy(false);
       this.go(this.current);
       return this.say('bad', msg.error);
+    }
+    if (msg.type === 'database') {
+      if (msg.path.join(' ') === pathTo(this.current).join(' ')) this.showDatabase(msg.data);
+      return;
     }
     const game = parseGame(msg.pgn);
     const mistake = game && mistakeAt(game, this.mistake.ply);
@@ -396,6 +445,7 @@ export class CardView {
     }
     if (moved) {
       this.live = undefined;
+      this.showDatabase();
       if (window.KnightlyDesktop) send({ op: 'open', path: pathTo(node) });
     }
     if (this.note && document.activeElement !== this.note) this.note.value = node.comment;
