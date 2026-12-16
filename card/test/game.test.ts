@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseUci } from 'chessops/util';
-import { answers, check, mistakeAt, parseGame } from '../src/game/moves';
+import { answers, check, mistakeAt, parseGame } from '../src/moves';
 
 const PGN = `[White "me"]
 [Black "you"]

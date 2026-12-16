@@ -5,9 +5,9 @@ import { parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import type { Move } from 'chessops/types';
 import { makeUci, parseUci } from 'chessops/util';
-import { Board } from '../board';
-import { formatEval, whiteShare } from '../eval';
-import { cancelZoom } from '../zoom';
+import { Board } from './board';
+import { formatEval, whiteShare } from './eval';
+import { cancelZoom } from './zoom';
 import { AnnotatedGame, answers, check, mistakeAt, MoveNode, parseGame, Verdict } from './moves';
 
 const GLYPHS: Record<number, [string, string]> = {

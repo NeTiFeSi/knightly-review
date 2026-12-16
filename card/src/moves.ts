@@ -5,7 +5,7 @@ import { Node, PgnNodeData, parseComment, parsePgn, startingPosition } from 'che
 import { makeSanAndPlay, parseSan } from 'chessops/san';
 import type { Color, Move } from 'chessops/types';
 import { makeUci } from 'chessops/util';
-import type { Evaluation } from '../eval';
+import type { Evaluation } from './eval';
 
 export interface MoveNode {
   /** FEN of the position after the move (the start position for the root). */
