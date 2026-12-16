@@ -133,7 +133,7 @@ export function draw(layer: SVGElement, arrows: Arrow[], orientation: Color): vo
     cx = Math.min(8 - bw / 2, Math.max(bw / 2, cx));
     cy = Math.min(8 - bh / 2, Math.max(bh / 2, cy));
     taken.push([cx, cy]);
-    const g = svg('g', { class: 'kr-arrow-label kr-arrow-label-' + kind });
+    const g = svg('g', { class: 'kr-arrow-label kr-arrow-label-' + kind, 'data-uci': a.uci });
     g.appendChild(svg('rect', { x: cx - bw / 2, y: cy - bh / 2, width: bw, height: bh, rx: 0.08 }));
     [l1, l2].forEach((text, i) => {
       const el = svg('text', { x: cx, y: cy - 0.035 + i * 0.18, 'text-anchor': 'middle' });
@@ -147,4 +147,19 @@ export function draw(layer: SVGElement, arrows: Arrow[], orientation: Color): vo
 
 export function newLayer(): SVGElement {
   return svg('svg', { class: 'kr-arrows', viewBox: '0 0 8 8' });
+}
+
+/** Show the label of the arrow under the point (client coordinates), and no other. The arrows themselves take no
+ *  pointer events, so the pieces under them can still be dragged. */
+export function hover(layer: SVGElement, at: { x: number; y: number } | undefined): void {
+  const m = at && (layer as SVGSVGElement).getScreenCTM();
+  let uci: string | null = null;
+  if (at && m) {
+    const point = new DOMPoint(at.x, at.y).matrixTransform(m.inverse());
+    // The last arrow drawn is the one on top.
+    layer.querySelectorAll<SVGPolygonElement>('.kr-arrow').forEach(p => {
+      if (p.isPointInFill(point)) uci = p.getAttribute('data-uci');
+    });
+  }
+  layer.querySelectorAll('.kr-arrow-label').forEach(l => l.classList.toggle('kr-show', l.getAttribute('data-uci') === uci));
 }

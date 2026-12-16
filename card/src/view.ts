@@ -5,7 +5,7 @@ import { parseFen } from 'chessops/fen';
 import { makeSan } from 'chessops/san';
 import type { Move } from 'chessops/types';
 import { makeUci, parseUci } from 'chessops/util';
-import { arrowsAt, draw, LiveMove, newLayer } from './arrows';
+import { arrowsAt, draw, hover, LiveMove, newLayer } from './arrows';
 import { Board } from './board';
 import { formatEval, whiteShare, Evaluation } from './eval';
 import { label, writeMoves } from './movelist';
@@ -99,6 +99,7 @@ export class CardView {
   private sfBar?: Bar;
   private maiaBar?: Bar;
   private layer?: SVGElement;
+  private pointer?: { x: number; y: number };
   private depth?: HTMLElement;
   private note?: HTMLTextAreaElement;
   private noteTimer?: number;
@@ -175,6 +176,14 @@ export class CardView {
     }
     this.layer = newLayer();
     wrap.appendChild(this.layer);
+    wrap.addEventListener('pointermove', e => {
+      this.pointer = { x: e.clientX, y: e.clientY };
+      hover(this.layer!, this.pointer);
+    });
+    wrap.addEventListener('pointerleave', () => {
+      this.pointer = undefined;
+      hover(this.layer!, undefined);
+    });
     this.button(controls, '◀', () => this.prev());
     this.button(controls, '▶', () => this.next());
     this.button(controls, 'Puzzle position', () => this.go(this.mistake.parent!));
@@ -413,6 +422,7 @@ export class CardView {
     if (first) played.add(first.uci);
     const live = this.live ? this.live.moves : [];
     draw(this.layer!, arrowsAt(node, this.mistake, played, live), before.turn);
+    hover(this.layer!, this.pointer);
     let ev: Evaluation | undefined = node.eval;
     const best = live[0];
     if (best && best.mate !== null) ev = { mate: best.mate } as Evaluation;

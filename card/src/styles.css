@@ -216,6 +216,8 @@
 .kr-arrow-good { fill: var(--kr-arrow-good); }
 .kr-arrow-neutral { fill: var(--kr-arrow-neutral); }
 .kr-arrow-bad { fill: var(--kr-arrow-bad); }
+.kr-arrow-label { visibility: hidden; }
+.kr-arrow-label.kr-show { visibility: visible; }
 .kr-arrow-label rect { stroke: rgba(0, 0, 0, 0.6); stroke-width: 0.015; opacity: 0.93; }
 .kr-arrow-label text { font: 600 0.145px system-ui, sans-serif; }
 .kr-arrow-label-good rect { fill: #00694d; }
