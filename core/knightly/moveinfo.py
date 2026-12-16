@@ -65,6 +65,10 @@ def read(comment: str) -> dict[str, float]:
     return {k: float(v) for k, v in pairs}
 
 
+def words(comment: str) -> str:
+    return " ".join(_COMMANDS.sub(" ", comment).split())
+
+
 def with_text(comment: str, text: str) -> str:
     """`comment` with its words replaced by `text` and its commands kept."""
     text = text.replace("{", "(").replace("}", ")").replace("[%", "[")

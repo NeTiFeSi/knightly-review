@@ -115,7 +115,9 @@ def my_games(opts: Options, cache) -> list[Game]:
 
 def annotate_one(game: Game, opts: Options, engines: list[Any], maia: Any, cancel: threading.Event) -> Any:
     pg = pgnfiles.of_game(game)
-    Annotator([Searcher(e, opts.depth, cancel) for e in engines], maia, pgnfiles.maia_ratings(game)).annotate(pg)
+    Annotator([Searcher(e, opts.depth, cancel) for e in engines], maia, pgnfiles.maia_ratings(game)).annotate(
+        pg, mine=game.user_is_white
+    )
     return pg
 
 

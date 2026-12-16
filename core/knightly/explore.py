@@ -15,7 +15,7 @@ from .options import Options
 from .tree import Annotator
 from .winpct import Eval
 
-ACTIONS = ("move", "stockfish", "maia")
+ACTIONS = ("move", "explain", "stockfish", "maia")
 
 LIVE_LINES = 2  # the live search starts with this many lines, and takes one more while its last line
 LIVE_GAP = 5.0  # loses less expected score than this
@@ -132,8 +132,9 @@ def refresh(node: chess.pgn.GameNode, evals: dict[chess.Move, Eval], judged: lis
             child.set_clock(clock)
         kept = {}
         m = moveinfo.read(child.comment)
-        if "wdl" in m:
-            kept["wdl"] = m["wdl"]
+        for k in ("wdl", "why"):
+            if k in m:
+                kept[k] = m[k]
         child.comment = moveinfo.put(child.comment, {**found["info"], **kept})
 
 
@@ -145,8 +146,10 @@ def grow(game: chess.pgn.Game, path: Sequence[str], action: str, move: str, tree
     elif action == "maia":
         tree.add_replies(node)
     elif action == "move":
-        tree.add_move(node, node.board().parse_uci(move))
+        tree.explain([tree.add_move(node, node.board().parse_uci(move))])
         return [*path, move]
+    elif action == "explain":  # `move`: one or more moves of the position, space separated; the view stays
+        tree.explain([tree.add_move(node, node.board().parse_uci(m)) for m in move.split()])
     else:
         raise ValueError(f"unknown action {action!r}")
     return list(path)

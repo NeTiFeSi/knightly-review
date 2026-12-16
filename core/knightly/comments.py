@@ -50,3 +50,30 @@ def of_move(
 def of_reply(probability: float, rating: int) -> str:
     share = "under 1%" if probability < 0.01 else f"{probability:.0%}"
     return f"Played by {share} at {rating}."
+
+
+KINDS = {nags.DUBIOUS: "inaccuracy", nags.MISTAKE: "mistake", nags.BLUNDER: "blunder"}
+
+
+def _share(p: float) -> str:
+    return "<1%" if p < 0.01 else f"{p:.0%}"
+
+
+def of_error(
+    nag: int, rating: int, played: float, good_san: str, good: float, expected: bool, found_at: int | None
+) -> str:
+    """How surprising a ?!, ? or ?? is at the mover's rating. `played` and `good`: Maia-3's probability for the move
+    and for the likeliest ! move there. `found_at`: the rating from which a ! move is likelier, None for never."""
+    kind = KINDS[nag]
+    odds = f"Maia-3: {_share(played)} for it, {_share(good)} for {good_san}"
+    if not expected:
+        article = "an" if kind == "inaccuracy" else "a"
+        return f"This is {article} {kind} you wouldn't expect from a player rated {rating} ({odds}). What was your reasoning?"
+    lead = f"This {kind} is expected from a player rated {rating} ({odds})."
+    if found_at is None:
+        return f"{lead} Finding a good move here is only expected from a chess engine."
+    return f"{lead} Finding a good move here is only expected from about {found_at}."
+
+
+def of_playable(best_san: str) -> str:
+    return f"Not a bad move, but better moves were available (best: {best_san})."

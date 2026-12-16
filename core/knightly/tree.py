@@ -19,6 +19,8 @@ from .engine.search import Searcher
 from .winpct import of_game_over
 
 REPLY_MASS = 0.80
+TOP_RATING = 2600  # as far up as Maia-3 is asked who would find the move
+RATING_STEP = 100
 
 
 class Policy(Protocol):
@@ -59,10 +61,12 @@ class Annotator:
                 pool.shutdown(cancel_futures=True)
                 raise
 
-    def annotate(self, game: chess.pgn.Game) -> None:
+    def annotate(self, game: chess.pgn.Game, mine: chess.Color | None = None) -> None:
+        """`mine`: your side, whose mistakes also get told apart into expected and unexpected for your rating."""
         mainline = list(game.mainline())
         marked = self._mark_all([(n, None) for n in mainline])
         mistakes = [n for n, nag in zip(mainline, marked, strict=True) if nag in nags.BAD]
+        self.explain([n for n in mistakes if n.parent.turn() == mine])
         positions = self._each(lambda n: self.search.position(n.parent.board()), mistakes)
         alts, replies = [], []
         for node, pos in zip(mistakes, positions, strict=True):
@@ -76,6 +80,49 @@ class Annotator:
                     reply, p = self._policy(board)[0]
                     replies.append((alt.add_variation(reply), p))
         self._mark_all([*((n, None) for n in alts), *replies])
+
+    def explain(self, moves: list[chess.pgn.ChildNode]) -> None:
+        """On each of the annotated `moves` that is a mistake or merely playable, a comment saying so: for a mistake,
+        whether Maia-3 expects it at the mover's rating. A move that has the comment is left alone."""
+        self._each(self._explain, moves)
+
+    def _explain(self, node: chess.pgn.ChildNode) -> None:
+        info = moveinfo.read(node.comment)
+        board = node.parent.board()
+        if info.get("why") or board.legal_moves.count() < 2:
+            return
+        pos = self.search.position(board)
+        if not pos.good:
+            return
+        # The mark the move already has: another search could put it on the other side of a threshold.
+        nag = next((n for n in node.nags if n in nags.BAD), 0)
+        if nag:
+            text = self._error(board, node.move, nag, pos.good)
+        elif node.move not in pos.good and nags.INTERESTING not in node.nags:
+            text = comments.of_playable(board.san(pos.best_move))
+        else:
+            return
+        said = " ".join(t for t in (moveinfo.words(node.comment), text) if t)
+        node.comment = moveinfo.put(moveinfo.with_text(node.comment, said), {**info, "why": 1})
+
+    def _error(self, board: chess.Board, move: chess.Move, nag: int, good: Sequence[chess.Move]) -> str:
+        mine, theirs = self.ratings[board.turn], self.ratings[not board.turn]
+
+        def compare(policy: list[tuple[chess.Move, float]]) -> tuple[float, chess.Move, float]:
+            p = dict(policy)
+            likeliest = max(good, key=lambda m: p.get(m, 0.0))
+            return p.get(move, 0.0), likeliest, p.get(likeliest, 0.0)
+
+        played, likeliest, best = compare(self._policy(board))
+        expected = played > best
+        found_at = None
+        if expected:
+            for rating in range(mine + RATING_STEP, TOP_RATING + 1, RATING_STEP):
+                there, _, found = compare(self.maia.policy(board, rating, theirs))
+                if found >= there:
+                    found_at = round(rating / RATING_STEP) * RATING_STEP
+                    break
+        return comments.of_error(nag, mine, played, board.san(likeliest), best, expected, found_at)
 
     def _mark_all(self, moves: list[tuple[chess.pgn.ChildNode, float | None]]) -> list[int]:
         return self._each(lambda job: self._mark(*job), moves)

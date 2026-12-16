@@ -306,6 +306,53 @@ class LiveLines(unittest.TestCase):
         self.assertEqual([d for d, _ in out], sorted(d for d, _ in out))
 
 
+class Explain(unittest.TestCase):
+    def comment(self, pick, rating=1500, pgn="1. f3 *", mine=chess.WHITE):
+        class Rated(Maia):
+            def policy(self, board, self_elo, oppo_elo):
+                self.pick = lambda b: pick(self_elo) if b.fen() == chess.STARTING_FEN else {}
+                return super().policy(board, self_elo, oppo_elo)
+
+        game = chess.pgn.read_game(io.StringIO(pgn))
+        ratings = {True: rating, False: 1400}
+        Annotator(Searcher(Engine(BLUNDER, -400), 1), Rated(), ratings).annotate(game, mine=mine)
+        return moveinfo.words(game.variations[0].comment)
+
+    def test_expected_until_a_higher_rating(self):
+        out = self.comment(lambda r: {"f3": 0.4, "e4": 0.2} if r < 1900 else {"f3": 0.1, "e4": 0.6})
+        self.assertIn("blunder is expected from a player rated 1500 (Maia-3: 40% for it, 20% for e4).", out)
+        self.assertIn("only expected from about 1900.", out)
+
+    def test_expected_at_every_rating(self):
+        out = self.comment(lambda r: {"f3": 0.4, "e4": 0.2})
+        self.assertIn("only expected from a chess engine.", out)
+
+    def test_unexpected(self):
+        out = self.comment(lambda r: {"f3": 0.05, "d4": 0.6})
+        self.assertIn("blunder you wouldn't expect from a player rated 1500 (Maia-3: 5% for it, 60% for d4).", out)
+        self.assertIn("What was your reasoning?", out)
+
+    def test_the_opponents_mistakes_are_not_asked_about(self):
+        out = self.comment(lambda r: {"f3": 0.05, "d4": 0.6}, mine=chess.BLACK)
+        self.assertNotIn("reasoning", out)
+
+    def test_a_move_played_in_review(self):
+        game = chess.pgn.read_game(io.StringIO("1. e4 *"))
+        table = {"e4": 30, "d4": 25, "a3": 0, "f3": -300}
+        tree = Annotator(Searcher(Engine(table, -400), 1), Maia(), {True: 1500, False: 1500})
+        explore.grow(game, [], "move", "a2a3", tree)
+        said = moveinfo.words(game.variations[1].comment)
+        self.assertIn("Not a bad move, but better moves were available (best: e4).", said)
+        explore.grow(game, [], "move", "a2a3", tree)
+        self.assertEqual(moveinfo.words(game.variations[1].comment), said)
+
+    def test_several_moves_explained_in_place(self):
+        game = chess.pgn.read_game(io.StringIO("1. f3 *"))
+        tree = Annotator(Searcher(Engine(BLUNDER, -400), 1), Maia(), {True: 1500, False: 1500})
+        self.assertEqual(explore.grow(game, [], "explain", "f2f3 h2h4", tree), [])
+        self.assertTrue(all(moveinfo.read(v.comment).get("why") for v in game.variations))
+
+
 class Parallel(unittest.TestCase):
     def test_the_same_tree_with_several_engines(self):
         def run(n):
