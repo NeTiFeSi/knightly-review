@@ -1,14 +1,52 @@
 # Knightly Review
 
-Annotates your own Lichess and Chess.com games with Stockfish and Maia-3, and gives you an Anki card for each of your mistakes.
+Annotates your own Lichess and Chess.com games with Stockfish and Maia-3, gives you an Anki card for each of your mistakes, and compares how you play with how your opponents do. Everything runs on your computer (and your phone); no account, no server, no language model.
+
+![Solving a card: a move on the front, the annotated game on the back, then the position played out against Maia-3](docs/media/review.gif)
 
 ## What you get
 
-**One annotated PGN per game**, newest games first, in `~/Knightly Review`. It opens in En Croissant, Scid, ChessBase or anything else that reads PGN. A file that exists is never written again, so you can edit it.
+### A card for every mistake
 
-**One Anki note per game, one card per mistake of yours.** The front is the position before the mistake: play a move, and it is checked against the `!` moves. The back is the annotated game, opened at the mistake. Edit the PGN and the card follows.
+The front is the position before your mistake. Play a move: it is checked against the good moves. If you are stuck, ask for a hint.
 
-**Statistics**, in *Tools → Knightly Review → Statistics*: your games against your opponents'. How often you found the good move (when there was one, when only one was good, after their mistake, when few players at your rating would see it), errors per move, time used, and how often a won game was won and a lost one saved. Wins, draws and losses by colour and by opening. And by phase, piece and square: how often you made a good move with a knight when other pieces had good moves too, or moved to e4 when no good move went there.
+![The front of a card](docs/media/front.png)
+
+The back is the whole annotated game, opened at the mistake, with Stockfish's and Maia-3's evaluation bars, arrows on the good moves and on the one you played, and a suggested grade in the colour of Anki's button for it:
+
+| You | Suggested |
+| --- | --- |
+| found more than one good move, without the hint | Easy |
+| found a good move without the hint | Good |
+| found a good move after the hint | Hard |
+| found none, or only after wrong tries | Again |
+
+![The back of a card](docs/media/back.png)
+
+Stockfish and Maia-3 analyse any position you look at, on desktop and on AnkiDroid. On desktop you can also write comments and save moves to the game. If other games of yours reached the position, the card shows what you played there and how it went.
+
+### Play from here
+
+Play the position out against Maia-3 at your opponent's rating, on the game's clocks, on desktop and AnkiDroid. Both evaluation bars follow the game, every move of both sides gets its mark, a mistake of yours pauses the game so you can take it back, and you can ask for a hint. Nothing of it is saved.
+
+![Playing from a position against Maia-3, with a hint](docs/media/play.png)
+
+### Statistics
+
+*Tools → Knightly Review → Statistics*: your games against your opponents', with the count behind every percentage.
+
+- How often you found a good move: when there was one, when only one was good, right after their mistake, when few players at your rating would see it.
+- Errors per move, time used, errors played fast or in time trouble, won games converted and lost games saved.
+- Wins, draws and losses by colour and by opening.
+- By phase, piece and square: how often you made a good move with a knight when other pieces had good moves too, or moved to e4 when no good move went there.
+
+![Statistics, overall](docs/media/statistics.png)
+
+![Statistics by piece and by square](docs/media/statistics-board.png)
+
+### One annotated PGN per game
+
+Newest games first, in `~/Knightly Review`. They open in En Croissant, Scid, ChessBase or anything else that reads PGN. A file that exists is never annotated again, so you can edit it, and the cards follow.
 
 ## How a game is annotated
 
@@ -24,13 +62,15 @@ Scores are Stockfish's evaluation turned into expected score with [Lichess's win
 | `!!` | a `□` that Maia-3 gives under 10% at your rating |
 | `!?` | loses at most 5%, and the opponent's likely replies are mistakes |
 
-Every `?!`, `?` and `??` gets all the `!` moves as variations. On your mistakes, a comment says whether Maia-3 expects that mistake at your rating and, if so, from which rating it expects a good move instead. Stockfish's best one is followed by the reply a player at your opponent's rating is most likely to make (Maia-3); the tree stops there. The back of a card opens at the position before your mistake, with arrows on the good moves and on the one you played, each with Stockfish's and Maia-3's rank for it. On desktop Stockfish keeps analysing the position you are looking at, and you can play moves and write comments; a position with no moves yet gets Stockfish's and Maia-3's by itself. When you leave the card you choose whether to save them to the game. *Play from here* plays the position out against Maia-3, on the game's clocks and on AnkiDroid too: Stockfish's and Maia-3's evaluation bars follow the game, you can ask for a hint, every move of both sides gets its mark, and a mistake of yours pauses the game so you can take it back. Nothing of it is kept. Each game also gets two comments, in the PGN and on the card: one after the opening about how you came into the game (rest, streak, rating, how you have done in that opening) and one on the last move about how it went (accuracy, mistakes, clock use, the rating Maia-3 would guess for each player, whether the opponent's account still exists). If other games of yours reached the position, the card shows what you played there and how it went.
+A "good move" on the cards and in the statistics is one of the `!` moves (`!`, `□` or `!!`).
 
-Comments are sentences filled in from those numbers. No language model is involved.
+Every `?!`, `?` and `??` gets all the `!` moves as variations. Stockfish's best one is followed by the reply a player at your opponent's rating is most likely to make. On your mistakes, a comment says whether Maia-3 expects that mistake at your rating and, if so, from which rating it expects a good move instead. Two more comments tell the game as a whole: one after the opening about how you came into it (rest, streak, rating, the opening), one on the last move about how it went (accuracy, mistakes, clock use). They are sentences filled in from the numbers.
 
 ## Install
 
-**Anki (desktop):** get the add-on from [AnkiWeb](https://ankiweb.net/shared/info/208769069) or the `.ankiaddon` from [Releases](https://github.com/NeTiFeSi/knightly-review/releases), then open *Tools → Knightly Review → Settings*: enter your username, pick Stockfish, download Maia-3. Cards are reviewed on any Anki, phones included. The add-on also puts Stockfish and Maia-3 in the collection's media (39 MB), so after a sync they run on AnkiDroid too; on the phone they only analyse and never change a note.
+**Anki (desktop):** get the add-on from [AnkiWeb](https://ankiweb.net/shared/info/208769069) or the `.ankiaddon` from [Releases](https://github.com/NeTiFeSi/knightly-review/releases), then open *Tools → Knightly Review → Settings*: enter your username, pick Stockfish (it can download it for you) and download Maia-3. The first games are annotated in the background; cards appear as they finish.
+
+**AnkiDroid:** sync. The add-on puts Stockfish and Maia-3 in the collection's media (39 MB), so analysis and Play from here work there too. On the phone they never change a note.
 
 **Without Anki**, to get only the PGN files (Python 3.11+):
 
@@ -39,7 +79,7 @@ pip install -e core onnxruntime numpy
 ```
 
 ```bash
-knightly download-maia --dir ~/.knightly-maia
+knightly download-maia ~/.knightly-maia
 ```
 
 ```bash

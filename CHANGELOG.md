@@ -5,21 +5,27 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
-Knightly Review is now about one thing: annotating your own games and reviewing them.
+## [0.4.0] - 2026-12-16
+
+Knightly Review is rewritten around one thing: annotating your own games and reviewing them.
+
+### Upgrading from 0.3
+
+- Stockfish **and Maia-3** are required: open *Tools → Knightly Review → Settings* and download Maia-3 if you didn't have it.
+- Cards are a new note type, "Knightly Review Games". Notes made by earlier versions stay in your collection, untouched and with their review history; no new ones are made.
 
 ### Added
 
-- Each game is annotated into its own PGN file (`~/Knightly Review` by default): win%-based marks, `□`, `!!` and `!?` with Maia-3, the `!` moves at every mistake, and variations with the replies players at your opponent's rating make. On desktop, the back of a card expands the tree on demand with Stockfish and Maia-3.
-- A new note type, "Knightly Review Games": one note per game, one card per mistake of yours. Your move is checked against the `!` moves, and the back is the annotated game.
-- `knightly annotate` does the same from the command line.
-
-### Changed
-
-- Stockfish and Maia-3 are both required.
+- Each game is annotated into its own PGN file (`~/Knightly Review` by default): win%-based marks, `□`, `!!` and `!?` with Maia-3, the good moves at every mistake, and comments on the mistakes and on the game as a whole.
+- One note per game and one card per mistake of yours. Your move is checked against the good moves, with a hint if you want one; the back is the annotated game, with a suggested grade.
+- Stockfish and Maia-3 on the card, on desktop and on AnkiDroid: live analysis, both evaluation bars, and your other games from the same position.
+- *Play from here*: the position against Maia-3 on the game's clocks, with marks on every move, a pause on your mistakes and a hint. On desktop and AnkiDroid.
+- *Tools → Knightly Review → Statistics*: your games against your opponents', by phase, piece and square, and your results by colour and opening.
+- `knightly annotate` annotates from the command line.
 
 ### Removed
 
-- Puzzle cards and solution trees, play-out, hints, timers, statistics, guess-the-move cards, the daemon, the MCP server and the sample deck. Notes made by earlier versions stay in your collection with their review history; no new ones are made.
+- Puzzle cards and solution trees, play-out cards, timers, the old statistics page, guess-the-move cards, the daemon, the MCP server and the sample deck.
 
 ## [0.3.0] - 2026-12-15
 

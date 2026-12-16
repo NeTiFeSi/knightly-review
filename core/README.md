@@ -7,6 +7,9 @@ The Python package `knightly`, no Anki imports.
 - `nags.py`, `winpct.py`: the marks, from expected scores.
 - `comments.py`: the sentence templates.
 - `pgnfiles.py`: one file per game.
+- `summary.py`: the two comments about a game as a whole.
+- `stats.py`: the statistics, read from the annotated files.
+- `explore.py`, `database.py`: what a card asks for while you look at it (analysis, your games from a position).
 - `sources/`: Lichess, Chess.com, PGN files.
 - `engine/`: Stockfish (search, discovery, download) and Maia-3.
 
