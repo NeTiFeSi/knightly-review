@@ -31,16 +31,14 @@ def grow(game: chess.pgn.Game, path: Sequence[str], action: str, move: str, tree
     """Do `action` at the node that the UCI moves of `path` lead to. Returns the path of the node to show."""
     node: chess.pgn.GameNode = game
     for uci in path:
-        node = node.variation(chess.Move.from_uci(uci))
+        node = node.variation(node.board().parse_uci(uci))  # the card writes castling as king takes rook
     if action == "stockfish":
         tree.add_best(node)
     elif action == "maia":
         tree.add_replies(node)
     elif action == "move":
-        played = chess.Move.from_uci(move)
-        if not node.board().is_legal(played):
-            raise ValueError(f"{move} is not legal here")
-        return [*path, tree.add_move(node, played).move.uci()]
+        tree.add_move(node, node.board().parse_uci(move))
+        return [*path, move]
     else:
         raise ValueError(f"unknown action {action!r}")
     return list(path)
