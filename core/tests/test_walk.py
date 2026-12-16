@@ -1,0 +1,84 @@
+"""The run loop, with the annotation itself stubbed out: order, resuming, failures and whose games count."""
+
+import tempfile
+import threading
+import unittest
+from pathlib import Path
+from unittest import mock
+
+from knightly import http, pgnfiles, walk
+from knightly.cache import SqliteCache
+from knightly.options import Account, Options
+from test_pgnfiles import game
+
+
+class Walk(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.dir = Path(tmp.name) / "out"
+        self.cache = SqliteCache(Path(tmp.name) / "cache.sqlite")
+        self.addCleanup(self.cache.close)
+        self.opts = Options(
+            accounts=[Account("lichess", "me")], pgn_dir=str(self.dir), stockfish_path="sf", maia_model="m"
+        )
+        self.cache.put_games(
+            [*(game(id=i, end_ts=t, time_class="blitz") for i, t in [("old", 1000), ("new", 3000), ("mid", 2000)])],
+            user="me",
+        )
+        self.seen: list[str] = []
+
+        def annotate(g, *_):
+            if g.id in self.failing:
+                raise RuntimeError("boom")
+            self.seen.append(g.id)
+            return pgnfiles.of_game(g)
+
+        self.failing: set[str] = set()
+        for name, new in {
+            "fetch": lambda *a: None,
+            "open_engine": lambda _: mock.Mock(),
+            "open_maia": lambda _: object(),
+            "annotate_one": annotate,
+        }.items():
+            p = mock.patch.object(walk, name, new)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def test_newest_first(self):
+        res = walk.run(self.opts, self.cache)
+        self.assertEqual(self.seen, ["new", "mid", "old"])
+        self.assertEqual(len(res.written), 3)
+
+    def test_resumes(self):
+        walk.run(self.opts, self.cache, limit=1)
+        walk.run(self.opts, self.cache)
+        self.assertEqual(self.seen, ["new", "mid", "old"])
+
+    def test_a_game_that_fails_does_not_stop_the_run(self):
+        self.failing = {"mid"}
+        with self.assertLogs("knightly.walk"):
+            res = walk.run(self.opts, self.cache)
+        self.assertEqual(self.seen, ["new", "old"])
+        self.assertEqual(len(res.warnings), 1)
+
+    def test_cancel(self):
+        ev = threading.Event()
+        with self.assertRaises(http.Cancelled):
+            walk.run(self.opts, self.cache, cancel=ev, on_file=lambda _: ev.set())
+        self.assertEqual(self.seen, ["new"])
+
+    def test_side(self):
+        self.assertTrue(walk.side(game(), self.opts))
+        self.assertFalse(walk.side(game(white="x", black="ME"), self.opts))
+        self.assertIsNone(walk.side(game(white="x", black="y"), self.opts))
+
+    def test_old_settings_drop_other_players(self):
+        o = Options.from_dict(
+            {"accounts": [{"source": "lichess", "name": "rival", "role": "other"}, {"source": "lichess", "name": "me"}]}
+        )
+        self.assertEqual(o.accounts, [Account("lichess", "me")])
+
+
+if __name__ == "__main__":
+    unittest.main()
