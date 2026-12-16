@@ -1,0 +1,55 @@
+[
+  {
+    "card": 1,
+    "shownAt": 1797276269379,
+    "status0": "Black to move — find the best move.",
+    "trace": [
+      "d8c8",
+      "a7b6",
+      "c8c1",
+      "h6d6",
+      "b7a6",
+      "d6d1"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Kept your advantage for 6 moves.",
+    "outcome": "solved",
+    "secs": 6.924
+  },
+  {
+    "card": 2,
+    "shownAt": 1797276278912,
+    "status0": "White to move — find the best move.",
+    "trace": [
+      "d3e4",
+      "a4a3",
+      "a1c1",
+      "d5g8",
+      "c1f4"
+    ],
+    "moves": 5,
+    "playoutMoves": 4,
+    "status": "✓ Decided: a player of this rating wins this 91% of the time. | Used 1 hint.",
+    "outcome": "solved",
+    "secs": 5.839
+  },
+  {
+    "card": 3,
+    "shownAt": 1797276287238,
+    "status0": "Black to move — find the best move.",
+    "trace": [
+      "d8c8",
+      "a7b6",
+      "c8c1",
+      "h6f6",
+      "f6f1",
+      "f1e1"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Kept your advantage for 6 moves.",
+    "outcome": "solved",
+    "secs": 6.154
+  }
+]

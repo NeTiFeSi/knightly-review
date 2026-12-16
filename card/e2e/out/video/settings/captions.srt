@@ -1,0 +1,27 @@
+1
+00:00:00,301 --> 00:00:08,544
+Open Tools, Knightly Review, Settings. The Games page comes first: add your Lichess or Chess.com name, and say how far back to look.
+
+2
+00:00:09,145 --> 00:00:13,615
+On the Puzzles page you choose the deck, and how many new cards to keep in reserve.
+
+3
+00:00:14,216 --> 00:00:20,810
+Under Advanced, Which mistakes sets how much a move must lose to become a puzzle, and how many puzzles one game can give.
+
+4
+00:00:21,412 --> 00:00:25,638
+The Engine page shows which Stockfish is used, and how many threads it gets.
+
+5
+00:00:26,239 --> 00:00:29,478
+Press Save, and the next update uses your choices.
+
+6
+00:00:30,079 --> 00:00:33,063
+How a card behaves while you review is set on the card itself.
+
+7
+00:00:33,665 --> 00:00:41,258
+Press the gear to change hints, the clock, grading and more. A change applies to this device, unless you save it for all your devices.

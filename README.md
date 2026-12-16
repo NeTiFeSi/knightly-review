@@ -1,44 +1,51 @@
-# knightly-review
+# Knightly Review
 
-Your nightly chess reps, made from your own games. knightly-review pulls your Lichess/Chess.com games, finds your mistakes with an engine, and turns the ones costing you the most wins into interactive Anki cards: openings, tactics and endgames.
+Annotates your own Lichess and Chess.com games with Stockfish and Maia-3, and gives you an Anki card for each of your mistakes.
 
-https://github.com/user-attachments/assets/433cc2c4-7fa5-4f44-a7be-cdbac91b0a0f
+## What you get
 
-*From an empty Anki to the first review, in two minutes (with music, no words). [MP4 file](docs/video/full-walkthrough.mp4).*
+**One annotated PGN per game**, newest games first, in `~/Knightly Review`. It opens in En Croissant, Scid, ChessBase or anything else that reads PGN. A file that exists is never written again, so you can edit it.
+
+**One Anki note per game, one card per mistake of yours.** The front is the position before the mistake: play a move, and it is checked against the `!` moves. The back is the annotated game, opened at the mistake. Edit the PGN and the card follows.
+
+## How a game is annotated
+
+Scores are Stockfish's evaluation turned into expected score with [Lichess's win% formula](https://lichess.org/page/accuracy). Loss is measured against the best move.
+
+| Mark | When |
+| --- | --- |
+| `?!` | loses 5–10%, or takes a longer path to a forced mate |
+| `?` | loses 10–20%, or gives up a forced mate |
+| `??` | loses over 20% |
+| `!` | within 2% of the best move, when not every legal move is |
+| `□` | the only move within 2%; every other move loses 10% or more |
+| `!!` | a `!` or `□` that Maia-3 gives under 10% at your rating |
+| `!?` | loses at most 5%, and the opponent's likely replies are mistakes |
+
+Every `?!`, `?` and `??` gets all the `!` moves as variations. Each of those gets the replies a player at your opponent's rating would make (Maia-3, most likely first, up to 80%), each reply gets the `!` answers, and so on. A set of more than five moves is evaluated and the line stops there. A line also stops when it is stable (two moves each with no capture or check and the score moving under 2%), at mate, or after 8 plies.
+
+Comments are sentences filled in from those numbers. No language model is involved.
 
 ## Install
 
-You need [Anki](https://apps.ankiweb.net/) 25.07 or newer on a computer (Windows, macOS or Linux). Cards are made on the computer, and reach AnkiDroid, AnkiMobile and AnkiWeb through normal Anki sync.
+**Anki (desktop):** get the add-on from [AnkiWeb](https://ankiweb.net/shared/info/208769069) or the `.ankiaddon` from [Releases](https://github.com/NeTiFeSi/knightly-review/releases), then open *Tools → Knightly Review → Settings*: enter your username, pick Stockfish, download Maia-3. Cards are reviewed on any Anki, phones included.
 
-1. In Anki, open **Tools → Add-ons → Get Add-ons…**, paste the code `208769069` and restart Anki.
-2. In the welcome window, enter your Lichess and/or Chess.com username and pick a starting profile.
-3. Check that Stockfish was found (the window can download it for you), and save. New cards appear in the **Knightly Review** deck.
+**Without Anki**, to get only the PGN files (Python 3.11+):
 
-Details, other ways to install and Stockfish for each system: [Installation](docs/installation.md).
-
-## Documentation
-
-- [Getting started](docs/getting-started.md): the welcome window, the first update and a daily routine
-- [Reviewing cards](docs/reviewing-cards.md): answering, hints, the play-out and the back of a card
-- [Settings](docs/settings.md) · [Move grades](docs/move-grades.md) · [Tags](docs/tags.md)
-- [How cards are made](docs/how-cards-are-made.md)
-- [Mobile](docs/mobile.md) · [Tips and tricks](docs/tips.md) · [Troubleshooting](docs/troubleshooting.md)
-- [Command line](docs/command-line.md)
-
-All pages are listed in [docs/README.md](docs/README.md).
-
-## Build from source
-
-You need Python 3.11+ and Node.js 24+.
-
-```sh
-git clone https://github.com/NeTiFeSi/knightly-review.git && cd knightly-review
-(cd card && npm ci && npm run build)     # the card bundle and templates
-python3 addon/build.py                   # addon/dist/knightly_review.ankiaddon
+```bash
+pip install -e core onnxruntime numpy
 ```
 
-Command-line use, tests and the development setup are in [CONTRIBUTING.md](CONTRIBUTING.md); changes are listed in [CHANGELOG.md](CHANGELOG.md). The pictures in the documentation come from real Anki: `node card/e2e/screenshots.mjs --anki` regenerates them (see [card/e2e/README.md](card/e2e/README.md)).
+```bash
+knightly download-maia --dir ~/.knightly-maia
+```
+
+```bash
+knightly annotate --lichess YOUR_NAME --stockfish "$(command -v stockfish)" --maia ~/.knightly-maia/maia3_5m.onnx
+```
+
+A run can be stopped at any time; the next one goes on with the games that have no file yet.
 
 ## Licence
 
-GNU Affero General Public License v3 or later (see `LICENSE`). The motif tagger in `core/knightly/cook.py` and `cookutil.py` is ported from [lichess-puzzler](https://github.com/ornicar/lichess-puzzler) (AGPL-3.0). Third-party code, data and artwork, and how the ported files differ from upstream, are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[AGPL-3.0-or-later](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md). Development: [CONTRIBUTING.md](CONTRIBUTING.md).

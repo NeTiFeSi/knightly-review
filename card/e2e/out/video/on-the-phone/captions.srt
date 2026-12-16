@@ -1,0 +1,19 @@
+1
+00:00:00,301 --> 00:00:05,467
+The same cards are on your phone. Sync your collection, and open the deck in AnkiDroid.
+
+2
+00:00:06,074 --> 00:00:09,592
+The board works by touch: tap a piece, then the square it goes to.
+
+3
+00:00:10,192 --> 00:00:11,701
+Hint works the same way.
+
+4
+00:00:12,302 --> 00:00:18,211
+Play the best move. The engine runs inside the card, so the phone judges your moves by itself.
+
+5
+00:00:18,812 --> 00:00:22,620
+The back shows the grade of each move, and the game, as on the computer.

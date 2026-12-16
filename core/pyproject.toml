@@ -1,7 +1,7 @@
 [project]
 name = "knightly"
 dynamic = ["version"]
-description = "Turn your own Lichess/Chess.com mistakes into Knightly Review Anki notes"
+description = "Annotate your own Lichess/Chess.com games with Stockfish and Maia-3"
 license = "AGPL-3.0-or-later"
 requires-python = ">=3.11"
 # Only pure-Python dependencies that Anki already ships (requests) or that the add-on vendors (chess).
@@ -23,5 +23,4 @@ build-backend = "setuptools.build_meta"
 [tool.setuptools.packages.find]
 include = ["knightly*"]
 
-[tool.setuptools.package-data]
-knightly = ["data/*.tsv"]
+

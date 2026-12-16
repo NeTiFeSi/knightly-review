@@ -5,6 +5,22 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+Knightly Review is now about one thing: annotating your own games and reviewing them.
+
+### Added
+
+- Each game is annotated into its own PGN file (`~/Knightly Review` by default): win%-based marks, `□`, `!!` and `!?` with Maia-3, the `!` moves at every mistake, and variations with the replies players at your opponent's rating make.
+- A new note type, "Knightly Review Games": one note per game, one card per mistake of yours. Your move is checked against the `!` moves, and the back is the annotated game.
+- `knightly annotate` does the same from the command line.
+
+### Changed
+
+- Stockfish and Maia-3 are both required.
+
+### Removed
+
+- Puzzle cards and solution trees, play-out, hints, timers, statistics, guess-the-move cards, the daemon, the MCP server and the sample deck. Notes made by earlier versions stay in your collection with their review history; no new ones are made.
+
 ## [0.3.0] - 2026-12-15
 
 ### Added

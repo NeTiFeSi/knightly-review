@@ -1,0 +1,66 @@
+{
+  "summary": {
+    "label": "phone-850-smoke",
+    "deck": "Knightly Review (persona 850)",
+    "target": "android",
+    "cards": 3,
+    "solved": 3,
+    "errors": 0,
+    "medianSecs": 12.966,
+    "movesPerCard": 5.333333333333333
+  },
+  "rows": [
+    {
+      "card": 1,
+      "shownAt": 1797276192352,
+      "status0": "Black to move — find the best move.",
+      "trace": [
+        "d8c8",
+        "c8c5",
+        "h6d6",
+        "e5e4",
+        "b7e4",
+        "d6c5"
+      ],
+      "moves": 6,
+      "playoutMoves": 5,
+      "status": "✓ Kept your advantage for 6 moves.",
+      "outcome": "solved",
+      "secs": 13.242
+    },
+    {
+      "card": 2,
+      "shownAt": 1797276214466,
+      "status0": "White to move — find the best move.",
+      "trace": [
+        "d3e4",
+        "a4a3",
+        "a3g3",
+        "a1g7"
+      ],
+      "moves": 4,
+      "playoutMoves": 3,
+      "status": "✓ Checkmate.",
+      "outcome": "solved",
+      "secs": 7.501
+    },
+    {
+      "card": 3,
+      "shownAt": 1797276227346,
+      "status0": "Black to move — find the best move.",
+      "trace": [
+        "e4g6",
+        "b8c6",
+        "d7c6",
+        "g8g7",
+        "h8g8",
+        "g7h8"
+      ],
+      "moves": 6,
+      "playoutMoves": 5,
+      "status": "✓ Kept your advantage for 6 moves.",
+      "outcome": "solved",
+      "secs": 12.966
+    }
+  ]
+}

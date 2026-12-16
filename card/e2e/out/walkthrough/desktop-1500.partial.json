@@ -1,0 +1,702 @@
+[
+  {
+    "card": 1,
+    "shownAt": 1797276324693,
+    "status0": "Black to move — find the best move.",
+    "trace": [
+      "g8f6",
+      "f6d5",
+      "e7e5",
+      "b8c6",
+      "f8d6",
+      "d5e7"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Kept your advantage for 6 moves.",
+    "outcome": "solved",
+    "secs": 6.249
+  },
+  {
+    "card": 2,
+    "shownAt": 1797276333393,
+    "status0": "Black to move — find the best move.",
+    "trace": [
+      "f8d6",
+      "d5e4",
+      "c8e6",
+      "g8f6",
+      "f6h5",
+      "d8f6"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Kept your advantage for 6 moves.",
+    "outcome": "solved",
+    "secs": 6.455
+  },
+  {
+    "card": 3,
+    "shownAt": 1797276342310,
+    "status0": "White to move — find the best move.",
+    "trace": [
+      "d1c2",
+      "e6g6",
+      "h1d1",
+      "d1d2",
+      "g6d6",
+      "d6d7"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Checkmate.",
+    "outcome": "solved",
+    "secs": 6.004
+  },
+  {
+    "card": 4,
+    "shownAt": 1797276351275,
+    "status0": "White to move — find the best move.",
+    "trace": [
+      "d3d8",
+      "f1b5",
+      "b5f5"
+    ],
+    "moves": 3,
+    "playoutMoves": 2,
+    "status": "✓ Decided: a player of this rating wins this 95% of the time.",
+    "outcome": "solved",
+    "secs": 3.231
+  },
+  {
+    "card": 5,
+    "shownAt": 1797276357117,
+    "status0": "White to move — find the best move.",
+    "trace": [
+      "h7d7",
+      "g5h6",
+      "d7d8"
+    ],
+    "moves": 3,
+    "playoutMoves": 2,
+    "status": "✓ Checkmate.",
+    "outcome": "solved",
+    "secs": 2.934
+  },
+  {
+    "card": 6,
+    "shownAt": 1797276362964,
+    "status0": "Black to move — find the best move.",
+    "trace": [
+      "f4f2",
+      "d2f3"
+    ],
+    "moves": 2,
+    "playoutMoves": 1,
+    "status": "✓ Checkmate.",
+    "outcome": "solved",
+    "secs": 1.701
+  },
+  {
+    "card": 7,
+    "shownAt": 1797276367592,
+    "status0": "White to move — find the best move.",
+    "trace": [
+      "c6b7",
+      "g1f3",
+      "d2d4",
+      "f1d3",
+      "e1g1",
+      "b1d2"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Kept your advantage for 6 moves.",
+    "outcome": "solved",
+    "secs": 6.766
+  },
+  {
+    "card": 8,
+    "shownAt": 1797276376859,
+    "status0": "Black to move — find the best move.",
+    "trace": [
+      "f6h4",
+      "e7d8",
+      "c7c6",
+      "d6d5",
+      "c6d5",
+      "d8c7"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Kept your advantage for 6 moves.",
+    "outcome": "solved",
+    "secs": 6.607
+  },
+  {
+    "card": 9,
+    "shownAt": 1797276385923,
+    "status0": "White to move — find the best move.",
+    "trace": [
+      "e4e5",
+      "g2g4",
+      "g4h5",
+      "a1c1",
+      "e1g1",
+      "c3a4"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Kept your advantage for 6 moves.",
+    "outcome": "solved",
+    "secs": 6.473
+  },
+  {
+    "card": 10,
+    "shownAt": 1797276394868,
+    "status0": "Black to move — find the best move.",
+    "trace": [
+      "f6g4",
+      "g4e3",
+      "e3f1",
+      "f8g7",
+      "h6h5",
+      "g5g4"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Kept your advantage for 6 moves.",
+    "outcome": "solved",
+    "secs": 6.921
+  },
+  {
+    "card": 11,
+    "shownAt": 1797276404292,
+    "status0": "White to move — find the best move.",
+    "trace": [
+      "h2h4",
+      "c2d2",
+      "f3h2",
+      "d2f2",
+      "e4f6",
+      "f2f6"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Kept your advantage for 6 moves. | Used 1 hint.",
+    "outcome": "solved",
+    "secs": 6.814
+  },
+  {
+    "card": 12,
+    "shownAt": 1797276413561,
+    "status0": "White to move — find the best move.",
+    "trace": [
+      "g1g3",
+      "d3e4",
+      "h1g1",
+      "g1h1",
+      "h1f1",
+      "c3c4"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Kept your advantage for 6 moves.",
+    "outcome": "solved",
+    "secs": 6.975
+  },
+  {
+    "card": 13,
+    "shownAt": 1797276423077,
+    "status0": "Black to move — find the best move.",
+    "trace": [
+      "c8g4",
+      "e5d3",
+      "g4e2",
+      "d3f2"
+    ],
+    "moves": 4,
+    "playoutMoves": 3,
+    "status": "✓ Decided: a player of this rating wins this 94% of the time.",
+    "outcome": "solved",
+    "secs": 4.465
+  },
+  {
+    "card": 14,
+    "shownAt": 1797276430039,
+    "status0": "White to move — find the best move.",
+    "trace": [
+      "h7h8",
+      "f5c8",
+      "c8h8",
+      "h8g8",
+      "g8c4"
+    ],
+    "moves": 5,
+    "playoutMoves": 4,
+    "status": "✓ Checkmate.",
+    "outcome": "solved",
+    "secs": 5.081
+  },
+  {
+    "card": 15,
+    "shownAt": 1797276438082,
+    "status0": "White to move — find the best move.",
+    "trace": [
+      "d4b2",
+      "h1d1",
+      "d1d5",
+      "d5b5",
+      "a2a4",
+      "a1g1"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Kept your advantage for 6 moves.",
+    "outcome": "solved",
+    "secs": 6.809
+  },
+  {
+    "card": 16,
+    "shownAt": 1797276447509,
+    "status0": "Black to move — find the best move.",
+    "trace": [
+      "h5g4",
+      "h8h4",
+      "h4h1"
+    ],
+    "moves": 3,
+    "playoutMoves": 2,
+    "status": "✓ Checkmate.",
+    "outcome": "solved",
+    "secs": 2.62
+  },
+  {
+    "card": 17,
+    "shownAt": 1797276453051,
+    "status0": "White to move — find the best move.",
+    "trace": [
+      "c4d5",
+      "d1d3",
+      "e4d5",
+      "d3b5",
+      "b5b4",
+      "g1e2"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Kept your advantage for 6 moves.",
+    "outcome": "solved",
+    "secs": 6.766
+  },
+  {
+    "card": 18,
+    "shownAt": 1797276462270,
+    "status0": "Black to move — find the best move.",
+    "trace": [
+      "d7c6",
+      "e7e6",
+      "f8b4",
+      "f6e4",
+      "b4c3"
+    ],
+    "moves": 5,
+    "playoutMoves": 4,
+    "status": "✓ Decided: a player of this rating wins this 95% of the time.",
+    "outcome": "solved",
+    "secs": 5.683
+  },
+  {
+    "card": 19,
+    "shownAt": 1797276470415,
+    "status0": "White to move — find the best move.",
+    "trace": [
+      "e4c4",
+      "e3e4",
+      "e4d5",
+      "c4c3",
+      "h4f5",
+      "f5d6"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Kept your advantage for 6 moves.",
+    "outcome": "solved",
+    "secs": 6.939
+  },
+  {
+    "card": 20,
+    "shownAt": 1797276479814,
+    "status0": "Black to move — find the best move.",
+    "trace": [
+      "d6f6",
+      "f6f3"
+    ],
+    "moves": 2,
+    "playoutMoves": 1,
+    "status": "✓ Checkmate.",
+    "outcome": "solved",
+    "secs": 1.69
+  },
+  {
+    "card": 21,
+    "shownAt": 1797276484446,
+    "status0": "White to move — find the best move.",
+    "trace": [
+      "h2h4",
+      "c2d2",
+      "f3h2",
+      "d2f2",
+      "e4f6",
+      "f2f6"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Kept your advantage for 6 moves.",
+    "outcome": "solved",
+    "secs": 6.907
+  },
+  {
+    "card": 22,
+    "shownAt": 1797276493812,
+    "status0": "Black to move — find the best move.",
+    "trace": [
+      "g8f6",
+      "f6d5",
+      "d5b6",
+      "c7c5",
+      "c5c4",
+      "b6a4"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Kept your advantage for 6 moves.",
+    "outcome": "solved",
+    "secs": 6.294
+  },
+  {
+    "card": 23,
+    "shownAt": 1797276502560,
+    "status0": "Black to move — find the best move.",
+    "trace": [
+      "f8d6",
+      "d6e5",
+      "d8h4",
+      "h4e4",
+      "e4h1"
+    ],
+    "moves": 5,
+    "playoutMoves": 4,
+    "status": "✓ Decided: a player of this rating wins this 95% of the time.",
+    "outcome": "solved",
+    "secs": 5.222
+  },
+  {
+    "card": 24,
+    "shownAt": 1797276510251,
+    "status0": "White to move — find the best move.",
+    "trace": [
+      "g1g3",
+      "d3e4",
+      "h1g1",
+      "b3b7",
+      "e2e1",
+      "g1h1"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Kept your advantage for 6 moves.",
+    "outcome": "solved",
+    "secs": 6.951
+  },
+  {
+    "card": 25,
+    "shownAt": 1797276519714,
+    "status0": "Black to move — find the best move.",
+    "trace": [
+      "f6h4",
+      "e7d8",
+      "h8g8",
+      "c7c6",
+      "d6d5",
+      "h6f5"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Kept your advantage for 6 moves.",
+    "outcome": "solved",
+    "secs": 6.94
+  },
+  {
+    "card": 26,
+    "shownAt": 1797276529110,
+    "status0": "White to move — find the best move.",
+    "trace": [
+      "e4e5",
+      "e1g1",
+      "b2c3",
+      "e2c3",
+      "c3e2",
+      "e5f6"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Kept your advantage for 6 moves.",
+    "outcome": "solved",
+    "secs": 6.455
+  },
+  {
+    "card": 27,
+    "shownAt": 1797276538054,
+    "status0": "White to move — find the best move.",
+    "trace": [
+      "d1c2",
+      "e6g6",
+      "g6g7",
+      "g7g8",
+      "d5d6",
+      "c2f5"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Kept your advantage for 6 moves.",
+    "outcome": "solved",
+    "secs": 6.929
+  },
+  {
+    "card": 28,
+    "shownAt": 1797276547471,
+    "status0": "White to move — find the best move.",
+    "trace": [
+      "c6b7",
+      "g1f3",
+      "d2d4",
+      "c2c3",
+      "b1d2",
+      "d2c4"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Kept your advantage for 6 moves.",
+    "outcome": "solved",
+    "secs": 5.836
+  },
+  {
+    "card": 29,
+    "shownAt": 1797276555793,
+    "status0": "Black to move — find the best move.",
+    "trace": [
+      "c8g4",
+      "e8c8",
+      "d4d5",
+      "d5b5",
+      "b5c6",
+      "d8d4"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Kept your advantage for 6 moves.",
+    "outcome": "solved",
+    "secs": 6.492
+  },
+  {
+    "card": 30,
+    "shownAt": 1797276564746,
+    "status0": "White to move — find the best move.",
+    "trace": [
+      "d3d8",
+      "f1b5",
+      "c1d2",
+      "d2e3",
+      "e3e4",
+      "b5e8"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Checkmate.",
+    "outcome": "solved",
+    "secs": 5.987
+  },
+  {
+    "card": 31,
+    "shownAt": 1797276573709,
+    "status0": "White to move — find the best move.",
+    "trace": [
+      "h7d7",
+      "g5h6",
+      "h5g6",
+      "d7d8"
+    ],
+    "moves": 4,
+    "playoutMoves": 3,
+    "status": "✓ Checkmate.",
+    "outcome": "solved",
+    "secs": 4
+  },
+  {
+    "card": 32,
+    "shownAt": 1797276580627,
+    "status0": "White to move — find the best move.",
+    "trace": [
+      "h2h4",
+      "c2d2",
+      "d2h6",
+      "g1g7",
+      "h1g1",
+      "e4f6"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Checkmate.",
+    "outcome": "solved",
+    "secs": 5.847
+  },
+  {
+    "card": 33,
+    "shownAt": 1797276589385,
+    "status0": "White to move — find the best move.",
+    "trace": [
+      "e4c4",
+      "e3e4",
+      "e4d5",
+      "c4c3",
+      "h4f5",
+      "d2c4"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Kept your advantage for 6 moves.",
+    "outcome": "solved",
+    "secs": 6.453
+  },
+  {
+    "card": 34,
+    "shownAt": 1797276598346,
+    "status0": "Black to move — find the best move.",
+    "trace": [
+      "f4f2",
+      "d2f3"
+    ],
+    "moves": 2,
+    "playoutMoves": 1,
+    "status": "✓ Checkmate.",
+    "outcome": "solved",
+    "secs": 1.689
+  },
+  {
+    "card": 35,
+    "shownAt": 1797276602976,
+    "status0": "White to move — find the best move.",
+    "trace": [
+      "d4b2",
+      "a2a3",
+      "a1a3",
+      "b2a3",
+      "h4g5",
+      "a3e7"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Kept your advantage for 6 moves.",
+    "outcome": "solved",
+    "secs": 6.928
+  },
+  {
+    "card": 36,
+    "shownAt": 1797276612362,
+    "status0": "White to move — find the best move.",
+    "trace": [
+      "c4d5",
+      "d1d3",
+      "e4d5",
+      "g1f3",
+      "d3b5",
+      "b5b4"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Kept your advantage for 6 moves.",
+    "outcome": "solved",
+    "secs": 6.303
+  },
+  {
+    "card": 37,
+    "shownAt": 1797276621180,
+    "status0": "Black to move — find the best move.",
+    "trace": [
+      "f6g4",
+      "h6h5",
+      "h5h4",
+      "g4e5",
+      "c6e5",
+      "c8b8"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Kept your advantage for 6 moves.",
+    "outcome": "solved",
+    "secs": 6.601
+  },
+  {
+    "card": 38,
+    "shownAt": 1797276630242,
+    "status0": "White to move — find the best move.",
+    "trace": [
+      "h7h8",
+      "f5c8",
+      "c8c6"
+    ],
+    "moves": 3,
+    "playoutMoves": 2,
+    "status": "✓ Checkmate.",
+    "outcome": "solved",
+    "secs": 2.928
+  },
+  {
+    "card": 39,
+    "shownAt": 1797276636087,
+    "status0": "Black to move — find the best move.",
+    "trace": [
+      "d7c6",
+      "g4f3",
+      "c6c2",
+      "c2c1",
+      "c1h1",
+      "c7c6"
+    ],
+    "moves": 6,
+    "playoutMoves": 5,
+    "status": "✓ Kept your advantage for 6 moves.",
+    "outcome": "solved",
+    "secs": 6.61
+  },
+  {
+    "card": 40,
+    "shownAt": 1797276645310,
+    "status0": "Black to move — find the best move.",
+    "trace": [
+      "h5g4",
+      "h8h4",
+      "g2h3"
+    ],
+    "moves": 3,
+    "playoutMoves": 2,
+    "status": "✓ Decided: a player of this rating wins this 91% of the time.",
+    "outcome": "solved",
+    "secs": 3.379
+  },
+  {
+    "card": 41,
+    "shownAt": 1797276651167,
+    "status0": "Black to move — find the best move.",
+    "trace": [
+      "d6f6",
+      "f6f3"
+    ],
+    "moves": 2,
+    "playoutMoves": 1,
+    "status": "✓ Checkmate.",
+    "outcome": "solved",
+    "secs": 1.697
+  }
+]
