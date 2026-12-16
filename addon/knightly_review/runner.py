@@ -217,6 +217,9 @@ def _on_profile_open() -> None:
         return
     updater.sync()  # files edited, or written by the command line, since last time
     updater.schedule()
+    if not settings.configured(cfg):  # also someone coming from a version that didn't need Maia-3
+        tooltip("Knightly Review needs a few settings to go on: Tools → Knightly Review → Settings", period=8000)
+        return
     if cfg.get("update_on_startup", True):
         QTimer.singleShot(START_DELAY_MS, lambda: updater.start(manual=False))
 
