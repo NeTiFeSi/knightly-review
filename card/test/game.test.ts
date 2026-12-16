@@ -82,6 +82,17 @@ describe('the arrows', () => {
     expect(all).not.toContain('g2g4');
   });
 
+  it('are Maia-3’s moves on the opponent’s turn, with Stockfish’s verdicts', () => {
+    const move = (uci: string, nag: number, info = {}) => ({ uci, nag, san: '', cp: 0, mate: null, info });
+    const node = mistake; // Black to move
+    const replies = [move('g8f6', 4, { loss: 40 }), move('d7d6', 0, { loss: 3 })];
+    const drawn = arrowsAt(node, mistake, new Set(), [move('b8c6', 1), move('d7d6', 1, { loss: 1 })], replies);
+    expect(drawn).toEqual([
+      { uci: 'g8f6', nag: 4, info: { loss: 40 } },
+      { uci: 'd7d6', nag: 1, info: { loss: 1 } },
+    ]);
+  });
+
   it('are coloured by the mark', () => {
     expect([1, 3, 7, 2, 4, 6, 0].map(kindOf)).toEqual(['good', 'good', 'good', 'bad', 'bad', 'bad', 'neutral']);
   });

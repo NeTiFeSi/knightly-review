@@ -309,6 +309,23 @@ class Deepening(unittest.TestCase):
         self.assertEqual(len(found), 4)
 
 
+class Replies(unittest.TestCase):
+    def test_maias_moves_with_stockfishs_verdicts(self):
+        board = chess.Board()
+        uci = chess.Move.from_uci
+        evals = {
+            uci("e2e4"): Eval(cp=30),
+            uci("d2d4"): Eval(cp=25),
+            uci("g1f3"): Eval(cp=20),
+            uci("f2f3"): Eval(cp=-300),
+        }
+        policy = [(uci("f2f3"), 0.5), (uci("d2d4"), 0.35), (uci("e2e4"), 0.1), (uci("g1f3"), 0.05)]
+        found = {r["uci"]: r for r in explore.replies(board, evals, policy)}
+        self.assertEqual(set(found), {"f2f3", "d2d4"})
+        self.assertEqual(found["f2f3"]["nag"], nags.BLUNDER)
+        self.assertEqual(found["f2f3"]["info"]["maia"], 1)
+
+
 class LiveLines(unittest.TestCase):
     """The live search widens until its last line loses 5 or more."""
 

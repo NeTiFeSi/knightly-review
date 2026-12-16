@@ -117,6 +117,30 @@ def positions(game: chess.pgn.Game, floor: int) -> list[tuple[chess.Board, int, 
     return list(out.values())
 
 
+REPLY_MASS = 0.80
+REPLIES = 6
+REPLY_DEPTH = 14  # of the one search of every move that judges the opponent's likely replies
+
+
+def likely(policy: Sequence[tuple[chess.Move, float]]) -> list[chess.Move]:
+    """The moves of `policy` (most likely first) that a card shows for the opponent: up to 80 % of it, six at most."""
+    out, total = [], 0.0
+    for move, p in policy:
+        if len(out) == REPLIES or total >= REPLY_MASS:
+            break
+        out.append(move)
+        total += p
+    return out
+
+
+def replies(
+    board: chess.Board, evals: dict[chess.Move, Eval], policy: Sequence[tuple[chess.Move, float]]
+) -> list[dict]:
+    """Maia-3's likely moves at `board`, judged by a search of every move (`evals`, best first)."""
+    shown = {board.uci(m, chess960=True) for m in likely(policy)}
+    return [j for j in judge(board, evals, policy) if j["uci"] in shown]
+
+
 def game_ratings(headers: chess.pgn.Headers, source: str) -> dict[chess.Color, int]:
     def one(tag: str, other: str) -> int:
         for value in (headers.get(tag, ""), headers.get(other, "")):

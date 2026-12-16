@@ -30,17 +30,35 @@ export function kindOf(nag: number): Kind {
   return GOOD.indexOf(nag) >= 0 ? 'good' : BAD.indexOf(nag) >= 0 ? 'bad' : 'neutral';
 }
 
-/** The arrows at `node`: its accepted moves, the game's mistake, and the moves played during this review. */
-export function arrowsAt(node: MoveNode, mistake: MoveNode, played: Set<string>, live: LiveMove[]): Arrow[] {
+/** The arrows at `node`, and the moves played during this review. On your turn they are the accepted moves and the
+ * game's mistake; on the opponent's they are the moves Maia-3 expects (`replies`, or what the file knows until those
+ * arrive). Either way the colour and the width are Stockfish's verdict. */
+export function arrowsAt(
+  node: MoveNode,
+  mistake: MoveNode,
+  played: Set<string>,
+  live: LiveMove[],
+  replies: LiveMove[] = [],
+): Arrow[] {
   const out = new Map<string, Arrow>();
+  const theirs = node.turn !== mistake.parent!.turn;
+  const expected = new Set(replies.map(m => m.uci));
+  const wanted = (uci: string, nag: number, info: MoveInfo) => {
+    if (played.has(uci)) return true;
+    if (!theirs) return kindOf(nag) === 'good';
+    return replies.length ? expected.has(uci) : info.maia === 1 || (info.p || 0) >= 0.1;
+  };
   for (const c of node.children) {
     const nag = c.nags.find(n => GLYPH[n]) || 0;
-    if (c === mistake || kindOf(nag) === 'good' || played.has(c.uci!)) out.set(c.uci!, { uci: c.uci!, nag, info: c.info });
+    if (c === mistake || wanted(c.uci!, nag, c.info)) out.set(c.uci!, { uci: c.uci!, nag, info: c.info });
   }
-  for (const m of live) {
+  // The live search is the deeper one: it has the last word on a move both know.
+  for (const m of [...replies, ...live]) {
     const known = out.get(m.uci);
-    if (known) known.info = { ...known.info, ...m.info };
-    else if (kindOf(m.nag) === 'good' || played.has(m.uci)) out.set(m.uci, { uci: m.uci, nag: m.nag, info: m.info });
+    if (known) {
+      known.info = { ...known.info, ...m.info };
+      if (theirs) known.nag = m.nag;
+    } else if (wanted(m.uci, m.nag, m.info)) out.set(m.uci, { uci: m.uci, nag: m.nag, info: m.info });
   }
   for (const uci of played) if (!out.has(uci)) out.set(uci, { uci, nag: 0, info: {} });
   return [...out.values()];

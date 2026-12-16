@@ -58,8 +58,18 @@ class Live:
     or a forced mate, it deepens the game's other positions, and then comes back to it without a limit. What it finds
     is kept in the cache, so a position is not searched again from nothing the next time."""
 
-    def __init__(self, opts: Any, ratings: dict, report: Callable[..., None], deepened: Callable[..., None]):
-        self.opts, self.ratings, self.report, self.deepened = opts, ratings, report, deepened
+    def __init__(
+        self,
+        opts: Any,
+        ratings: dict,
+        mine: bool,
+        report: Callable[..., None],
+        deepened: Callable[..., None],
+        replies: Callable[..., None],
+    ):
+        self.opts, self.ratings, self.mine = opts, ratings, mine
+        self.report, self.deepened, self.replies = report, deepened, replies
+        self._replies: dict[str, list] = {}
         self._cond = threading.Condition()
         self._target: tuple[int, Any, list] | None = None
         self._generation = 0
@@ -158,6 +168,8 @@ class Live:
         here = board.epd()
         policy = [] if over else self._policy(maia, board)
         shown = 0
+        if not over and board.turn != self.mine:
+            self._judge_replies(engine, generation, board, policy)
         if not over:
             kept = self._cached(cache, board)
             if kept:
@@ -184,6 +196,31 @@ class Live:
                 self._depths.note(waiting[0], explore.DEEP, False)
         if not over and self._current(generation):
             self._show(engine, cache, generation, board, policy, wdl, None, shown)
+
+    def _judge_replies(self, engine: Any, generation: int, board: Any, policy: list) -> None:
+        """On the opponent's turn the card draws Maia-3's likely moves, which may not be among Stockfish's lines: one
+        quick search of every move says what each is worth."""
+        epd = board.epd()
+        if epd not in self._replies:
+            with self._cond:
+                if generation != self._generation or self._closed:
+                    return
+                limit = v_engine.Limit(depth=explore.REPLY_DEPTH)
+                running = self._search = engine.analysis(board, limit, multipv=board.legal_moves.count())
+            try:
+                with running:
+                    running.wait()
+                    infos = running.multipv
+            finally:
+                with self._cond:
+                    self._search = None
+            if not self._current(generation):
+                return
+            evals = {i["pv"][0]: Eval.of(i["score"]) for i in infos if i.get("pv") and "score" in i}
+            if not evals:
+                return
+            self._replies[epd] = explore.replies(board, evals, policy)
+        self.replies(generation, self._replies[epd])
 
     def _lines(self, engine: Any, generation: int, board: Any, depth: int | None) -> Iterator[Any]:
         @contextlib.contextmanager
@@ -264,7 +301,7 @@ def _database(opts: Any) -> Any:
 
 
 class Session:
-    def __init__(self, note: Any, opts: Any):
+    def __init__(self, note: Any, opts: Any, mine: bool):
         self.opts = opts
         self.nid, self.key = note.id, note["Key"]
         self.source = self.key.split("-", 1)[0]
@@ -276,7 +313,14 @@ class Session:
         self.waiting: list[tuple[list[str], str, str]] = []
         self.path: list[str] = []
         self.generation = -1
-        self.live = Live(opts, explore.game_ratings(self.game.headers, self.source), self._report, self._deepened)
+        self.live = Live(
+            opts,
+            explore.game_ratings(self.game.headers, self.source),
+            mine,
+            self._report,
+            self._deepened,
+            self._replied,
+        )
 
     def open(self, path: list[str]) -> None:
         node = explore.find(self.game, path)
@@ -340,6 +384,13 @@ class Session:
         explore.set_comment(self.game, path, text)
         self.dirty = True
         _send({"type": "game", "pgn": str(self.game), "dirty": True})
+
+    def _replied(self, generation: int, moves: list) -> None:
+        def on_main() -> None:
+            if _session is self and generation == self.generation:
+                _send({"type": "replies", "path": self.path, "moves": moves})
+
+        mw.taskman.run_on_main(on_main)
 
     def _deepened(self, board: Any, depth: int, evals: dict, policy: list) -> None:
         """A deeper search of another position of the game: its moves get the new evaluations."""
@@ -431,7 +482,7 @@ def _handle(request: dict[str, Any]) -> None:
         return _send({"type": "error", "error": "Set up Stockfish and Maia-3 in Tools → Knightly Review → Settings."})
     if _session is None or _session.nid != card.nid:
         _leave()
-        _session = Session(card.note(), opts)
+        _session = Session(card.note(), opts, mine=card.ord % 2 == 0)  # the cloze number is the mistake's ply
     op, path = request["op"], request.get("path", [])
     if op == "open":
         _session.open(path)

@@ -28,6 +28,7 @@ export type Side = 'front' | 'back';
 export type Message =
   | { type: 'game'; pgn: string; path?: string[]; dirty: boolean }
   | { type: 'live'; pgn: string; path: string[]; depth: number; moves: LiveMove[]; wdl: number | null; deepening: number }
+  | { type: 'replies'; path: string[]; moves: LiveMove[] }
   | { type: 'database'; path: string[]; data: Database }
   | { type: 'error'; error: string };
 
@@ -121,6 +122,8 @@ export class CardView {
   private database?: HTMLElement;
   private readonly links = new Map<MoveNode, HTMLElement>();
   private autoTimer?: number;
+  /** Maia-3's likely moves in the position shown, when it is the opponent's turn. */
+  private replies: LiveMove[] = [];
   /** The positions already asked to be filled in, by path. */
   private readonly filled = new Set<string>();
   /** The moves played during this review, by the path of the position they were played in. */
@@ -387,6 +390,11 @@ export class CardView {
       if (msg.path.join(' ') === pathTo(this.current).join(' ')) this.showDatabase(msg.data);
       return;
     }
+    if (msg.type === 'replies') {
+      if (msg.path.join(' ') !== pathTo(this.current).join(' ')) return;
+      this.replies = msg.moves;
+      return this.paint();
+    }
     const game = parseGame(msg.pgn);
     const mistake = game && mistakeAt(game, this.mistake.ply);
     if (!game || !mistake) return;
@@ -474,7 +482,7 @@ export class CardView {
     const first = node === before && recall(this.key);
     if (first) played.add(first.uci);
     const live = this.live ? this.live.moves : [];
-    draw(this.layer!, arrowsAt(node, this.mistake, played, live), before.turn);
+    draw(this.layer!, arrowsAt(node, this.mistake, played, live, this.replies), before.turn);
     hover(this.layer!, this.pointer);
     let ev: Evaluation | undefined = node.eval;
     const best = live[0];
@@ -508,6 +516,7 @@ export class CardView {
     }
     if (moved) {
       this.live = undefined;
+      this.replies = [];
       this.showDatabase();
       if (window.KnightlyDesktop) send({ op: 'open', path: pathTo(node) });
     }
