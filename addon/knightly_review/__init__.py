@@ -9,7 +9,8 @@ except ImportError:  # imported by tests, without the Anki GUI
     mw = None
 
 if mw is not None:
-    from . import runner, ui
+    from . import expand, runner, ui
 
+    expand.setup()
     runner.setup()
     ui.setup_menu()
