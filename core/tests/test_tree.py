@@ -274,6 +274,41 @@ class Live(unittest.TestCase):
         self.assertEqual(game.variations[0].nags, {nags.BLUNDER})
 
 
+class Deepening(unittest.TestCase):
+    def test_shallowest_first(self):
+        d = explore.Depths()
+        d.note("a", 20, False)
+        d.note("b", 12, False)
+        d.note("c", 30, False)
+        d.note("d", 18, True)
+        self.assertEqual(d.open(["a", "b", "c", "d", "e"]), ["e", "b", "a"])
+
+    def test_in_steps_up_to_the_cap(self):
+        d = explore.Depths()
+        self.assertEqual(d.target("a"), 16)
+        d.note("a", 20, False)
+        self.assertEqual(d.target("a"), 24)
+        d.note("a", 28, False)
+        self.assertEqual(d.target("a"), 30)
+
+    def test_a_shallower_search_takes_nothing_back(self):
+        d = explore.Depths()
+        d.note("a", 30, False)
+        d.note("a", 12, False)
+        self.assertTrue(d.settled("a"))
+
+    def test_a_mate_seen_shallowly_is_not_settled(self):
+        d = explore.Depths()
+        d.note("a", 12, True)
+        self.assertFalse(d.settled("a"))
+
+    def test_the_positions_of_a_game(self):
+        game = chess.pgn.read_game(io.StringIO("1. e4 { [%eval 0.3,20] } (1. d4 { [%eval 0.2] }) e5 *"))
+        found = explore.positions(game, floor=12)
+        self.assertEqual([(b.fullmove_number, b.turn, d) for b, d, _ in found[:2]], [(1, True, 12), (1, False, 0)])
+        self.assertEqual(len(found), 4)
+
+
 class LiveLines(unittest.TestCase):
     """The live search widens until its last line loses 5 or more."""
 

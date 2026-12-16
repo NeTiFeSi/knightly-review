@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Callable, Iterator, Sequence
+from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import AbstractContextManager, ExitStack
 from typing import Any
 
@@ -64,6 +64,57 @@ def live_lines(
                 yield latest
             return
         n += 1
+
+
+DEEP = 30  # a position searched this deep needs no more, while others do
+MATE_SETTLED = 16  # nor does one that is a forced mate at this depth
+STEP = 4  # plies a position is deepened by before the next one gets its turn
+
+
+class Depths:
+    """How deep each position of a game has been searched, and which to search next: while the back of a card is open,
+    Stockfish first finishes the position shown, then deepens the game's other positions, shallowest first, and only
+    when none is left goes on with the shown one without a limit."""
+
+    def __init__(self) -> None:
+        self._known: dict[str, tuple[int, bool]] = {}
+
+    def note(self, epd: str, depth: int, mate: bool) -> None:
+        if depth >= self._known.get(epd, (-1, False))[0]:
+            self._known[epd] = (depth, mate)
+
+    def depth(self, epd: str) -> int:
+        return self._known.get(epd, (0, False))[0]
+
+    def settled(self, epd: str) -> bool:
+        depth, mate = self._known.get(epd, (0, False))
+        return depth >= DEEP or (mate and depth >= MATE_SETTLED)
+
+    def open(self, epds: Iterable[str]) -> list[str]:
+        """Those of `epds` that still want searching, shallowest first."""
+        return sorted((e for e in dict.fromkeys(epds) if not self.settled(e)), key=self.depth)
+
+    def target(self, epd: str) -> int:
+        return min(DEEP, max(MATE_SETTLED, self.depth(epd) + STEP))
+
+
+def positions(game: chess.pgn.Game, floor: int) -> list[tuple[chess.Board, int, bool]]:
+    """Every position of `game` with a move to make, once: its board, the depth its moves' evaluations say it was
+    searched to (`floor` for one that doesn't say, 0 without any), and whether it is a forced mate."""
+    out: dict[str, tuple[chess.Board, int, bool]] = {}
+    nodes: list[chess.pgn.GameNode] = [game]
+    while nodes:
+        node = nodes.pop()
+        nodes.extend(reversed(node.variations))
+        board = node.board()
+        epd = board.epd()
+        if epd in out or board.is_game_over():
+            continue
+        scored = [c for c in node.variations if c.eval() is not None]
+        depth = min((c.eval_depth() or floor for c in scored), default=0)
+        mate = bool(scored) and any(c.eval().is_mate() for c in scored if c.is_main_variation())
+        out[epd] = (board, depth, mate)
+    return list(out.values())
 
 
 def game_ratings(headers: chess.pgn.Headers, source: str) -> dict[chess.Color, int]:

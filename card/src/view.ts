@@ -27,7 +27,7 @@ export type Side = 'front' | 'back';
 /** What the add-on tells the back. Paths are UCIs from the start of the game. */
 export type Message =
   | { type: 'game'; pgn: string; path?: string[]; dirty: boolean }
-  | { type: 'live'; pgn: string; path: string[]; depth: number; moves: LiveMove[]; wdl: number | null }
+  | { type: 'live'; pgn: string; path: string[]; depth: number; moves: LiveMove[]; wdl: number | null; deepening: number }
   | { type: 'database'; path: string[]; data: Database }
   | { type: 'error'; error: string };
 
@@ -125,7 +125,7 @@ export class CardView {
   private readonly filled = new Set<string>();
   /** The moves played during this review, by the path of the position they were played in. */
   private readonly played = new Map<string, Set<string>>();
-  private live?: { depth: number; moves: LiveMove[]; wdl: number | null };
+  private live?: { depth: number; moves: LiveMove[]; wdl: number | null; deepening: number };
   private busy = false;
   private readonly key: string;
 
@@ -483,7 +483,7 @@ export class CardView {
     this.fillBar(this.sfBar!, ev ? whiteShare(ev) : undefined, ev ? formatEval(ev) : '');
     const wdl = this.live && this.live.wdl !== null ? this.live.wdl : node.info.wdl;
     this.fillBar(this.maiaBar!, wdl, wdl === undefined ? '' : Math.round(wdl * 100) + '%');
-    if (this.depth) this.depth.textContent = this.live ? 'Stockfish, depth ' + this.live.depth + ', multipv ' + this.live.moves.length : '';
+    if (this.depth) this.depth.textContent = this.live ? 'Stockfish, depth ' + this.live.depth + ', multipv ' + this.live.moves.length + (this.live.deepening ? ' · deepening ' + this.live.deepening + ' other positions' : '') : '';
   }
 
   private fillBar(bar: Bar, share: number | undefined, text: string): void {

@@ -5,7 +5,7 @@ from __future__ import annotations
 import json
 import logging
 import time
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from typing import Any
 
 from aqt import gui_hooks, mw
@@ -25,9 +25,9 @@ PREFIX = "knightly-play:"
 
 
 class PlayWindow(QDialog):
-    def __init__(self, match: Any, opts: Any):
+    def __init__(self, match: Any, opts: Any, on_close: Callable[[], None]):
         super().__init__(mw)
-        self.match, self.opts = match, opts
+        self.match, self.opts, self.on_close = match, opts, on_close
         self.maia: Any = None
         self.thinking = False
         self.saved = False
@@ -59,6 +59,7 @@ class PlayWindow(QDialog):
         self.web.cleanup()
         if _window is self:
             _window = None
+        self.on_close()
 
     def _draw(self) -> None:
         board = self.match.board
@@ -159,11 +160,13 @@ class PlayWindow(QDialog):
 _window: PlayWindow | None = None
 
 
-def start(game: Any, kind: str, path: Sequence[str], color: str, opts: Any) -> None:
+def start(
+    game: Any, kind: str, path: Sequence[str], color: str, opts: Any, on_close: Callable[[], None] = lambda: None
+) -> None:
     global _window
     match = play.Match(game, kind, path, chess.WHITE if color == "white" else chess.BLACK)
     close()
-    _window = PlayWindow(match, opts)
+    _window = PlayWindow(match, opts, on_close)
 
 
 def close() -> None:

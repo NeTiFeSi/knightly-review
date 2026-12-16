@@ -26,15 +26,17 @@ from aqt.utils import askUser, tooltip
 
 from . import collection as kc
 from . import play, settings
+from .vendor import chess as v_chess
 from .vendor.chess import engine as v_engine
 from .vendor.chess import pgn as v_pgn
 from .vendor.knightly import database, explore, moveinfo, pgnfiles, walk
+from .vendor.knightly.cache import SqliteCache
 from .vendor.knightly.engine.discover import popen_kwargs
+from .vendor.knightly.winpct import Eval
 
 log = logging.getLogger(__name__)
 
 PREFIX = "knightly:"
-MAX_DEPTH = 30
 PUSH_EVERY = 0.4  # seconds between two updates of the card
 
 
@@ -52,25 +54,37 @@ def _send(data: dict[str, Any]) -> None:
 
 
 class Live:
-    """One thread with its own Stockfish and Maia-3, analysing whichever position was asked for last."""
+    """One thread with its own Stockfish and Maia-3. It analyses the position asked for last; once that is deep enough
+    or a forced mate, it deepens the game's other positions, and then comes back to it without a limit. What it finds
+    is kept in the cache, so a position is not searched again from nothing the next time."""
 
-    def __init__(self, opts: Any, ratings: dict, report: Callable[..., None]):
-        self.opts, self.ratings, self.report = opts, ratings, report
+    def __init__(self, opts: Any, ratings: dict, report: Callable[..., None], deepened: Callable[..., None]):
+        self.opts, self.ratings, self.report, self.deepened = opts, ratings, report, deepened
         self._cond = threading.Condition()
-        self._target: tuple[int, Any] | None = None
+        self._target: tuple[int, Any, list] | None = None
         self._generation = 0
         self._search: Any = None
         self._closed = False
+        self._depths = explore.Depths()
         threading.Thread(target=self._run, name="knightly-live", daemon=True).start()
 
-    def look(self, board: Any) -> int:
+    def look(self, board: Any, positions: list) -> int:
+        """`positions`: the game's, as `explore.positions` gives them."""
         with self._cond:
             self._generation += 1
-            self._target = (self._generation, board)
+            self._target = (self._generation, board, positions)
             if self._search is not None:
                 self._search.stop()
             self._cond.notify()
             return self._generation
+
+    def pause(self) -> None:
+        """Stop searching until the next `look`."""
+        with self._cond:
+            self._generation += 1
+            self._target = None
+            if self._search is not None:
+                self._search.stop()
 
     def close(self) -> None:
         with self._cond:
@@ -79,21 +93,27 @@ class Live:
                 self._search.stop()
             self._cond.notify()
 
+    def _current(self, generation: int) -> bool:
+        with self._cond:
+            return generation == self._generation and not self._closed
+
     def _run(self) -> None:
-        engine = None
+        engine = cache = None
         try:
             engine = v_engine.SimpleEngine.popen_uci(self.opts.stockfish_path, **popen_kwargs())
             wanted = {"Threads": self.opts.engine_threads(), "Hash": self.opts.hash_mb}
             engine.configure({k: v for k, v in wanted.items() if k in engine.options})
             maia = walk.open_maia(self.opts)
+            settings.USER_FILES.mkdir(exist_ok=True)
+            cache = SqliteCache(settings.CACHE_PATH)
             while True:
                 with self._cond:
                     while self._target is None and not self._closed:
                         self._cond.wait()
                     if self._closed:
                         return
-                    (generation, board), self._target = self._target, None
-                self._analyse(engine, maia, generation, board)
+                    (generation, board, positions), self._target = self._target, None
+                self._analyse(engine, maia, cache, generation, board, positions)
         except Exception as e:
             log.exception("the live analysis failed")
             message = f"Stockfish or Maia-3 stopped: {e}"
@@ -101,21 +121,78 @@ class Live:
         finally:
             if engine is not None:
                 engine.close()
+            if cache is not None:
+                cache.close()
 
-    def _analyse(self, engine: Any, maia: Any, generation: int, board: Any) -> None:
-        wdl = moveinfo.outcome(board, maia, self.ratings)
-        if board.is_game_over():
-            return
+    def _cached(self, cache: Any, board: Any) -> tuple[int, dict] | None:
+        found = cache.get("live:" + board.epd())
+        if not found:
+            return None
+        evals = {
+            v_chess.Move.from_uci(uci): Eval(cp=cp, mate=mate, winner=winner)
+            for uci, cp, mate, winner in found["lines"]
+        }
+        return found["depth"], evals
+
+    def _keep(self, cache: Any, board: Any, depth: int, evals: dict) -> None:
+        epd = board.epd()
+        best = next(iter(evals.values()))
+        if depth > self._depths.depth(epd):
+            lines = [[m.uci(), e.cp, e.mate, e.winner] for m, e in evals.items()]
+            cache.set("live:" + epd, {"depth": depth, "lines": lines})
+        self._depths.note(epd, depth, best.mate is not None)
+
+    def _policy(self, maia: Any, board: Any) -> list:
         me = board.turn
-        policy = maia.policy(board, self.ratings[me], self.ratings[not me])
+        return maia.policy(board, self.ratings[me], self.ratings[not me])
 
+    def _analyse(self, engine: Any, maia: Any, cache: Any, generation: int, board: Any, positions: list) -> None:
+        wdl = moveinfo.outcome(board, maia, self.ratings)
+        boards = {b.epd(): b for b, _, _ in positions}
+        for b, depth, mate in positions:
+            self._depths.note(b.epd(), depth, mate)
+            kept = self._cached(cache, b)
+            if kept:
+                self._depths.note(b.epd(), kept[0], next(iter(kept[1].values())).mate is not None)
+        over = board.is_game_over()
+        here = board.epd()
+        policy = [] if over else self._policy(maia, board)
+        shown = 0
+        if not over:
+            kept = self._cached(cache, board)
+            if kept:
+                shown = kept[0]
+                self.report(generation, *kept, policy, wdl, 0)
+            if not self._depths.settled(here):
+                shown = self._show(engine, cache, generation, board, policy, wdl, explore.DEEP, shown)
+        while self._current(generation):
+            waiting = [e for e in self._depths.open(boards) if e != here]
+            if not waiting:
+                break
+            other = boards[waiting[0]]
+            if shown:
+                kept = self._cached(cache, board)
+                if kept:
+                    self.report(generation, *kept, policy, wdl, len(waiting))
+            latest = None
+            for latest in self._lines(engine, generation, other, self._depths.target(waiting[0])):
+                pass
+            if latest:
+                self._keep(cache, other, *latest)
+                self.deepened(other, *latest, self._policy(maia, other))
+            elif self._current(generation):  # nothing came of it: don't ask again
+                self._depths.note(waiting[0], explore.DEEP, False)
+        if not over and self._current(generation):
+            self._show(engine, cache, generation, board, policy, wdl, None, shown)
+
+    def _lines(self, engine: Any, generation: int, board: Any, depth: int | None) -> Iterator[Any]:
         @contextlib.contextmanager
         def search(lines: int) -> Iterator[Any]:
             with self._cond:
                 if generation != self._generation or self._closed:
                     running = None
                 else:
-                    limit = v_engine.Limit(depth=MAX_DEPTH)
+                    limit = v_engine.Limit(depth=depth)
                     running = self._search = engine.analysis(board, limit, multipv=lines)
             if running is None:
                 yield ()
@@ -127,14 +204,40 @@ class Live:
                 with self._cond:
                     self._search = None
 
+        return explore.live_lines(board, search)
+
+    def _show(
+        self,
+        engine: Any,
+        cache: Any,
+        generation: int,
+        board: Any,
+        policy: list,
+        wdl: Any,
+        depth: int | None,
+        shown: int,
+    ) -> int:
+        """Search the position on the card, reporting what is deeper than `shown`. A limited search also ends at a
+        forced mate. Returns the depth shown in the end."""
         sent, latest = 0.0, None
-        for depth, evals in explore.live_lines(board, search):
-            latest = (depth, evals)
-            if time.monotonic() - sent >= PUSH_EVERY:
-                self.report(generation, depth, evals, policy, wdl)
-                sent, latest = time.monotonic(), None
+        lines = self._lines(engine, generation, board, depth)
+        with contextlib.closing(lines):
+            for reached, evals in lines:
+                if reached < shown:
+                    continue
+                latest = (reached, evals)
+                if time.monotonic() - sent >= PUSH_EVERY:
+                    self.report(generation, reached, evals, policy, wdl, 0)
+                    self._keep(cache, board, reached, evals)
+                    sent, latest, shown = time.monotonic(), None, reached
+                mate = next(iter(evals.values())).mate is not None
+                if depth is not None and mate and reached >= explore.MATE_SETTLED:
+                    break
         if latest:
-            self.report(generation, *latest, policy, wdl)
+            self.report(generation, *latest, policy, wdl, 0)
+            self._keep(cache, board, *latest)
+            shown = latest[0]
+        return shown
 
 
 _index: tuple[Any, Any] | None = None  # (what it was built from, the index)
@@ -173,13 +276,13 @@ class Session:
         self.waiting: list[tuple[list[str], str, str]] = []
         self.path: list[str] = []
         self.generation = -1
-        self.live = Live(opts, explore.game_ratings(self.game.headers, self.source), self._report)
+        self.live = Live(opts, explore.game_ratings(self.game.headers, self.source), self._report, self._deepened)
 
     def open(self, path: list[str]) -> None:
         node = explore.find(self.game, path)
         self.path = path
         board = node.board()
-        self.generation = self.live.look(board)
+        self.generation = self.live.look(board, explore.positions(self.game, self.opts.depth))
 
         def done(future: Any) -> None:
             if _session is not self or self.path != path:
@@ -238,7 +341,27 @@ class Session:
         self.dirty = True
         _send({"type": "game", "pgn": str(self.game), "dirty": True})
 
-    def _report(self, generation: int, depth: int, evals: dict, policy: list, wdl: float | None) -> None:
+    def _deepened(self, board: Any, depth: int, evals: dict, policy: list) -> None:
+        """A deeper search of another position of the game: its moves get the new evaluations."""
+
+        def on_main() -> None:
+            if _session is not self or self.busy:
+                return
+            epd = board.epd()
+            nodes = [self.game]
+            while nodes:
+                node = nodes.pop()
+                nodes.extend(node.variations)
+                there = node.board()
+                if node.variations and there.epd() == epd:
+                    judged = explore.judge(there, evals, policy)
+                    explore.refresh(node, evals, judged, node.is_mainline(), depth=depth, floor=self.opts.depth)
+
+        mw.taskman.run_on_main(on_main)
+
+    def _report(
+        self, generation: int, depth: int, evals: dict, policy: list, wdl: float | None, deepening: int
+    ) -> None:
         def on_main() -> None:
             if _session is not self or generation != self.generation or self.busy:
                 return
@@ -252,6 +375,7 @@ class Session:
                     "depth": depth,
                     "moves": judged,
                     "wdl": wdl,
+                    "deepening": deepening,
                     "pgn": str(self.game),
                 }
             )
@@ -316,7 +440,14 @@ def _handle(request: dict[str, Any]) -> None:
     elif op == "comment":
         _session.comment(path, request["text"])
     elif op == "play":
-        play.start(_session.game, _session.source, path, request["color"], opts)
+        session = _session
+
+        def closed() -> None:
+            if _session is session:
+                session.open(session.path)
+
+        play.start(session.game, session.source, path, request["color"], opts, closed)
+        session.live.pause()  # the game gets the machine to itself
     elif op == "save":
         _session.save()
         _send({"type": "game", "pgn": str(_session.game), "dirty": False})

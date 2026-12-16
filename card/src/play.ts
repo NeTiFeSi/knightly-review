@@ -46,7 +46,13 @@ export class PlayView {
     this.actions.className = 'kr-tools';
     root.append(this.clocks.top, wrap, this.clocks.bottom, this.status, this.actions);
     window.setInterval(() => this.drawClocks(), 200);
-    send({ op: 'ready' });
+    // Asked until answered: Anki's bridge to the add-on may not be up yet when the page's scripts run.
+    const hello = () => {
+      if (this.state) return;
+      send({ op: 'ready' });
+      window.setTimeout(hello, 300);
+    };
+    hello();
   }
 
   private drawClocks(): void {
