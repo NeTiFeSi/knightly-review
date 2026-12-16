@@ -68,6 +68,8 @@ def parse_game(d: dict, user: str) -> Game | None:
         clocks=[c / 100 for c in d.get("clocks") or []],  # centiseconds
         clock_start=float((d.get("clock") or {}).get("initial", 0)),
         clock_increment=float((d.get("clock") or {}).get("increment", 0)),
+        start_ts=int(d.get("createdAt", 0) / 1000),
+        termination=d.get("status", ""),
     )
 
 

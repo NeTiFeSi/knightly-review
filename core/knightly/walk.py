@@ -16,7 +16,7 @@ from typing import Any
 
 import chess.engine
 
-from . import http, pgnfiles, sources
+from . import http, pgnfiles, sources, summary
 from .engine.discover import popen_kwargs
 from .engine.maia import OnnxMaia
 from .engine.search import Searcher
@@ -120,11 +120,15 @@ def annotate_one(
     maia: Any,
     cancel: threading.Event,
     resume: threading.Event | None = None,
+    history: summary.History | None = None,
 ) -> Any:
     pg = pgnfiles.of_game(game)
-    Annotator(Searcher(engine, opts.depth, cancel, resume), maia, pgnfiles.maia_ratings(game)).annotate(
-        pg, mine=game.user_is_white
-    )
+    ratings = pgnfiles.maia_ratings(game)
+    Annotator(Searcher(engine, opts.depth, cancel, resume), maia, ratings).annotate(pg, mine=game.user_is_white)
+    try:
+        summary.add(pg, game, history or summary.History([]), maia, ratings, summary.account_status)
+    except Exception:  # the annotation is worth keeping without them
+        log.exception("summing up %s failed", game.key)
     return pg
 
 
@@ -157,7 +161,8 @@ def run(
     fetch(opts, cache, res, cancel, message, force)
     folder = Path(opts.pgn_dir).expanduser()
     done = pgnfiles.existing(folder)
-    todo = [g for g in my_games(opts, cache) if pgnfiles.key(g) not in done]
+    games = my_games(opts, cache)
+    todo = [g for g in games if pgnfiles.key(g) not in done]
     if limit:
         todo = todo[:limit]
     if not todo:
@@ -167,6 +172,7 @@ def run(
     if not opts.maia_model:
         raise RuntimeError("Maia-3 is not set up")
     maia = open_maia(opts)
+    history = summary.History(games, folder)
     for i, game in enumerate(todo, start=1):
         if cancel.is_set():
             raise http.Cancelled()
@@ -175,7 +181,7 @@ def run(
             with ExitStack() as stack:  # a new engine per game: one that died is not used for the next
                 engine = open_engine(opts)
                 stack.callback(engine.close)
-                annotated = annotate_one(game, opts, engine, maia, cancel, resume)
+                annotated = annotate_one(game, opts, engine, maia, cancel, resume, history)
             path = pgnfiles.write(folder, game, annotated)
         except http.Cancelled:
             raise

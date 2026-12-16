@@ -34,6 +34,8 @@ class Game:
     clock_increment: float = 0.0
     # For a game played out from a position of another one: the plies before that position, which are not of this game.
     start_ply: int = 0
+    start_ts: int = 0  # unix seconds the game began at, when the source says
+    termination: str = ""  # how it ended, in the source's words
 
     @property
     def key(self) -> str:
