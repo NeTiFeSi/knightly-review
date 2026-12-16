@@ -12,6 +12,7 @@ Exit status 1 with one line per problem.
 
 from __future__ import annotations
 
+import os
 import re
 import sys
 from pathlib import Path
@@ -19,6 +20,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 PAGES = [*sorted((ROOT / "docs").glob("*.md")), *sorted((ROOT / "docs/video").glob("*.md"))]
 PAGES += [ROOT / "README.md", ROOT / "CONTRIBUTING.md"]
+RAW = "https://raw.githubusercontent.com/NeTiFeSi/knightly-review/master/"
 SOURCE_DIRS = ["core/knightly", "addon/knightly_review", "card/src", "card/templates"]
 SOURCE_SUFFIXES = {".py", ".ts", ".json", ".html", ".css", ".md"}
 
@@ -60,7 +62,9 @@ def check_links(problems: list[str], used: set[Path]) -> None:
     for page in PAGES:
         text = FENCE.sub("", page.read_text(encoding="utf-8"))
         for target in LINK.findall(text):
-            if re.match(r"^(https?:|mailto:)", target):
+            if target.startswith(RAW):  # a picture served from this repository, for pages shown elsewhere (AnkiWeb)
+                target = os.path.relpath(ROOT / target.removeprefix(RAW), page.parent)
+            elif re.match(r"^(https?:|mailto:)", target):
                 continue
             file, _, frag = target.partition("#")
             dest = page if not file else (page.parent / file).resolve()

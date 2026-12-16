@@ -1,7 +1,7 @@
 # AnkiWeb listing (text to paste at https://ankiweb.net/shared/addons)
 
-Upload `knightly_review.ankiaddon` from the GitHub release. AnkiWeb gives the add-on a numeric code; once you have it,
-add "Tools → Add-ons → Get Add-ons… → code `NNNNNNNN`" to the README's Install section.
+Upload `knightly_review.ankiaddon` from the GitHub release to the existing add-on (code `208769069`), and paste
+everything under "Description" as its description. AnkiWeb doesn't embed video: the picture is a link to it.
 
 **Title:** Knightly Review: chess puzzles from your own games
 
@@ -14,6 +14,10 @@ add "Tools → Add-ons → Get Add-ons… → code `NNNNNNNN`" to the README's I
 ## Description
 
 Your nightly chess reps, made from your own games.
+
+[![Watch: from an empty Anki to the first review (2 min)](https://raw.githubusercontent.com/NeTiFeSi/knightly-review/master/docs/img/walkthrough.png)](https://github.com/user-attachments/assets/433cc2c4-7fa5-4f44-a7be-cdbac91b0a0f)
+
+▶ [Watch it work: from an empty Anki to the first review (2 min)](https://github.com/user-attachments/assets/433cc2c4-7fa5-4f44-a7be-cdbac91b0a0f)
 
 Knightly Review pulls your Lichess and Chess.com games, finds your mistakes with Stockfish, and turns the ones that
 cost you the most wins into interactive Anki cards: openings, tactics and endgames. The card shows your game up to the
