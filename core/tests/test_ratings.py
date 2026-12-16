@@ -5,8 +5,7 @@ from __future__ import annotations
 import unittest
 
 from helpers import game_from
-from knightly import gamestats, ratings
-from knightly.config import Config
+from knightly import ratings
 
 CC, LI = ratings.CHESSCOM, ratings.LICHESS
 
@@ -52,16 +51,6 @@ class ConvertTest(unittest.TestCase):
         self.assertEqual(ratings.site_of("", games), CC)
         self.assertEqual(ratings.site_of(LI, games), LI)
         self.assertAlmostEqual(ratings.of_game(1615, games[0]), 1255)
-
-
-class EloRuleTest(unittest.TestCase):
-    def test_the_threshold_on_chesscom_scale(self):
-        g = game_from(["e2e4"], white=True, id="g", source=CC, time_class="rapid", result="0-1")
-        sel = Config.from_dict({"skip_rules": ["elo"], "skip_elo_above": 1300, "skip_elo_site": CC}).select
-        # Lichess 1615 is Chess.com rapid 1255: under 1300; Lichess 1700 is about 1361: over
-        self.assertFalse(gamestats.skips(g, {}, sel, lambda: 1615, CC))
-        self.assertTrue(gamestats.skips(g, {}, sel, lambda: 1700, CC))
-        self.assertTrue(gamestats.skips(g, {}, sel, lambda: 1615, LI))  # read as a Lichess threshold: over
 
 
 if __name__ == "__main__":

@@ -172,8 +172,8 @@ class EngineDialog(QDialog):
         if not d:
             showWarning("That file doesn't answer as a UCI chess engine.", parent=self)
             return
-        if not kd.is_stockfish(d[0]):
-            showWarning(f"That is {d[0]}, not Stockfish. Knightly Review supports Stockfish only.", parent=self)
+        if not kd.is_stockfish(d):
+            showWarning(f"That is {d}, not Stockfish. Knightly Review supports Stockfish only.", parent=self)
             return
         self.path = path
         self.scan(select=path)

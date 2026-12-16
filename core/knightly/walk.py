@@ -17,6 +17,7 @@ from typing import Any
 import chess.engine
 
 from . import http, pgnfiles, sources
+from .engine.discover import popen_kwargs
 from .engine.maia import OnnxMaia
 from .engine.search import Searcher
 from .model import Game
@@ -119,7 +120,7 @@ def annotate_one(game: Game, opts: Options, engines: list[Any], maia: Any, cance
 
 
 def open_engine(opts: Options):
-    engine = chess.engine.SimpleEngine.popen_uci(opts.stockfish_path)
+    engine = chess.engine.SimpleEngine.popen_uci(opts.stockfish_path, **popen_kwargs())
     # Shallow searches gain nothing from threads: `threads` is how many of these run at once.
     wanted = {"Threads": 1, "Hash": max(16, opts.hash_mb // opts.engine_threads())}
     engine.configure({k: v for k, v in wanted.items() if k in engine.options})
