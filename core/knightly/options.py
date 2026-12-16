@@ -33,7 +33,7 @@ class Options:
     rated_only: bool = False
     stockfish_path: str = ""
     threads: int = 0  # Stockfish's threads; 0 = the CPU cores but one
-    hash_mb: int = 0  # Stockfish's hash; 0 = measured on this machine (engine/hash.py)
+    hash_mb: int = 256
     depth: int = 12
     maia_model: str = ""  # the Maia-3 ONNX model; onnxruntime and numpy are looked for in lib/ next to it
 

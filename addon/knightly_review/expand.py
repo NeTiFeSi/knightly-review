@@ -29,14 +29,12 @@ from . import settings
 from .vendor.chess import engine as v_engine
 from .vendor.chess import pgn as v_pgn
 from .vendor.knightly import database, explore, moveinfo, pgnfiles, walk
-from .vendor.knightly.cache import SqliteCache
 from .vendor.knightly.engine.discover import popen_kwargs
 
 log = logging.getLogger(__name__)
 
 PREFIX = "knightly:"
 MAX_DEPTH = 30
-LIVE_HASH_MB = 256  # long searches, unlike the annotation's: the measured size does not fit them
 PUSH_EVERY = 0.4  # seconds between two updates of the card
 
 
@@ -85,7 +83,7 @@ class Live:
         engine = None
         try:
             engine = v_engine.SimpleEngine.popen_uci(self.opts.stockfish_path, **popen_kwargs())
-            wanted = {"Threads": self.opts.engine_threads(), "Hash": self.opts.hash_mb or LIVE_HASH_MB}
+            wanted = {"Threads": self.opts.engine_threads(), "Hash": self.opts.hash_mb}
             engine.configure({k: v for k, v in wanted.items() if k in engine.options})
             maia = walk.open_maia(self.opts)
             while True:
@@ -196,12 +194,7 @@ class Session:
         self.busy = True
 
         def work() -> list[str]:
-            cache = SqliteCache(settings.CACHE_PATH)
-            try:
-                opts = walk.with_hash(self.opts, cache)
-            finally:
-                cache.close()
-            return explore.expand(copy, self.source, path, action, move, opts)
+            return explore.expand(copy, self.source, path, action, move, self.opts)
 
         def done(future: Any) -> None:
             self.busy = False

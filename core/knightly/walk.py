@@ -17,7 +17,6 @@ from typing import Any
 import chess.engine
 
 from . import http, pgnfiles, sources
-from .engine import hash as hash_size
 from .engine.discover import popen_kwargs
 from .engine.maia import OnnxMaia
 from .engine.search import Searcher
@@ -131,35 +130,9 @@ def annotate_one(
 
 def open_engine(opts: Options):
     engine = chess.engine.SimpleEngine.popen_uci(opts.stockfish_path, **popen_kwargs())
-    wanted = {"Threads": opts.engine_threads(), "Hash": opts.hash_mb or hash_size.START_MB}
+    wanted = {"Threads": opts.engine_threads(), "Hash": opts.hash_mb}
     engine.configure({k: v for k, v in wanted.items() if k in engine.options})
     return engine
-
-
-def with_hash(
-    opts: Options, cache, cancel: threading.Event | None = None, message: Message = lambda m: None
-) -> Options:
-    """`opts` with the hash size filled in: the one set, or the one measured for this Stockfish, threads and depth
-    (measured now if it never was)."""
-    if opts.hash_mb:
-        return opts
-    key = f"hash2:{opts.stockfish_path}:{opts.engine_threads()}:{opts.depth}"
-    size = cache.get(key)
-    if not size:
-        message("Finding the best hash size for Stockfish on this computer…")
-        engine = open_engine(opts)
-        try:
-
-            def measured(mb: int) -> int:
-                engine.configure({"Hash": mb})
-                return hash_size.measure(engine, opts.depth, cancel)
-
-            size = hash_size.find(measured)
-        finally:
-            engine.close()
-        cache.set(key, size)
-        message(f"Stockfish: {opts.engine_threads()} threads, {size} MB of hash.")
-    return dataclasses.replace(opts, hash_mb=int(size))
 
 
 def open_maia(opts: Options):
@@ -193,10 +166,6 @@ def run(
         raise RuntimeError("Stockfish is not set up")
     if not opts.maia_model:
         raise RuntimeError("Maia-3 is not set up")
-    while resume is not None and not resume.wait(0.2):
-        if cancel.is_set():
-            raise http.Cancelled()
-    opts = with_hash(opts, cache, cancel, message)
     maia = open_maia(opts)
     for i, game in enumerate(todo, start=1):
         if cancel.is_set():

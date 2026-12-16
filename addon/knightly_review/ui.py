@@ -457,11 +457,10 @@ class SettingsDialog(QDialog):
         self.threads.setValue(int(self.cfg.get("threads", 0)))
         f.addRow("Stockfish threads:", self.threads)
         self.hash = QSpinBox()
-        self.hash.setRange(0, 65536)
-        self.hash.setSpecialValueText("automatic")
+        self.hash.setRange(16, 65536)
         self.hash.setSingleStep(64)
         self.hash.setSuffix(" MB")
-        self.hash.setValue(int(self.cfg.get("hash_mb", 0)))
+        self.hash.setValue(int(self.cfg.get("hash_mb", 256)))
         f.addRow("Stockfish hash (RAM):", self.hash)
 
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
