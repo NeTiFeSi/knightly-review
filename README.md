@@ -28,7 +28,7 @@ Comments are sentences filled in from those numbers. No language model is involv
 
 ## Install
 
-**Anki (desktop):** get the add-on from [AnkiWeb](https://ankiweb.net/shared/info/208769069) or the `.ankiaddon` from [Releases](https://github.com/NeTiFeSi/knightly-review/releases), then open *Tools → Knightly Review → Settings*: enter your username, pick Stockfish, download Maia-3. Cards are reviewed on any Anki, phones included. To have Stockfish and Maia-3 on AnkiDroid too, tick *Stockfish and Maia-3 on AnkiDroid* in the settings and sync; on the phone they only analyse and never change a note.
+**Anki (desktop):** get the add-on from [AnkiWeb](https://ankiweb.net/shared/info/208769069) or the `.ankiaddon` from [Releases](https://github.com/NeTiFeSi/knightly-review/releases), then open *Tools → Knightly Review → Settings*: enter your username, pick Stockfish, download Maia-3. Cards are reviewed on any Anki, phones included. The add-on also puts Stockfish and Maia-3 in the collection's media (39 MB), so after a sync they run on AnkiDroid too; on the phone they only analyse and never change a note.
 
 **Without Anki**, to get only the PGN files (Python 3.11+):
 

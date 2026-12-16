@@ -36,6 +36,7 @@ class Updater:
         self._lock = threading.Lock()
         self._syncing = False
         self._sync_again = False
+        self._fetching = False
         self.timer: QTimer | None = None
 
     @property
@@ -144,14 +145,15 @@ class Updater:
             return
         cfg = settings.load()
         deck = cfg.get("deck") or "Knightly Review"
-        phones = bool(cfg.get("mobile_engines"))
+        if not mobile.downloaded(settings.MOBILE_DIR):
+            self._fetch_mobile(str(cfg.get("maia_model", "")))
         folder = Path(opts.pgn_dir).expanduser()
         names = [a.name for a in opts.accounts]
         box: list[kc.Synced] = []
 
         def op(col):
             box.append(kc.sync(col, folder, names, deck))
-            mobile.sync_media(col, settings.MOBILE_DIR, phones)
+            mobile.sync_media(col, settings.MOBILE_DIR)
             return box[0].changes
 
         def finished() -> None:
@@ -173,6 +175,24 @@ class Updater:
 
         self._syncing = True
         CollectionOp(parent=mw, op=op).success(ok).failure(failed).run_in_background()
+
+    def _fetch_mobile(self, maia_model: str) -> None:
+        """Download Stockfish and Maia-3 for the cards on phones; a failure is tried again at the next sync."""
+        if self._fetching:
+            return
+        self._fetching = True
+
+        def work() -> None:
+            try:
+                mobile.download(settings.MOBILE_DIR, maia_model)
+            except Exception:
+                log.exception("Stockfish and Maia-3 for phones could not be downloaded")
+            else:
+                mw.taskman.run_on_main(self.sync)
+            finally:
+                self._fetching = False
+
+        threading.Thread(target=work, name="knightly-mobile", daemon=True).start()
 
     def schedule(self) -> None:
         """(Re)start the periodic timer with the current settings."""

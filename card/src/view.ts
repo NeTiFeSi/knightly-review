@@ -373,7 +373,7 @@ export class CardView {
       },
       () => {
         this.depth!.textContent =
-          'Stockfish and Maia-3 are not in this collection yet: turn them on in the add-on’s settings on the computer, then sync.';
+          'Stockfish and Maia-3 are not in this collection yet: open Anki with the add-on on the computer, then sync both.';
       },
     );
   }

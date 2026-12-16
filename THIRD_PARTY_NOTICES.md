@@ -24,5 +24,5 @@ Maia-3 is described in: Daniel Monroe, George Eilender, Philip Chalmers, Zhenwei
 
 - [Stockfish](https://stockfishchess.org/) (GPL-3.0).
 - The [Maia3-5M](https://huggingface.co/UofTCSSLab/Maia3-5M) model by CSSLab, in the ONNX export of [maia3-js](https://huggingface.co/cemoss17/maia3-onnx) (MIT), pinned and checked by its SHA-256. The model card states no licence; the maia3 code is AGPL-3.0.
-- For analysis on phones, when turned on: [Stockfish.js](https://github.com/nmrugg/stockfish.js) 19.0.2 (GPL-3.0) and [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 1.31.1 (MIT), from npm by way of jsDelivr, checked by their SHA-256.
+- For analysis on phones: [Stockfish.js](https://github.com/nmrugg/stockfish.js) 19.0.2 (GPL-3.0) and [ONNX Runtime Web](https://github.com/microsoft/onnxruntime) 1.31.1 (MIT), from npm by way of jsDelivr, checked by their SHA-256.
 - [ONNX Runtime](https://github.com/microsoft/onnxruntime) (MIT) and [NumPy](https://numpy.org/) (BSD-3-Clause), the official wheels from PyPI, checked by their SHA-256.

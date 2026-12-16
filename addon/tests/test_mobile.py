@@ -36,13 +36,15 @@ class MobileTest(unittest.TestCase):
         self.addCleanup(self.col.close)
         self.media = pathlib.Path(self.col.media.dir())
 
-    def sync(self, enabled=True):
-        self.m.sync_media(self.col, self.folder, enabled, self.dir)
+    def sync(self):
+        self.m.sync_media(self.col, self.folder, self.dir)
         return sorted(p.name for p in self.media.glob("_kr_*"))
 
-    def test_on_and_off(self):
-        self.assertEqual(self.sync(), sorted([*self.m.FILES, self.m.SCRIPT]))
-        self.assertEqual(self.sync(enabled=False), [])
+    def test_the_files_go_into_the_media_and_come_back_when_removed(self):
+        everything = sorted([*self.m.FILES, self.m.SCRIPT])
+        self.assertEqual(self.sync(), everything)
+        self.col.media.trash_files(["_kr_maia3.onnx"])
+        self.assertEqual(self.sync(), everything)
 
     def test_nothing_until_everything_is_downloaded(self):
         (self.folder / "_kr_ort.wasm").unlink()

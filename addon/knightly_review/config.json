@@ -8,7 +8,6 @@
   "depth": 12,
   "threads": 0,
   "hash_mb": 256,
-  "mobile_engines": false,
   "history_days": 0,
   "time_classes": ["blitz", "rapid", "classical", "correspondence"],
   "rated_only": false,

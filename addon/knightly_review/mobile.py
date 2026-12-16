@@ -69,15 +69,10 @@ def download(folder: Path, maia_model: str = "", say: Callable[[str], None] = la
         os.replace(tmp, target)
 
 
-def sync_media(col: Any, folder: Path, enabled: bool, card_dir: Path = kc.CARD_DIR) -> None:
-    """Put the files into the collection's media when `enabled`, and take them out when not."""
+def sync_media(col: Any, folder: Path, card_dir: Path = kc.CARD_DIR) -> None:
+    """Put the files into the collection's media, or back into it, once they are all downloaded."""
     media = Path(col.media.dir())
     names = [*FILES, SCRIPT]
-    if not enabled:
-        present = [n for n in names if (media / n).exists()]
-        if present:
-            col.media.trash_files(present)
-        return
     if not downloaded(folder):
         return
     for name in names:
