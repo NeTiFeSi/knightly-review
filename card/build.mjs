@@ -20,5 +20,15 @@ const options = {
 
 mkdirSync('dist', { recursive: true });
 for (const name of ['front.html', 'back.html', 'style.css']) copyFileSync('templates/' + name, 'dist/' + name);
-if (watch) await (await esbuild.context(options)).watch();
-else await esbuild.build(options);
+// Stockfish and Maia-3 for clients without the add-on, loaded only when the player asks for them.
+const mobile = {
+  ...options,
+  entryPoints: ['src/mobile/engine.ts'],
+  globalName: 'KnightlyMobile',
+  target: ['es2020'],
+  outfile: 'dist/_kr_mobile.js',
+};
+for (const o of [options, mobile]) {
+  if (watch) await (await esbuild.context(o)).watch();
+  else await esbuild.build(o);
+}

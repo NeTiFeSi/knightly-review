@@ -4,6 +4,8 @@ import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import type { Key } from 'chessground/types';
 import { makeSan } from 'chessops/san';
+import { makeFen } from 'chessops/fen';
+import { makeSanAndPlay } from 'chessops/san';
 import type { Move } from 'chessops/types';
 import { makeUci, parseUci } from 'chessops/util';
 import { arrowsAt, draw, hover, kindOf, LiveMove, newLayer } from './arrows';
@@ -49,7 +51,26 @@ declare global {
     /** Set by the add-on on Anki desktop, where Stockfish and Maia-3 can be asked. */
     KnightlyDesktop?: boolean;
     pycmd?: (message: string) => void;
+    /** `_kr_mobile.js`, once loaded: Stockfish and Maia-3 in the card, for clients without the add-on. */
+    KnightlyMobile?: typeof import('./mobile/engine');
   }
+}
+
+const MOBILE_SCRIPT = '_kr_mobile.js';
+const ANALYSE_KEY = 'kr-analyse';
+
+function loadMobile(): Promise<NonNullable<Window['KnightlyMobile']>> {
+  if (window.KnightlyMobile) return Promise.resolve(window.KnightlyMobile);
+  return new Promise((ok, fail) => {
+    const s = document.createElement('script');
+    s.src = MOBILE_SCRIPT;
+    s.onload = () => ok(window.KnightlyMobile!);
+    s.onerror = () => {
+      s.remove();
+      fail(new Error('missing'));
+    };
+    document.head.appendChild(s);
+  });
 }
 
 /** Whether a move is one to ask the add-on for a comment on: not a good one, and not commented yet. */
@@ -116,6 +137,10 @@ function send(message: object): void {
 export class CardView {
   private board!: Board;
   private helpButton?: HTMLButtonElement;
+  private analyseButton?: HTMLButtonElement;
+  /** Stockfish and Maia-3 running in the card. Whatever they find stays on screen: the note is never changed. */
+  private analysing = false;
+  private gone = false;
   private progress = fresh();
   private hintSeen = false;
   private awaiting = true;
@@ -267,6 +292,13 @@ export class CardView {
       this.database.hidden = true;
       side.appendChild(this.database);
     }
+    if (!window.KnightlyDesktop) {
+      const tools = h('div', 'kr-tools');
+      this.analyseButton = this.button(tools, 'Stockfish + Maia-3', () => this.setAnalysing(!this.analysing));
+      this.depth = h('span', 'kr-depth');
+      tools.appendChild(this.depth);
+      side.insertBefore(tools, this.moves);
+    }
     main.appendChild(side);
     this.writeList();
     this.describe();
@@ -278,7 +310,95 @@ export class CardView {
       const first = recall(this.key);
       if (first && unexplained(before.children.find(c => c.uci === first.uci))) moves.add(first.uci);
       if (moves.size) send({ op: 'add', action: 'explain', move: [...moves].join(' '), path: pathTo(before) });
+    } else {
+      let wanted = false;
+      try {
+        wanted = localStorage.getItem(ANALYSE_KEY) === '1';
+      } catch (_) {
+        /* no storage */
+      }
+      if (wanted) this.setAnalysing(true);
     }
+  }
+
+  private setAnalysing(on: boolean): void {
+    this.analysing = on;
+    try {
+      localStorage.setItem(ANALYSE_KEY, on ? '1' : '0');
+    } catch (_) {
+      /* no storage */
+    }
+    this.analyseButton!.classList.toggle('kr-save', on);
+    this.live = undefined;
+    this.replies = [];
+    if (!on) {
+      window.KnightlyMobile?.stop();
+      this.depth!.textContent = '';
+    }
+    this.go(this.current);
+    if (on) this.analyse();
+  }
+
+  private analyse(): void {
+    const node = this.current;
+    this.depth!.textContent = 'Loading…';
+    loadMobile().then(
+      engine => {
+        if (this.gone || !this.analysing || this.current !== node) return;
+        const fens: string[] = [];
+        for (let n: MoveNode | undefined = node; n && fens.length < 8; n = n.parent) fens.unshift(n.fen);
+        const elo = (tag: string) => parseInt(this.game.headers.get(tag) || '', 10) || 1500;
+        void engine.look(
+          {
+            fens,
+            ratings: { white: elo('WhiteElo'), black: elo('BlackElo') },
+            theirs: node.turn !== this.mistake.parent!.turn,
+          },
+          {
+            live: (depth, moves, wdl) => {
+              if (this.gone || this.current !== node) return;
+              this.live = { depth, moves, wdl, deepening: 0 };
+              this.paint();
+            },
+            replies: moves => {
+              if (this.gone || this.current !== node) return;
+              this.replies = moves;
+              this.paint();
+            },
+            status: text => {
+              if (!this.gone && this.current === node && !this.live) this.depth!.textContent = text;
+            },
+          },
+        );
+      },
+      () => {
+        this.depth!.textContent =
+          'Stockfish and Maia-3 are not in this collection yet: turn them on in the add-on’s settings on the computer, then sync.';
+      },
+    );
+  }
+
+  /** A move tried while analysing on a client without the add-on: shown like any other, and gone with the card. */
+  private tryMove(move: Move): void {
+    const pos = Chess.fromSetup(parseFen(this.current.fen).unwrap()).unwrap();
+    const san = makeSanAndPlay(pos, move);
+    const node: MoveNode = {
+      fen: makeFen(pos.toSetup()),
+      turn: pos.turn,
+      check: pos.isCheck(),
+      ply: this.current.ply + 1,
+      san,
+      uci: makeUci(move),
+      move,
+      nags: [],
+      comment: '',
+      info: {},
+      parent: this.current,
+      children: [],
+    };
+    this.current.children.push(node);
+    this.writeList();
+    this.go(node);
   }
 
   private bar(row: HTMLElement, name: string, flip: boolean): Bar {
@@ -364,6 +484,7 @@ export class CardView {
     if (!this.played.has(at)) this.played.set(at, new Set());
     this.played.get(at)!.add(uci);
     const known = this.current.children.find(c => c.uci === uci);
+    if (!window.KnightlyDesktop) return known ? this.go(known) : this.tryMove(move);
     if (!known) return this.addMove(uci);
     if (unexplained(known)) send({ op: 'add', action: 'explain', move: uci, path: pathTo(this.current) });
     this.go(known);
@@ -544,7 +665,7 @@ export class CardView {
     if (old) old.classList.remove('kr-active');
     const moved = !this.current || pathTo(this.current).join(' ') !== pathTo(node).join(' ') || !this.live;
     this.current = node;
-    this.board.show(node, { movable: !!window.KnightlyDesktop && !this.busy });
+    this.board.show(node, { movable: (!!window.KnightlyDesktop || this.analysing) && !this.busy });
     const link = this.links.get(node);
     if (link && this.moves) {
       link.classList.add('kr-active');
@@ -557,6 +678,7 @@ export class CardView {
       this.replies = [];
       this.showDatabase();
       if (window.KnightlyDesktop) send({ op: 'open', path: pathTo(node) });
+      else if (this.analysing) this.analyse();
     }
     this.fillIn();
     this.showClocks(node);
@@ -574,6 +696,8 @@ export class CardView {
 
   destroy(): void {
     window.clearTimeout(this.autoTimer);
+    this.gone = true;
+    if (this.analysing) window.KnightlyMobile?.stop();
     this.board.destroy();
   }
 }
