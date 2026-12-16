@@ -17,7 +17,7 @@ from .vendor.knightly.engine import maia
 
 log = logging.getLogger(__name__)
 
-_SF = "https://cdn.jsdelivr.net/npm/stockfish@19.0.2/bin/stockfish-19-lite-single"
+_SF = "https://github.com/nmrugg/stockfish.js/releases/download/v19.0.2/stockfish-19-lite-single"
 _ORT = "https://cdn.jsdelivr.net/npm/onnxruntime-web@1.31.1/dist/"
 # The name in the media folder -> where it comes from, and its SHA-256.
 FILES = {
