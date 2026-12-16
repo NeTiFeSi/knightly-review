@@ -263,10 +263,15 @@ def expand(game: chess.pgn.Game, source: str, path: Sequence[str], action: str, 
 PLAY_DEPTH = 12  # of the search of every move that marks the moves of a game being played
 
 
-def assess(board: chess.Board, engine: Any, maia: Any, ratings: dict[chess.Color, int]) -> dict[str, list]:
-    """Every move of `board`, judged, and Maia-3's probability for each: what a game being played on a card needs."""
+def assess(board: chess.Board, engine: Any, maia: Any, ratings: dict[chess.Color, int]) -> dict[str, Any]:
+    """Every move of `board`, judged, Maia-3's probability for each and its expected score for White: what a game being
+    played on a card needs."""
     me = board.turn
     policy = maia.policy(board, ratings[me], ratings[not me])
     infos = engine.analyse(board, chess.engine.Limit(depth=PLAY_DEPTH), multipv=board.legal_moves.count())
     evals = {i["pv"][0]: Eval.of(i["score"]) for i in infos if i.get("pv") and "score" in i}
-    return {"moves": judge(board, evals, policy), "policy": [[board.uci(m, chess960=True), p] for m, p in policy]}
+    return {
+        "moves": judge(board, evals, policy),
+        "policy": [[board.uci(m, chess960=True), p] for m, p in policy],
+        "wdl": moveinfo.outcome(board, maia, ratings),
+    }

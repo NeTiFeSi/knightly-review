@@ -1,6 +1,7 @@
 // "Play from here": the position of a card played out against Maia-3, on the card. Stockfish judges every move of both
 // sides, and a mistake of the player's pauses the game. Nothing of it is kept.
 import { makeUci } from 'chessops/util';
+import type { Key } from 'chessground/types';
 import type { Color, Move } from 'chessops/types';
 import { Board } from './board';
 import { formatEval, whiteShare, Evaluation } from './eval';
@@ -39,6 +40,8 @@ export class PlayView {
   private readonly clocks = { top: h('div', 'kr-clock'), bottom: h('div', 'kr-clock') };
   private readonly fill = h('div', 'kr-evalbar-fill');
   private readonly evalText = h('div', 'kr-evalbar-text');
+  private readonly maiaFill = h('div', 'kr-evalbar-fill');
+  private readonly maiaText = h('div', 'kr-evalbar-text');
   private readonly status = h('div', 'kr-status');
   private readonly tools = h('div', 'kr-tools');
   private readonly list = h('div', 'kr-play-moves');
@@ -47,6 +50,7 @@ export class PlayView {
   private engine?: Engine;
   /** The judgement of the current position, asked for as soon as the position is reached. */
   private assessment?: Promise<Assessment>;
+  private assessed = '';
   /** When the clock of the side to move was started; undefined while it stands. */
   private since?: number;
   private paused = false;
@@ -66,13 +70,17 @@ export class PlayView {
     const elo = (tag: string) => parseInt(game.headers.get(tag) || '', 10) || 1500;
     this.ratings = { white: elo('WhiteElo'), black: elo('BlackElo') };
     const row = h('div', 'kr-board-row');
-    const col = h('div', 'kr-bar-col');
-    const bar = h('div', 'kr-evalbar' + (mine === 'black' ? ' kr-flip' : ''));
-    bar.append(this.fill, this.evalText);
-    col.append(bar, h('div', 'kr-bar-name', 'SF'));
+    const bar = (name: string, cls: string, fill: HTMLElement, text: HTMLElement) => {
+      const col = row.appendChild(h('div', 'kr-bar-col'));
+      const el = col.appendChild(h('div', 'kr-evalbar' + cls + (mine === 'black' ? ' kr-flip' : '')));
+      el.append(fill, text);
+      col.appendChild(h('div', 'kr-bar-name', name));
+    };
+    bar('SF', '', this.fill, this.evalText);
+    bar('Maia', ' kr-evalbar-maia', this.maiaFill, this.maiaText);
     const wrap = h('div', 'kr-board-wrap');
     const el = wrap.appendChild(h('div', 'kr-board'));
-    row.append(col, wrap);
+    row.append(wrap);
     root.append(this.clocks.top, row, this.clocks.bottom, this.status, this.tools, this.list);
     cancelZoom(wrap, root);
     this.board = new Board(el, mine, from.fen, m => void this.mine(m));
@@ -90,6 +98,39 @@ export class PlayView {
     );
   }
 
+  /** Stockfish and Maia-3 on the current position, asked once; Maia-3's bar follows. */
+  private ask(): Promise<Assessment> {
+    const moves = this.match.plies.map(p => p.uci);
+    const key = moves.join(' ');
+    if (this.assessment && this.assessed === key) return this.assessment;
+    const asked = this.engine!.assess(this.match.fens(), this.ratings, moves);
+    asked.then(
+      a => {
+        if (this.assessment !== asked || a.wdl === null) return;
+        this.maiaFill.style.height = a.wdl * 100 + '%';
+        this.maiaText.textContent = Math.round(a.wdl * 100) + '%';
+      },
+      () => {
+        if (this.assessment === asked) this.assessment = undefined;
+      },
+    );
+    this.assessment = asked;
+    this.assessed = key;
+    return asked;
+  }
+
+  /** Marks the piece of Stockfish's best move. */
+  private hint(button: HTMLButtonElement): void {
+    const at = this.turn;
+    button.disabled = true;
+    void this.ask().then(a => {
+      if (at !== this.turn || this.paused || !a.moves.length) return;
+      const orig = a.moves[0].uci.slice(0, 2) as Key;
+      this.board.setShapes([{ orig, brush: 'green' }]);
+      this.status.textContent = 'Hint: look at the piece on ' + orig + '.';
+    });
+  }
+
   /** The game goes on from the current position: whoever is to move does. */
   private async next(): Promise<void> {
     const at = ++this.turn;
@@ -97,12 +138,7 @@ export class PlayView {
     this.since = undefined;
     const over = this.match.over();
     if (over) return this.end(over);
-    const asked = this.engine!.assess(
-      this.match.fens(),
-      this.ratings,
-      this.match.plies.map(p => p.uci),
-    );
-    this.assessment = asked;
+    const asked = this.ask();
     const myTurn = this.match.node.turn === this.match.mine;
     this.draw();
     this.say('', myTurn ? 'Your move.' : 'Maia-3 is thinking…');
@@ -151,6 +187,7 @@ export class PlayView {
     this.mark(ply, a);
     if (!BAD.includes(ply.nag)) return void this.next();
     this.draw();
+    if (!this.match.over()) void this.ask(); // for Maia-3's bar, and ready if the player goes on
     this.say('bad', ply.san + SYMBOLS[ply.nag][0] + ' is a mistake. The game is paused.');
     this.button('Try again', () => {
       this.match.takeBack();
@@ -218,10 +255,15 @@ export class PlayView {
     this.status.textContent = text;
     this.tools.textContent = '';
     if (!this.paused && !this.match.over() && this.engine)
-      this.button('Resign', () => {
+      {
+        if (this.match.node.turn === this.match.mine) {
+          const hint = this.button('Hint', () => this.hint(hint));
+        }
+        this.button('Resign', () => {
         this.match.resigned = true;
-        this.end(this.match.over());
-      });
+          this.end(this.match.over());
+        });
+      }
     if (!this.paused) this.button('Back to the card', () => this.close());
   }
 

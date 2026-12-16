@@ -30,6 +30,8 @@ export interface Assessment {
   moves: LiveMove[];
   /** Maia-3's probability for each move, most likely first. */
   policy: Policy;
+  /** White's expected score by Maia-3, 0 to 1. */
+  wdl: number | null;
 }
 
 interface Position {
@@ -227,7 +229,7 @@ export async function assess(fens: string[], ratings: Position['ratings']): Prom
     maia.catch(() => (maia = undefined));
   }
   const fen = fens[fens.length - 1];
-  const { policy } = await (await maia).ask({ fens, ratings, theirs: false });
+  const { policy, wdl } = await (await maia).ask({ fens, ratings, theirs: false });
   const written = new Map(legalMoves(fen).map(m => [m.standard, m.uci]));
   const legal = written.size;
   let lines: Line[] = [];
@@ -244,7 +246,7 @@ export async function assess(fens: string[], ratings: Position['ratings']): Prom
   if (mine !== generation) throw new Error('stopped');
   if (!lines.length) throw new Error('Stockfish found no move');
   const cards = lines.map(l => ({ ...l, uci: written.get(l.uci) || l.uci }));
-  return { moves: judge(cards, legal, fen.split(' ')[1] === 'w', policy), policy };
+  return { moves: judge(cards, legal, fen.split(' ')[1] === 'w', policy), policy, wdl };
 }
 
 function needsMore(lines: Line[], white: boolean): boolean {
