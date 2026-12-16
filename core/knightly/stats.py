@@ -1,16 +1,16 @@
 """Your moves against your opponents', over all your annotated games, in total and by phase, colour, piece and square.
 
-- accuracy: Lichess's, of the moves' losses. precision: the share of the moves that are not ?!, ? or ??.
-- recall: of the positions with a ! move, the share where one was played; over all of them (`all`), over those with
-  one or two ! moves (`critical`) and over those right after a ? or ?? (`punish`).
+- accuracy: Lichess's, of the moves' losses.
 - `good`, `only`, `brilliant`: how many of the positions that offered a !!/□/!/!? move, a single move, or a single move
   Maia-3 gives under 10 %, were met with it. `creative`: of the positions with a ! move Maia-3 gives under 10 % at the
-  mover's rating, the share where such a move was played.
+  mover's rating, the share where such a move was played. `punish`, `critical`: of the positions right after a ? or ??,
+  and of those with one or two ! moves, the share where a ! move was played.
+- by piece, origin and destination: `chosen`, of the positions with a ! move of that kind and another of another kind,
+  the share where a ! move of that kind was played; `anyway` and `anyway_error`, of the positions with ! moves, none of
+  that kind though one could be played, the share where it was played at all and where it was played as a ?!, ? or ??.
 - `dubious`, `mistake`, `blunder`, `errors`: the share of the moves marked so.
 - time, by the clocks; `conversion` and `resilience`: of the games where a side was winning (80 %) or losing (20 %),
   those it won or did not lose.
-
-By piece and by square, a move found counts for the move played and a miss for Stockfish's best move.
 """
 
 from __future__ import annotations
@@ -32,6 +32,7 @@ log = logging.getLogger(__name__)
 SIDES = ("you", "them")
 GOOD_MARKS = frozenset({nags.GOOD, nags.BRILLIANT, nags.ONLY, nags.INTERESTING})
 ERRORS = {nags.DUBIOUS: "dubious", nags.MISTAKE: "mistake", nags.BLUNDER: "blunder"}
+KINDS = ("piece:", "from:", "to:")
 CRITICAL = 2  # ! moves, at most, in a critical position
 WINNING = 80.0
 FAST = 5.0  # seconds
@@ -156,7 +157,6 @@ class Stats:
         for key in keys:
             b = self._at(side, key)
             b.losses.append(info["loss"])
-            b.count("precision", clean)
             b.count("errors", not clean)
             for nag, name in ERRORS.items():
                 b.count(name, nag in marks)
@@ -167,16 +167,13 @@ class Stats:
                     b.count("fast_errors", clock[0] < FAST)
                     b.count("trouble_errors", clock[1] < TROUBLE * control[0])
         found = moveinfo.read_best(node.comment)
-        if found is None or not board.is_legal(found.move):
+        if found is None or not all(board.is_legal(m) for m in found.good):
             return
         marked_good = bool(marks & GOOD_MARKS)
-        if not found.good and not marked_good:
-            return
-        hit = found.good > 0 and clean and info["loss"] <= nags.HOLDS
-        results = {}
+        hit = node.move in found.good
+        results = {"good": marked_good} if found.good or marked_good else {}
         if found.good:
-            results["all"] = hit
-            if found.good <= CRITICAL:
+            if len(found.good) <= CRITICAL:
                 results["critical"] = hit
             previous = node.parent
             if isinstance(previous, chess.pgn.ChildNode) and previous.nags & {nags.MISTAKE, nags.BLUNDER}:
@@ -187,10 +184,30 @@ class Stats:
                     results["brilliant"] = hit
             if found.rare:
                 results["creative"] = hit and info.get("p", 0.0) < nags.RARE
-        best_keys = _keys(board, found.move, phase)
-        for measure, won in [*results.items(), ("good", marked_good)]:
-            for key in keys if won else best_keys:
+        for measure, won in results.items():
+            missed = not won and found.good
+            for key in _keys(board, found.good[0], phase) if missed else keys:
                 self._at(side, key).count(measure, won)
+        if found.good:
+            self._choices(side, board, node.move, found.good, phase, clean)
+
+    def _choices(
+        self, side: str, board: chess.Board, move: chess.Move, good: Sequence[chess.Move], phase: str, clean: bool
+    ) -> None:
+        def kinds(m: chess.Move) -> set[str]:
+            return {k for k in _keys(board, m, phase) if k.startswith(KINDS)}
+
+        had = [kinds(m) for m in good]
+        offered = set().union(*had)
+        played = kinds(move)
+        for key in offered:
+            family = key.split(":", 1)[0] + ":"
+            if any(not k.startswith(family) or k != key for h in had for k in h if k.startswith(family)):
+                self._at(side, key).count("chosen", move in good and key in played)
+        legal = set().union(*(kinds(m) for m in board.legal_moves))
+        for key in legal - offered:
+            self._at(side, key).count("anyway", key in played)
+            self._at(side, key).count("anyway_error", key in played and not clean)
 
     def result(self) -> dict[str, Any]:
         """`{"games": n, "you": {key: {measure: [...]}}, "them": {…}}`. A share is `[percent, so many, out of]`;

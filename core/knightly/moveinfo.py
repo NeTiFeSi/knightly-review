@@ -16,29 +16,29 @@ from .winpct import Eval, of_game_over
 
 _COMMAND = re.compile(r"\s*\[%kr[^\]]*\]")
 _COMMANDS = re.compile(r"\[%[^\]]*\]")
-_BEST = re.compile(r"\[%best ([a-h1-8qrbn]+) (\d+)(?: ([01]) (\d+))?\]")
+_BEST = re.compile(r"\[%best ([01]) (\d+) (-|[a-h1-8qrbn,]+)\]")
 
 
 @dataclass(frozen=True)
 class Best:
     """What the statistics need of the position a move of the game was played in."""
 
-    move: chess.Move  # Stockfish's best
-    good: int  # how many ! moves there were
-    only: bool | None = None  # a single move held; None: the game was annotated before this was recorded
-    rare: int | None = None  # how many of the ! moves Maia-3 gives under 10 % at the mover's rating
+    good: tuple[chess.Move, ...]  # its ! moves, Stockfish's best first; none when every move holds
+    only: bool  # a single move held
+    rare: int  # how many of the ! moves Maia-3 gives under 10 % at the mover's rating
 
 
-def best(move: chess.Move, good: int, only: bool, rare: int) -> str:
-    return f"[%best {move.uci()} {good} {int(only)} {rare}]"
+def best(good: Sequence[chess.Move], only: bool, rare: int) -> str:
+    moves = ",".join(m.uci() for m in good) or "-"
+    return f"[%best {int(only)} {rare} {moves}]"
 
 
 def read_best(comment: str) -> Best | None:
     m = _BEST.search(comment)
     if not m:
         return None
-    move = chess.Move.from_uci(m[1])
-    return Best(move, int(m[2])) if m[3] is None else Best(move, int(m[2]), m[3] == "1", int(m[4]))
+    moves = () if m[3] == "-" else tuple(chess.Move.from_uci(u) for u in m[3].split(","))
+    return Best(moves, m[1] == "1", int(m[2]))
 
 
 def of_move(

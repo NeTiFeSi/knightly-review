@@ -37,24 +37,39 @@
   };
   // kind: share [%, n, of] · score [value, moves] · time [seconds, moves]. better: +1 higher, -1 lower, 0 neither.
   const M = {
-    accuracy: ['Accuracy', 'score', 1], precision: ['Precision', 'share', 1],
-    punish: ['Recall: punishments', 'share', 1], critical: ['Recall: critical', 'share', 1], all: ['Recall: all', 'share', 1],
-    good: ['Good moves (!! □ ! !?)', 'share', 1], only: ['Single moves (□)', 'share', 1],
-    brilliant: ['Brilliant moves (!!)', 'share', 1], creative: ['Creativity', 'share', 1],
+    accuracy: ['How good the moves were (0–100)', 'score', 1],
+    good: ['Found a good move when there was one', 'share', 1],
+    only: ['Found the move when only one was good', 'share', 1],
+    brilliant: ['Found it when only one was good and few players see it', 'share', 1],
+    creative: ['Played a good move few players at that rating would, when there was one', 'share', 1],
+    punish: ['Found a good move right after the other side’s mistake', 'share', 1],
+    critical: ['Found a good move when only one or two were good', 'share', 1],
     errors: ['All errors', 'share', -1], dubious: ['Inaccuracies (?!)', 'share', -1],
     mistake: ['Mistakes (?)', 'share', -1], blunder: ['Blunders (??)', 'share', -1],
     time: ['Time per move', 'time', 0], time_fine: ['Time per move without error', 'time', 0],
     time_bad: ['Time per error', 'time', 0], fast_errors: ['Errors played in under 5 s', 'share', -1],
     trouble_errors: ['Errors in time trouble (<10% of clock)', 'share', -1],
     conversion: ['Won after being winning (80%)', 'share', 1], resilience: ['Saved after being lost (20%)', 'share', 1],
+    chosen: ['', 'share', 1], anyway: ['', 'share', -1], anyway_error: ['', 'share', -1],
   };
   const groups = [
-    ['Quality', ['accuracy', 'precision']],
-    ['Moves found', ['good', 'only', 'brilliant', 'creative']],
-    ['Recall', ['punish', 'critical', 'all']],
+    ['Move quality', ['accuracy']],
+    ['Good moves', ['good', 'only', 'brilliant', 'creative', 'punish', 'critical']],
     ['Errors', ['errors', 'dubious', 'mistake', 'blunder']],
     ['Time', ['time', 'time_fine', 'time_bad', 'fast_errors', 'trouble_errors']],
   ];
+  const byPiece = [
+    ['chosen', 'Made a good move with this piece, when other pieces had good moves too'],
+    ['anyway', 'Moved this piece, when it had no good move'],
+    ['anyway_error', 'Made an error with this piece, when it had no good move'],
+    ['accuracy', M.accuracy[0]],
+  ];
+  const bySquare = {
+    to: [['chosen', 'Made a good move to this square, when other squares had good moves too'],
+      ['anyway', 'Moved to this square, when no good move went there'], ['accuracy', M.accuracy[0]]],
+    from: [['chosen', 'Made a good move from this square, when other squares had good moves too'],
+      ['anyway', 'Moved from this square, when no good move started there'], ['accuracy', M.accuracy[0]]],
+  };
   const get = (side, key, m) => (data[side][key] || {})[m];
   const signed = d => (d > 0 ? '+' : d < 0 ? '−' : '±') + Math.abs(Math.round(d * 10) / 10);
   const value = (td, m, v) => {
@@ -73,7 +88,7 @@
     return;
   }
   el('div', 'muted', data.games + (data.games === 1 ? ' game' : ' games') + '. Beside each percentage: how many, out of how many positions or moves.', root);
-  el('div', 'muted', 'Creativity: of the positions with a ! move that Maia-3 gives under 10% at the player’s rating, how often such a move was played.', root);
+  el('div', 'muted', 'A good move is within 2% of Stockfish’s best. “Few players see it”: Maia-3 gives it under 10% at that rating.', root);
 
   const table = heads => {
     const t = el('table', '', undefined, root);
@@ -97,24 +112,30 @@
     for (const m of list) row(t, M[m][0], 'all', m);
   }
 
-  const inDimensions = groups.flatMap(g => g[1]);
+  const all = groups.flatMap(g => g[1]).map(k => [k, M[k][0]]);
   const sections = [
-    ['By phase', [['phase:opening', 'Opening'], ['phase:middlegame', 'Middlegame'], ['phase:endgame', 'Endgame']]],
-    ['By colour', [['color:white', 'White'], ['color:black', 'Black']]],
-    ['By piece', [['piece:pawn', 'Pawn'], ['piece:knight', 'Knight'], ['piece:bishop_light', 'Light-squared bishop'],
+    ['By phase', all, [['phase:opening', 'Opening'], ['phase:middlegame', 'Middlegame'], ['phase:endgame', 'Endgame']]],
+    ['By colour', all, [['color:white', 'White'], ['color:black', 'Black']]],
+    ['By piece', byPiece, [['piece:pawn', 'Pawn'], ['piece:knight', 'Knight'], ['piece:bishop_light', 'Light-squared bishop'],
       ['piece:bishop_dark', 'Dark-squared bishop'], ['piece:rook', 'Rook'], ['piece:queen', 'Queen'], ['piece:king', 'King']]],
   ];
-  const select = (parent, keys, change) => {
+  const select = (parent, options, change) => {
     const s = el('select', '', undefined, parent);
-    for (const k of keys) el('option', '', M[k][0], s).value = k;
+    const set = list => {
+      const old = s.value;
+      s.textContent = '';
+      for (const [v, label] of list) el('option', '', label, s).value = v;
+      if (list.some(o => o[0] === old)) s.value = old;
+    };
+    set(options);
+    s.set = set;
     s.onchange = change;
     return s;
   };
-  for (const [title, rows] of sections) {
-    const h = el('h2', '', title, root);
-    let body;
-    const s = select(h, inDimensions, () => fill());
-    body = table(['', 'You', 'Opponents', 'Difference']);
+  for (const [title, options, rows] of sections) {
+    el('h2', '', title, root);
+    const s = select(el('div', 'controls', undefined, root), options, () => fill());
+    const body = table(['', 'You', 'Opponents', 'Difference']);
     const fill = () => {
       while (body.rows.length > 1) body.deleteRow(1);
       for (const [key, label] of rows) row(body, label, key, s.value);
@@ -123,20 +144,17 @@
   }
 
   el('h2', '', 'By square', root);
+  const measure = select(el('div', 'controls', undefined, root), bySquare.to, () => draw());
   const controls = el('div', 'controls', undefined, root);
-  const measure = select(controls, inDimensions, () => draw());
-  const choose = options => {
-    const s = el('select', '', undefined, controls);
-    for (const [v, label] of options) el('option', '', label, s).value = v;
-    s.onchange = () => draw();
-    return s;
-  };
-  const end = choose([['to', 'Destination square'], ['from', 'Origin square']]);
-  const color = choose([['white', 'Moves as White'], ['black', 'Moves as Black']]);
+  const end = select(controls, [['to', 'Destination square'], ['from', 'Origin square']], () => {
+    measure.set(bySquare[end.value]);
+    draw();
+  });
+  const color = select(controls, [['white', 'Moves as White'], ['black', 'Moves as Black']], () => draw());
   const boards = el('div', 'boards', undefined, root);
   function draw() {
     boards.textContent = '';
-    const m = measure.value, [label, kind, better] = M[m], white = color.value === 'white';
+    const m = measure.value, [, kind, better] = M[m], white = color.value === 'white';
     for (const [who, title] of [['you', 'You'], ['them', 'Opponents'], ['diff', 'You − opponents']]) {
       const b = el('div', 'board', undefined, boards);
       el('b', '', title, b);
@@ -169,6 +187,6 @@
     }
   }
   draw();
-  el('p', 'muted', 'Faded squares have fewer than 5 moves or positions. Recall, moves found and creativity count only the games annotated by this version on.', root);
+  el('p', 'muted', 'Faded squares have fewer than 5 moves or positions. Good moves, and everything by piece and square except move quality, count only the games annotated by this version on.', root);
 })();
 </script>

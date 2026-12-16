@@ -22,22 +22,22 @@ def of(pgn, mine=chess.WHITE):
     return s.result()
 
 
-class Precision(unittest.TestCase):
+class Sides(unittest.TestCase):
     PGN = "1. e4 { [%kr loss=0] } 1... e5 { [%kr loss=0] } 2. Nf3 $2 { [%kr loss=15] } 2... Nc6 { [%kr loss=1] } *"
 
     def test_split_by_side(self):
         r = of(self.PGN)
-        self.assertEqual(r["you"]["all"]["precision"], [50, 1, 2])
-        self.assertEqual(r["them"]["all"]["precision"], [100, 2, 2])
+        self.assertEqual(r["you"]["all"]["errors"], [50, 1, 2])
+        self.assertEqual(r["them"]["all"]["errors"], [0, 0, 2])
         self.assertEqual(of(self.PGN, chess.BLACK)["you"], r["them"])
 
     def test_by_piece_square_colour_and_phase(self):
         you = of(self.PGN)["you"]
-        self.assertEqual(you["piece:knight"]["precision"], [0, 0, 1])
-        self.assertEqual(you["piece:pawn"]["precision"], [100, 1, 1])
+        self.assertEqual(you["piece:knight"]["errors"], [100, 1, 1])
+        self.assertEqual(you["piece:pawn"]["errors"], [0, 0, 1])
         self.assertEqual(you["from:white:g1"], you["to:white:f3"])
-        self.assertEqual(you["color:white"]["precision"], [50, 1, 2])
-        self.assertEqual(you["phase:opening"]["precision"], [50, 1, 2])
+        self.assertEqual(you["color:white"]["errors"], [50, 1, 2])
+        self.assertEqual(you["phase:opening"]["errors"], [50, 1, 2])
 
     def test_accuracy(self):
         self.assertEqual(of(self.PGN)["you"]["piece:pawn"]["accuracy"], [100, 1])
@@ -50,27 +50,38 @@ class Pieces(unittest.TestCase):
         self.assertEqual(stats.piece(board, chess.Move.from_uci("c1f4")), "bishop_dark")
 
 
-class Recall(unittest.TestCase):
-    def test_miss_counts_for_the_best_moves_piece(self):
-        you = of("1. e4 $2 { [%kr loss=15] [%best g1f3 2] } *")["you"]
-        self.assertEqual(you["piece:knight"]["critical"], [0, 0, 1])
-        self.assertNotIn("all", you["piece:pawn"])
+class Choices(unittest.TestCase):
+    def you(self, move, marks, good):
+        return of("1. " + move + " " + marks + " { [%kr loss=1] [%best 0 0 " + good + "] } *")["you"]
 
-    def test_hit_counts_for_the_move_played(self):
-        you = of("1. e4 $1 { [%kr loss=1] [%best g1f3 3] } *")["you"]
-        self.assertEqual(you["piece:pawn"]["all"], [100, 1, 1])
-        self.assertNotIn("critical", you["piece:pawn"])
-        self.assertNotIn("piece:knight", you)
+    def test_a_good_move_with_it_when_others_had_one_too(self):
+        you = self.you("Nf3", "$1", "g1f3,e2e4")
+        self.assertEqual(you["piece:knight"]["chosen"], [100, 1, 1])
+        self.assertEqual(you["piece:pawn"]["chosen"], [0, 0, 1])
+        self.assertEqual(you["to:white:f3"]["chosen"], [100, 1, 1])
+        self.assertEqual(you["to:white:e4"]["chosen"], [0, 0, 1])
 
-    def test_punishing(self):
-        them = of("1. f3 $4 { [%kr loss=30] } 1... e5 $1 { [%kr loss=0] [%best e7e5 4] } *")["them"]
-        self.assertEqual(them["all"]["punish"], [100, 1, 1])
-        calm = of("1. f3 $6 { [%kr loss=6] } 1... e5 $1 { [%kr loss=0] [%best e7e5 4] } *")["them"]
-        self.assertNotIn("punish", calm["all"])
+    def test_no_choice_when_every_good_move_is_of_that_kind(self):
+        you = self.you("e4", "$1", "e2e4,d2d4")
+        self.assertNotIn("chosen", you["piece:pawn"])
+        self.assertEqual(you["to:white:e4"]["chosen"], [100, 1, 1])
 
-    def test_no_recall_when_every_move_holds_or_nothing_is_recorded(self):
-        for comment in ("[%kr loss=0] [%best e2e4 0]", "[%kr loss=0]"):
-            self.assertNotIn("all", of("1. e4 { " + comment + " } *")["you"]["all"])
+    def test_played_when_it_had_no_good_move(self):
+        you = self.you("Nf3", "$2", "e2e4,d2d4")
+        self.assertEqual(you["piece:knight"]["anyway"], [100, 1, 1])
+        self.assertEqual(you["piece:knight"]["anyway_error"], [100, 1, 1])
+        self.assertEqual(you["to:white:h3"]["anyway"], [0, 0, 1])
+        self.assertNotIn("piece:queen", you)  # it could not move
+
+    def test_played_without_error(self):
+        you = self.you("Nf3", "", "e2e4,d2d4")
+        self.assertEqual(you["piece:knight"]["anyway"], [100, 1, 1])
+        self.assertEqual(you["piece:knight"]["anyway_error"], [0, 0, 1])
+
+    def test_nothing_when_every_move_holds_or_nothing_is_recorded(self):
+        for comment in ("[%kr loss=0] [%best 0 0 -]", "[%kr loss=0]"):
+            r = of("1. e4 { " + comment + " } *")["you"]
+            self.assertNotIn("piece:knight", r)
 
 
 class Found(unittest.TestCase):
@@ -78,17 +89,17 @@ class Found(unittest.TestCase):
         return of("1. " + move + " *")["you"]["all"]
 
     def test_single_and_brilliant(self):
-        you = self.you("e4 $3 { [%kr loss=0 p=0.04] [%best e2e4 1 1 1] }")
+        you = self.you("e4 $3 { [%kr loss=0 p=0.04] [%best 1 1 e2e4] }")
         self.assertEqual(you["only"], [100, 1, 1])
         self.assertEqual(you["brilliant"], [100, 1, 1])
-        missed = self.you("a3 $2 { [%kr loss=15 p=0.2] [%best e2e4 1 1 0] }")
+        missed = self.you("a3 $2 { [%kr loss=15 p=0.2] [%best 1 0 e2e4] }")
         self.assertEqual(missed["only"], [0, 0, 1])
         self.assertNotIn("brilliant", missed)
 
     def test_creative_needs_the_unexpected_move(self):
-        rare = self.you("e4 $1 { [%kr loss=0 p=0.04] [%best e2e4 3 0 1] }")
+        rare = self.you("e4 $1 { [%kr loss=0 p=0.04] [%best 0 1 e2e4,d2d4,g1f3] }")
         self.assertEqual(rare["creative"], [100, 1, 1])
-        common = self.you("e4 $1 { [%kr loss=0 p=0.40] [%best e2e4 3 0 1] }")
+        common = self.you("e4 $1 { [%kr loss=0 p=0.40] [%best 0 1 e2e4,d2d4,g1f3] }")
         self.assertEqual(common["creative"], [0, 0, 1])
         self.assertEqual(common["good"], [100, 1, 1])
 
@@ -124,7 +135,7 @@ class Recorded(unittest.TestCase):
     def test_the_annotator_records_the_best_move_on_the_games_moves_only(self):
         annotated = annotate("1. f3 *", BLUNDER)
         found = moveinfo.read_best(annotated.variations[0].comment)
-        self.assertEqual((found.move.uci(), found.good, found.only), ("e2e4", 2, False))
+        self.assertEqual(([m.uci() for m in found.good], found.only), (["e2e4", "d2d4"], False))
         for alt in annotated.variations[1:]:
             self.assertIsNone(moveinfo.read_best(alt.comment))
 
