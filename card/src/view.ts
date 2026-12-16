@@ -10,7 +10,17 @@ import { Board } from './board';
 import { formatEval, whiteShare, Evaluation } from './eval';
 import { label, writeMoves } from './movelist';
 import { cancelZoom } from './zoom';
-import { AnnotatedGame, answers, check, mistakeAt, MoveNode, parseGame, Verdict } from './moves';
+import {
+  AnnotatedGame,
+  answers,
+  check,
+  clocksAt,
+  formatClock,
+  mistakeAt,
+  MoveNode,
+  parseGame,
+  Verdict,
+} from './moves';
 
 export type Side = 'front' | 'back';
 
@@ -96,6 +106,7 @@ function send(message: object): void {
 
 export class CardView {
   private board!: Board;
+  private clocks!: Record<'top' | 'bottom', HTMLElement>;
   private current!: MoveNode;
   private status!: HTMLElement;
   private moves?: HTMLElement;
@@ -152,6 +163,8 @@ export class CardView {
 
     const main = h('div', 'kr-main');
     const col = h('div', 'kr-board-col');
+    this.clocks = { top: h('div', 'kr-clock'), bottom: h('div', 'kr-clock') };
+    col.appendChild(this.clocks.top);
     const row = h('div', 'kr-board-row');
     if (this.side === 'back') {
       const flip = before.turn === 'black';
@@ -164,6 +177,7 @@ export class CardView {
     wrap.appendChild(el);
     row.appendChild(wrap);
     col.appendChild(row);
+    col.appendChild(this.clocks.bottom);
     const controls = h('div', 'kr-controls');
     col.appendChild(controls);
     this.status = h('div', 'kr-status');
@@ -402,8 +416,25 @@ export class CardView {
     this.status.textContent = text;
   }
 
+  /** Both players' time in the position after `node`: yours below the board, the opponent's above. */
+  private showClocks(node: MoveNode): void {
+    const left = clocksAt(this.game, node);
+    const mine = this.mistake.parent!.turn;
+    const theirs = mine === 'white' ? 'black' : 'white';
+    for (const [el, color] of [
+      [this.clocks.top, theirs],
+      [this.clocks.bottom, mine],
+    ] as const) {
+      el.hidden = !left;
+      if (!left) continue;
+      el.textContent = (this.game.headers.get(color === 'white' ? 'White' : 'Black') || '?') + '  ' + formatClock(left[color]);
+      el.classList.toggle('kr-clock-turn', node.turn === color);
+    }
+  }
+
   private ask(): void {
     const before = this.mistake.parent!;
+    this.showClocks(before);
     this.board.show(before, { movable: true });
     this.say('', (before.turn === 'white' ? 'White' : 'Black') + ' to move. Find a better move than in the game.');
   }
@@ -415,6 +446,7 @@ export class CardView {
     const hit = before.children.find(c => c.uci === makeUci(move));
     if (verdict === 'right') {
       this.board.show(hit!, { movable: false });
+      this.showClocks(hit!);
       this.say('good', label(hit!) + ' is right.');
     } else {
       this.board.show(before, { movable: false });
@@ -480,6 +512,7 @@ export class CardView {
       if (window.KnightlyDesktop) send({ op: 'open', path: pathTo(node) });
     }
     this.fillIn();
+    this.showClocks(node);
     if (this.note && document.activeElement !== this.note) this.note.value = node.comment;
     this.paint();
   }

@@ -1,6 +1,6 @@
 // The annotated game as a move list in the manner of a Lichess study: the game in two columns, its comments and
 // variations in blocks between the rows.
-import type { MoveNode } from './moves';
+import { MoveNode, splitSummaries } from './moves';
 
 const GLYPHS: Record<number, [string, string]> = {
   1: ['!', 'good'],
@@ -51,6 +51,24 @@ export function writeMoves(
     links.set(node, el);
     return el;
   };
+  /** A game summary as a box of its own; the move its turning point names is a link to it. */
+  const summary = (title: string, items: string[]): HTMLElement => {
+    const box = h('div', 'kr-summary');
+    box.appendChild(h('div', 'kr-summary-title', title));
+    for (const item of items) {
+      const line = box.appendChild(h('div', 'kr-summary-item', item));
+      const m = /^Turning point: (\d+)(\.\.\.|\.)/.exec(item);
+      if (!m) continue;
+      const ply = 2 * parseInt(m[1], 10) - (m[2] === '.' ? 1 : 0);
+      let target = root.children[0];
+      while (target && target.ply < ply) target = target.children[0];
+      if (!target || target.ply !== ply) continue;
+      const to = target;
+      line.classList.add('kr-summary-link');
+      line.addEventListener('click', () => onClick(to));
+    }
+    return box;
+  };
   const number = (node: MoveNode) => Math.ceil(node.ply / 2) + (node.turn === 'black' ? '.' : '…');
 
   /** One variation, starting with `first`: moves in running text, its own side lines as nested blocks. */
@@ -82,7 +100,9 @@ export function writeMoves(
     return box;
   };
 
-  if (root.comment) into.appendChild(h('div', 'kr-note', root.comment));
+  const opening = splitSummaries(root.comment);
+  if (opening.text) into.appendChild(h('div', 'kr-note', opening.text));
+  for (const s of opening.summaries) into.appendChild(summary(s.title, s.items));
   let row: HTMLElement | undefined;
   for (let at = root; at.children.length; at = at.children[0]) {
     const [node, ...rest] = at.children;
@@ -97,7 +117,9 @@ export function writeMoves(
     if (node.comment || rest.length) {
       if (white && node.children.length) row.appendChild(h('span', 'kr-cell kr-gap', '…'));
       const aside = h('div', 'kr-aside');
-      if (node.comment) aside.appendChild(h('div', 'kr-note', node.comment));
+      const said = splitSummaries(node.comment);
+      if (said.text) aside.appendChild(h('div', 'kr-note', said.text));
+      for (const s of said.summaries) aside.appendChild(summary(s.title, s.items));
       for (const alt of rest) aside.appendChild(variation(alt));
       into.appendChild(aside);
       row = undefined;

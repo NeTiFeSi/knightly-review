@@ -20,6 +20,8 @@ export interface MoveNode {
   nags: number[];
   comment: string;
   eval?: Evaluation;
+  /** Seconds the mover had left after the move. */
+  clock?: number;
   info: MoveInfo;
   parent?: MoveNode;
   children: MoveNode[];
@@ -86,6 +88,7 @@ function build(src: Node<PgnNodeData>, parent: MoveNode, pos: Chess): void {
       nags: child.data.nags ? child.data.nags.slice() : [],
       comment: parsed.text.replace(/\[%[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim(),
       eval: parsed.evaluation,
+      clock: parsed.clock,
       info: parseInfo((child.data.comments || []).join(' ')),
       parent,
       children: [],
@@ -116,4 +119,37 @@ export function check(mistake: MoveNode, move: Move): Verdict {
   const uci = makeUci(move);
   if (answers(mistake).some(c => c.uci === uci)) return 'right';
   return uci === mistake.uci ? 'played' : 'wrong';
+}
+
+/** The seconds each player has left in the position after `node`, as far as the PGN says; undefined when it says
+ * nothing about the game's clocks. */
+export function clocksAt(game: AnnotatedGame, node: MoveNode): Record<Color, number> | undefined {
+  let timed = false;
+  for (let n = game.root.children[0]; n && !timed; n = n.children[0]) timed = n.clock !== undefined;
+  if (!timed) return undefined;
+  const base = parseFloat(game.headers.get('TimeControl') || '');
+  const out: Partial<Record<Color, number>> = {};
+  for (let n: MoveNode | undefined = node; n && n.parent; n = n.parent) {
+    const mover = n.parent.turn;
+    if (out[mover] === undefined && n.clock !== undefined) out[mover] = n.clock;
+  }
+  return { white: out.white ?? (base || 0), black: out.black ?? (base || 0) };
+}
+
+export function formatClock(seconds: number): string {
+  const s = Math.max(0, Math.floor(seconds));
+  const two = (n: number) => String(n).padStart(2, '0');
+  if (s >= 3600) return Math.floor(s / 3600) + ':' + two(Math.floor((s % 3600) / 60)) + ':' + two(s % 60);
+  return Math.floor(s / 60) + ':' + two(s % 60);
+}
+
+const SUMMARY = /(Before the game|After the game):/;
+
+/** A comment's own words, and the game summaries in it, each as a title and its lines. */
+export function splitSummaries(comment: string): { text: string; summaries: { title: string; items: string[] }[] } {
+  const parts = comment.split(SUMMARY);
+  const summaries = [];
+  for (let i = 1; i < parts.length; i += 2)
+    summaries.push({ title: parts[i], items: parts[i + 1].split(' • ').map(x => x.trim()).filter(x => x) });
+  return { text: parts[0].trim(), summaries };
 }

@@ -266,3 +266,18 @@
 .kr-play .kr-board-wrap { position: relative; width: min(94vw, calc(100vh - 150px)); aspect-ratio: 1; }
 .kr-play .kr-board { position: absolute; inset: 0; }
 .kr-play .kr-status { margin: 0; text-align: center; }
+
+/* Clocks and game summaries */
+.kr-clock {
+  font-size: 13px; font-variant-numeric: tabular-nums; white-space: pre; color: var(--kr-muted); padding: 2px 0;
+  text-align: right;
+}
+.kr-clock[hidden] { display: none; }
+.kr-clock-turn { color: var(--kr-fg); font-weight: 600; }
+.kr-summary {
+  margin: 6px 0; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--kr-border);
+  border-left: 3px solid var(--kr-active); background: var(--kr-panel); font-size: 13px; line-height: 1.45;
+}
+.kr-summary-title { font-weight: 600; margin-bottom: 4px; }
+.kr-summary-item + .kr-summary-item { margin-top: 3px; }
+.kr-summary-link { cursor: pointer; text-decoration: underline; }
