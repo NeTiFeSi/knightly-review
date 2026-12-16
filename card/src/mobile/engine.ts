@@ -1,5 +1,5 @@
-// Stockfish and Maia-3 in the card itself, for Anki clients that have no add-on (AnkiDroid). Both run from files in
-// the collection's media. They only look: nothing here can change the note.
+// Stockfish and Maia-3 in the card itself: the analysis on Anki clients that have no add-on (AnkiDroid), and "play from
+// here" on all of them. Both run from files in the collection's media. Nothing here can change the note.
 import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import type { LiveMove } from '../arrows';
@@ -17,11 +17,19 @@ const MAX_DEPTH = 24; // a phone's battery is the limit
 const SETTLE = 10;
 const GAP = 5;
 const REPLY_DEPTH = 11;
+const PLAY_DEPTH = 11; // of the search of every move that marks the moves of a game being played
 
 export interface Listener {
   live(depth: number, moves: LiveMove[], wdl: number | null): void;
   replies(moves: LiveMove[]): void;
   status(text: string): void;
+}
+
+export interface Assessment {
+  /** Every legal move, best first, with its mark and evaluation. */
+  moves: LiveMove[];
+  /** Maia-3's probability for each move, most likely first. */
+  policy: Policy;
 }
 
 interface Position {
@@ -201,6 +209,42 @@ export async function look(p: Position, to: Listener): Promise<void> {
   } catch (e) {
     fail(e);
   }
+}
+
+/** Every move of a position, judged, and what Maia-3 would play there: what a game being played needs. */
+export async function assess(fens: string[], ratings: Position['ratings']): Promise<Assessment> {
+  const mine = ++generation;
+  listener = undefined;
+  if (!stockfish)
+    stockfish = new Stockfish(() => {
+      stockfish?.close();
+      stockfish = undefined;
+    });
+  else stockfish.stop();
+  const sf = stockfish;
+  if (!maia) {
+    maia = Maia.load();
+    maia.catch(() => (maia = undefined));
+  }
+  const fen = fens[fens.length - 1];
+  const { policy } = await (await maia).ask({ fens, ratings, theirs: false });
+  const written = new Map(legalMoves(fen).map(m => [m.standard, m.uci]));
+  const legal = written.size;
+  let lines: Line[] = [];
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    sf.search(fen, legal, PLAY_DEPTH, (_d, found) => {
+      lines = found;
+      return mine === generation;
+    }),
+    new Promise<never>((_, fail) => {
+      timer = setTimeout(() => fail(new Error('Stockfish did not answer')), 60000);
+    }),
+  ]).finally(() => clearTimeout(timer));
+  if (mine !== generation) throw new Error('stopped');
+  if (!lines.length) throw new Error('Stockfish found no move');
+  const cards = lines.map(l => ({ ...l, uci: written.get(l.uci) || l.uci }));
+  return { moves: judge(cards, legal, fen.split(' ')[1] === 'w', policy), policy };
 }
 
 function needsMore(lines: Line[], white: boolean): boolean {

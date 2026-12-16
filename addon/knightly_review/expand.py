@@ -17,6 +17,7 @@ import re
 import threading
 import time
 from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
@@ -25,7 +26,7 @@ from aqt.reviewer import Reviewer
 from aqt.utils import askUser, tooltip
 
 from . import collection as kc
-from . import play, settings
+from . import settings
 from .vendor import chess as v_chess
 from .vendor.chess import engine as v_engine
 from .vendor.chess import pgn as v_pgn
@@ -277,6 +278,42 @@ class Live:
         return shown
 
 
+class Judge:
+    """Stockfish and Maia-3 for a game being played on the card, on a thread of their own, opened when first asked."""
+
+    def __init__(self, opts: Any):
+        self.opts = opts
+        self.engine: Any = None
+        self.maia: Any = None
+        self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="knightly-play")
+
+    def assess(self, board: Any, ratings: dict, done: Callable[[dict], None]) -> None:
+        def work() -> None:
+            try:
+                if self.engine is None:
+                    engine = v_engine.SimpleEngine.popen_uci(self.opts.stockfish_path, **popen_kwargs())
+                    wanted = {"Threads": self.opts.engine_threads(), "Hash": self.opts.hash_mb}
+                    engine.configure({k: v for k, v in wanted.items() if k in engine.options})
+                    self.engine = engine
+                if self.maia is None:
+                    self.maia = walk.open_maia(self.opts)
+                found = explore.assess(board, self.engine, self.maia, ratings)
+            except Exception as e:
+                log.exception("a move could not be judged")
+                found = {"error": str(e) or type(e).__name__}
+            done(found)
+
+        self._worker.submit(work)
+
+    def close(self) -> None:
+        def work() -> None:
+            if self.engine is not None:
+                self.engine.close()
+
+        self._worker.submit(work)
+        self._worker.shutdown(wait=False)
+
+
 _index: tuple[Any, Any] | None = None  # (what it was built from, the index)
 _index_lock = threading.Lock()
 
@@ -313,6 +350,7 @@ class Session:
         self.waiting: list[tuple[list[str], str, str]] = []
         self.path: list[str] = []
         self.generation = -1
+        self.judge = Judge(opts)
         self.live = Live(
             opts,
             explore.game_ratings(self.game.headers, self.source),
@@ -339,6 +377,20 @@ class Session:
             _send({"type": "database", "path": path, "data": data})
 
         mw.taskman.run_in_background(lambda: _database(self.opts), done, uses_collection=False)
+
+    def assess(self, request: int, path: list[str], moves: list[str]) -> None:
+        board = explore.find(self.game, path).board()
+        for uci in moves:
+            board.push_uci(uci)
+
+        def done(found: dict) -> None:
+            def on_main() -> None:
+                if _session is self:
+                    _send({"type": "assessed", "id": request, **found})
+
+            mw.taskman.run_on_main(on_main)
+
+        self.judge.assess(board, explore.game_ratings(self.game.headers, self.source), done)
 
     def add(self, path: list[str], action: str, move: str) -> None:
         if self.busy:
@@ -467,6 +519,7 @@ def _leave() -> None:
     if session is None:
         return
     session.live.close()
+    session.judge.close()
     question = "Save the moves and comments you added to this game?"
     if session.dirty and mw.col is not None and askUser(question, title="Knightly Review"):
         session.save()
@@ -513,15 +566,10 @@ def _handle(request: dict[str, Any]) -> None:
         _session.add(path, request["action"], request.get("move", ""))
     elif op == "comment":
         _session.comment(path, request["text"])
-    elif op == "play":
-        session = _session
-
-        def closed() -> None:
-            if _session is session:
-                session.open(session.path)
-
-        play.start(session.game, session.source, path, request["color"], opts, closed)
-        session.live.pause()  # the game gets the machine to itself
+    elif op == "pause":  # a game is being played on the card, and gets the machine to itself
+        _session.live.pause()
+    elif op == "assess":
+        _session.assess(request["id"], path, request["moves"])
     elif op == "save":
         _session.save()
         _send({"type": "game", "pgn": str(_session.game), "dirty": False})
@@ -550,7 +598,6 @@ def _on_answer(proceed: tuple[bool, Any], reviewer: Any, card: Any) -> tuple[boo
 
 
 def setup() -> None:
-    play.setup()
     gui_hooks.webview_did_receive_js_message.append(_on_message)
     gui_hooks.card_will_show.append(_on_card_html)
     gui_hooks.reviewer_will_answer_card.append(_on_answer)

@@ -7,6 +7,7 @@ from contextlib import AbstractContextManager, ExitStack
 from typing import Any
 
 import chess
+import chess.engine
 import chess.pgn
 
 from . import moveinfo, nags, pgnfiles, ratings, walk
@@ -257,3 +258,15 @@ def expand(game: chess.pgn.Game, source: str, path: Sequence[str], action: str, 
         return grow(
             game, path, action, move, Annotator(Searcher(engine, opts.depth), maia, game_ratings(game.headers, source))
         )
+
+
+PLAY_DEPTH = 12  # of the search of every move that marks the moves of a game being played
+
+
+def assess(board: chess.Board, engine: Any, maia: Any, ratings: dict[chess.Color, int]) -> dict[str, list]:
+    """Every move of `board`, judged, and Maia-3's probability for each: what a game being played on a card needs."""
+    me = board.turn
+    policy = maia.policy(board, ratings[me], ratings[not me])
+    infos = engine.analyse(board, chess.engine.Limit(depth=PLAY_DEPTH), multipv=board.legal_moves.count())
+    evals = {i["pv"][0]: Eval.of(i["score"]) for i in infos if i.get("pv") and "score" in i}
+    return {"moves": judge(board, evals, policy), "policy": [[board.uci(m, chess960=True), p] for m, p in policy]}

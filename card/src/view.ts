@@ -12,6 +12,8 @@ import { arrowsAt, draw, hover, kindOf, LiveMove, newLayer } from './arrows';
 import { Board } from './board';
 import { formatEval, whiteShare, Evaluation } from './eval';
 import { label, writeMoves } from './movelist';
+import { Engine, PlayView } from './play';
+import type { Assessment } from './mobile/engine';
 import { cancelZoom } from './zoom';
 import {
   AnnotatedGame,
@@ -37,6 +39,7 @@ export type Message =
   | { type: 'live'; pgn: string; path: string[]; depth: number; moves: LiveMove[]; wdl: number | null; deepening: number }
   | { type: 'replies'; path: string[]; moves: LiveMove[] }
   | { type: 'database'; path: string[]; data: Database }
+  | ({ type: 'assessed'; id: number; error?: string } & Assessment)
   | { type: 'error'; error: string };
 
 /** The player's games that reached a position. Results are the player's. */
@@ -141,6 +144,10 @@ export class CardView {
   /** Stockfish and Maia-3 running in the card. Whatever they find stays on screen: the note is never changed. */
   private analysing = false;
   private gone = false;
+  private playing?: PlayView;
+  /** What the add-on has been asked to judge, by request. */
+  private readonly asked = new Map<number, { ok: (a: Assessment) => void; fail: (e: Error) => void }>();
+  private requests = 0;
   private progress = fresh();
   private hintSeen = false;
   private awaiting = true;
@@ -264,9 +271,7 @@ export class CardView {
     side.appendChild(this.moves);
     if (window.KnightlyDesktop) {
       const tools = h('div', 'kr-tools');
-      this.button(tools, 'Play from here', () =>
-        send({ op: 'play', path: pathTo(this.current), color: this.mistake.parent!.turn }),
-      );
+      this.button(tools, 'Play from here', () => this.startPlay());
       this.saveButton = this.button(tools, 'Save analysis', () => {
         this.flushNote();
         send({ op: 'save' });
@@ -294,6 +299,7 @@ export class CardView {
     }
     if (!window.KnightlyDesktop) {
       const tools = h('div', 'kr-tools');
+      this.button(tools, 'Play from here', () => this.startPlay());
       this.analyseButton = this.button(tools, 'Stockfish + Maia-3', () => this.setAnalysing(!this.analysing));
       this.depth = h('span', 'kr-depth');
       tools.appendChild(this.depth);
@@ -319,6 +325,37 @@ export class CardView {
       }
       if (wanted) this.setAnalysing(true);
     }
+  }
+
+  /** The position shown, played out against Maia-3 in place of the back until the player comes back. */
+  private startPlay(): void {
+    if (this.playing) return;
+    this.flushNote();
+    window.clearTimeout(this.autoTimer);
+    if (window.KnightlyDesktop) send({ op: 'pause' });
+    else window.KnightlyMobile?.stop();
+    const hidden = Array.from(this.root.children) as HTMLElement[];
+    hidden.forEach(el => el.classList.add('kr-hidden'));
+    const box = this.root.appendChild(h('div', 'kr-play'));
+    const path = pathTo(this.current);
+    // On desktop the add-on's own Stockfish and Maia-3 answer: Anki's web view can't run the ones in the media.
+    const desktop: Engine = {
+      assess: (_fens, _ratings, moves) =>
+        new Promise((ok, fail) => {
+          const id = ++this.requests;
+          this.asked.set(id, { ok, fail });
+          send({ op: 'assess', id, path, moves });
+        }),
+      stop: () => this.asked.clear(),
+    };
+    const load = window.KnightlyDesktop ? () => Promise.resolve(desktop) : loadMobile;
+    this.playing = new PlayView(box, load, this.game, this.current, this.mistake.parent!.turn, () => {
+      this.playing = undefined;
+      box.remove();
+      hidden.forEach(el => el.classList.remove('kr-hidden'));
+      this.live = undefined;
+      this.go(this.current);
+    });
   }
 
   private setAnalysing(on: boolean): void {
@@ -513,7 +550,13 @@ export class CardView {
 
   /** A message from the add-on. */
   message(msg: Message): void {
-    if (this.side !== 'back') return;
+    if (msg.type === 'assessed') {
+      const waiting = this.asked.get(msg.id);
+      this.asked.delete(msg.id);
+      if (msg.error) return waiting?.fail(new Error(msg.error));
+      return waiting?.ok(msg);
+    }
+    if (this.side !== 'back' || this.playing) return;
     if (msg.type === 'error') {
       this.busy = false;
       this.go(this.current);
@@ -687,16 +730,17 @@ export class CardView {
   }
 
   prev(): void {
-    if (this.side === 'back' && this.current.parent) this.go(this.current.parent);
+    if (this.side === 'back' && !this.playing && this.current.parent) this.go(this.current.parent);
   }
 
   next(): void {
-    if (this.side === 'back' && this.current.children.length) this.go(this.current.children[0]);
+    if (this.side === 'back' && !this.playing && this.current.children.length) this.go(this.current.children[0]);
   }
 
   destroy(): void {
     window.clearTimeout(this.autoTimer);
     this.gone = true;
+    this.playing?.destroy();
     if (this.analysing) window.KnightlyMobile?.stop();
     this.board.destroy();
   }

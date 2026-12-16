@@ -1,110 +1,269 @@
-// The window where a position is played out against Maia-3. The add-on holds the game: this draws what it is told and
-// sends what the player does.
+// "Play from here": the position of a card played out against Maia-3, on the card. Stockfish judges every move of both
+// sides, and a mistake of the player's pauses the game. Nothing of it is kept.
 import { makeUci } from 'chessops/util';
-import type { Color } from 'chessops/types';
+import type { Color, Move } from 'chessops/types';
 import { Board } from './board';
-import { formatClock } from './moves';
+import { formatEval, whiteShare, Evaluation } from './eval';
+import { choose, Match, Ply, thinkingTime } from './match';
+import { AnnotatedGame, formatClock, MoveNode } from './moves';
+import type { Assessment } from './mobile/engine';
 
-export interface PlayState {
-  fen: string;
-  turn: Color;
-  check: boolean;
-  mine: Color;
-  /** Maia-3's rating. */
-  rating: number;
-  /** The last move, UCI; empty at the start. */
-  last: string;
-  /** How the game ended; empty while it goes on. */
-  over: string;
-  saved: boolean;
-  /** Seconds each player has left, and whether the clock of the side to move is going. */
-  clocks: (Record<Color, number> & { running: boolean }) | null;
-  error?: string;
-}
+const SYMBOLS: Record<number, [string, string]> = {
+  1: ['!', 'good'],
+  2: ['?', 'mistake'],
+  3: ['!!', 'brilliant'],
+  4: ['??', 'blunder'],
+  5: ['!?', 'interesting'],
+  6: ['?!', 'dubious'],
+  7: ['□', 'singular'],
+};
+const BAD = [2, 4, 6];
 
-function send(message: object): void {
-  window.pycmd?.('knightly-play:' + JSON.stringify(message));
+/** Stockfish and Maia-3, wherever they run. `moves`: the UCIs played since the game was started here. */
+export type Engine = {
+  assess: (fens: string[], ratings: { white: number; black: number }, moves: string[]) => Promise<Assessment>;
+  stop(): void;
+};
+
+function h(tag: string, cls: string, text?: string): HTMLElement {
+  const el = document.createElement(tag);
+  if (cls) el.className = cls;
+  if (text !== undefined) el.textContent = text;
+  return el;
 }
 
 export class PlayView {
-  private board?: Board;
-  private readonly status = document.createElement('div');
-  private readonly actions = document.createElement('div');
-  private readonly el = document.createElement('div');
-  private readonly clocks = { top: document.createElement('div'), bottom: document.createElement('div') };
-  private state?: PlayState;
-  private shownAt = 0;
+  private readonly match: Match;
+  private readonly board: Board;
+  private readonly clocks = { top: h('div', 'kr-clock'), bottom: h('div', 'kr-clock') };
+  private readonly fill = h('div', 'kr-evalbar-fill');
+  private readonly evalText = h('div', 'kr-evalbar-text');
+  private readonly status = h('div', 'kr-status');
+  private readonly tools = h('div', 'kr-tools');
+  private readonly list = h('div', 'kr-play-moves');
+  private readonly ratings: { white: number; black: number };
+  private readonly timer: number;
+  private engine?: Engine;
+  /** The judgement of the current position, asked for as soon as the position is reached. */
+  private assessment?: Promise<Assessment>;
+  /** When the clock of the side to move was started; undefined while it stands. */
+  private since?: number;
+  private paused = false;
+  /** Changes with every take-back and at the end: what was being waited for no longer counts. */
+  private turn = 0;
+  private gone = false;
 
-  constructor(root: HTMLElement) {
-    root.textContent = '';
-    root.className = 'kr-root kr-play';
-    const wrap = document.createElement('div');
-    wrap.className = 'kr-board-wrap';
-    this.el.className = 'kr-board';
-    wrap.appendChild(this.el);
-    this.status.className = 'kr-status';
-    this.actions.className = 'kr-tools';
-    root.append(this.clocks.top, wrap, this.clocks.bottom, this.status, this.actions);
-    window.setInterval(() => this.drawClocks(), 200);
-    // Asked until answered: Anki's bridge to the add-on may not be up yet when the page's scripts run.
-    const hello = () => {
-      if (this.state) return;
-      send({ op: 'ready' });
-      window.setTimeout(hello, 300);
-    };
-    hello();
+  constructor(
+    root: HTMLElement,
+    load: () => Promise<Engine>,
+    game: AnnotatedGame,
+    from: MoveNode,
+    mine: Color,
+    private readonly onClose: () => void,
+  ) {
+    this.match = new Match(game, from, mine);
+    const elo = (tag: string) => parseInt(game.headers.get(tag) || '', 10) || 1500;
+    this.ratings = { white: elo('WhiteElo'), black: elo('BlackElo') };
+    const row = h('div', 'kr-board-row');
+    const col = h('div', 'kr-bar-col');
+    const bar = h('div', 'kr-evalbar' + (mine === 'black' ? ' kr-flip' : ''));
+    bar.append(this.fill, this.evalText);
+    col.append(bar, h('div', 'kr-bar-name', 'SF'));
+    const wrap = h('div', 'kr-board-wrap');
+    const el = wrap.appendChild(h('div', 'kr-board'));
+    row.append(col, wrap);
+    root.append(this.clocks.top, row, this.clocks.bottom, this.status, this.tools, this.list);
+    this.board = new Board(el, mine, from.fen, m => void this.mine(m));
+    this.showEval(from.eval);
+    this.timer = window.setInterval(() => this.tick(), 200);
+    this.draw();
+    this.say('', 'Loading Stockfish and Maia-3…');
+    load().then(
+      engine => {
+        if (this.gone) return;
+        this.engine = engine;
+        void this.next();
+      },
+      () => this.fail('they are not in this collection yet: open Anki with the add-on on the computer, then sync both.'),
+    );
   }
 
-  private drawClocks(): void {
-    const s = this.state;
-    const theirs = s?.mine === 'white' ? 'black' : 'white';
+  /** The game goes on from the current position: whoever is to move does. */
+  private async next(): Promise<void> {
+    const at = ++this.turn;
+    this.paused = false;
+    this.since = undefined;
+    const over = this.match.over();
+    if (over) return this.end(over);
+    const asked = this.engine!.assess(
+      this.match.fens(),
+      this.ratings,
+      this.match.plies.map(p => p.uci),
+    );
+    this.assessment = asked;
+    const myTurn = this.match.node.turn === this.match.mine;
+    this.draw();
+    this.say('', myTurn ? 'Your move.' : 'Maia-3 is thinking…');
+    this.since = Date.now();
+    if (myTurn) {
+      asked.then(
+        a => {
+          if (at === this.turn) this.showBest(a);
+        },
+        e => {
+          if (at === this.turn) this.fail(e);
+        },
+      );
+      return;
+    }
+    const color = this.match.node.turn;
+    const think = thinkingTime(this.match.left ? this.match.left[color] : null, Math.random());
+    try {
+      const [a] = await Promise.all([asked, new Promise(r => window.setTimeout(r, think * 1000))]);
+      if (at !== this.turn) return;
+      this.showBest(a);
+      const ply = this.match.push(choose(a.policy, Math.random()), think);
+      this.mark(ply, a);
+      void this.next();
+    } catch (e) {
+      if (at === this.turn) this.fail(e);
+    }
+  }
+
+  private async mine(move: Move): Promise<void> {
+    const at = this.turn;
+    const asked = this.assessment!;
+    const ply = this.match.push(move, this.since ? (Date.now() - this.since) / 1000 : 0);
+    this.since = undefined;
+    this.paused = true;
+    this.draw();
+    this.say('', 'Stockfish is looking at your move…');
+    let a: Assessment;
+    try {
+      a = await asked;
+    } catch (e) {
+      if (at === this.turn) this.fail(e);
+      return;
+    }
+    if (at !== this.turn) return;
+    this.mark(ply, a);
+    if (!BAD.includes(ply.nag)) return void this.next();
+    this.draw();
+    this.say('bad', ply.san + SYMBOLS[ply.nag][0] + ' is a mistake. The game is paused.');
+    this.button('Try again', () => {
+      this.match.takeBack();
+      this.showBest(a);
+      void this.next();
+    }).classList.add('kr-save');
+    this.button('Continue', () => void this.next());
+  }
+
+  private mark(ply: Ply, a: Assessment): void {
+    const found = a.moves.find(m => m.uci === makeUci(ply.move!));
+    if (!found) return;
+    ply.nag = found.nag;
+    ply.eval = evaluation(found);
+    this.showEval(ply.eval);
+  }
+
+  private showBest(a: Assessment): void {
+    if (a.moves.length) this.showEval(evaluation(a.moves[0]));
+  }
+
+  private showEval(ev: Evaluation | undefined): void {
+    if (!ev) return;
+    this.fill.style.height = whiteShare(ev) * 100 + '%';
+    this.evalText.textContent = formatEval(ev);
+  }
+
+  private tick(): void {
+    const left = this.match.left;
+    const turn = this.match.node.turn;
+    const theirs: Color = this.match.mine === 'white' ? 'black' : 'white';
+    const running = this.since !== undefined && !this.paused ? (Date.now() - this.since) / 1000 : 0;
     for (const [el, color] of [
       [this.clocks.top, theirs],
-      [this.clocks.bottom, s?.mine || 'white'],
+      [this.clocks.bottom, this.match.mine],
     ] as const) {
-      el.className = 'kr-clock' + (s && s.turn === color && !s.over ? ' kr-clock-turn' : '');
-      el.hidden = !s?.clocks;
-      if (!s?.clocks) continue;
-      const running = s.clocks.running && s.turn === color ? (Date.now() - this.shownAt) / 1000 : 0;
-      el.textContent = (color === s.mine ? 'You' : 'Maia-3') + '  ' + formatClock(s.clocks[color] - running);
+      el.hidden = !left;
+      if (!left) continue;
+      const mine = color === this.match.mine;
+      el.textContent = (mine ? 'You' : 'Maia-3') + '  ' + formatClock(Math.max(0, left[color] - (color === turn ? running : 0)));
+      el.classList.toggle('kr-clock-turn', color === turn && this.since !== undefined);
+    }
+    // Only the player can flag: Maia-3 never thinks longer than a share of what it has.
+    if (left && turn === this.match.mine && running > 0 && left[turn] <= running) {
+      this.match.flagged = true;
+      this.end(this.match.over());
     }
   }
 
-  show(s: PlayState): void {
-    this.state = s;
-    this.shownAt = Date.now();
-    this.drawClocks();
-    this.board ??= new Board(this.el, s.mine, s.fen, m => send({ op: 'move', uci: makeUci(m) }));
-    const from = s.last ? squareOf(s.last, 0) : undefined;
-    const to = s.last ? squareOf(s.last, 2) : undefined;
-    this.board.show(
-      { fen: s.fen, turn: s.turn, check: s.check, move: from !== undefined && to !== undefined ? { from, to } : undefined },
-      { movable: !s.over && s.turn === s.mine },
-    );
-    this.actions.textContent = '';
-    this.status.className = 'kr-status' + (s.error ? ' kr-bad' : '');
-    if (s.error) this.status.textContent = s.error;
-    else if (!s.over) this.status.textContent = s.turn === s.mine ? 'Your move.' : 'Maia-3 (' + s.rating + ') is thinking…';
-    else if (s.saved) this.status.textContent = s.over + ' Saved to your games.';
-    else this.status.textContent = s.over + ' Save this game to your database?';
-    if (!s.over) this.button('Resign', 'resign');
-    else {
-      if (!s.saved) this.button('Save game', 'save').classList.add('kr-save');
-      this.button(s.saved ? 'Close' : 'Don’t save', 'close');
-    }
+  private draw(): void {
+    this.board.show(this.match.node, { movable: !this.paused && !!this.engine && this.match.node.turn === this.match.mine });
+    this.list.textContent = '';
+    this.match.plies.forEach((p, i) => {
+      const n = this.match.firstPly + i;
+      if (n % 2 === 0 || i === 0) this.list.appendChild(h('span', 'kr-num', Math.floor(n / 2) + 1 + (n % 2 ? '…' : '.')));
+      const s = SYMBOLS[p.nag];
+      const el = this.list.appendChild(h('span', 'kr-move' + (s ? ' kr-nag-' + s[1] : ''), p.san));
+      if (s) el.appendChild(h('span', 'kr-glyph', s[0]));
+    });
+    this.tick();
   }
 
-  private button(text: string, op: string): HTMLButtonElement {
-    const b = document.createElement('button');
+  private say(kind: '' | 'bad', text: string): void {
+    this.status.className = 'kr-status' + (kind ? ' kr-' + kind : '');
+    this.status.textContent = text;
+    this.tools.textContent = '';
+    if (!this.paused && !this.match.over() && this.engine)
+      this.button('Resign', () => {
+        this.match.resigned = true;
+        this.end(this.match.over());
+      });
+    if (!this.paused) this.button('Back to the card', () => this.close());
+  }
+
+  private end(text: string): void {
+    this.turn++;
+    this.engine?.stop();
+    this.since = undefined;
+    this.paused = true;
+    this.draw();
+    this.say('', text);
+    this.button('Back to the card', () => this.close());
+  }
+
+  private fail(e: unknown): void {
+    if (this.gone) return;
+    this.turn++;
+    this.since = undefined;
+    this.paused = true;
+    this.say('bad', 'Stockfish or Maia-3 stopped: ' + (e instanceof Error ? e.message : String(e)));
+    this.button('Back to the card', () => this.close());
+  }
+
+  private button(text: string, onClick: () => void): HTMLButtonElement {
+    const b = this.tools.appendChild(h('button', 'kr-btn', text)) as HTMLButtonElement;
     b.type = 'button';
-    b.className = 'kr-btn';
-    b.textContent = text;
-    b.addEventListener('click', () => send({ op }));
-    this.actions.appendChild(b);
+    b.addEventListener('click', onClick);
     return b;
+  }
+
+  private close(): void {
+    this.destroy();
+    this.onClose();
+  }
+
+  destroy(): void {
+    if (this.gone) return;
+    this.gone = true;
+    this.turn++;
+    window.clearInterval(this.timer);
+    this.engine?.stop();
+    this.board.destroy();
   }
 }
 
-function squareOf(uci: string, at: number): number {
-  return uci.charCodeAt(at) - 97 + 8 * (uci.charCodeAt(at + 1) - 49);
+function evaluation(m: { cp: number | null; mate: number | null }): Evaluation {
+  return m.mate !== null ? ({ mate: m.mate } as Evaluation) : ({ pawns: (m.cp || 0) / 100 } as Evaluation);
 }
