@@ -28,8 +28,6 @@ interface Database {
   list: { white: string; black: string; date: string; score: number | null }[];
 }
 
-type Action = 'move' | 'stockfish' | 'maia';
-
 declare global {
   interface Window {
     /** Set by the add-on on Anki desktop, where Stockfish and Maia-3 can be asked. */
@@ -111,7 +109,9 @@ export class CardView {
   private saveButton?: HTMLButtonElement;
   private database?: HTMLElement;
   private readonly links = new Map<MoveNode, HTMLElement>();
-  private readonly engineButtons: HTMLButtonElement[] = [];
+  private autoTimer?: number;
+  /** The positions already asked to be filled in, by path. */
+  private readonly filled = new Set<string>();
   /** The moves played during this review, by the path of the position they were played in. */
   private readonly played = new Map<string, Set<string>>();
   private live?: { depth: number; moves: LiveMove[]; wdl: number | null };
@@ -210,10 +210,6 @@ export class CardView {
     side.appendChild(this.moves);
     if (window.KnightlyDesktop) {
       const tools = h('div', 'kr-tools');
-      this.engineButtons.push(
-        this.button(tools, 'Add best moves', () => this.expand('stockfish')),
-        this.button(tools, 'Add Maia moves', () => this.expand('maia')),
-      );
       this.saveButton = this.button(tools, 'Save analysis', () => {
         this.flushNote();
         send({ op: 'save' });
@@ -336,29 +332,37 @@ export class CardView {
     if (!this.played.has(at)) this.played.set(at, new Set());
     this.played.get(at)!.add(uci);
     const known = this.current.children.find(c => c.uci === uci);
-    if (!known) return this.expand('move', uci);
+    if (!known) return this.addMove(uci);
     if (unexplained(known)) send({ op: 'add', action: 'explain', move: uci, path: pathTo(this.current) });
     this.go(known);
   }
 
-  private expand(action: Action, move = ''): void {
+  private addMove(move: string): void {
     if (this.busy) return this.go(this.current);
     this.flushNote();
-    this.setBusy(true);
-    this.say('', action === 'maia' ? 'Asking Maia-3…' : 'Asking Stockfish…');
-    send({ op: 'add', action, move, path: pathTo(this.current) });
+    this.busy = true;
+    this.say('', 'Asking Stockfish…');
+    send({ op: 'add', action: 'move', move, path: pathTo(this.current) });
   }
 
-  private setBusy(busy: boolean): void {
-    this.busy = busy;
-    for (const b of this.engineButtons) b.disabled = busy;
+  /** A position without a single move known gets Stockfish's and Maia-3's, once the player stays on it. */
+  private fillIn(): void {
+    window.clearTimeout(this.autoTimer);
+    if (!window.KnightlyDesktop || this.current.children.length) return;
+    const path = pathTo(this.current);
+    this.autoTimer = window.setTimeout(() => {
+      const at = path.join(' ');
+      if (this.current.children.length || pathTo(this.current).join(' ') !== at || this.filled.has(at)) return;
+      this.filled.add(at);
+      send({ op: 'add', action: 'auto', path });
+    }, 600);
   }
 
   /** A message from the add-on. */
   message(msg: Message): void {
     if (this.side !== 'back') return;
     if (msg.type === 'error') {
-      this.setBusy(false);
+      this.busy = false;
       this.go(this.current);
       return this.say('bad', msg.error);
     }
@@ -378,7 +382,7 @@ export class CardView {
       if (this.saveButton) this.saveButton.hidden = !msg.dirty;
       this.writeList();
       if (msg.path) {
-        this.setBusy(false);
+        this.busy = false;
         this.describe();
         this.go(find(msg.path));
       }
@@ -472,6 +476,7 @@ export class CardView {
       this.showDatabase();
       if (window.KnightlyDesktop) send({ op: 'open', path: pathTo(node) });
     }
+    this.fillIn();
     if (this.note && document.activeElement !== this.note) this.note.value = node.comment;
     this.paint();
   }
@@ -485,6 +490,7 @@ export class CardView {
   }
 
   destroy(): void {
+    window.clearTimeout(this.autoTimer);
     this.board.destroy();
   }
 }

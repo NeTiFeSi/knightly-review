@@ -206,19 +206,27 @@ class Session:
                 log.exception("expanding %s failed", self.key)
                 _send({"type": "error", "error": f"Could not expand: {e}"})
             else:
-                if str(copy) != str(self.game):
+                # What is added by itself is not worth asking about: it comes back the next time.
+                if action != "auto" and str(copy) != str(self.game):
                     self.dirty = True
                 self.game = copy
                 reply = {"type": "game", "pgn": str(self.game), "dirty": self.dirty}
-                if action != "explain":  # an explanation arrives behind the player's back and moves nothing
+                if action == "move":  # the rest arrives behind the player's back and moves nothing
                     reply["path"] = shown
                 _send(reply)
-            if self.waiting:
-                self.add(*self.waiting.pop(0))
+            while self.waiting and not self.busy:
+                path_, action_, move_ = self.waiting.pop(0)
+                if action_ == "comment":
+                    self.comment(path_, move_)
+                else:
+                    self.add(path_, action_, move_)
 
         mw.taskman.run_in_background(work, done, uses_collection=False)
 
     def comment(self, path: list[str], text: str) -> None:
+        if self.busy:  # the game is about to be replaced by the one being worked on
+            self.waiting.append((path, "comment", text))
+            return
         explore.set_comment(self.game, path, text)
         self.dirty = True
         _send({"type": "game", "pgn": str(self.game), "dirty": True})

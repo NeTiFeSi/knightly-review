@@ -159,9 +159,8 @@ def refresh(
 def grow(game: chess.pgn.Game, path: Sequence[str], action: str, move: str, tree: Annotator) -> list[str]:
     """Do `action` at the node that the UCI moves of `path` lead to. Returns the path of the node to show."""
     node = find(game, path)
-    if action == "stockfish":
+    if action == "auto":  # a position nothing is known about: Stockfish's ! moves and Maia-3's likely moves
         tree.add_best(node)
-    elif action == "maia":
         tree.add_replies(node)
     elif action == "move":
         tree.explain([tree.add_move(node, node.board().parse_uci(move))])

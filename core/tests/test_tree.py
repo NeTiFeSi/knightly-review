@@ -210,17 +210,17 @@ class Grow(unittest.TestCase):
         self.assertEqual(path, ["e2e4", "c7c5", "g1f3"])
         self.assertIn("2. Nf3", str(game))
 
-    def test_maia_keeps_the_place(self):
+    def test_a_position_is_filled_in_where_it_is(self):
         game = chess.pgn.read_game(io.StringIO("1. e4 *"))
-        self.assertEqual(explore.grow(game, ["e2e4"], "maia", "", self.tree()), ["e2e4"])
-        self.assertEqual(len(game.variations[0].variations), 2)
+        self.assertEqual(explore.grow(game, ["e2e4"], "auto", "", self.tree()), ["e2e4"])
+        self.assertGreaterEqual(len(game.variations[0].variations), 2)
 
     def test_castling_as_the_card_writes_it(self):
         game = chess.pgn.read_game(io.StringIO("1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 *"))
         path = ["e2e4", "e7e5", "g1f3", "b8c6", "f1c4", "f8c5"]
         self.assertEqual(explore.grow(game, path, "move", "e1h1", self.tree())[-1], "e1h1")
         self.assertIn("O-O", str(game))
-        explore.grow(game, [*path, "e1h1"], "maia", "", self.tree())
+        explore.grow(game, [*path, "e1h1"], "auto", "", self.tree())
 
     def test_an_illegal_move(self):
         game = chess.pgn.read_game(io.StringIO("1. e4 *"))
