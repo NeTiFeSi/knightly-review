@@ -33,7 +33,11 @@ def main() -> int:
     ap.add_argument("--port", type=int, required=True)
     ap.add_argument("--addon", default="", help="the Knightly Review .ankiaddon to install")
     ap.add_argument("--bare", action="store_true", help="only the profile, with no add-on")
-    ap.add_argument("--addon-only", action="store_true", help="the add-on and no AnkiConnect, its welcome window not opened (the long video)")
+    ap.add_argument(
+        "--addon-only",
+        action="store_true",
+        help="the add-on and no AnkiConnect, its welcome window not opened (the long video)",
+    )
     ap.add_argument("--welcome", action="store_true", help="leave the welcome window to open at the first start")
     args = ap.parse_args()
 
