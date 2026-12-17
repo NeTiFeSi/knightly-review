@@ -1,6 +1,18 @@
 <div id="kr-root" data-side="front"></div>
 <div id="kr-cloze" class="kr-hidden">{{cloze:Cards}}</div>
 <div id="kr-pgn" class="kr-hidden">{{PGN}}</div>
-<div id="kr-visits" class="kr-hidden">{{Visits}}</div>
-<div id="kr-judged" class="kr-hidden">{{Judged}}</div>
-<!--KR_LOADER-->
+<script>
+(function () {
+  if (window.KnightlyGame) { window.KnightlyGame.mount(); return; }
+  if (document.getElementById('kr-game-script')) return; /* still loading; onload mounts the current card */
+  var s = document.createElement('script');
+  s.id = 'kr-game-script';
+  s.src = '_knightly_game.js';
+  s.onload = function () { window.KnightlyGame.mount(); };
+  s.onerror = function () {
+    var r = document.getElementById('kr-root');
+    if (r) r.textContent = 'Knightly Review: _knightly_game.js is missing from the collection media.';
+  };
+  document.head.appendChild(s);
+})();
+</script>

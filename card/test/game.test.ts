@@ -1,0 +1,137 @@
+import { describe, expect, it } from 'vitest';
+import { parseUci } from 'chessops/util';
+import { arrowsAt, kindOf, labelLines, widthOf } from '../src/arrows';
+import { answers, check, easeOf, fresh, mistakeAt, parseGame, parseInfo, tried } from '../src/moves';
+
+const PGN = `[White "me"]
+[Black "you"]
+[Result "*"]
+
+1. e4 $1 { [%eval 0.3] } e5 2. Qh5 $2 { Loses 12% (54% → 42%). Best was Nf3 (54%). [%eval -0.9] [%clk 0:02:59] }
+( 2. Nf3 $1 { [%eval 0.3] } Nc6 { Played by 61% at 1400. [%eval 0.3] } )
+( 2. Nc3 $7 { [%eval 0.2] } )
+( 2. d4 $3 ) ( 2. Bc4 $5 ) ( 2. a3 )
+2... Nc6 *`;
+
+const game = parseGame(PGN)!;
+const mistake = mistakeAt(game, 3)!;
+
+describe('the annotated game', () => {
+  it('finds the mistake by its ply', () => {
+    expect(mistake.san).toBe('Qh5');
+    expect(mistake.parent!.turn).toBe('white');
+  });
+
+  it('has no mistake past the end of the game', () => {
+    expect(mistakeAt(game, 99)).toBeUndefined();
+    expect(mistakeAt(game, 0)).toBeUndefined();
+  });
+
+  it('reads evals and comments without their commands', () => {
+    expect(mistake.comment).toBe('Loses 12% (54% → 42%). Best was Nf3 (54%).');
+    expect(mistake.eval).toEqual({ pawns: -0.9, depth: undefined });
+  });
+
+  it('keeps the lines under a variation', () => {
+    const nf3 = mistake.parent!.children[1];
+    expect(nf3.children[0].san).toBe('Nc6');
+    expect(nf3.children[0].comment).toBe('Played by 61% at 1400.');
+  });
+
+  it('is nothing for an empty PGN', () => {
+    expect(parseGame('')).toBeUndefined();
+  });
+});
+
+describe('checking a move', () => {
+  const verdict = (uci: string) => check(mistake, parseUci(uci)!);
+
+  it('accepts every ! move: !, □, !! and !?', () => {
+    expect(answers(mistake).map(a => a.san)).toEqual(['Nf3', 'Nc3', 'd4', 'Bc4']);
+    for (const uci of ['g1f3', 'b1c3', 'd2d4', 'f1c4']) expect(verdict(uci)).toBe('right');
+  });
+
+  it('knows the move from the game', () => {
+    expect(verdict('d1h5')).toBe('played');
+  });
+
+  it('refuses an unmarked variation and a move that is not there', () => {
+    expect(verdict('a2a3')).toBe('wrong');
+    expect(verdict('h2h3')).toBe('wrong');
+  });
+});
+
+describe('the arrows', () => {
+  const before = mistake.parent!;
+  const sans = (played: string[], live: Parameters<typeof arrowsAt>[3] = []) =>
+    arrowsAt(before, mistake, new Set(played), live).map(a => a.uci);
+
+  it('are the accepted moves and the mistake', () => {
+    expect(sans([])).toEqual(['d1h5', 'g1f3', 'b1c3', 'd2d4', 'f1c4']);
+  });
+
+  it('include what was played during the review', () => {
+    expect(sans(['a2a3'])).toContain('a2a3');
+    expect(sans(['h2h3'])).toContain('h2h3');
+  });
+
+  it('include a move the live search finds good, and no other', () => {
+    const move = (uci: string, nag: number) => ({ uci, nag, san: '', cp: 0, mate: null, info: {} });
+    const all = sans([], [move('b2b3', 1), move('g2g4', 4)]);
+    expect(all).toContain('b2b3');
+    expect(all).not.toContain('g2g4');
+  });
+
+  it('are Maia-3’s moves on the opponent’s turn, with Stockfish’s verdicts', () => {
+    const move = (uci: string, nag: number, info = {}) => ({ uci, nag, san: '', cp: 0, mate: null, info });
+    const node = mistake; // Black to move
+    const replies = [move('g8f6', 4, { loss: 40 }), move('d7d6', 0, { loss: 3 })];
+    const drawn = arrowsAt(node, mistake, new Set(), [move('b8c6', 1), move('d7d6', 1, { loss: 1 })], replies);
+    expect(drawn).toEqual([
+      { uci: 'g8f6', nag: 4, info: { loss: 40 } },
+      { uci: 'd7d6', nag: 1, info: { loss: 1 } },
+    ]);
+  });
+
+  it('are coloured by the mark', () => {
+    expect([1, 3, 7, 2, 4, 6, 0].map(kindOf)).toEqual(['good', 'good', 'good', 'bad', 'bad', 'bad', 'neutral']);
+  });
+
+  it('are wider for a worse mistake and for a better move', () => {
+    expect(widthOf('bad', 25)).toBeGreaterThan(widthOf('bad', 6));
+    expect(widthOf('good', 0)).toBeGreaterThan(widthOf('good', 2));
+  });
+
+  it('carry both engines\u2019 numbers', () => {
+    const info = parseInfo('words [%eval 0.3] [%kr loss=1.3 sf=2 maia=1 p=0.42 wdl=0.55]');
+    expect(labelLines({ uci: 'e2e4', nag: 1, info })).toEqual(['SF2 −1.3%', 'M1 42%']);
+  });
+});
+
+describe('the suggested grade', () => {
+  const after = (steps: string) => {
+    let p = fresh();
+    let hint = false;
+    for (const s of steps.split(' ').filter(x => x)) {
+      if (s === 'hint') {
+        hint = true;
+        if (!p.found.length) p = { ...p, hinted: true };
+      } else p = tried(p, s, s[0] === '+', hint);
+    }
+    return easeOf(p);
+  };
+  it.each([
+    ['', 1],
+    ['-a', 1],
+    ['-a +b', 1],
+    ['-a hint +b', 1],
+    ['hint +b', 2],
+    ['hint +b +c', 2],
+    ['+b', 3],
+    ['+b +b', 3],
+    ['+b -a', 3],
+    ['+b hint +c', 3],
+    ['+b +c', 4],
+    ['+b -a +c', 4],
+  ])('%s → %i', (steps, ease) => expect(after(steps as string)).toBe(ease));
+});

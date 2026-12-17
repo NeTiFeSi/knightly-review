@@ -1,14 +1,11 @@
 [project]
 name = "knightly"
 dynamic = ["version"]
-description = "Turn your own Lichess/Chess.com mistakes into Knightly Review Anki notes"
+description = "Annotate your own Lichess/Chess.com games with Stockfish and Maia-3"
 license = "AGPL-3.0-or-later"
 requires-python = ">=3.11"
 # Only pure-Python dependencies that Anki already ships (requests) or that the add-on vendors (chess).
 dependencies = ["chess==1.11.2", "requests>=2.25"]
-
-[project.optional-dependencies]
-mcp = ["mcp>=2.3"]  # python -m knightly mcp (checks.py over MCP); the add-on doesn't bundle it
 
 [project.scripts]
 knightly = "knightly.cli:main"
@@ -23,8 +20,10 @@ version = { attr = "knightly.__version__" }
 requires = ["setuptools>=68"]
 build-backend = "setuptools.build_meta"
 
+[tool.setuptools.package-data]
+knightly = ["*.tsv"]
+
 [tool.setuptools.packages.find]
 include = ["knightly*"]
 
-[tool.setuptools.package-data]
-knightly = ["data/*.tsv"]
+

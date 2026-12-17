@@ -7,7 +7,18 @@ import { chessgroundDests, chessgroundMove } from 'chessops/compat';
 import type { Color, Move, Role } from 'chessops/types';
 import { parseSquare } from 'chessops/util';
 import { normalizeMove } from 'chessops/chess';
-import { KNode, positionOf } from './pgn';
+import { Chess } from 'chessops/chess';
+import { parseFen } from 'chessops/fen';
+
+/** What the board needs of a position. */
+export interface BoardNode {
+  fen: string;
+  turn: Color;
+  check: boolean;
+  move?: Move;
+}
+
+const positionOf = (node: BoardNode) => Chess.fromSetup(parseFen(node.fen).unwrap()).unwrap();
 
 export interface ShowOptions {
   movable: boolean;
@@ -18,7 +29,7 @@ const PROMO_ROLES: Role[] = ['queen', 'knight', 'rook', 'bishop'];
 
 export class Board {
   readonly cg: Api;
-  private node?: KNode;
+  private node?: BoardNode;
   private promo?: HTMLElement;
 
   constructor(
@@ -40,7 +51,7 @@ export class Board {
     });
   }
 
-  show(node: KNode, o: ShowOptions): void {
+  show(node: BoardNode, o: ShowOptions): void {
     this.node = node;
     this.closePromo();
     const pos = positionOf(node);

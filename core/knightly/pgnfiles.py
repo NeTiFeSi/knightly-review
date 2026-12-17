@@ -1,0 +1,100 @@
+"""One annotated PGN file per game, in one folder. The files are the source of truth: a file that exists is never
+written again, so what you change in it stays changed."""
+
+from __future__ import annotations
+
+import os
+import re
+import time
+from pathlib import Path
+
+import chess
+import chess.pgn
+
+from . import ratings
+from .model import Game
+
+DEFAULT_RATING = 1500
+_KEY = re.compile(r"\[((?:lichess|chesscom|pgn)-[^\[\]]+)\]\.pgn$")
+
+
+def key(game: Game) -> str:
+    return f"{game.source}-{_safe(game.id)}"
+
+
+def _safe(text: str) -> str:
+    return re.sub(r"[^\w .-]+", "_", text).strip(" .") or "unknown"
+
+
+def key_of(path: Path) -> str | None:
+    """The game a file in the folder is for, from its name."""
+    m = _KEY.search(path.name)
+    return m[1] if m else None
+
+
+def name(game: Game) -> str:
+    date = time.strftime("%Y-%m-%d", time.gmtime(game.end_ts)) if game.end_ts else "undated"
+    players = f"{_safe(game.white)[:40]} - {_safe(game.black)[:40]}"
+    return f"{date} {players} [{key(game)}].pgn"
+
+
+def existing(folder: Path) -> dict[str, Path]:
+    if not folder.is_dir():
+        return {}
+    out = {}
+    for path in sorted(folder.glob("*.pgn")):
+        k = key_of(path)
+        if k:
+            out[k] = path
+    return out
+
+
+def of_game(game: Game) -> chess.pgn.Game:
+    """The game as PGN, not annotated yet: headers, moves and clocks."""
+    pg = chess.pgn.Game()
+    h = pg.headers
+    h["Event"] = game.event or "?"
+    h["Site"] = game.url or "?"
+    h["Date"] = time.strftime("%Y.%m.%d", time.gmtime(game.end_ts)) if game.end_ts else "????.??.??"
+    h["White"] = game.white or "?"
+    h["Black"] = game.black or "?"
+    h["Result"] = game.result
+    if game.white_elo:
+        h["WhiteElo"] = game.white_elo
+    if game.black_elo:
+        h["BlackElo"] = game.black_elo
+    if game.clock_start:
+        h["TimeControl"] = f"{game.clock_start:g}+{game.clock_increment:g}"
+    node: chess.pgn.GameNode = pg
+    for ply, uci in enumerate(game.moves):
+        node = node.add_variation(chess.Move.from_uci(uci))
+        if ply < len(game.clocks):
+            node.set_clock(game.clocks[ply])
+    return pg
+
+
+def maia_ratings(game: Game) -> dict[chess.Color, int]:
+    """Each player's rating on Lichess's scale, which is the one Maia-3 learned."""
+
+    def one(text: str, other: str) -> int:
+        for value in (text, other):
+            if value.isdigit() and int(value) > 0:
+                return round(ratings.convert(int(value), game.source, ratings.LICHESS, game.time_class))
+        return DEFAULT_RATING
+
+    return {
+        chess.WHITE: one(game.white_elo, game.black_elo),
+        chess.BLACK: one(game.black_elo, game.white_elo),
+    }
+
+
+def write(folder: Path, game: Game, annotated: chess.pgn.Game) -> Path | None:
+    """Write the game's file in one step. None when the game has a file already."""
+    if key(game) in existing(folder):
+        return None
+    folder.mkdir(parents=True, exist_ok=True)
+    path = folder / name(game)
+    tmp = path.with_suffix(".pgn.tmp")
+    tmp.write_text(str(annotated) + "\n", encoding="utf-8")
+    os.replace(tmp, path)
+    return path

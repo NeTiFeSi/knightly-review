@@ -1,44 +1,93 @@
-# knightly-review
+# Knightly Review
 
-Your nightly chess reps, made from your own games. knightly-review pulls your Lichess/Chess.com games, finds your mistakes with an engine, and turns the ones costing you the most wins into interactive Anki cards: openings, tactics and endgames.
+Annotates your own Lichess and Chess.com games with Stockfish and Maia-3, gives you an Anki card for each of your mistakes, and compares how you play with how your opponents do. Everything runs on your computer (and your phone); no account, no server, no language model.
 
-https://github.com/user-attachments/assets/433cc2c4-7fa5-4f44-a7be-cdbac91b0a0f
+![Solving a card: a move on the front, the annotated game on the back, then the position played out against Maia-3](docs/media/review.gif)
 
-*From an empty Anki to the first review, in two minutes (with music, no words). [MP4 file](docs/video/full-walkthrough.mp4).*
+## What you get
+
+### A card for every mistake
+
+The front is the position before your mistake. Play a move: it is checked against the good moves. If you are stuck, ask for a hint.
+
+![The front of a card](docs/media/front.png)
+
+The back is the whole annotated game, opened at the mistake, with Stockfish's and Maia-3's evaluation bars, arrows on the good moves and on the one you played, and a suggested grade in the colour of Anki's button for it:
+
+| You | Suggested |
+| --- | --- |
+| found more than one good move, without the hint | Easy |
+| found a good move without the hint | Good |
+| found a good move after the hint | Hard |
+| found none, or only after wrong tries | Again |
+
+![The back of a card](docs/media/back.png)
+
+Stockfish and Maia-3 analyse any position you look at, on desktop and on AnkiDroid. On desktop you can also write comments and save moves to the game. If other games of yours reached the position, the card shows what you played there and how it went.
+
+### Play from here
+
+Play the position out against Maia-3 at your opponent's rating, on the game's clocks, on desktop and AnkiDroid. Both evaluation bars follow the game, every move of both sides gets its mark, a mistake of yours pauses the game so you can take it back, and you can ask for a hint. Nothing of it is saved.
+
+![Playing from a position against Maia-3, with a hint](docs/media/play.png)
+
+### Statistics
+
+*Tools → Knightly Review → Statistics*: your games against your opponents', with the count behind every percentage.
+
+- How often you found a good move: when there was one, when only one was good, right after their mistake, when few players at your rating would see it.
+- Errors per move, time used, errors played fast or in time trouble, won games converted and lost games saved.
+- Wins, draws and losses by colour and by opening.
+- By phase, piece and square: how often you made a good move with a knight when other pieces had good moves too, or moved to e4 when no good move went there.
+
+![Statistics, overall](docs/media/statistics.png)
+
+![Statistics by piece and by square](docs/media/statistics-board.png)
+
+### One annotated PGN per game
+
+Newest games first, in `~/Knightly Review`. They open in En Croissant, Scid, ChessBase or anything else that reads PGN. A file that exists is never annotated again, so you can edit it, and the cards follow.
+
+## How a game is annotated
+
+Scores are Stockfish's evaluation turned into expected score with [Lichess's win% formula](https://lichess.org/page/accuracy). Loss is measured against the best move.
+
+| Mark | When |
+| --- | --- |
+| `?!` | loses 5–10%, or takes a longer path to a forced mate |
+| `?` | loses 10–20%, or gives up a forced mate |
+| `??` | loses over 20% |
+| `!` | within 2% of the best move, when not every legal move is |
+| `□` | the only move within 2%; every other move loses 10% or more |
+| `!!` | a `□` that Maia-3 gives under 10% at your rating |
+| `!?` | loses at most 5%, and the opponent's likely replies are mistakes |
+
+A "good move" on the cards and in the statistics is one of the `!` moves (`!`, `□` or `!!`).
+
+Every `?!`, `?` and `??` gets all the `!` moves as variations. Stockfish's best one is followed by the reply a player at your opponent's rating is most likely to make. On your mistakes, a comment says whether Maia-3 expects that mistake at your rating and, if so, from which rating it expects a good move instead. Two more comments tell the game as a whole: one after the opening about how you came into it (rest, streak, rating, the opening), one on the last move about how it went (accuracy, mistakes, clock use). They are sentences filled in from the numbers.
 
 ## Install
 
-You need [Anki](https://apps.ankiweb.net/) 25.07 or newer on a computer (Windows, macOS or Linux). Cards are made on the computer, and reach AnkiDroid, AnkiMobile and AnkiWeb through normal Anki sync.
+**Anki (desktop):** get the add-on from [AnkiWeb](https://ankiweb.net/shared/info/208769069) or the `.ankiaddon` from [Releases](https://github.com/NeTiFeSi/knightly-review/releases), then open *Tools → Knightly Review → Settings*: enter your username, pick Stockfish (it can download it for you) and download Maia-3. The first games are annotated in the background; cards appear as they finish.
 
-1. In Anki, open **Tools → Add-ons → Get Add-ons…**, paste the code `208769069` and restart Anki.
-2. In the welcome window, enter your Lichess and/or Chess.com username and pick a starting profile.
-3. Check that Stockfish was found (the window can download it for you), and save. New cards appear in the **Knightly Review** deck.
+**AnkiDroid:** sync. The add-on puts Stockfish and Maia-3 in the collection's media (39 MB), so analysis and Play from here work there too. On the phone they never change a note.
 
-Details, other ways to install and Stockfish for each system: [Installation](docs/installation.md).
+**Without Anki**, to get only the PGN files (Python 3.11+):
 
-## Documentation
-
-- [Getting started](docs/getting-started.md): the welcome window, the first update and a daily routine
-- [Reviewing cards](docs/reviewing-cards.md): answering, hints, the play-out and the back of a card
-- [Settings](docs/settings.md) · [Move grades](docs/move-grades.md) · [Tags](docs/tags.md)
-- [How cards are made](docs/how-cards-are-made.md)
-- [Mobile](docs/mobile.md) · [Tips and tricks](docs/tips.md) · [Troubleshooting](docs/troubleshooting.md)
-- [Command line](docs/command-line.md)
-
-All pages are listed in [docs/README.md](docs/README.md).
-
-## Build from source
-
-You need Python 3.11+ and Node.js 24+.
-
-```sh
-git clone https://github.com/NeTiFeSi/knightly-review.git && cd knightly-review
-(cd card && npm ci && npm run build)     # the card bundle and templates
-python3 addon/build.py                   # addon/dist/knightly_review.ankiaddon
+```bash
+pip install -e core onnxruntime numpy
 ```
 
-Command-line use, tests and the development setup are in [CONTRIBUTING.md](CONTRIBUTING.md); changes are listed in [CHANGELOG.md](CHANGELOG.md). The pictures in the documentation come from real Anki: `node card/e2e/screenshots.mjs --anki` regenerates them (see [card/e2e/README.md](card/e2e/README.md)).
+```bash
+knightly download-maia ~/.knightly-maia
+```
+
+```bash
+knightly annotate --lichess YOUR_NAME --stockfish "$(command -v stockfish)" --maia ~/.knightly-maia/maia3_5m.onnx
+```
+
+A run can be stopped at any time; the next one goes on with the games that have no file yet.
 
 ## Licence
 
-GNU Affero General Public License v3 or later (see `LICENSE`). The motif tagger in `core/knightly/cook.py` and `cookutil.py` is ported from [lichess-puzzler](https://github.com/ornicar/lichess-puzzler) (AGPL-3.0). Third-party code, data and artwork, and how the ported files differ from upstream, are listed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).
+[AGPL-3.0-or-later](LICENSE). See [third-party notices](THIRD_PARTY_NOTICES.md). Development: [CONTRIBUTING.md](CONTRIBUTING.md).

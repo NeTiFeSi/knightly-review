@@ -53,15 +53,12 @@ jobs:
             exit 1
           fi
 
-      - name: Build the card, the add-on and the sample deck
+      - name: Build the card and the add-on
         run: |
           (cd card && npm ci && npm run build)
-          python -m pip install anki
           python addon/build.py
-          (cd card && npm run apkg)
-          cd "$GITHUB_WORKSPACE"
           mkdir release
-          cp addon/dist/knightly_review.ankiaddon card/dist/knightly-sample.apkg release/
+          cp addon/dist/knightly_review.ankiaddon release/
           (cd release && sha256sum * > SHA256SUMS)
 
       - name: Create the GitHub release

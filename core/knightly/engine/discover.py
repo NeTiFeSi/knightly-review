@@ -1,4 +1,4 @@
-"""Find Stockfish on this computer. It is the only supported engine and must report win/draw/loss (UCI_ShowWDL)."""
+"""Find Stockfish on this computer. It is the only supported engine."""
 
 from __future__ import annotations
 
@@ -33,17 +33,14 @@ def popen_kwargs() -> dict:
     return {}
 
 
-WDL_OPTION = "option name UCI_ShowWDL"
-
-
 def probe(path: str, timeout: float = 10.0) -> str | None:
-    """The engine's `id name` if `path` is Stockfish and reports win/draw/loss, else None."""
+    """The engine's `id name` if `path` is Stockfish, else None."""
     d = probe_details(path, timeout)
-    return d[0] if d and d[1] and is_stockfish(d[0]) else None
+    return d if d and is_stockfish(d) else None
 
 
-def probe_details(path: str, timeout: float = 10.0) -> tuple[str, bool] | None:
-    """(`id name`, supports UCI_ShowWDL) if `path` speaks UCI, else None."""
+def probe_details(path: str, timeout: float = 10.0) -> str | None:
+    """The engine's `id name` if `path` speaks UCI, else None."""
     try:
         p = subprocess.Popen(
             [path],
@@ -62,11 +59,10 @@ def probe_details(path: str, timeout: float = 10.0) -> tuple[str, bool] | None:
         return None
     if "uciok" not in out:
         return None
-    wdl = WDL_OPTION in out
     for line in out.splitlines():
         if line.startswith("id name "):
-            return line[len("id name ") :].strip(), wdl
-    return "UCI engine", wdl
+            return line[len("id name ") :].strip()
+    return "UCI engine"
 
 
 def _candidates(engines_dir: str | None) -> Iterable[tuple[str, str]]:

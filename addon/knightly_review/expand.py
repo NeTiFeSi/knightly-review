@@ -1,0 +1,602 @@
+"""Stockfish and Maia-3 behind the back of a card.
+
+While the back is shown, a `Session` holds the card's game in memory. Stockfish analyses the position the card is at
+and the results go to the card as they deepen; moves and comments the player adds grow the game. Nothing is written
+until the player saves, from the card or when asked on leaving it.
+"""
+
+from __future__ import annotations
+
+import contextlib
+import html
+import io
+import json
+import logging
+import os
+import re
+import threading
+import time
+from collections.abc import Callable, Iterator
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+from typing import Any
+
+from aqt import gui_hooks, mw
+from aqt.reviewer import Reviewer
+from aqt.utils import askUser, tooltip
+
+from . import collection as kc
+from . import settings
+from .vendor import chess as v_chess
+from .vendor.chess import engine as v_engine
+from .vendor.chess import pgn as v_pgn
+from .vendor.knightly import database, explore, moveinfo, pgnfiles, walk
+from .vendor.knightly.cache import SqliteCache
+from .vendor.knightly.engine.discover import popen_kwargs
+from .vendor.knightly.winpct import Eval
+
+log = logging.getLogger(__name__)
+
+PREFIX = "knightly:"
+PUSH_EVERY = 0.4  # seconds between two updates of the card
+
+
+def _ours(card: Any) -> bool:
+    return card is not None and card.note_type()["name"] == kc.MODEL
+
+
+def _field_text(value: str) -> str:
+    return html.unescape(re.sub(r"<[^>]*>", "", re.sub(r"<br\s*/?>", "\n", value)))
+
+
+def _send(data: dict[str, Any]) -> None:
+    if mw.reviewer and mw.reviewer.web:
+        mw.reviewer.web.eval(f"window.KnightlyGame && window.KnightlyGame.message({json.dumps(data)})")
+
+
+class Live:
+    """One thread with its own Stockfish and Maia-3. It analyses the position asked for last; once that is deep enough
+    or a forced mate, it deepens the game's other positions, and then comes back to it without a limit. What it finds
+    is kept in the cache, so a position is not searched again from nothing the next time."""
+
+    def __init__(
+        self,
+        opts: Any,
+        ratings: dict,
+        mine: bool,
+        report: Callable[..., None],
+        deepened: Callable[..., None],
+        replies: Callable[..., None],
+    ):
+        self.opts, self.ratings, self.mine = opts, ratings, mine
+        self.report, self.deepened, self.replies = report, deepened, replies
+        self._replies: dict[str, list] = {}
+        self._cond = threading.Condition()
+        self._target: tuple[int, Any, list] | None = None
+        self._generation = 0
+        self._search: Any = None
+        self._closed = False
+        self._depths = explore.Depths()
+        threading.Thread(target=self._run, name="knightly-live", daemon=True).start()
+
+    def look(self, board: Any, positions: list) -> int:
+        """`positions`: the game's, as `explore.positions` gives them."""
+        with self._cond:
+            self._generation += 1
+            self._target = (self._generation, board, positions)
+            if self._search is not None:
+                self._search.stop()
+            self._cond.notify()
+            return self._generation
+
+    def pause(self) -> None:
+        """Stop searching until the next `look`."""
+        with self._cond:
+            self._generation += 1
+            self._target = None
+            if self._search is not None:
+                self._search.stop()
+
+    def close(self) -> None:
+        with self._cond:
+            self._closed = True
+            if self._search is not None:
+                self._search.stop()
+            self._cond.notify()
+
+    def _current(self, generation: int) -> bool:
+        with self._cond:
+            return generation == self._generation and not self._closed
+
+    def _run(self) -> None:
+        engine = cache = None
+        try:
+            engine = v_engine.SimpleEngine.popen_uci(self.opts.stockfish_path, **popen_kwargs())
+            wanted = {"Threads": self.opts.engine_threads(), "Hash": self.opts.hash_mb}
+            engine.configure({k: v for k, v in wanted.items() if k in engine.options})
+            maia = walk.open_maia(self.opts)
+            settings.USER_FILES.mkdir(exist_ok=True)
+            cache = SqliteCache(settings.CACHE_PATH)
+            while True:
+                with self._cond:
+                    while self._target is None and not self._closed:
+                        self._cond.wait()
+                    if self._closed:
+                        return
+                    (generation, board, positions), self._target = self._target, None
+                self._analyse(engine, maia, cache, generation, board, positions)
+        except Exception as e:
+            log.exception("the live analysis failed")
+            message = f"Stockfish or Maia-3 stopped: {e}"
+            mw.taskman.run_on_main(lambda: _send({"type": "error", "error": message}))
+        finally:
+            if engine is not None:
+                engine.close()
+            if cache is not None:
+                cache.close()
+
+    def _cached(self, cache: Any, board: Any) -> tuple[int, dict] | None:
+        found = cache.get("live:" + board.epd())
+        if not found:
+            return None
+        evals = {
+            v_chess.Move.from_uci(uci): Eval(cp=cp, mate=mate, winner=winner)
+            for uci, cp, mate, winner in found["lines"]
+        }
+        return found["depth"], evals
+
+    def _keep(self, cache: Any, board: Any, depth: int, evals: dict) -> None:
+        epd = board.epd()
+        best = next(iter(evals.values()))
+        if depth > self._depths.depth(epd):
+            lines = [[m.uci(), e.cp, e.mate, e.winner] for m, e in evals.items()]
+            cache.set("live:" + epd, {"depth": depth, "lines": lines})
+        self._depths.note(epd, depth, best.mate is not None)
+
+    def _policy(self, maia: Any, board: Any) -> list:
+        me = board.turn
+        return maia.policy(board, self.ratings[me], self.ratings[not me])
+
+    def _analyse(self, engine: Any, maia: Any, cache: Any, generation: int, board: Any, positions: list) -> None:
+        wdl = moveinfo.outcome(board, maia, self.ratings)
+        boards = {b.epd(): b for b, _, _ in positions}
+        for b, depth, mate in positions:
+            self._depths.note(b.epd(), depth, mate)
+            kept = self._cached(cache, b)
+            if kept:
+                self._depths.note(b.epd(), kept[0], next(iter(kept[1].values())).mate is not None)
+        over = board.is_game_over()
+        here = board.epd()
+        policy = [] if over else self._policy(maia, board)
+        shown = 0
+        if not over and board.turn != self.mine:
+            self._judge_replies(engine, generation, board, policy)
+        if not over:
+            kept = self._cached(cache, board)
+            if kept:
+                shown = kept[0]
+                self.report(generation, *kept, policy, wdl, 0)
+            if not self._depths.settled(here):
+                shown = self._show(engine, cache, generation, board, policy, wdl, explore.DEEP, shown)
+        while self._current(generation):
+            waiting = [e for e in self._depths.open(boards) if e != here]
+            if not waiting:
+                break
+            other = boards[waiting[0]]
+            if shown:
+                kept = self._cached(cache, board)
+                if kept:
+                    self.report(generation, *kept, policy, wdl, len(waiting))
+            latest = None
+            for latest in self._lines(engine, generation, other, self._depths.target(waiting[0])):
+                pass
+            if latest:
+                self._keep(cache, other, *latest)
+                self.deepened(other, *latest, self._policy(maia, other))
+            elif self._current(generation):  # nothing came of it: don't ask again
+                self._depths.note(waiting[0], explore.DEEP, False)
+        if not over and self._current(generation):
+            self._show(engine, cache, generation, board, policy, wdl, None, shown)
+
+    def _judge_replies(self, engine: Any, generation: int, board: Any, policy: list) -> None:
+        """On the opponent's turn the card draws Maia-3's likely moves, which may not be among Stockfish's lines: one
+        quick search of every move says what each is worth."""
+        epd = board.epd()
+        if epd not in self._replies:
+            with self._cond:
+                if generation != self._generation or self._closed:
+                    return
+                limit = v_engine.Limit(depth=explore.REPLY_DEPTH)
+                running = self._search = engine.analysis(board, limit, multipv=board.legal_moves.count())
+            try:
+                with running:
+                    running.wait()
+                    infos = running.multipv
+            finally:
+                with self._cond:
+                    self._search = None
+            if not self._current(generation):
+                return
+            evals = {i["pv"][0]: Eval.of(i["score"]) for i in infos if i.get("pv") and "score" in i}
+            if not evals:
+                return
+            self._replies[epd] = explore.replies(board, evals, policy)
+        self.replies(generation, self._replies[epd])
+
+    def _lines(self, engine: Any, generation: int, board: Any, depth: int | None) -> Iterator[Any]:
+        @contextlib.contextmanager
+        def search(lines: int) -> Iterator[Any]:
+            with self._cond:
+                if generation != self._generation or self._closed:
+                    running = None
+                else:
+                    limit = v_engine.Limit(depth=depth)
+                    running = self._search = engine.analysis(board, limit, multipv=lines)
+            if running is None:
+                yield ()
+                return
+            try:
+                with running:
+                    yield running
+            finally:
+                with self._cond:
+                    self._search = None
+
+        return explore.live_lines(board, search)
+
+    def _show(
+        self,
+        engine: Any,
+        cache: Any,
+        generation: int,
+        board: Any,
+        policy: list,
+        wdl: Any,
+        depth: int | None,
+        shown: int,
+    ) -> int:
+        """Search the position on the card, reporting what is deeper than `shown`. A limited search also ends at a
+        forced mate. Returns the depth shown in the end."""
+        sent, latest = 0.0, None
+        lines = self._lines(engine, generation, board, depth)
+        with contextlib.closing(lines):
+            for reached, evals in lines:
+                if reached < shown:
+                    continue
+                latest = (reached, evals)
+                if time.monotonic() - sent >= PUSH_EVERY:
+                    self.report(generation, reached, evals, policy, wdl, 0)
+                    self._keep(cache, board, reached, evals)
+                    sent, latest, shown = time.monotonic(), None, reached
+                mate = next(iter(evals.values())).mate is not None
+                if depth is not None and mate and reached >= explore.MATE_SETTLED:
+                    break
+        if latest:
+            self.report(generation, *latest, policy, wdl, 0)
+            self._keep(cache, board, *latest)
+            shown = latest[0]
+        return shown
+
+
+class Judge:
+    """Stockfish and Maia-3 for a game being played on the card, on a thread of their own, opened when first asked."""
+
+    def __init__(self, opts: Any):
+        self.opts = opts
+        self.engine: Any = None
+        self.maia: Any = None
+        self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="knightly-play")
+
+    def assess(self, board: Any, ratings: dict, done: Callable[[dict], None]) -> None:
+        def work() -> None:
+            try:
+                if self.engine is None:
+                    engine = v_engine.SimpleEngine.popen_uci(self.opts.stockfish_path, **popen_kwargs())
+                    wanted = {"Threads": self.opts.engine_threads(), "Hash": self.opts.hash_mb}
+                    engine.configure({k: v for k, v in wanted.items() if k in engine.options})
+                    self.engine = engine
+                if self.maia is None:
+                    self.maia = walk.open_maia(self.opts)
+                found = explore.assess(board, self.engine, self.maia, ratings)
+            except Exception as e:
+                log.exception("a move could not be judged")
+                found = {"error": str(e) or type(e).__name__}
+            done(found)
+
+        self._worker.submit(work)
+
+    def close(self) -> None:
+        def work() -> None:
+            if self.engine is not None:
+                self.engine.close()
+
+        self._worker.submit(work)
+        self._worker.shutdown(wait=False)
+
+
+_index: tuple[Any, Any] | None = None  # (what it was built from, the index)
+_index_lock = threading.Lock()
+
+
+def _database(opts: Any) -> Any:
+    """Your games by position, built again only when the games changed."""
+    global _index
+    cache = settings.CACHE_PATH
+    files = pgnfiles.existing(Path(opts.pgn_dir).expanduser())
+    stamp = (opts.pgn_dir, frozenset(files), cache.stat().st_mtime if cache.exists() else 0, repr(opts.accounts))
+    with _index_lock:
+        if _index is None or _index[0] != stamp:
+            _index = (stamp, database.build(opts, cache))
+        return _index[1]
+
+
+class Session:
+    def __init__(self, note: Any, opts: Any, mine: bool):
+        self.opts = opts
+        self.nid, self.key = note.id, note["Key"]
+        self.source = self.key.split("-", 1)[0]
+        self.file = pgnfiles.existing(Path(opts.pgn_dir).expanduser()).get(self.key)
+        text = self.file.read_text(encoding="utf-8-sig") if self.file else _field_text(note["PGN"])
+        self.game = _read(text)
+        self.dirty = False
+        self.busy = False
+        self.waiting: list[tuple[list[str], str, str]] = []
+        self.path: list[str] = []
+        self.generation = -1
+        self.judge = Judge(opts)
+        self.live = Live(
+            opts,
+            explore.game_ratings(self.game.headers, self.source),
+            mine,
+            self._report,
+            self._deepened,
+            self._replied,
+        )
+
+    def open(self, path: list[str]) -> None:
+        node = explore.find(self.game, path)
+        self.path = path
+        board = node.board()
+        self.generation = self.live.look(board, explore.positions(self.game, self.opts.depth))
+
+        def done(future: Any) -> None:
+            if _session is not self or self.path != path:
+                return
+            try:
+                data = future.result().at(board)
+            except Exception:
+                log.exception("the game database could not be read")
+                return
+            _send({"type": "database", "path": path, "data": data})
+
+        mw.taskman.run_in_background(lambda: _database(self.opts), done, uses_collection=False)
+
+    def assess(self, request: int, path: list[str], moves: list[str]) -> None:
+        board = explore.find(self.game, path).board()
+        for uci in moves:
+            board.push_uci(uci)
+
+        def done(found: dict) -> None:
+            def on_main() -> None:
+                if _session is self:
+                    _send({"type": "assessed", "id": request, **found})
+
+            mw.taskman.run_on_main(on_main)
+
+        self.judge.assess(board, explore.game_ratings(self.game.headers, self.source), done)
+
+    def add(self, path: list[str], action: str, move: str) -> None:
+        if self.busy:
+            self.waiting.append((path, action, move))
+            return
+        copy = _read(str(self.game))
+        self.busy = True
+
+        def work() -> list[str]:
+            return explore.expand(copy, self.source, path, action, move, self.opts)
+
+        def done(future: Any) -> None:
+            self.busy = False
+            if _session is not self:
+                return
+            try:
+                shown = future.result()
+            except Exception as e:
+                log.exception("expanding %s failed", self.key)
+                _send({"type": "error", "error": f"Could not expand: {e}"})
+            else:
+                # What is added by itself is not worth asking about: it comes back the next time.
+                if action != "auto" and str(copy) != str(self.game):
+                    self.dirty = True
+                self.game = copy
+                reply = {"type": "game", "pgn": str(self.game), "dirty": self.dirty}
+                if action == "move":  # the rest arrives behind the player's back and moves nothing
+                    reply["path"] = shown
+                _send(reply)
+            while self.waiting and not self.busy:
+                path_, action_, move_ = self.waiting.pop(0)
+                if action_ == "comment":
+                    self.comment(path_, move_)
+                else:
+                    self.add(path_, action_, move_)
+
+        mw.taskman.run_in_background(work, done, uses_collection=False)
+
+    def comment(self, path: list[str], text: str) -> None:
+        if self.busy:  # the game is about to be replaced by the one being worked on
+            self.waiting.append((path, "comment", text))
+            return
+        explore.set_comment(self.game, path, text)
+        self.dirty = True
+        _send({"type": "game", "pgn": str(self.game), "dirty": True})
+
+    def _replied(self, generation: int, moves: list) -> None:
+        def on_main() -> None:
+            if _session is self and generation == self.generation:
+                _send({"type": "replies", "path": self.path, "moves": moves})
+
+        mw.taskman.run_on_main(on_main)
+
+    def _deepened(self, board: Any, depth: int, evals: dict, policy: list) -> None:
+        """A deeper search of another position of the game: its moves get the new evaluations."""
+
+        def on_main() -> None:
+            if _session is not self or self.busy:
+                return
+            epd = board.epd()
+            nodes = [self.game]
+            while nodes:
+                node = nodes.pop()
+                nodes.extend(node.variations)
+                there = node.board()
+                if node.variations and there.epd() == epd:
+                    judged = explore.judge(there, evals, policy)
+                    explore.refresh(node, evals, judged, node.is_mainline(), depth=depth, floor=self.opts.depth)
+
+        mw.taskman.run_on_main(on_main)
+
+    def _report(
+        self, generation: int, depth: int, evals: dict, policy: list, wdl: float | None, deepening: int
+    ) -> None:
+        def on_main() -> None:
+            if _session is not self or generation != self.generation or self.busy:
+                return
+            node = explore.find(self.game, self.path)
+            judged = explore.judge(node.board(), evals, policy)
+            explore.refresh(node, evals, judged, mainline=node.is_mainline(), depth=depth, floor=self.opts.depth)
+            _send(
+                {
+                    "type": "live",
+                    "path": self.path,
+                    "depth": depth,
+                    "moves": judged,
+                    "wdl": wdl,
+                    "deepening": deepening,
+                    "pgn": str(self.game),
+                }
+            )
+
+        mw.taskman.run_on_main(on_main)
+
+    def save(self) -> None:
+        text = str(self.game) + "\n"
+        if self.file:
+            tmp = self.file.with_suffix(".pgn.tmp")
+            tmp.write_text(text, encoding="utf-8")
+            os.replace(tmp, self.file)
+        note = mw.col.get_note(self.nid)
+        note["PGN"] = kc.pgn_field(text)
+        # Not as a CollectionOp: the reviewer would answer the change by going back to the front.
+        mw.col.update_note(note)
+        card = mw.reviewer.card
+        if card is not None and card.nid == self.nid:
+            card.load()
+        self.dirty = False
+        tooltip("Analysis saved")
+
+
+def _read(text: str) -> Any:
+    game = v_pgn.read_game(io.StringIO(text))
+    if game is None:
+        raise ValueError("the PGN could not be read")
+    return game
+
+
+_session: Session | None = None
+
+
+def _leave() -> None:
+    """The back is going away: offer to save what was done on it, and stop the engines."""
+    global _session
+    session, _session = _session, None
+    if session is None:
+        return
+    session.live.close()
+    session.judge.close()
+    question = "Save the moves and comments you added to this game?"
+    if session.dirty and mw.col is not None and askUser(question, title="Knightly Review"):
+        session.save()
+
+
+_grade: tuple[int, int] | None = None  # (card id, the ease the front's tries earned)
+
+
+def _default_ease(reviewer: Any, original: Callable[[Any], int]) -> int:
+    """The answer button Anki preselects: what the tries on the front earned, Again without any."""
+    card = reviewer.card
+    if not _ours(card):
+        return original(reviewer)
+    ease = _grade[1] if _grade is not None and _grade[0] == card.id else 1
+    return min(ease, mw.col.sched.answerButtons(card))
+
+
+def _forget_grade(_card: Any) -> None:
+    global _grade
+    _grade = None
+
+
+def _handle(request: dict[str, Any]) -> None:
+    global _session, _grade
+    card = mw.reviewer.card
+    if not _ours(card):
+        return
+    if request["op"] == "grade":
+        if request.get("ease") in (1, 2, 3, 4):
+            _grade = (card.id, request["ease"])
+        return
+    if mw.reviewer.state != "answer":
+        return
+    opts = settings.options()
+    if not (opts.stockfish_path and opts.maia_model):
+        return _send({"type": "error", "error": "Set up Stockfish and Maia-3 in Tools → Knightly Review → Settings."})
+    if _session is None or _session.nid != card.nid:
+        _leave()
+        _session = Session(card.note(), opts, mine=card.ord % 2 == 0)  # the cloze number is the mistake's ply
+    op, path = request["op"], request.get("path", [])
+    if op == "open":
+        _session.open(path)
+    elif op == "add":
+        _session.add(path, request["action"], request.get("move", ""))
+    elif op == "comment":
+        _session.comment(path, request["text"])
+    elif op == "pause":  # a game is being played on the card, and gets the machine to itself
+        _session.live.pause()
+    elif op == "assess":
+        _session.assess(request["id"], path, request["moves"])
+    elif op == "save":
+        _session.save()
+        _send({"type": "game", "pgn": str(_session.game), "dirty": False})
+
+
+def _on_message(handled: tuple[bool, Any], message: str, context: Any) -> tuple[bool, Any]:
+    if not message.startswith(PREFIX) or not isinstance(context, Reviewer):
+        return handled
+    try:
+        _handle(json.loads(message[len(PREFIX) :]))
+    except Exception as e:
+        log.exception("a request from the card failed")
+        _send({"type": "error", "error": str(e)})
+    return (True, None)
+
+
+def _on_card_html(text: str, card: Any, kind: str) -> str:
+    if kind.startswith("review") and _ours(card):
+        return "<script>window.KnightlyDesktop = true;</script>" + text
+    return text
+
+
+def _on_answer(proceed: tuple[bool, Any], reviewer: Any, card: Any) -> tuple[bool, Any]:
+    _leave()
+    return proceed
+
+
+def setup() -> None:
+    gui_hooks.webview_did_receive_js_message.append(_on_message)
+    gui_hooks.card_will_show.append(_on_card_html)
+    gui_hooks.reviewer_will_answer_card.append(_on_answer)
+    gui_hooks.reviewer_did_show_question.append(lambda _card: _leave())
+    gui_hooks.reviewer_will_end.append(_leave)
+    gui_hooks.reviewer_did_show_question.append(_forget_grade)
+    original = Reviewer._defaultEase
+    Reviewer._defaultEase = lambda self: _default_ease(self, original)
+    gui_hooks.profile_will_close.append(_leave)

@@ -17,7 +17,7 @@ import chess.pgn
 
 from .. import http, sources
 from ..model import Game
-from .pgn import clocks, time_control
+from .pgn import clocks, start_ts, time_control
 
 API = "https://api.chess.com/pub"
 TIME_CLASS = {"daily": "correspondence"}
@@ -61,6 +61,8 @@ def parse_game(d: dict, user: str) -> Game | None:
         clocks=clocks(pgn) if tc != "daily" else [],
         clock_start=time_control(d.get("time_control", ""))[0],
         clock_increment=time_control(d.get("time_control", ""))[1],
+        start_ts=start_ts(pgn.headers),
+        termination=pgn.headers.get("Termination", ""),
     )
 
 

@@ -86,17 +86,7 @@ def vendor() -> None:
 
 def card() -> None:
     dist = ROOT / "card" / "dist"
-    need = [
-        dist / "_knightly.js",
-        dist / "templates" / "front.html",
-        dist / "templates" / "back.html",
-        dist / "templates" / "style.css",
-        # the play-out engines (#87), put in the media when the settings turn it on
-        *(
-            dist / n
-            for n in ("_kr_playout.js", "_kr_sf_lite.js", "_kr_sf_lite.wasm", "_kr_maia3_5m.onnx", "_kr_ort.wasm")
-        ),
-    ]
+    need = [dist / n for n in ("_knightly_game.js", "_kr_mobile.js", "front.html", "back.html", "style.css")]
     missing = [str(p) for p in need if not p.exists()]
     if missing:
         sys.exit("card build missing (run `npm run build` in card/): " + ", ".join(missing))

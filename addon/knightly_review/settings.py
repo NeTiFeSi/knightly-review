@@ -7,12 +7,14 @@ import os
 from pathlib import Path
 from typing import Any
 
-from .vendor.knightly.config import Config, upgrade
+from .vendor.knightly.options import Options
 
 ADDON_DIR = Path(__file__).resolve().parent
 USER_FILES = ADDON_DIR / "user_files"
 CACHE_PATH = USER_FILES / "cache.sqlite"
 ENGINES_DIR = USER_FILES / "engines"
+MAIA_DIR = USER_FILES / "maia"
+MOBILE_DIR = USER_FILES / "mobile"
 SECRETS = USER_FILES / "secrets.json"
 
 
@@ -25,13 +27,8 @@ def _manager():
     return mw.addonManager
 
 
-def defaults() -> dict[str, Any]:
-    """The add-on's shipped settings (config.json)."""
-    return json.loads((ADDON_DIR / "config.json").read_text())
-
-
 def load() -> dict[str, Any]:
-    return upgrade(_manager().getConfig(ADDON) or {}, defaults())
+    return dict(_manager().getConfig(ADDON) or {})
 
 
 def save(cfg: dict[str, Any]) -> None:
@@ -54,11 +51,12 @@ def save_secrets(data: dict[str, Any]) -> None:
     tmp.replace(SECRETS)
 
 
-def core_config(cfg: dict[str, Any] | None = None) -> Config:
-    c = Config.from_dict(cfg if cfg is not None else load())
-    c.extract.lichess_token = secrets().get("lichess_token", "")
-    return c
+def options(cfg: dict[str, Any] | None = None) -> Options:
+    o = Options.from_dict(cfg if cfg is not None else load())
+    o.lichess_token = secrets().get("lichess_token", "")
+    return o
 
 
 def configured(cfg: dict[str, Any]) -> bool:
-    return Config.from_dict(cfg).extract.has_games() and bool(cfg.get("stockfish_path"))
+    o = Options.from_dict(cfg)
+    return bool(o.accounts and o.stockfish_path and o.maia_model)

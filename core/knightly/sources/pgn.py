@@ -64,6 +64,11 @@ def _end_ts(h: chess.pgn.Headers, fallback: int) -> int:
         return fallback
 
 
+def start_ts(h: chess.pgn.Headers) -> int:
+    """When the game began, for a PGN that says the time of day; 0 otherwise."""
+    return _end_ts(h, 0) if _header(h, "UTCTime") else 0
+
+
 def time_class(tc: str) -> str:
     """Lichess's names for a PGN TimeControl ("600+5"): by the estimated duration, base + 40 × increment."""
     tc = tc.strip()
@@ -136,6 +141,8 @@ def parse_game(pg: chess.pgn.Game, fallback_ts: int = 0) -> Game | None:
         clocks=clocks(pg),
         clock_start=time_control(h.get("TimeControl", ""))[0],
         clock_increment=time_control(h.get("TimeControl", ""))[1],
+        start_ts=start_ts(h),
+        termination=_header(h, "Termination"),
     )
 
 
