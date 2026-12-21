@@ -3,6 +3,8 @@ written again, so what you change in it stays changed."""
 
 from __future__ import annotations
 
+import io
+import logging
 import os
 import re
 import time
@@ -16,6 +18,8 @@ from .model import Game
 
 DEFAULT_RATING = 1500
 _KEY = re.compile(r"\[((?:lichess|chesscom|pgn)-[^\[\]]+)\]\.pgn$")
+
+log = logging.getLogger(__name__)
 
 
 def key(game: Game) -> str:
@@ -49,13 +53,64 @@ def existing(folder: Path) -> dict[str, Path]:
     return out
 
 
+class Mainline(chess.pgn.BaseVisitor):
+    """A game's headers and mainline, read without building the tree of `chess.pgn.Game`. The tree is full of
+    reference cycles, and Anki collects those only every quarter of an hour: thousands of games read that way fill
+    the memory."""
+
+    def __init__(self) -> None:
+        self.headers = chess.pgn.Headers({})
+        self.moves: list[chess.Move] = []
+        self.nags: list[set[int]] = []  # of each move
+        self._depth = 0  # variations we are inside of
+
+    def begin_headers(self) -> chess.pgn.Headers:
+        return self.headers
+
+    def visit_header(self, tagname: str, tagvalue: str) -> None:
+        self.headers[tagname] = tagvalue
+
+    def begin_variation(self) -> None:
+        self._depth += 1
+
+    def end_variation(self) -> None:
+        self._depth -= 1
+
+    def visit_move(self, board: chess.Board, move: chess.Move) -> None:
+        if not self._depth:
+            self.moves.append(move)
+            self.nags.append(set())
+
+    def visit_nag(self, nag: int) -> None:
+        if not self._depth and self.nags:
+            self.nags[-1].add(nag)
+
+    def visit_result(self, result: str) -> None:
+        if self.headers.get("Result", "*") == "*":
+            self.headers["Result"] = result
+
+    def handle_error(self, error: Exception) -> None:
+        log.warning("a move of a PGN could not be read: %s", error)
+
+    def result(self) -> Mainline:
+        return self
+
+
+def read_mainline(text: str) -> Mainline | None:
+    return chess.pgn.read_game(io.StringIO(text), Visitor=Mainline)
+
+
+def date(ts: int) -> str:
+    return time.strftime("%Y.%m.%d", time.gmtime(ts)) if ts else "????.??.??"
+
+
 def of_game(game: Game) -> chess.pgn.Game:
     """The game as PGN, not annotated yet: headers, moves and clocks."""
     pg = chess.pgn.Game()
     h = pg.headers
     h["Event"] = game.event or "?"
     h["Site"] = game.url or "?"
-    h["Date"] = time.strftime("%Y.%m.%d", time.gmtime(game.end_ts)) if game.end_ts else "????.??.??"
+    h["Date"] = date(game.end_ts)
     h["White"] = game.white or "?"
     h["Black"] = game.black or "?"
     h["Result"] = game.result

@@ -135,7 +135,11 @@ def annotate_one(
 def open_engine(opts: Options):
     engine = chess.engine.SimpleEngine.popen_uci(opts.stockfish_path, **popen_kwargs())
     wanted = {"Threads": opts.engine_threads(), "Hash": opts.hash_mb}
-    engine.configure({k: v for k, v in wanted.items() if k in engine.options})
+    try:
+        engine.configure({k: v for k, v in wanted.items() if k in engine.options})
+    except BaseException:  # nobody else has it to close, and its thread would keep Python from exiting
+        engine.close()
+        raise
     return engine
 
 
@@ -153,9 +157,11 @@ def run(
     force: bool = False,
     limit: int = 0,
     resume: threading.Event | None = None,
+    engine_for: Callable[[Options], Any] | None = None,
 ) -> Result:
-    """While `resume` is given and not set, the annotation waits. `on_file` is called with each file as it is written. `limit`: at most so many games (0 = all). Raises
-    `http.Cancelled` when `cancel` is set."""
+    """While `resume` is given and not set, the annotation waits. `on_file` is called with each file as it is written. `limit`: at most so many games (0 = all).
+    `engine_for`: what gives the engine of each game, instead of a Stockfish of its own. Raises `http.Cancelled` when
+    `cancel` is set."""
     cancel = cancel or threading.Event()
     res = Result()
     fetch(opts, cache, res, cancel, message, force)
@@ -179,7 +185,7 @@ def run(
         message(f"Annotating game {i} of {len(todo)}: {game.white} – {game.black}")
         try:
             with ExitStack() as stack:  # a new engine per game: one that died is not used for the next
-                engine = open_engine(opts)
+                engine = (engine_for or open_engine)(opts)
                 stack.callback(engine.close)
                 annotated = annotate_one(game, opts, engine, maia, cancel, resume, history)
             path = pgnfiles.write(folder, game, annotated)

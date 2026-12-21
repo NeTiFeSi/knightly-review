@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import threading
 from collections.abc import Callable, Iterable, Iterator, Sequence
 from contextlib import AbstractContextManager, ExitStack
 from typing import Any
@@ -246,16 +247,26 @@ def grow(game: chess.pgn.Game, path: Sequence[str], action: str, move: str, tree
     return list(path)
 
 
-def expand(game: chess.pgn.Game, source: str, path: Sequence[str], action: str, move: str, opts: Options) -> list[str]:
-    """`grow`, with Stockfish and Maia-3 opened for it. Returns the path to show."""
+def expand(
+    game: chess.pgn.Game,
+    source: str,
+    path: Sequence[str],
+    action: str,
+    move: str,
+    opts: Options,
+    engine: Any = None,
+    cancel: threading.Event | None = None,
+) -> list[str]:
+    """`grow`, with Maia-3 opened for it, and Stockfish unless `engine` is one. Returns the path to show. Raises
+    `http.Cancelled` at the next search once `cancel` is set."""
     with ExitStack() as stack:
-        engine = walk.open_engine(opts)
-        stack.callback(engine.close)
+        if engine is None:
+            engine = walk.open_engine(opts)
+            stack.callback(engine.close)
         maia = walk.open_maia(opts)
         stack.callback(maia.close)
-        return grow(
-            game, path, action, move, Annotator(Searcher(engine, opts.depth), maia, game_ratings(game.headers, source))
-        )
+        searcher = Searcher(engine, opts.depth, cancel)
+        return grow(game, path, action, move, Annotator(searcher, maia, game_ratings(game.headers, source)))
 
 
 PLAY_DEPTH = 12  # of the search of every move that marks the moves of a game being played

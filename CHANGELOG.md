@@ -5,6 +5,17 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-21
+
+### Fixed
+
+- Anki no longer slows down, freezes or runs out of memory while games are annotated or cards reviewed: games are read without leaving garbage behind, unchanged files are not read again, and the index of your games is brought up to date instead of built again on almost every card (#156).
+- There is one Stockfish process at most: the analysis on the back, the judging of played moves, the growing of a game and the annotation take turns on it.
+- Leaving a card stops the growing of its game, so the next card's analysis starts right away.
+- Your games from the same position follow PGN files you edit or delete, and changes to the look-back, time controls and *Rated games only*, without restarting Anki.
+- A PGN file with an invalid starting position or an unknown variant no longer keeps your other games from showing.
+- Adding more than 30 games' cards at once no longer fails with "target undo op not found".
+
 ## [0.4.0] - 2026-12-16
 
 Knightly Review is rewritten around one thing: annotating your own games and reviewing them.
@@ -349,7 +360,9 @@ First public release.
 - Anki 25.07 or newer (the add-on needs Python 3.11 or newer; building from source also needs Python 3.11+ and
   Node.js).
 
-[Unreleased]: https://github.com/NeTiFeSi/knightly-review/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/NeTiFeSi/knightly-review/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/NeTiFeSi/knightly-review/compare/v0.4.0...v0.4.1
+[0.4.0]: https://github.com/NeTiFeSi/knightly-review/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/NeTiFeSi/knightly-review/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/NeTiFeSi/knightly-review/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/NeTiFeSi/knightly-review/compare/v0.1.0...v0.2.0

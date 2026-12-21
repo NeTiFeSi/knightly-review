@@ -7,16 +7,14 @@ type of earlier versions, its notes and its media are never touched.
 from __future__ import annotations
 
 import html
-import io
 import logging
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
-from anki.collection import Collection, OpChanges
+from anki.collection import AddNoteRequest, Collection, OpChanges
 from anki.consts import MODEL_CLOZE
 
-from .vendor.chess import pgn as chess_pgn
 from .vendor.knightly import pgnfiles
 from .vendor.knightly.nags import BAD
 
@@ -63,12 +61,14 @@ def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> dict:
 
 def mistakes(text: str, names: Iterable[str]) -> list[int]:
     """The plies (1 = White's first move) of the game's ?!, ? and ?? moves played by one of `names`."""
-    game = chess_pgn.read_game(io.StringIO(text))
+    game = pgnfiles.read_mainline(text)
     if game is None:
         return []
     mine = {n.strip().lower() for n in names if n.strip()}
     sides = {side for side, h in ((True, "White"), (False, "Black")) if game.headers.get(h, "").lower() in mine}
-    return [n.ply() for n in game.mainline() if n.nags & set(BAD) and n.parent.turn() in sides]
+    start = game.headers.board().ply()
+    # White moves at the even plies.
+    return [ply for ply, nags in enumerate(game.nags, start=start + 1) if nags & set(BAD) and (ply % 2 == 1) in sides]
 
 
 def cards_field(plies: Iterable[int]) -> str:
@@ -77,6 +77,25 @@ def cards_field(plies: Iterable[int]) -> str:
 
 def pgn_field(text: str) -> str:
     return html.escape(text.strip(), quote=False).replace("\n", "<br>")
+
+
+# What each file gave the last time it was read: (mtime, size, your names), the cards and the PGN field. A sync
+# follows every annotated game, and reading thousands of files again each time takes long and fills the memory.
+_read: dict[Path, tuple[tuple, str, str]] = {}
+
+
+def _contents(path: Path, names: tuple[str, ...]) -> tuple[str, str]:
+    """The note's Cards and PGN fields for `path`; no Cards for a game without a mistake of yours."""
+    stat = path.stat()
+    stamp = (stat.st_mtime_ns, stat.st_size, names)
+    found = _read.get(path)
+    if found and found[0] == stamp:
+        return found[1], found[2]
+    text = path.read_text(encoding="utf-8-sig")
+    plies = mistakes(text, names)
+    cards, pgn = (cards_field(plies), pgn_field(text)) if plies else ("", "")
+    _read[path] = (stamp, cards, pgn)
+    return cards, pgn
 
 
 @dataclass
@@ -98,17 +117,16 @@ def sync(col: Collection, folder: Path, names: Iterable[str], deck: str, card_di
     step = col.add_custom_undo_entry("Knightly Review: annotated games")
     out = Synced(changes=OpChanges())
     did = None
-    changed = []
+    changed, added = [], []
+    names = tuple(sorted(names))
     for key, path in files.items():
         try:
-            text = path.read_text(encoding="utf-8-sig")
-            plies = mistakes(text, names)
+            cards, pgn = _contents(path, names)
         except (OSError, UnicodeDecodeError, ValueError):
             log.exception("could not read %s", path)
             continue
-        if not plies:
+        if not cards:
             continue
-        cards, pgn = cards_field(plies), pgn_field(text)
         note = notes.get(key)
         if note is None:
             if did is None:
@@ -116,12 +134,14 @@ def sync(col: Collection, folder: Path, names: Iterable[str], deck: str, card_di
             note = col.new_note(nt)
             note["Key"], note["Cards"], note["PGN"] = key, cards, pgn
             note.tags = [TAG]
-            col.add_note(note, did)
-            out.cards += len(plies)
+            added.append(AddNoteRequest(note, did))
+            out.cards += cards.count("{{c")
         elif (note["Cards"], note["PGN"]) != (cards, pgn):
             note["Cards"], note["PGN"] = cards, pgn
             changed.append(note)
             out.updated += 1
+    if added:  # in one step: Anki forgets the undo entry to merge into after 30 of them
+        col.add_notes(added)
     if changed:
         col.update_notes(changed)
     out.changes = col.merge_undo_entries(step)
