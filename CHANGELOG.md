@@ -11,6 +11,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - There is one Stockfish process at most: the analysis on the back, the judging of played moves, the growing of a game and the annotation take turns on it.
 - Leaving a card stops the growing of its game, so the next card's analysis starts right away.
 - Your games from the same position follow PGN files you edit or delete, and changes to the look-back, time controls and *Rated games only*, without restarting Anki.
+- A PGN file with an invalid starting position or an unknown variant no longer keeps your other games from showing.
 - Adding more than 30 games' cards at once no longer fails with "target undo op not found".
 
 ## [0.4.0] - 2026-12-16

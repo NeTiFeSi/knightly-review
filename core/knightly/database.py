@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import contextlib
 import logging
-from collections.abc import Iterable
+from collections.abc import Iterable, KeysView
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -46,6 +46,9 @@ class Index:
 
     def __contains__(self, key: str) -> bool:
         return key in self._numbers
+
+    def keys(self) -> KeysView[str]:
+        return self._numbers.keys()
 
     def add(self, key: str, entry: Entry, start: chess.Board, moves: Iterable[chess.Move]) -> None:
         if key in self:
@@ -127,6 +130,7 @@ def update(index: Index, opts: Options, cache_path: Path | None) -> None:
         path = stamp[0]
         try:
             game = pgnfiles.read_mainline(path.read_text(encoding="utf-8-sig"))
+            start = game.headers.board() if game else None  # raises for a bad FEN or an unknown variant
         except (OSError, UnicodeDecodeError, ValueError):
             log.exception("could not read %s", path)
             continue
@@ -136,16 +140,19 @@ def update(index: Index, opts: Options, cache_path: Path | None) -> None:
         white, black = h.get("White", "?"), h.get("Black", "?")
         mine = white.lower() in names or black.lower() not in names
         entry = Entry(white, black, h.get("Date", ""), _score(h.get("Result", "*"), mine))
-        index.add(key, entry, h.board(), game.moves)
+        index.add(key, entry, start, game.moves)
         index.files[key] = stamp
+    downloaded = {}
     if cache_path is not None and cache_path.exists():
         cache = SqliteCache(cache_path)
         try:
-            for g in walk.my_games(opts, cache):
-                key = pgnfiles.key(g)
-                if key in index:
-                    continue
-                entry = Entry(g.white, g.black, pgnfiles.date(g.end_ts), _score(g.result, g.user_is_white))
-                index.add(key, entry, chess.Board(), (chess.Move.from_uci(m) for m in g.moves))
+            downloaded = {pgnfiles.key(g): g for g in walk.my_games(opts, cache)}
         finally:
             cache.close()
+    for key in index.keys() - index.files.keys() - downloaded.keys():  # older than the look-back by now
+        index.remove(key)
+    for key, g in downloaded.items():
+        if key in index:
+            continue
+        entry = Entry(g.white, g.black, pgnfiles.date(g.end_ts), _score(g.result, g.user_is_white))
+        index.add(key, entry, chess.Board(), (chess.Move.from_uci(m) for m in g.moves))

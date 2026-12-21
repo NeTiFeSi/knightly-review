@@ -28,10 +28,13 @@ class SharedEngine:
             if interrupt is None:
                 me = object()
                 self._waiting.append(me)
-                if self._interrupt is not None:
-                    self._interrupt()
-                self._cond.wait_for(lambda: not self._busy and self._waiting[0] is me)
-                self._waiting.popleft()
+                try:
+                    if self._interrupt is not None:
+                        self._interrupt()
+                    self._cond.wait_for(lambda: not self._busy and self._waiting[0] is me)
+                finally:  # left in the queue, it would block every later use
+                    self._waiting.remove(me)
+                    self._cond.notify_all()
             else:
                 self._cond.wait_for(lambda: not self._busy and not self._waiting)
             self._busy, self._interrupt = True, interrupt

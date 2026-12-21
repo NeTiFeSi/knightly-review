@@ -143,6 +143,23 @@ class SharedEngineTest(unittest.TestCase):
         thread.join(5)
         self.assertEqual(order, ["one", "again"])
 
+    def test_an_interrupt_that_fails_leaves_nothing_in_the_queue(self):
+        inside, leave = threading.Event(), threading.Event()
+
+        def long():
+            with self.shared.use(Options(), mock.Mock(side_effect=RuntimeError("dead"))):
+                inside.set()
+                leave.wait(5)
+
+        thread = threading.Thread(target=long)
+        thread.start()
+        inside.wait(5)
+        with self.assertRaises(RuntimeError), self.shared.use(Options()):
+            pass
+        self.assertFalse(self.shared._waiting)
+        leave.set()
+        thread.join(5)
+
 
 if __name__ == "__main__":
     unittest.main()

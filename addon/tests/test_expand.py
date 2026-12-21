@@ -82,6 +82,25 @@ class ExpandTest(unittest.TestCase):
                 thread.join(5)
         self.open_engine.assert_not_called()
 
+    def test_a_dead_engine_does_not_stop_who_asks_for_the_next(self):
+        live = self.live(lambda *_: None)
+        live._search = mock.Mock()
+        live._search.stop.side_effect = RuntimeError("engine event loop dead")
+        for ask in (live._interrupt, live.pause, lambda: live.look("board", []), live.close):
+            ask()
+        self.assertEqual(live._search.stop.call_count, 4)
+
+    def test_the_index_is_brought_up_to_date_when_the_day_changes(self):
+        for days, updates in ((30, 2), (0, 1)):
+            self.opts.history_days = days
+            with (
+                mock.patch.object(self.expand.database, "update") as update,
+                mock.patch.object(self.expand.time, "strftime", side_effect=["2026-12-20", "2026-12-20", "2026-12-21"]),
+            ):
+                for _ in range(3):
+                    self.expand._database(self.opts)
+            self.assertEqual(update.call_count, updates)
+
     def test_other_filters_make_another_index(self):
         first = self.expand._database(self.opts)
         self.assertIs(self.expand._database(self.opts), first)

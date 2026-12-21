@@ -88,8 +88,7 @@ class Live:
         with self._cond:
             self._generation += 1
             self._target = (self._generation, board, positions)
-            if self._search is not None:
-                self._search.stop()
+            self._stop_search()
             self._cond.notify()
             return self._generation
 
@@ -98,8 +97,7 @@ class Live:
         with self._cond:
             self._generation += 1
             self._target = None
-            if self._search is not None:
-                self._search.stop()
+            self._stop_search()
 
     def hold(self, held: bool) -> None:
         """While held, nothing is searched; then the last position is taken up again."""
@@ -112,15 +110,19 @@ class Live:
     def close(self) -> None:
         with self._cond:
             self._closed = True
-            if self._search is not None:
-                self._search.stop()
+            self._stop_search()
             self._cond.notify()
+
+    def _stop_search(self) -> None:
+        """With `_cond` held."""
+        if self._search is not None:
+            with contextlib.suppress(Exception):  # the engine may be dead; the thread finds out by itself
+                self._search.stop()
 
     def _interrupt(self) -> None:
         with self._cond:
             self._interrupted = True
-            if self._search is not None:
-                self._search.stop()
+            self._stop_search()
 
     def _current(self, generation: int) -> bool:
         with self._cond:
@@ -347,7 +349,8 @@ def _database(opts: Any) -> Any:
     global _index
     cache = settings.CACHE_PATH
     # The cache file also changes with every live analysis; its games only after a fetch.
-    stamp = (database.files(opts), _games_stamp(cache))
+    # The day: games leave the look-back as time passes.
+    stamp = (database.files(opts), _games_stamp(cache), time.strftime("%Y-%m-%d") if opts.history_days > 0 else "")
     owner = (opts.pgn_dir, repr(opts.accounts), opts.history_days, repr(opts.time_classes), opts.rated_only)
     with _index_lock:
         if _index is None or _index[0] != owner:

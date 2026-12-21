@@ -1,5 +1,6 @@
 import io
 import tempfile
+import time
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -7,6 +8,8 @@ from unittest import mock
 import chess
 import chess.pgn
 from knightly import database, pgnfiles
+from knightly.cache import SqliteCache
+from knightly.model import Game
 from knightly.options import Account, Options
 
 
@@ -74,6 +77,32 @@ class Explorer(unittest.TestCase):
         self.assertEqual(found.moves, list(tree.mainline_moves()))
         self.assertEqual(found.nags, [n.nags for n in tree.mainline()])
         self.assertEqual(found.headers.board(), tree.board())
+
+    def test_an_update_drops_downloaded_games_older_than_the_look_back(self):
+        now = int(time.time())
+        path = self.folder / "cache.sqlite"
+        cache = SqliteCache(path)
+        self.addCleanup(cache.close)
+        games = [
+            Game("lichess", str(age), "", "me", "x", True, now - age * 86400, "1-0", ["a2a4"], time_class="rapid")
+            for age in (1, 25)
+        ]
+        cache.put_games(games, "me")
+        self.opts.accounts.append(Account("lichess", "me"))
+        self.opts.history_days, self.opts.time_classes = 30, []
+        database.update(self.index, self.opts, path)
+        self.assertEqual(self.index.at(chess.Board())["games"], 6)
+        with mock.patch("time.time", return_value=now + 10 * 86400):
+            database.update(self.index, self.opts, path)
+        self.assertEqual(self.index.at(chess.Board())["games"], 5)  # the files stay, whatever their age
+
+    def test_a_file_with_a_bad_position_is_skipped(self):
+        for i, head in enumerate(('[FEN "garbage"]\n[SetUp "1"]', '[Variant "Unknown"]')):
+            (self.folder / f"a [pgn-bad{i}].pgn").write_text(f'[White "me"]\n{head}\n\n1. e4 *\n')
+        (self.folder / "z [pgn-9].pgn").write_text('[White "me"]\n\n1. e4 *\n')
+        with self.assertLogs(database.log, "ERROR") as logs:
+            database.update(self.index, self.opts, None)
+        self.assertEqual((len(logs.records), self.index.at(chess.Board())["games"]), (2, 5))
 
 
 if __name__ == "__main__":
