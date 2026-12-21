@@ -5,6 +5,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.4.1] - 2026-12-21
+
 ### Fixed
 
 - Anki no longer slows down, freezes or runs out of memory while games are annotated or cards reviewed: games are read without leaving garbage behind, unchanged files are not read again, and the index of your games is brought up to date instead of built again on almost every card (#156).
@@ -358,7 +360,9 @@ First public release.
 - Anki 25.07 or newer (the add-on needs Python 3.11 or newer; building from source also needs Python 3.11+ and
   Node.js).
 
-[Unreleased]: https://github.com/NeTiFeSi/knightly-review/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/NeTiFeSi/knightly-review/compare/v0.4.1...HEAD
+[0.4.1]: https://github.com/NeTiFeSi/knightly-review/compare/v0.4.0...v0.4.1
+[0.4.0]: https://github.com/NeTiFeSi/knightly-review/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/NeTiFeSi/knightly-review/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/NeTiFeSi/knightly-review/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/NeTiFeSi/knightly-review/compare/v0.1.0...v0.2.0
