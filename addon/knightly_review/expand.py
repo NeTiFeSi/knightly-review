@@ -378,7 +378,7 @@ class Session:
         self.waiting: list[tuple[list[str], str, str]] = []
         self.path: list[str] = []
         self.generation = -1
-        self.closed = threading.Event()
+        self.grower = shared.per_search(opts, threading.Event())
         self.judge = Judge(opts)
         self.live = Live(
             opts,
@@ -430,8 +430,7 @@ class Session:
         self.live.hold(True)  # what it finds meanwhile would not be shown
 
         def work() -> list[str]:
-            engine = shared.per_search(self.opts, self.closed)
-            return explore.expand(copy, self.source, path, action, move, self.opts, engine, self.closed)
+            return explore.expand(copy, self.source, path, action, move, self.opts, self.grower, self.grower.cancel)
 
         def done(future: Any) -> None:
             self.busy = False
@@ -556,7 +555,7 @@ def _leave() -> None:
     session, _session = _session, None
     if session is None:
         return
-    session.closed.set()
+    session.grower.stop()
     session.live.close()
     session.judge.close()
     question = "Save the moves and comments you added to this game?"

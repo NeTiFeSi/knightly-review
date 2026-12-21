@@ -32,15 +32,15 @@ class SharedEngineTest(unittest.TestCase):
         self.shared = engine.SharedEngine()
 
     def open(self, _opts):
-        self.opened.append(mock.Mock())
+        self.opened.append(mock.MagicMock())
         return self.opened[-1]
 
     def test_one_process_for_every_use(self):
         with self.shared.use(Options()) as first:
             pass
-        self.shared.per_search(Options(), threading.Event()).analyse("board")
+        self.shared.per_search(Options(), threading.Event()).analyse("board", mock.Mock(time=1), multipv=2)
         self.assertEqual(len(self.opened), 1)
-        first.analyse.assert_called_once_with("board")
+        first.analysis.assert_called_once()
 
     def test_a_long_use_gives_way_to_a_short_one(self):
         inside, stop, order = threading.Event(), threading.Event(), []
@@ -86,7 +86,7 @@ class SharedEngineTest(unittest.TestCase):
 
         def late():
             try:
-                self.shared.per_search(Options(), cancel).analyse("board")
+                self.shared.per_search(Options(), cancel).analyse("board", mock.Mock(time=1), multipv=2)
             except http.Cancelled:
                 raised.append(True)
 
@@ -100,6 +100,48 @@ class SharedEngineTest(unittest.TestCase):
         thread.join(5)
         self.assertTrue(closed.wait(5))
         self.assertEqual((raised, len(self.opened)), ([True], 1))
+
+    def test_stopping_ends_the_search_that_is_running(self):
+        from knightly_review.vendor.knightly import http
+
+        running, stopped, raised = threading.Event(), threading.Event(), []
+        with self.shared.use(Options()) as engine:
+            pass
+        search = mock.MagicMock()
+        search.wait.side_effect = lambda: (running.set(), stopped.wait(5))
+        search.stop.side_effect = stopped.set
+        engine.analysis.return_value = search
+        grower = self.shared.per_search(Options(), threading.Event())
+
+        def work():
+            try:
+                grower.analyse("board", mock.Mock(time=1), multipv=2)
+            except http.Cancelled:
+                raised.append(True)
+
+        thread = threading.Thread(target=work)
+        thread.start()
+        self.assertTrue(running.wait(5))
+        grower.stop()
+        thread.join(5)
+        self.assertEqual((raised, engine.close.call_count), ([True], 0))
+
+    def test_short_uses_get_their_turn_in_order(self):
+        order = []
+
+        def one():
+            with self.shared.use(Options()):
+                order.append("one")
+
+        thread = threading.Thread(target=one)
+        with self.shared.use(Options()):
+            thread.start()
+            while not self.shared._waiting:
+                threading.Event().wait(0.005)
+        with self.shared.use(Options()):  # asks again at once, but after the one that waited
+            order.append("again")
+        thread.join(5)
+        self.assertEqual(order, ["one", "again"])
 
 
 if __name__ == "__main__":

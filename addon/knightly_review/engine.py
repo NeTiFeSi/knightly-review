@@ -5,17 +5,19 @@ from __future__ import annotations
 
 import contextlib
 import threading
+from collections import deque
 from collections.abc import Callable, Iterator
 from typing import Any
 
 from .vendor.knightly import http, walk
+from .vendor.knightly.engine.search import SECONDS
 
 
 class SharedEngine:
     def __init__(self) -> None:
         self._cond = threading.Condition()
         self._busy = False
-        self._waiting = 0  # short uses queued for it
+        self._waiting: deque[object] = deque()  # short uses queued for it, which get it in that order
         self._interrupt: Callable[[], None] | None = None  # of the long use that has it now
         self._engine: Any = None
         self._made: tuple | None = None  # the settings it was opened with
@@ -24,11 +26,12 @@ class SharedEngine:
     def _turn(self, interrupt: Callable[[], None] | None) -> Iterator[None]:
         with self._cond:
             if interrupt is None:
-                self._waiting += 1
+                me = object()
+                self._waiting.append(me)
                 if self._interrupt is not None:
                     self._interrupt()
-                self._cond.wait_for(lambda: not self._busy)
-                self._waiting -= 1
+                self._cond.wait_for(lambda: not self._busy and self._waiting[0] is me)
+                self._waiting.popleft()
             else:
                 self._cond.wait_for(lambda: not self._busy and not self._waiting)
             self._busy, self._interrupt = True, interrupt
@@ -99,10 +102,38 @@ class PerSearch:
 
     def __init__(self, shared: SharedEngine, opts: Any, cancel: threading.Event) -> None:
         self.shared, self.opts, self.cancel = shared, opts, cancel
+        self._lock = threading.Lock()
+        self._search: Any = None
 
-    def analyse(self, *args: Any, **kwargs: Any) -> Any:
+    def analyse(self, board: Any, limit: Any, *, multipv: int, root_moves: Any = None) -> Any:
         with self.shared.use(self.opts, wanted=lambda: not self.cancel.is_set()) as engine:
-            return engine.analyse(*args, **kwargs)
+            with self._lock:
+                running = self._search = engine.analysis(board, limit, multipv=multipv, root_moves=root_moves)
+                if self.cancel.is_set():
+                    running.stop()
+            # A search that hangs beyond its own limit: closing the engine makes `wait` raise.
+            hung = threading.Timer((limit.time or SECONDS) + 10, engine.close)
+            hung.daemon = True
+            hung.start()
+            try:
+                with running:
+                    running.wait()
+                    found = running.multipv
+            finally:
+                hung.cancel()
+                with self._lock:
+                    self._search = None
+        if self.cancel.is_set():  # it may have been cut short
+            raise http.Cancelled()
+        return found
+
+    def stop(self) -> None:
+        """Set `cancel` and end the search that is running."""
+        self.cancel.set()
+        with self._lock:
+            if self._search is not None:
+                with contextlib.suppress(Exception):  # the engine may be dead
+                    self._search.stop()
 
     def close(self) -> None:
         """Nothing: the engine is not this one's to close."""
