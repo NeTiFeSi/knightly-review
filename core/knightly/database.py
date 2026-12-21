@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import contextlib
 import logging
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -20,6 +21,9 @@ PLIES = 120  # of each game that are indexed
 LISTED = 8  # games named in an answer, newest first
 
 
+FileStamp = tuple[Path, int, int]  # with its modification time and size
+
+
 @dataclass(frozen=True)
 class Entry:
     white: str
@@ -35,18 +39,18 @@ def _score(result: str, white: bool) -> float | None:
 
 class Index:
     def __init__(self) -> None:
-        self.games: list[Entry] = []
-        self._seen: set[str] = set()
+        self.games: list[Entry | None] = []  # None: removed
+        self.files: dict[str, FileStamp] = {}  # the PGN files read into it, as they were then
+        self._numbers: dict[str, int] = {}  # by the game's key
         self._at: dict[int, list[tuple[int, chess.Move | None]]] = {}  # by the hash of the EPD, to save memory
 
     def __contains__(self, key: str) -> bool:
-        return key in self._seen
+        return key in self._numbers
 
     def add(self, key: str, entry: Entry, start: chess.Board, moves: Iterable[chess.Move]) -> None:
-        if key in self._seen:
+        if key in self:
             return
-        self._seen.add(key)
-        number = len(self.games)
+        number = self._numbers[key] = len(self.games)
         self.games.append(entry)
         board, here = start.copy(stack=False), set()
         moves = list(moves)[:PLIES]
@@ -59,12 +63,19 @@ class Index:
                 break
             board.push(move)
 
+    def remove(self, key: str) -> None:
+        self.files.pop(key, None)
+        number = self._numbers.pop(key, None)
+        if number is not None:
+            self.games[number] = None
+
     def at(self, board: chess.Board) -> dict[str, Any]:
-        found = self._at.get(hash(board.epd()), [])
+        entries = ((self.games[n], move) for n, move in self._at.get(hash(board.epd()), []))
+        found = [(entry, move) for entry, move in entries if entry is not None]
         moves: dict[chess.Move, list[float | None]] = {}
-        for number, move in found:
+        for entry, move in found:
             if move is not None and board.is_legal(move):
-                moves.setdefault(move, []).append(self.games[number].score)
+                moves.setdefault(move, []).append(entry.score)
         rows = [
             {
                 "uci": board.uci(move, chess960=True),
@@ -77,7 +88,7 @@ class Index:
             for move, scores in moves.items()
         ]
         rows.sort(key=lambda r: -r["games"])
-        games = sorted((self.games[n] for n, _ in found), key=lambda g: g.date, reverse=True)
+        games = sorted((entry for entry, _ in found), key=lambda g: g.date, reverse=True)
         return {
             "games": len(found),
             "moves": rows,
@@ -92,12 +103,28 @@ def build(opts: Options, cache_path: Path | None) -> Index:
     return index
 
 
-def update(index: Index, opts: Options, cache_path: Path | None) -> None:
-    """Add to `index` the games it does not have yet. Only those are read: building it all takes long."""
-    names = {a.name.lower() for a in opts.accounts}
+def files(opts: Options) -> dict[str, FileStamp]:
+    """The PGN files of your annotated games, by the game's key."""
+    out = {}
     for key, path in pgnfiles.existing(Path(opts.pgn_dir).expanduser()).items():
-        if key in index:
+        with contextlib.suppress(OSError):  # deleted just now
+            stat = path.stat()
+            out[key] = (path, stat.st_mtime_ns, stat.st_size)
+    return out
+
+
+def update(index: Index, opts: Options, cache_path: Path | None) -> None:
+    """Bring `index` up to date with the files and the downloaded games. Only the files that are new or changed are
+    read: building it all takes long."""
+    names = {a.name.lower() for a in opts.accounts}
+    now = files(opts)
+    for key in index.files.keys() - now.keys():
+        index.remove(key)
+    for key, stamp in now.items():
+        if index.files.get(key) == stamp:
             continue
+        index.remove(key)  # also a downloaded game that has a file now
+        path = stamp[0]
         try:
             game = pgnfiles.read_mainline(path.read_text(encoding="utf-8-sig"))
         except (OSError, UnicodeDecodeError, ValueError):
@@ -110,6 +137,7 @@ def update(index: Index, opts: Options, cache_path: Path | None) -> None:
         mine = white.lower() in names or black.lower() not in names
         entry = Entry(white, black, h.get("Date", ""), _score(h.get("Result", "*"), mine))
         index.add(key, entry, h.board(), game.moves)
+        index.files[key] = stamp
     if cache_path is not None and cache_path.exists():
         cache = SqliteCache(cache_path)
         try:

@@ -98,7 +98,7 @@ class Updater:
                     on_file=self._on_file,
                     force=manual,
                     resume=self.resume,
-                    engine_for=shared.per_search,
+                    engine_for=lambda o: shared.per_search(o, cancel),
                 )
             except http.Cancelled:
                 self.say("Stopped. It goes on from here the next time.")

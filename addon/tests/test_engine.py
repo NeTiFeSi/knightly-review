@@ -38,7 +38,7 @@ class SharedEngineTest(unittest.TestCase):
     def test_one_process_for_every_use(self):
         with self.shared.use(Options()) as first:
             pass
-        self.shared.per_search(Options()).analyse("board")
+        self.shared.per_search(Options(), threading.Event()).analyse("board")
         self.assertEqual(len(self.opened), 1)
         first.analyse.assert_called_once_with("board")
 
@@ -70,6 +70,36 @@ class SharedEngineTest(unittest.TestCase):
             pass
         self.assertEqual(len(self.opened), 3)
         self.assertEqual([e.close.call_count for e in self.opened], [1, 1, 0])
+
+    def test_a_process_that_died_while_idle_is_replaced(self):
+        with self.shared.use(Options()) as first:
+            pass
+        first.ping.side_effect = RuntimeError("dead")
+        with self.shared.use(Options()) as second:
+            self.assertIsNot(second, first)
+        first.close.assert_called_once()
+
+    def test_nothing_that_waited_starts_it_again_after_close(self):
+        from knightly_review.vendor.knightly import http
+
+        cancel, raised = threading.Event(), []
+
+        def late():
+            try:
+                self.shared.per_search(Options(), cancel).analyse("board")
+            except http.Cancelled:
+                raised.append(True)
+
+        with self.shared.use(Options()) as engine:
+            thread = threading.Thread(target=late)
+            thread.start()
+            cancel.set()
+            closed = threading.Event()
+            engine.close.side_effect = closed.set
+            self.shared.close()
+        thread.join(5)
+        self.assertTrue(closed.wait(5))
+        self.assertEqual((raised, len(self.opened)), ([True], 1))
 
 
 if __name__ == "__main__":

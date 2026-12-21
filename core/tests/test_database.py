@@ -2,6 +2,7 @@ import io
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import chess
 import chess.pgn
@@ -41,12 +42,27 @@ class Explorer(unittest.TestCase):
         board.push_san("e4")
         self.assertEqual({m["san"] for m in self.index.at(board)["moves"]}, {"e5", "c5"})
 
-    def test_an_update_reads_only_the_new_games(self):
+    def test_an_update_reads_only_the_files_that_changed(self):
         (self.folder / "new [pgn-9].pgn").write_text('[White "me"]\n[Black "e"]\n\n1. c4 *\n')
-        (self.folder / "game [pgn-0].pgn").unlink()
-        (self.folder / "game [pgn-0].pgn").write_text("not read")
-        database.update(self.index, self.opts, None)
+        with mock.patch.object(pgnfiles, "read_mainline", wraps=pgnfiles.read_mainline) as read:
+            database.update(self.index, self.opts, None)
+        self.assertEqual(read.call_count, 1)
         self.assertEqual(self.index.at(chess.Board())["games"], 5)
+
+    def test_an_update_follows_deleted_and_edited_files(self):
+        (self.folder / "game [pgn-0].pgn").unlink()
+        (self.folder / "game [pgn-3].pgn").write_text('[White "me"]\n[Black "d"]\n[Result "1-0"]\n\n1. e4 e5 1-0\n')
+        database.update(self.index, self.opts, None)
+        out = self.index.at(chess.Board())
+        self.assertEqual((out["games"], len(out["list"])), (3, 3))
+        e4 = next(m for m in out["moves"] if m["san"] == "e4")
+        self.assertEqual((e4["games"], e4["win"], e4["loss"]), (2, 1, 1))
+        self.assertNotIn("Nf3", {m["san"] for m in out["moves"]})
+
+    def test_a_result_only_after_the_moves(self):
+        for head in ("", '[Result "*"]\n'):
+            text = f'[White "me"]\n{head}\n1. e4 e5 1-0\n'
+            self.assertEqual(pgnfiles.read_mainline(text).headers["Result"], "1-0")
 
     def test_the_mainline_is_read_as_the_tree_would_give_it(self):
         text = (

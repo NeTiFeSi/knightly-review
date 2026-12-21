@@ -135,7 +135,11 @@ def annotate_one(
 def open_engine(opts: Options):
     engine = chess.engine.SimpleEngine.popen_uci(opts.stockfish_path, **popen_kwargs())
     wanted = {"Threads": opts.engine_threads(), "Hash": opts.hash_mb}
-    engine.configure({k: v for k, v in wanted.items() if k in engine.options})
+    try:
+        engine.configure({k: v for k, v in wanted.items() if k in engine.options})
+    except BaseException:  # nobody else has it to close, and its thread would keep Python from exiting
+        engine.close()
+        raise
     return engine
 
 

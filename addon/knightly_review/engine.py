@@ -8,7 +8,7 @@ import threading
 from collections.abc import Callable, Iterator
 from typing import Any
 
-from .vendor.knightly import walk
+from .vendor.knightly import http, walk
 
 
 class SharedEngine:
@@ -40,12 +40,18 @@ class SharedEngine:
                 self._cond.notify_all()
 
     @contextlib.contextmanager
-    def use(self, opts: Any, interrupt: Callable[[], None] | None = None) -> Iterator[Any]:
+    def use(
+        self, opts: Any, interrupt: Callable[[], None] | None = None, wanted: Callable[[], bool] = lambda: True
+    ) -> Iterator[Any]:
         """The engine, opened if it is not, for as long as the block runs. A long use gives `interrupt`: it waits for
-        every other one, and is called, from another thread, when one comes; it should then leave the block soon."""
+        every other one, and is called, from another thread, when one comes; it should then leave the block soon.
+        `wanted` is asked once it is this one's turn: if not, `http.Cancelled` is raised and no process is started.
+        Whoever may still be waiting when `close` is called must give it, or it would start one nothing closes."""
         with self._turn(interrupt):
+            if not wanted():
+                raise http.Cancelled()
             made = (opts.stockfish_path, opts.engine_threads(), opts.hash_mb)
-            if self._made != made:
+            if self._made != made or not self._alive():
                 self._quit()
             if self._engine is None:
                 self._engine, self._made = walk.open_engine(opts), made
@@ -54,6 +60,15 @@ class SharedEngine:
             except BaseException:  # it may have died: the next use starts afresh
                 self._quit()
                 raise
+
+    def _alive(self) -> bool:
+        """The system may have killed the process while nobody used it."""
+        if self._engine is None:
+            return False
+        with contextlib.suppress(Exception):
+            self._engine.ping()
+            return True
+        return False
 
     def _quit(self) -> None:
         engine, self._engine, self._made = self._engine, None, None
@@ -74,18 +89,19 @@ class SharedEngine:
 
         threading.Thread(target=work, name="knightly-close", daemon=True).start()
 
-    def per_search(self, opts: Any) -> PerSearch:
-        return PerSearch(self, opts)
+    def per_search(self, opts: Any, cancel: threading.Event) -> PerSearch:
+        return PerSearch(self, opts, cancel)
 
 
 class PerSearch:
-    """The shared engine for the annotator: taken for one search at a time, so that others get theirs in between."""
+    """The shared engine for the annotator: taken for one search at a time, so that others get theirs in between.
+    Once `cancel` is set, a search raises `http.Cancelled`."""
 
-    def __init__(self, shared: SharedEngine, opts: Any) -> None:
-        self.shared, self.opts = shared, opts
+    def __init__(self, shared: SharedEngine, opts: Any, cancel: threading.Event) -> None:
+        self.shared, self.opts, self.cancel = shared, opts, cancel
 
     def analyse(self, *args: Any, **kwargs: Any) -> Any:
-        with self.shared.use(self.opts) as engine:
+        with self.shared.use(self.opts, wanted=lambda: not self.cancel.is_set()) as engine:
             return engine.analyse(*args, **kwargs)
 
     def close(self) -> None:

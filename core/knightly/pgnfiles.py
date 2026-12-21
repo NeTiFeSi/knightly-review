@@ -85,6 +85,10 @@ class Mainline(chess.pgn.BaseVisitor):
         if not self._depth and self.nags:
             self.nags[-1].add(nag)
 
+    def visit_result(self, result: str) -> None:
+        if self.headers.get("Result", "*") == "*":
+            self.headers["Result"] = result
+
     def handle_error(self, error: Exception) -> None:
         log.warning("a move of a PGN could not be read: %s", error)
 

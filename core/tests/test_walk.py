@@ -80,5 +80,17 @@ class Walk(unittest.TestCase):
         self.assertEqual(o.accounts, [Account("lichess", "me")])
 
 
+class OpenEngine(unittest.TestCase):
+    def test_an_engine_that_cannot_be_configured_is_closed(self):
+        engine = mock.Mock(options={"Hash": None})
+        engine.configure.side_effect = TimeoutError
+        with (
+            mock.patch.object(walk.chess.engine.SimpleEngine, "popen_uci", return_value=engine),
+            self.assertRaises(TimeoutError),
+        ):
+            walk.open_engine(Options(stockfish_path="sf"))
+        engine.close.assert_called_once()
+
+
 if __name__ == "__main__":
     unittest.main()

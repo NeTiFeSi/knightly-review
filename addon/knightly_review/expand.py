@@ -32,7 +32,7 @@ from .engine import shared
 from .vendor import chess as v_chess
 from .vendor.chess import engine as v_engine
 from .vendor.chess import pgn as v_pgn
-from .vendor.knightly import database, explore, moveinfo, pgnfiles, walk
+from .vendor.knightly import database, explore, http, moveinfo, pgnfiles, walk
 from .vendor.knightly.cache import SqliteCache
 from .vendor.knightly.winpct import Eval
 
@@ -79,6 +79,7 @@ class Live:
         self._search: Any = None
         self._closed = False
         self._interrupted = False
+        self._held = False
         self._depths = explore.Depths()
         threading.Thread(target=self._run, name="knightly-live", daemon=True).start()
 
@@ -99,6 +100,14 @@ class Live:
             self._target = None
             if self._search is not None:
                 self._search.stop()
+
+    def hold(self, held: bool) -> None:
+        """While held, nothing is searched; then the last position is taken up again."""
+        with self._cond:
+            self._held = held
+            self._cond.notify()
+        if held:
+            self._interrupt()
 
     def close(self) -> None:
         with self._cond:
@@ -125,16 +134,18 @@ class Live:
             cache = SqliteCache(settings.CACHE_PATH)
             while True:
                 with self._cond:
-                    while self._target is None and not self._closed:
+                    while (self._target is None or self._held) and not self._closed:
                         self._cond.wait()
                     if self._closed:
                         return
                     target, self._target = self._target, None
                     self._interrupted = False
                 generation, board, positions = target
-                with shared.use(self.opts, self._interrupt) as engine:
-                    if self._current(generation):
-                        self._analyse(engine, maia, cache, generation, board, positions)
+                with (
+                    contextlib.suppress(http.Cancelled),
+                    shared.use(self.opts, self._interrupt, lambda g=generation: self._current(g)) as engine,
+                ):
+                    self._analyse(engine, maia, cache, generation, board, positions)
                 with self._cond:
                     if self._interrupted and generation == self._generation:
                         self._target = target
@@ -295,15 +306,20 @@ class Judge:
     def __init__(self, opts: Any):
         self.opts = opts
         self.maia: Any = None
+        self._closed = threading.Event()
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="knightly-play")
 
     def assess(self, board: Any, ratings: dict, done: Callable[[dict], None]) -> None:
         def work() -> None:
+            if self._closed.is_set():
+                return
             try:
                 if self.maia is None:
                     self.maia = walk.open_maia(self.opts)
-                with shared.use(self.opts) as engine:
+                with shared.use(self.opts, wanted=lambda: not self._closed.is_set()) as engine:
                     found = explore.assess(board, engine, self.maia, ratings)
+            except http.Cancelled:
+                return
             except Exception as e:
                 log.exception("a move could not be judged")
                 found = {"error": str(e) or type(e).__name__}
@@ -312,6 +328,8 @@ class Judge:
         self._worker.submit(work)
 
     def close(self) -> None:
+        self._closed.set()
+
         def work() -> None:
             self.maia = None
 
@@ -319,18 +337,18 @@ class Judge:
         self._worker.shutdown(wait=False)
 
 
-_index: tuple[Any, Any, Any] | None = None  # (folder and accounts, what it was last brought up to date with, it)
+# (folder, accounts and filters; what it was last brought up to date with; it)
+_index: tuple[Any, Any, Any] | None = None
 _index_lock = threading.Lock()
 
 
 def _database(opts: Any) -> Any:
-    """Your games by position. New games are added to the index; it is not built again, which takes long."""
+    """Your games by position. Only what changed is read; the index is not built again, which takes long."""
     global _index
     cache = settings.CACHE_PATH
-    files = pgnfiles.existing(Path(opts.pgn_dir).expanduser())
     # The cache file also changes with every live analysis; its games only after a fetch.
-    stamp = (frozenset(files), _games_stamp(cache))
-    owner = (opts.pgn_dir, repr(opts.accounts))
+    stamp = (database.files(opts), _games_stamp(cache))
+    owner = (opts.pgn_dir, repr(opts.accounts), opts.history_days, repr(opts.time_classes), opts.rated_only)
     with _index_lock:
         if _index is None or _index[0] != owner:
             _index = (owner, None, database.Index())
@@ -360,6 +378,7 @@ class Session:
         self.waiting: list[tuple[list[str], str, str]] = []
         self.path: list[str] = []
         self.generation = -1
+        self.closed = threading.Event()
         self.judge = Judge(opts)
         self.live = Live(
             opts,
@@ -408,13 +427,15 @@ class Session:
             return
         copy = _read(str(self.game))
         self.busy = True
+        self.live.hold(True)  # what it finds meanwhile would not be shown
 
         def work() -> list[str]:
-            with shared.use(self.opts) as engine:
-                return explore.expand(copy, self.source, path, action, move, self.opts, engine)
+            engine = shared.per_search(self.opts, self.closed)
+            return explore.expand(copy, self.source, path, action, move, self.opts, engine, self.closed)
 
         def done(future: Any) -> None:
             self.busy = False
+            self.live.hold(False)
             if _session is not self:
                 return
             try:
@@ -535,6 +556,7 @@ def _leave() -> None:
     session, _session = _session, None
     if session is None:
         return
+    session.closed.set()
     session.live.close()
     session.judge.close()
     question = "Save the moves and comments you added to this game?"
