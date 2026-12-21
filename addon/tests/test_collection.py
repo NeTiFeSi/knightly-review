@@ -7,6 +7,7 @@ import shutil
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ADDON = pathlib.Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ADDON))
@@ -109,6 +110,17 @@ class SyncTest(unittest.TestCase):
         (self.card_dir / "back.html").write_text("{{cloze:Cards}} {{PGN}} v2")
         self.sync()
         self.assertIn("v2", self.col.models.by_name(self.kc.MODEL)["tmpls"][0]["afmt"])
+
+    def test_many_new_games_are_added_at_once(self):
+        for i in range(40):  # more than the steps Anki can undo
+            (self.folder / f"game {i} [lichess-n{i}].pgn").write_text(PGN)
+        self.assertEqual(self.sync().cards, 82)
+        self.assertEqual(len(self.notes()), 41)
+
+    def test_an_unchanged_file_is_not_read_again(self):
+        self.sync()
+        with mock.patch.object(self.kc, "mistakes", side_effect=AssertionError("read again")):
+            self.sync()
 
 
 if __name__ == "__main__":

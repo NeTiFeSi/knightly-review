@@ -1,9 +1,11 @@
+import io
 import tempfile
 import unittest
 from pathlib import Path
 
 import chess
-from knightly import database
+import chess.pgn
+from knightly import database, pgnfiles
 from knightly.options import Account, Options
 
 
@@ -19,8 +21,9 @@ class Explorer(unittest.TestCase):
         for i, (white, black, result, moves) in enumerate(games):
             text = f'[White "{white}"]\n[Black "{black}"]\n[Result "{result}"]\n\n{moves} {result}\n'
             (folder / f"game [pgn-{i}].pgn").write_text(text)
-        opts = Options(accounts=[Account("pgn", "me")], pgn_dir=str(folder))
-        self.index = database.build(opts, None)
+        self.folder = folder
+        self.opts = Options(accounts=[Account("pgn", "me")], pgn_dir=str(folder))
+        self.index = database.build(self.opts, None)
 
     def test_moves_and_results_are_yours(self):
         out = self.index.at(chess.Board())
@@ -37,6 +40,24 @@ class Explorer(unittest.TestCase):
         board = chess.Board()
         board.push_san("e4")
         self.assertEqual({m["san"] for m in self.index.at(board)["moves"]}, {"e5", "c5"})
+
+    def test_an_update_reads_only_the_new_games(self):
+        (self.folder / "new [pgn-9].pgn").write_text('[White "me"]\n[Black "e"]\n\n1. c4 *\n')
+        (self.folder / "game [pgn-0].pgn").unlink()
+        (self.folder / "game [pgn-0].pgn").write_text("not read")
+        database.update(self.index, self.opts, None)
+        self.assertEqual(self.index.at(chess.Board())["games"], 5)
+
+    def test_the_mainline_is_read_as_the_tree_would_give_it(self):
+        text = (
+            '[FEN "4k3/8/8/8/8/8/4P3/4K3 b - - 0 7"]\n[SetUp "1"]\n\n'
+            "7... Kd7 $4 ( 7... Ke7 $1 8. e4 $2 ) 8. e3?! { a comment } Kc6 *\n"
+        )
+        found = pgnfiles.read_mainline(text)
+        tree = chess.pgn.read_game(io.StringIO(text))
+        self.assertEqual(found.moves, list(tree.mainline_moves()))
+        self.assertEqual(found.nags, [n.nags for n in tree.mainline()])
+        self.assertEqual(found.headers.board(), tree.board())
 
 
 if __name__ == "__main__":

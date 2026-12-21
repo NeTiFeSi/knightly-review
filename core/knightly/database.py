@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import io
 import logging
 from collections.abc import Iterable
 from dataclasses import dataclass
@@ -10,7 +9,6 @@ from pathlib import Path
 from typing import Any
 
 import chess
-import chess.pgn
 
 from . import pgnfiles, walk
 from .cache import SqliteCache
@@ -39,7 +37,10 @@ class Index:
     def __init__(self) -> None:
         self.games: list[Entry] = []
         self._seen: set[str] = set()
-        self._at: dict[str, list[tuple[int, chess.Move | None]]] = {}
+        self._at: dict[int, list[tuple[int, chess.Move | None]]] = {}  # by the hash of the EPD, to save memory
+
+    def __contains__(self, key: str) -> bool:
+        return key in self._seen
 
     def add(self, key: str, entry: Entry, start: chess.Board, moves: Iterable[chess.Move]) -> None:
         if key in self._seen:
@@ -50,7 +51,7 @@ class Index:
         board, here = start.copy(stack=False), set()
         moves = list(moves)[:PLIES]
         for ply, move in enumerate([*moves, None]):
-            position = board.epd()
+            position = hash(board.epd())
             if position not in here:  # a game that repeats a position counts once
                 here.add(position)
                 self._at.setdefault(position, []).append((number, move))
@@ -59,7 +60,7 @@ class Index:
             board.push(move)
 
     def at(self, board: chess.Board) -> dict[str, Any]:
-        found = self._at.get(board.epd(), [])
+        found = self._at.get(hash(board.epd()), [])
         moves: dict[chess.Move, list[float | None]] = {}
         for number, move in found:
             if move is not None and board.is_legal(move):
@@ -87,10 +88,18 @@ class Index:
 def build(opts: Options, cache_path: Path | None) -> Index:
     """The index of your annotated games and of the games downloaded for your accounts."""
     index = Index()
+    update(index, opts, cache_path)
+    return index
+
+
+def update(index: Index, opts: Options, cache_path: Path | None) -> None:
+    """Add to `index` the games it does not have yet. Only those are read: building it all takes long."""
     names = {a.name.lower() for a in opts.accounts}
     for key, path in pgnfiles.existing(Path(opts.pgn_dir).expanduser()).items():
+        if key in index:
+            continue
         try:
-            game = chess.pgn.read_game(io.StringIO(path.read_text(encoding="utf-8-sig")))
+            game = pgnfiles.read_mainline(path.read_text(encoding="utf-8-sig"))
         except (OSError, UnicodeDecodeError, ValueError):
             log.exception("could not read %s", path)
             continue
@@ -100,14 +109,15 @@ def build(opts: Options, cache_path: Path | None) -> Index:
         white, black = h.get("White", "?"), h.get("Black", "?")
         mine = white.lower() in names or black.lower() not in names
         entry = Entry(white, black, h.get("Date", ""), _score(h.get("Result", "*"), mine))
-        index.add(key, entry, game.board(), game.mainline_moves())
+        index.add(key, entry, h.board(), game.moves)
     if cache_path is not None and cache_path.exists():
         cache = SqliteCache(cache_path)
         try:
             for g in walk.my_games(opts, cache):
-                header = pgnfiles.of_game(g).headers
-                entry = Entry(g.white, g.black, header.get("Date", ""), _score(g.result, g.user_is_white))
-                index.add(pgnfiles.key(g), entry, chess.Board(), (chess.Move.from_uci(m) for m in g.moves))
+                key = pgnfiles.key(g)
+                if key in index:
+                    continue
+                entry = Entry(g.white, g.black, pgnfiles.date(g.end_ts), _score(g.result, g.user_is_white))
+                index.add(key, entry, chess.Board(), (chess.Move.from_uci(m) for m in g.moves))
         finally:
             cache.close()
-    return index

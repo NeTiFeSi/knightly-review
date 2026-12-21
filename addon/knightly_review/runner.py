@@ -15,6 +15,7 @@ from aqt.utils import showWarning, tooltip
 
 from . import collection as kc
 from . import mobile, settings
+from .engine import shared
 from .vendor.knightly import http, walk
 from .vendor.knightly.cache import SqliteCache
 
@@ -97,6 +98,7 @@ class Updater:
                     on_file=self._on_file,
                     force=manual,
                     resume=self.resume,
+                    engine_for=shared.per_search,
                 )
             except http.Cancelled:
                 self.say("Stopped. It goes on from here the next time.")
@@ -116,6 +118,8 @@ class Updater:
             finally:
                 if cache is not None:
                     cache.close()
+                if self.resume.is_set():  # otherwise the reviewer has it, and closes it when it ends
+                    shared.close()
 
         self.say("Starting…")
         self.thread = threading.Thread(target=work, name="knightly-annotate", daemon=True)
@@ -228,6 +232,7 @@ def _on_profile_close() -> None:
     if updater.timer is not None:
         updater.timer.stop()
     updater.stop(wait=5)
+    shared.close()
 
 
 def setup() -> None:

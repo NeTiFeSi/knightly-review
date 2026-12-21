@@ -14,6 +14,7 @@ import json
 import logging
 import os
 import re
+import sqlite3
 import threading
 import time
 from collections.abc import Callable, Iterator
@@ -27,12 +28,12 @@ from aqt.utils import askUser, tooltip
 
 from . import collection as kc
 from . import settings
+from .engine import shared
 from .vendor import chess as v_chess
 from .vendor.chess import engine as v_engine
 from .vendor.chess import pgn as v_pgn
 from .vendor.knightly import database, explore, moveinfo, pgnfiles, walk
 from .vendor.knightly.cache import SqliteCache
-from .vendor.knightly.engine.discover import popen_kwargs
 from .vendor.knightly.winpct import Eval
 
 log = logging.getLogger(__name__)
@@ -55,9 +56,10 @@ def _send(data: dict[str, Any]) -> None:
 
 
 class Live:
-    """One thread with its own Stockfish and Maia-3. It analyses the position asked for last; once that is deep enough
+    """One thread with its own Maia-3, on the shared Stockfish. It analyses the position asked for last; once that is deep enough
     or a forced mate, it deepens the game's other positions, and then comes back to it without a limit. What it finds
-    is kept in the cache, so a position is not searched again from nothing the next time."""
+    is kept in the cache, so a position is not searched again from nothing the next time. It gives way when the engine is
+    wanted for something else, and then takes up the same position again."""
 
     def __init__(
         self,
@@ -76,6 +78,7 @@ class Live:
         self._generation = 0
         self._search: Any = None
         self._closed = False
+        self._interrupted = False
         self._depths = explore.Depths()
         threading.Thread(target=self._run, name="knightly-live", daemon=True).start()
 
@@ -104,16 +107,19 @@ class Live:
                 self._search.stop()
             self._cond.notify()
 
+    def _interrupt(self) -> None:
+        with self._cond:
+            self._interrupted = True
+            if self._search is not None:
+                self._search.stop()
+
     def _current(self, generation: int) -> bool:
         with self._cond:
-            return generation == self._generation and not self._closed
+            return generation == self._generation and not self._closed and not self._interrupted
 
     def _run(self) -> None:
-        engine = cache = None
+        cache = None
         try:
-            engine = v_engine.SimpleEngine.popen_uci(self.opts.stockfish_path, **popen_kwargs())
-            wanted = {"Threads": self.opts.engine_threads(), "Hash": self.opts.hash_mb}
-            engine.configure({k: v for k, v in wanted.items() if k in engine.options})
             maia = walk.open_maia(self.opts)
             settings.USER_FILES.mkdir(exist_ok=True)
             cache = SqliteCache(settings.CACHE_PATH)
@@ -123,15 +129,20 @@ class Live:
                         self._cond.wait()
                     if self._closed:
                         return
-                    (generation, board, positions), self._target = self._target, None
-                self._analyse(engine, maia, cache, generation, board, positions)
+                    target, self._target = self._target, None
+                    self._interrupted = False
+                generation, board, positions = target
+                with shared.use(self.opts, self._interrupt) as engine:
+                    if self._current(generation):
+                        self._analyse(engine, maia, cache, generation, board, positions)
+                with self._cond:
+                    if self._interrupted and generation == self._generation:
+                        self._target = target
         except Exception as e:
             log.exception("the live analysis failed")
             message = f"Stockfish or Maia-3 stopped: {e}"
             mw.taskman.run_on_main(lambda: _send({"type": "error", "error": message}))
         finally:
-            if engine is not None:
-                engine.close()
             if cache is not None:
                 cache.close()
 
@@ -204,7 +215,7 @@ class Live:
         epd = board.epd()
         if epd not in self._replies:
             with self._cond:
-                if generation != self._generation or self._closed:
+                if not self._current(generation):
                     return
                 limit = v_engine.Limit(depth=explore.REPLY_DEPTH)
                 running = self._search = engine.analysis(board, limit, multipv=board.legal_moves.count())
@@ -227,7 +238,7 @@ class Live:
         @contextlib.contextmanager
         def search(lines: int) -> Iterator[Any]:
             with self._cond:
-                if generation != self._generation or self._closed:
+                if not self._current(generation):
                     running = None
                 else:
                     limit = v_engine.Limit(depth=depth)
@@ -283,21 +294,16 @@ class Judge:
 
     def __init__(self, opts: Any):
         self.opts = opts
-        self.engine: Any = None
         self.maia: Any = None
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="knightly-play")
 
     def assess(self, board: Any, ratings: dict, done: Callable[[dict], None]) -> None:
         def work() -> None:
             try:
-                if self.engine is None:
-                    engine = v_engine.SimpleEngine.popen_uci(self.opts.stockfish_path, **popen_kwargs())
-                    wanted = {"Threads": self.opts.engine_threads(), "Hash": self.opts.hash_mb}
-                    engine.configure({k: v for k, v in wanted.items() if k in engine.options})
-                    self.engine = engine
                 if self.maia is None:
                     self.maia = walk.open_maia(self.opts)
-                found = explore.assess(board, self.engine, self.maia, ratings)
+                with shared.use(self.opts) as engine:
+                    found = explore.assess(board, engine, self.maia, ratings)
             except Exception as e:
                 log.exception("a move could not be judged")
                 found = {"error": str(e) or type(e).__name__}
@@ -307,27 +313,38 @@ class Judge:
 
     def close(self) -> None:
         def work() -> None:
-            if self.engine is not None:
-                self.engine.close()
+            self.maia = None
 
         self._worker.submit(work)
         self._worker.shutdown(wait=False)
 
 
-_index: tuple[Any, Any] | None = None  # (what it was built from, the index)
+_index: tuple[Any, Any, Any] | None = None  # (folder and accounts, what it was last brought up to date with, it)
 _index_lock = threading.Lock()
 
 
 def _database(opts: Any) -> Any:
-    """Your games by position, built again only when the games changed."""
+    """Your games by position. New games are added to the index; it is not built again, which takes long."""
     global _index
     cache = settings.CACHE_PATH
     files = pgnfiles.existing(Path(opts.pgn_dir).expanduser())
-    stamp = (opts.pgn_dir, frozenset(files), cache.stat().st_mtime if cache.exists() else 0, repr(opts.accounts))
+    # The cache file also changes with every live analysis; its games only after a fetch.
+    stamp = (frozenset(files), _games_stamp(cache))
+    owner = (opts.pgn_dir, repr(opts.accounts))
     with _index_lock:
-        if _index is None or _index[0] != stamp:
-            _index = (stamp, database.build(opts, cache))
-        return _index[1]
+        if _index is None or _index[0] != owner:
+            _index = (owner, None, database.Index())
+        if _index[1] != stamp:
+            database.update(_index[2], opts, cache)
+            _index = (owner, stamp, _index[2])
+        return _index[2]
+
+
+def _games_stamp(cache: Path) -> tuple:
+    if not cache.exists():
+        return ()
+    with contextlib.closing(sqlite3.connect(cache, timeout=30)) as db:
+        return db.execute("SELECT count(*), max(rowid) FROM games").fetchone()
 
 
 class Session:
@@ -393,7 +410,8 @@ class Session:
         self.busy = True
 
         def work() -> list[str]:
-            return explore.expand(copy, self.source, path, action, move, self.opts)
+            with shared.use(self.opts) as engine:
+                return explore.expand(copy, self.source, path, action, move, self.opts, engine)
 
         def done(future: Any) -> None:
             self.busy = False
@@ -505,6 +523,12 @@ def _read(text: str) -> Any:
 _session: Session | None = None
 
 
+def _quit() -> None:
+    """The reviewer is closing, or the profile."""
+    _leave()
+    shared.close()
+
+
 def _leave() -> None:
     """The back is going away: offer to save what was done on it, and stop the engines."""
     global _session
@@ -595,8 +619,8 @@ def setup() -> None:
     gui_hooks.card_will_show.append(_on_card_html)
     gui_hooks.reviewer_will_answer_card.append(_on_answer)
     gui_hooks.reviewer_did_show_question.append(lambda _card: _leave())
-    gui_hooks.reviewer_will_end.append(_leave)
+    gui_hooks.reviewer_will_end.append(_quit)
     gui_hooks.reviewer_did_show_question.append(_forget_grade)
     original = Reviewer._defaultEase
     Reviewer._defaultEase = lambda self: _default_ease(self, original)
-    gui_hooks.profile_will_close.append(_leave)
+    gui_hooks.profile_will_close.append(_quit)

@@ -5,6 +5,12 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- Anki no longer slows down, freezes or runs out of memory while games are annotated or cards reviewed: games are read without leaving garbage behind, unchanged files are not read again, and the index of your games is brought up to date instead of built again on almost every card (#156).
+- There is one Stockfish process at most: the analysis on the back, the judging of played moves, the growing of a game and the annotation take turns on it.
+- Adding more than 30 games' cards at once no longer fails with "target undo op not found".
+
 ## [0.4.0] - 2026-12-16
 
 Knightly Review is rewritten around one thing: annotating your own games and reviewing them.

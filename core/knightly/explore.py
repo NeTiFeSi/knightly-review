@@ -246,11 +246,14 @@ def grow(game: chess.pgn.Game, path: Sequence[str], action: str, move: str, tree
     return list(path)
 
 
-def expand(game: chess.pgn.Game, source: str, path: Sequence[str], action: str, move: str, opts: Options) -> list[str]:
-    """`grow`, with Stockfish and Maia-3 opened for it. Returns the path to show."""
+def expand(
+    game: chess.pgn.Game, source: str, path: Sequence[str], action: str, move: str, opts: Options, engine: Any = None
+) -> list[str]:
+    """`grow`, with Maia-3 opened for it, and Stockfish unless `engine` is one. Returns the path to show."""
     with ExitStack() as stack:
-        engine = walk.open_engine(opts)
-        stack.callback(engine.close)
+        if engine is None:
+            engine = walk.open_engine(opts)
+            stack.callback(engine.close)
         maia = walk.open_maia(opts)
         stack.callback(maia.close)
         return grow(
