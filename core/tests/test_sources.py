@@ -123,6 +123,10 @@ class HttpTest(unittest.TestCase):
             http.get(s, "https://x", cancel=ev)
 
 
+# A look-back that still holds the fixtures' games, whenever the tests run.
+ALWAYS = 36500
+
+
 class LichessTest(unittest.TestCase):
     def setUp(self):
         self.lines = (FIXTURES / "lichess_games.ndjson").read_text().splitlines()
@@ -188,29 +192,29 @@ class LichessTest(unittest.TestCase):
         c = tmpcache(self)
         body = ("\n".join(self.lines) + "\n").encode()
         s = FakeSession([("/api/games/user/", FakeResponse(200, body))])
-        lichess.fetch(c, "KnightlyMe", session=s, history_days=30)
+        lichess.fetch(c, "KnightlyMe", session=s, history_days=ALWAYS)
         floor = c.get("floor:lichess:knightlyme")
         c.set("refetched_ongoing:lichess:knightlyme", None)  # as an older version left it
-        lichess.fetch(c, "KnightlyMe", session=s, history_days=30)
+        lichess.fetch(c, "KnightlyMe", session=s, history_days=ALWAYS)
         self.assertLessEqual(abs(s.requests[1][1]["params"]["since"] - floor), 5000)  # the whole look-back again
-        lichess.fetch(c, "KnightlyMe", session=s, history_days=30)
+        lichess.fetch(c, "KnightlyMe", session=s, history_days=ALWAYS)
         self.assertGreater(s.requests[2][1]["params"]["since"], floor + 5000)  # then incremental
 
     def test_wider_filters_fetch_the_look_back_again(self):
         c = tmpcache(self)
         body = ("\n".join(self.lines) + "\n").encode()
         s = FakeSession([("/api/games/user/", FakeResponse(200, body))])
-        lichess.fetch(c, "KnightlyMe", session=s, history_days=30, time_classes=["blitz"], rated_only=True)
+        lichess.fetch(c, "KnightlyMe", session=s, history_days=ALWAYS, time_classes=["blitz"], rated_only=True)
         floor = c.get("floor:lichess:knightlyme")
-        self.assertFalse(lichess.needs_backfill(c, "KnightlyMe", 30, ["blitz"], True))
-        self.assertTrue(lichess.needs_backfill(c, "KnightlyMe", 30, ["blitz", "rapid"], True))  # a new time control
-        self.assertTrue(lichess.needs_backfill(c, "KnightlyMe", 30, ["blitz"], False))  # casual games too
-        self.assertTrue(lichess.needs_backfill(c, "KnightlyMe", 30, None, True))  # every time control
-        lichess.fetch(c, "KnightlyMe", session=s, history_days=30, time_classes=["blitz"])
+        self.assertFalse(lichess.needs_backfill(c, "KnightlyMe", ALWAYS, ["blitz"], True))
+        self.assertTrue(lichess.needs_backfill(c, "KnightlyMe", ALWAYS, ["blitz", "rapid"], True))  # a new time control
+        self.assertTrue(lichess.needs_backfill(c, "KnightlyMe", ALWAYS, ["blitz"], False))  # casual games too
+        self.assertTrue(lichess.needs_backfill(c, "KnightlyMe", ALWAYS, None, True))  # every time control
+        lichess.fetch(c, "KnightlyMe", session=s, history_days=ALWAYS, time_classes=["blitz"])
         self.assertNotIn("rated", s.requests[1][1]["params"])
         self.assertLessEqual(abs(s.requests[1][1]["params"]["since"] - floor), 5000)  # the whole look-back again
-        self.assertFalse(lichess.needs_backfill(c, "KnightlyMe", 30, ["blitz"], False))
-        lichess.fetch(c, "KnightlyMe", session=s, history_days=30, time_classes=["blitz"], rated_only=True)
+        self.assertFalse(lichess.needs_backfill(c, "KnightlyMe", ALWAYS, ["blitz"], False))
+        lichess.fetch(c, "KnightlyMe", session=s, history_days=ALWAYS, time_classes=["blitz"], rated_only=True)
         self.assertGreater(s.requests[2][1]["params"]["since"], floor + 5000)  # narrower: incremental
 
     def test_all_time_and_growing_look_back(self):
