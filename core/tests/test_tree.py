@@ -347,9 +347,11 @@ class Live(unittest.TestCase):
     def test_what_is_said_of_a_mistake_is_told_from_the_players_words(self):
         board = chess.Board()
         pos = mock.Mock(best=Eval(cp=40), best_move=chess.Move.from_uci("e2e4"))
-        for after, nag in ((Eval(cp=-300), nags.BLUNDER), (Eval(mate=-2), nags.BLUNDER)):
+        for after, nag, now in ((Eval(cp=-300), nags.BLUNDER, 25), (Eval(mate=-2), nags.BLUNDER, 0)):
             text = comments.of_move(board, pos, after, nag, probability=0, trap=0, rating=1500, opponent_rating=1500)
-            self.assertEqual(comments.without_error(f"{text} Mine."), "Mine.", text)
+            self.assertEqual(text, f"Loses {54 - now}% (54% → {now}%). Best was e4.")
+            for said in (text, text.replace("e4.", "e4 (54%).")):  # as 0.4 wrote it
+                self.assertEqual(comments.without_error(f"{said} Mine."), "Mine.", said)
         pos = mock.Mock(best=Eval(mate=3), best_move=chess.Move.from_uci("e2e4"))
         for after in (Eval(cp=100), Eval(mate=5)):
             text = comments.of_move(board, pos, after, nags.MISTAKE, probability=0, trap=0, rating=1, opponent_rating=1)

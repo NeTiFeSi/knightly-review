@@ -38,7 +38,7 @@ def of_move(
         if kept > mate:
             return f"Mates in {kept}; {best_san} mates in {mate}."
     if nag in nags.BAD:
-        return f"Loses {_pct(lost)} ({_pct(best)} → {_pct(now)}). Best was {best_san} ({_pct(best)})."
+        return f"Loses {_pct(lost)} ({_pct(best)} → {_pct(now)}). Best was {best_san}."
     if nag == nags.BRILLIANT:
         return f"The only move. Played by {probability:.0%} of players rated {rating}."
     if nag == nags.ONLY:
@@ -90,7 +90,8 @@ _ERROR = re.compile(
         (
             rf"Misses mate in \d+ \(\S+\)\. Expected score {_PCT} → {_PCT}\.",
             r"Mates in \d+; \S+ mates in \d+\.",
-            rf"Loses {_PCT} \({_PCT} → {_PCT}\)\. Best was \S+ \({_PCT}\)\.",
+            # Games annotated by 0.4 repeat the best move's win % after it.
+            rf"Loses {_PCT} \({_PCT} → {_PCT}\)\. Best was \S+(?: \({_PCT}\))?\.",
             rf"This is an? {_KIND} you wouldn't expect from a player rated \d+ {_ODDS}\. What was your reasoning\?",
             rf"This {_KIND} is expected from a player rated \d+ {_ODDS}\.",
             r"Finding a good move here is only expected from (?:a chess engine|about \d+)\.",

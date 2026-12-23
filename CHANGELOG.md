@@ -12,6 +12,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 ### Changed
 
 - *Play from here* pauses only when your move loses 20 % win chance or more against the best move, not at every ?, ?? or ?!. A slower mate or a forced mate given up while still clearly winning no longer stops the game; the move keeps its mark in the list (#166).
+- The comment of a mistake gives the best move's win % once: "Loses 12% (54% → 42%). Best was Nf3." Games annotated before keep their comments (#157).
 
 ### Fixed
 
