@@ -9,6 +9,7 @@ The Python package `knightly`, no Anki imports.
 - `pgnfiles.py`: one file per game.
 - `summary.py`: the two comments about a game as a whole.
 - `stats.py`: the statistics, read from the annotated files.
+- `standing.py`: what stands out in them, better, on par and worse.
 - `explore.py`, `database.py`: what a card asks for while you look at it (analysis, your games from a position).
 - `sources/`: Lichess, Chess.com, PGN files.
 - `engine/`: Stockfish (search, discovery, download) and Maia-3.

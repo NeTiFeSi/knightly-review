@@ -1,21 +1,24 @@
-"""Your moves against your opponents', over all your annotated games, in total and by phase, piece and square; the ratings you and they play like, by time class and month; and your results, by colour and by opening.
+"""Your moves against your opponents', over all your annotated games, for each time class (bullet, blitz, rapid…): in
+total, by phase, piece, square and time spent; your results, by colour and by opening; and the ratings you and they play
+like, by month. `standing` says what stands out.
 
-- accuracy: Lichess's, of the moves' losses.
+- accuracy: of a whole game and of its phases, the mean of the games' (Lichess's, of the moves' losses); of a square's
+  moves, that of all of them.
+- `errors`, `blunder`: the share of the moves marked ?!, ? or ??, and ??. `lost`: the win chance lost per game.
 - `good`, `only`, `brilliant`: how many of the positions that offered a !!/□/!/!? move, a single move, or a single move
-  Maia-3 gives under 10 %, were met with it. `creative`: of the positions with a ! move Maia-3 gives under 10 % at the
-  mover's rating, the share where such a move was played. `punish`, `critical`: of the positions right after a ? or ??,
-  and of those with one or two ! moves, the share where a ! move was played.
+  Maia-3 gives under 10 %, were met with it. `punish`: of the positions right after a ? or ??, the share where a ! move
+  was played.
 - by piece, origin and destination: `chosen`, of the positions with a ! move of that kind and another of another kind,
   the share where a ! move of that kind was played; `anyway` and `anyway_error`, of the positions with ! moves, none of
   that kind though one could be played, the share where it was played at all and where it was played as a ?!, ? or ??.
-- `dubious`, `mistake`, `blunder`, `errors`: the share of the moves marked so.
 - `unexpected`: of the ?!, ? and ??, the share where Maia-3 finds a good move at least as likely at the mover's rating,
   as the comment on the card says.
 - `like`: the rating whose players' moves these resemble, by Maia-3: the games' estimates (see `summary.elo_range`)
   pooled, the narrower counting more. `rating`: the mean real rating in the same games. Both on the scale of `scale`,
   the site most of the games come from, and by its time classes.
-- time, by the clocks; `conversion` and `resilience`: of the games where a side was winning (80 %) or losing (20 %),
-  those it won or did not lose.
+- by the clocks: `think:0` to `think:3`, the middlegame's moves by the time spent on them (`THINK`); `trouble`, the share
+  of the moves made with little time left, and those moves.
+- `conversion`: of the games where a side was winning (80 %), those it won.
 """
 
 from __future__ import annotations
@@ -34,19 +37,18 @@ from typing import Any
 import chess
 import chess.pgn
 
-from . import moveinfo, nags, openings, pgnfiles, ratings, summary
+from . import moveinfo, nags, openings, pgnfiles, ratings, standing, summary
 from .sources import pgn
 
 log = logging.getLogger(__name__)
 
 SIDES = ("you", "them")
 GOOD_MARKS = frozenset({nags.GOOD, nags.BRILLIANT, nags.ONLY, nags.INTERESTING})
-ERRORS = {nags.DUBIOUS: "dubious", nags.MISTAKE: "mistake", nags.BLUNDER: "blunder"}
 KINDS = ("piece:", "from:", "to:")
-CRITICAL = 2  # ! moves, at most, in a critical position
 WINNING = 80.0
-FAST = 5.0  # seconds
 TROUBLE = 0.10  # of the starting clock
+# seconds that part the moves by the time spent on them: what is fast depends on the time control
+THINK = {"bullet": (1, 3, 8), "blitz": (2, 5, 15), "rapid": (3, 10, 30)}
 SPREAD = 2.563  # standard deviations in the middle 80 % of a normal distribution
 NARROWEST = 100  # a range's width: they are rounded to 100
 CUT_OFF = 600  # at least the width of a range that ends where Maia-3's ratings do: the usual one
@@ -82,26 +84,31 @@ class _Bucket:
     def __init__(self) -> None:
         self.losses: list[float] = []
         self.shares: dict[str, list[int]] = {}  # measure: [so many, out of]
-        self.times: dict[str, list[float]] = {}  # measure: [seconds, moves]
+        self.games: list[int] = []  # the accuracy of each game's moves
 
     def count(self, measure: str, hit: bool) -> None:
         share = self.shares.setdefault(measure, [0, 0])
         share[0] += hit
         share[1] += 1
 
-    def time(self, measure: str, seconds: float) -> None:
-        t = self.times.setdefault(measure, [0.0, 0])
-        t[0] += seconds
-        t[1] += 1
+    def merge(self, other: _Bucket) -> None:
+        self.losses += other.losses
+        self.games += other.games
+        for name, (hits, total) in other.shares.items():
+            share = self.shares.setdefault(name, [0, 0])
+            share[0] += hits
+            share[1] += total
 
-    def result(self) -> dict[str, Any]:
+    def result(self, games: int) -> dict[str, Any]:
         out: dict[str, Any] = {}
-        if self.losses:
+        if self.games:
+            out["accuracy"] = [round(statistics.fmean(self.games)), len(self.games)]
+        elif self.losses:
             out["accuracy"] = [summary.accuracy(self.losses), len(self.losses)]
+        if self.losses:
+            out["lost"] = round(sum(self.losses) / games, 1)
         for name, (hits, total) in self.shares.items():
             out[name] = [round(100 * hits / total), hits, total]
-        for name, (seconds, moves) in self.times.items():
-            out[name] = [round(seconds / moves, 1), int(moves)]
         return out
 
 
@@ -150,11 +157,12 @@ class _Like:
         cut = self.low <= summary.ELO_GRID[0] or self.high >= summary.ELO_GRID[-1]
         return max(NARROWEST, high - low) * (max(1.0, CUT_OFF / wide) if cut else 1.0)
 
-    def group(self, scale: str) -> str:
-        """The class these ratings are in on the site `scale`."""
-        if self.kind in ("correspondence", "daily"):
-            return "daily" if scale == ratings.CHESSCOM else "correspondence"
-        return ratings.pool(scale, self.kind) if self.kind else "other"
+
+def _group(kind: str, scale: str) -> str:
+    """The class of the site `scale` that games of `kind` count in."""
+    if kind in ("correspondence", "daily"):
+        return "daily" if scale == ratings.CHESSCOM else "correspondence"
+    return ratings.pool(scale, kind) if kind else "other"
 
 
 def _pooled(played: Sequence[_Like], scale: str) -> dict[str, Any]:
@@ -183,66 +191,84 @@ def _clock(node: chess.pgn.ChildNode, control: tuple[float, float] | None) -> tu
     return max(0.0, had - left + increment), had
 
 
-class Stats:
-    def __init__(self) -> None:
+class _Class:
+    """The games of a time class."""
+
+    def __init__(self, kind: str) -> None:
         self.games = 0
-        self._sites: Counter[str] = Counter()
-        self._played: dict[str, list[tuple[str, _Like]]] = {s: [] for s in SIDES}  # with the month
-        self._openings: dict[str, dict[str, list[int]]] = {"white": {}, "black": {}}  # [won, drawn, lost]
-        self._results = {"white": [0, 0, 0], "black": [0, 0, 0]}
-        self._buckets: dict[str, dict[str, _Bucket]] = {s: {} for s in SIDES}
+        self.played: dict[str, list[tuple[str, _Like]]] = {s: [] for s in SIDES}  # with the month
+        self.openings: dict[str, dict[str, list[int]]] = {"white": {}, "black": {}}  # [won, drawn, lost]
+        self.results = {"white": [0, 0, 0], "black": [0, 0, 0]}
+        self.thrown = 0  # games lost after winning
+        self.apart: dict[str, list[float]] = {}  # by phase, what `standing.lost` takes
+        self.buckets: dict[str, dict[str, _Bucket]] = {s: {} for s in SIDES}
+        # Chess.com's class, as its rapid takes in Lichess's classical
+        self.think = None if kind in ("", "correspondence", "daily") else THINK[ratings.pool(ratings.CHESSCOM, kind)]
 
     def _at(self, side: str, key: str) -> _Bucket:
-        return self._buckets[side].setdefault(key, _Bucket())
+        return self.buckets[side].setdefault(key, _Bucket())
 
-    def add(self, game: chess.pgn.Game, mine: chess.Color) -> None:
+    def merge(self, other: _Class) -> None:
+        self.games += other.games
+        self.thrown += other.thrown
+        for key, sums in other.apart.items():
+            self.apart[key] = [a + b for a, b in zip(self.apart.get(key, [0, 0, 0, 0]), sums, strict=True)]
+        for side in SIDES:
+            self.played[side] += other.played[side]
+            for key, bucket in other.buckets[side].items():
+                self._at(side, key).merge(bucket)
+        for color in ("white", "black"):
+            self.results[color] = [a + b for a, b in zip(self.results[color], other.results[color], strict=True)]
+            for name, wdl in other.openings[color].items():
+                mine = self.openings[color].get(name, [0, 0, 0])
+                self.openings[color][name] = [a + b for a, b in zip(mine, wdl, strict=True)]
+
+    def add(self, game: chess.pgn.Game, mine: chess.Color, like: dict[str, tuple[str, _Like]]) -> None:
         self.games += 1
+        for side, one in like.items():
+            self.played[side].append(one)
         book = summary.book_plies(game)
         control = _control(game)
         high, low = 0.0, 100.0  # White's best and worst expected score
+        losses: dict[tuple[str, str], list[float]] = {}
         for node in game.mainline():
             white = summary._white_win(node)
             if white is not None:
                 high, low = max(high, white), min(low, white)
-            self._move(node, mine, book, control)
-        self._like(game, mine)
+            moved = self._move(node, mine, book, control)
+            if moved:
+                side, phase, loss = moved
+                for key in ("all", phase):
+                    losses.setdefault((side, key), []).append(loss)
+        for (side, key), lost in losses.items():
+            self._at(side, key).games.append(summary.accuracy(lost))
+        for key in {k for _, k in losses} - {"all"}:
+            yours, theirs = (sum(losses.get((side, key), ())) for side in SIDES)
+            old, more = self.apart.get(key, [0, 0, 0, 0]), yours - theirs
+            self.apart[key] = [a + b for a, b in zip(old, (1, more, more**2, theirs), strict=True)]
         points = {"1-0": 1.0, "0-1": 0.0, "1/2-1/2": 0.5}.get(game.headers.get("Result", "*"))
         if points is None:
             return
         yours = points if mine else 1 - points
         outcome = {1.0: 0, 0.5: 1, 0.0: 2}[yours]
         color_name = chess.COLOR_NAMES[mine]
-        self._results[color_name][outcome] += 1
+        self.results[color_name][outcome] += 1
         name = openings.find(game.board(), game.mainline_moves())[1]
         family = name.split(":")[0] if name else "Other"
-        self._openings[color_name].setdefault(family, [0, 0, 0])[outcome] += 1
+        self.openings[color_name].setdefault(family, [0, 0, 0])[outcome] += 1
         for color in chess.COLORS:
-            bucket = self._at(SIDES[color != mine], "all")
             score = points if color else 1 - points
-            best, worst = (high, low) if color else (100 - low, 100 - high)
-            if best >= WINNING:
-                bucket.count("conversion", score == 1)
-            if worst <= 100 - WINNING:
-                bucket.count("resilience", score > 0)
+            if (high if color else 100 - low) >= WINNING:
+                self._at(SIDES[color != mine], "all").count("conversion", score == 1)
+                self.thrown += color == mine and score == 0
 
-    def _like(self, game: chess.pgn.Game, mine: chess.Color) -> None:
-        date = re.match(r"\d{4}\.(?:0[1-9]|1[0-2])", game.headers.get("Date", ""))
-        ranges: dict[str, tuple[int, int]] = {}
-        for node in game.mainline():  # moves saved after the game's last one follow it
-            ranges.update(summary.played_like(moveinfo.words(node.comment)))
-        site, kind = _pool(game.headers)
-        self._sites[_site(game.headers)] += 1
-        for side, who, color in (("you", "you", mine), ("them", "opponent", not mine)):
-            real = game.headers.get("WhiteElo" if color else "BlackElo", "")
-            if who not in ranges or not real.isdigit() or not int(real):
-                continue
-            like = _Like(*ranges[who], int(real), site, kind)
-            self._played[side].append((date[0] if date else "", like))
-
-    def _move(self, node: chess.pgn.ChildNode, mine: chess.Color, book: int, control: tuple[float, float] | None):
+    def _move(
+        self, node: chess.pgn.ChildNode, mine: chess.Color, book: int, control: tuple[float, float] | None
+    ) -> tuple[str, str, float] | None:
+        """The side, the phase's key and the loss of the move, when it is annotated."""
         info = moveinfo.read(node.comment)
         if "loss" not in info:
-            return
+            return None
         board = node.parent.board()
         side = SIDES[board.turn != mine]
         phase = summary._phase(node, book)
@@ -250,21 +276,23 @@ class Stats:
         marks = node.nags
         clean = not marks & nags.BAD
         clock = _clock(node, control)
-        for key in keys:
+        timed: list[str] = []
+        if clock and self.think:
+            if phase == "middlegame":
+                timed.append(f"think:{sum(clock[0] >= limit for limit in self.think)}")
+            hurried = clock[1] < TROUBLE * control[0]
+            self._at(side, "all").count("trouble", hurried)
+            if hurried:
+                timed.append("trouble")
+        for key in (*keys, *timed):
             b = self._at(side, key)
             b.losses.append(info["loss"])
             b.count("errors", not clean)
-            for nag, name in ERRORS.items():
-                b.count(name, nag in marks)
-            if clock:
-                b.time("time", clock[0])
-                b.time("time_bad" if not clean else "time_fine", clock[0])
-                if not clean:
-                    b.count("fast_errors", clock[0] < FAST)
-                    b.count("trouble_errors", clock[1] < TROUBLE * control[0])
+            b.count("blunder", nags.BLUNDER in marks)
+        moved = side, f"phase:{phase}", info["loss"]
         found = moveinfo.read_best(node.comment)
         if found is None or not all(board.is_legal(m) for m in found.good):
-            return
+            return moved
         if not clean:
             known = [moveinfo.read(v.comment).get("p") for v in node.parent.variations if v.move in found.good]
             best = max((p for p in known if p is not None), default=None)
@@ -275,8 +303,6 @@ class Stats:
         hit = node.move in found.good
         results = {"good": marked_good} if found.good or marked_good else {}
         if found.good:
-            if len(found.good) <= CRITICAL:
-                results["critical"] = hit
             previous = node.parent
             if isinstance(previous, chess.pgn.ChildNode) and previous.nags & {nags.MISTAKE, nags.BLUNDER}:
                 results["punish"] = hit
@@ -284,14 +310,13 @@ class Stats:
                 results["only"] = hit
                 if found.rare:
                     results["brilliant"] = hit
-            if found.rare:
-                results["creative"] = hit and info.get("p", 0.0) < nags.RARE
         for measure, won in results.items():
             missed = not won and found.good
             for key in _keys(board, found.good[0], phase) if missed else keys:
                 self._at(side, key).count(measure, won)
         if found.good:
             self._choices(side, board, node.move, found.good, phase, clean)
+        return moved
 
     def _choices(
         self, side: str, board: chess.Board, move: chess.Move, good: Sequence[chess.Move], phase: str, clean: bool
@@ -311,32 +336,67 @@ class Stats:
             self._at(side, key).count("anyway", key in played)
             self._at(side, key).count("anyway_error", key in played and not clean)
 
-    def _ratings(self, scale: str) -> dict[str, dict[str, dict[str, Any]]]:
-        groups: dict[str, dict[str, dict[str, list[_Like]]]] = {}
-        for side, played in self._played.items():
+    def _ratings(self, scale: str) -> dict[str, dict[str, Any]]:
+        out: dict[str, dict[str, Any]] = {}
+        for side, played in self.played.items():
+            periods: dict[str, list[_Like]] = {}
             for month, like in played:
-                periods = groups.setdefault(like.group(scale), {s: {} for s in SIDES})[side]
                 for period in ("all", month) if month else ("all",):
                     periods.setdefault(period, []).append(like)
-        most = sorted(groups, key=lambda g: -max(len(p.get("all", ())) for p in groups[g].values()))
-        return {g: {s: {k: _pooled(v, scale) for k, v in p.items()} for s, p in groups[g].items()} for g in most}
+            out[side] = {k: _pooled(v, scale) for k, v in periods.items()}
+        return out
+
+    def result(self, scale: str) -> dict[str, Any]:
+        out: dict[str, Any] = {
+            "games": self.games,
+            "results": self.results,
+            "thrown": self.thrown,
+            "openings": self.openings,
+            "ratings": self._ratings(scale),
+            "think": self.think,
+        }
+        for side, found in self.buckets.items():
+            out[side] = {k: b.result(self.games) for k, b in found.items()}
+        out["verdicts"] = standing.verdicts(out["you"], out["them"], self.apart)
+        out["stands_out"] = standing.stands_out(out)
+        return out
+
+
+class Stats:
+    def __init__(self) -> None:
+        self.games = 0
+        self._sites: Counter[str] = Counter()
+        self._classes: dict[str, _Class] = {}
+
+    def add(self, game: chess.pgn.Game, mine: chess.Color) -> None:
+        self.games += 1
+        self._sites[_site(game.headers)] += 1
+        site, kind = _pool(game.headers)
+        date = re.match(r"\d{4}\.(?:0[1-9]|1[0-2])", game.headers.get("Date", ""))
+        ranges: dict[str, tuple[int, int]] = {}
+        for node in game.mainline():  # moves saved after the game's last one follow it
+            ranges.update(summary.played_like(moveinfo.words(node.comment)))
+        like = {}
+        for side, who, color in (("you", "you", mine), ("them", "opponent", not mine)):
+            real = game.headers.get("WhiteElo" if color else "BlackElo", "")
+            if who in ranges and real.isdigit() and int(real):
+                like[side] = (date[0] if date else "", _Like(*ranges[who], int(real), site, kind))
+        self._classes.setdefault(kind, _Class(kind)).add(game, mine, like)
 
     def result(self) -> dict[str, Any]:
-        """`{"games": n, "you": {key: {measure: [...]}}, "them": {…}, "results": {colour: [won, drawn, lost]},
-        "openings": {colour: {opening: [won, drawn, lost]}}, "scale": the site of the ratings, "ratings": {time class:
-        {"you": {"all" or month: {"like": [rating, games, margin], "rating": [rating, games]}}, "them": {…}}}}`, the
-        class with the most games first. A share is `[percent, so many, out of]`; accuracy is `[value, moves]` and a
-        time `[seconds per move, moves]`."""
+        """`{"games": n, "scale": the site of the ratings, "classes": {time class: …}}`, the class with the most games
+        first. A class has `games`, `results` {colour: [won, drawn, lost]}, `thrown` (lost after winning), `openings`
+        {colour: {opening: [won, drawn, lost]}}, `ratings` {"you": {"all" or month: {"like": [rating, games, margin],
+        "rating": [rating, games]}}, "them": {…}}, `think` (its limits, in seconds), "you" and "them" {key: {measure:
+        …}}, and `verdicts` and `stands_out` of `standing`. A share is `[percent, so many, out of]`; accuracy is
+        `[value, games or moves]`."""
         scale = ratings.CHESSCOM if self._sites[ratings.CHESSCOM] > self._sites[ratings.LICHESS] else ratings.LICHESS
-        sides = {s: {k: b.result() for k, b in found.items()} for s, found in self._buckets.items()}
-        return {
-            "games": self.games,
-            "scale": scale,
-            "ratings": self._ratings(scale),
-            "results": self._results,
-            "openings": self._openings,
-            **sides,
-        }
+        groups: dict[str, _Class] = {}
+        for kind, one in self._classes.items():
+            name = _group(kind, scale)
+            groups.setdefault(name, _Class(name if name != "other" else "")).merge(one)
+        most = sorted(groups, key=lambda g: -groups[g].games)
+        return {"games": self.games, "scale": scale, "classes": {g: groups[g].result(scale) for g in most}}
 
 
 def _games(paths: Iterable[Path]) -> Iterator[chess.pgn.Game]:
