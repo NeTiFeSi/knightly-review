@@ -4,11 +4,12 @@ import contextlib
 import io
 import threading
 import unittest
+from unittest import mock
 
 import chess
 import chess.engine
 import chess.pgn
-from knightly import explore, moveinfo, nags
+from knightly import comments, explore, moveinfo, nags
 from knightly.engine.search import Searcher
 from knightly.http import Cancelled
 from knightly.tree import Annotator
@@ -271,16 +272,41 @@ class Live(unittest.TestCase):
         self.assertEqual(game.variations[0].nags, {nags.GOOD})
 
     def test_refresh_clears_a_mistake_of_the_game_that_holds(self):
-        game = chess.pgn.read_game(io.StringIO("1. e4 $4 { Loses 30%. This blunder is expected. } *"))
+        said = (
+            "Loses 30% (50% → 20%). Best was d4 (50%). This blunder is expected from a player rated 1500 (Maia-3: 12% "
+            "for it, <1% for d4). Finding a good move here is only expected from about 1900. I saw a ghost."
+        )
+        game = chess.pgn.read_game(io.StringIO("1. e4 $4 { " + said + " } *"))
         cleared = explore.refresh(game, self.evals, self.judged, mainline=True, depth=20, floor=12)
         self.assertEqual(cleared, [game.variations[0]])
         self.assertEqual(game.variations[0].nags, {nags.GOOD})
-        self.assertEqual(
-            moveinfo.words(game.variations[0].comment), "A deeper search (depth 20) finds that this move holds."
-        )
+        words = moveinfo.words(game.variations[0].comment)
+        self.assertEqual(words, "A deeper search (depth 20) finds that this move holds. I saw a ghost.")
+
+    def test_what_is_said_of_a_mistake_is_told_from_the_players_words(self):
+        board = chess.Board()
+        pos = mock.Mock(best=Eval(cp=40), best_move=chess.Move.from_uci("e2e4"))
+        for after, nag in ((Eval(cp=-300), nags.BLUNDER), (Eval(mate=-2), nags.BLUNDER)):
+            text = comments.of_move(board, pos, after, nag, probability=0, trap=0, rating=1500, opponent_rating=1500)
+            self.assertEqual(comments.without_error(f"{text} Mine."), "Mine.", text)
+        pos = mock.Mock(best=Eval(mate=3), best_move=chess.Move.from_uci("e2e4"))
+        for after in (Eval(cp=100), Eval(mate=5)):
+            text = comments.of_move(board, pos, after, nags.MISTAKE, probability=0, trap=0, rating=1, opponent_rating=1)
+            self.assertEqual(comments.without_error(text), "", text)
+        for expected, found in ((False, None), (True, None), (True, 1900)):
+            text = comments.of_error(nags.DUBIOUS, 1500, 0.005, "Nf3", 0.4, expected, found)
+            self.assertEqual(comments.without_error(f"Mine. {text}"), "Mine.", text)
+
+    def test_a_repetition_clears_nothing(self):
+        game = chess.pgn.read_game(io.StringIO("1. Nf3 Nf6 2. Ng1 Ng8 3. e4 $4 *"))
+        node = game.variations[0].variations[0].variations[0].variations[0]
+        self.assertEqual(explore.refresh(node, self.evals, self.judged, mainline=True, depth=20, floor=12), [])
+        self.assertEqual(node.variations[0].nags, {nags.BLUNDER})
 
     def test_a_cleared_mistake_keeps_the_game_summary(self):
-        game = chess.pgn.read_game(io.StringIO("1. e4 $2 { Loses 12%. After the game: 3 losses • a draw } *"))
+        game = chess.pgn.read_game(
+            io.StringIO("1. e4 $2 { Loses 12% (50% → 38%). Best was d4 (50%). After the game: 3 losses • a draw } *")
+        )
         explore.refresh(game, self.evals, self.judged, mainline=True, depth=20, floor=12)
         self.assertTrue(moveinfo.words(game.variations[0].comment).endswith("holds. After the game: 3 losses • a draw"))
 

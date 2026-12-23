@@ -164,6 +164,7 @@ class HoldsTest(unittest.TestCase):
     def test_the_card_on_screen_goes_and_the_review_moves_on(self):
         self.hold(3, on_screen=3)
         self.mw.reviewer.nextCard.assert_called_once()
+        self.assertIsNone(self.mw.reviewer.card)  # not kept as the previous card
         self.assertEqual([c.ord + 1 for c in self.col.get_note(self.note.id).cards()], [1])
         self.assertIn("2. g4 $1", self.file.read_text())
         self.assertIn("( 2. Nc3 $1 )", self.file.read_text())
@@ -179,6 +180,36 @@ class HoldsTest(unittest.TestCase):
         f3.add_variation(f3.board().parse_san("d5"))
         self.hold(1, on_screen=1)
         self.assertNotIn("d5", self.file.read_text())
+
+    def test_a_mark_the_saved_game_does_not_have_takes_no_card(self):
+        self.file.write_text(GAME.replace("2. g4 $4", "2. g4"))  # changed under the session
+        self.hold(3, on_screen=3)
+        self.mw.reviewer.nextCard.assert_not_called()
+        self.assertEqual(len(self.col.get_note(self.note.id).cards()), 2)
+
+    def test_an_opponents_move_changes_the_game_without_an_undo_step(self):
+        self.file.write_text(GAME.replace("Qh4#", "Qh4# $2"))
+        self.session.game = self.expand._read(self.file.read_text())
+        undo = self.col.undo_status().undo
+        self.hold(4, on_screen=1)
+        self.assertNotIn("Qh4# $2", self.file.read_text())
+        self.assertEqual(len(self.col.get_note(self.note.id).cards()), 2)
+        self.assertEqual(self.col.undo_status().undo, undo)
+
+    def test_without_a_note_or_a_file_nothing_is_offered_to_save(self):
+        self.session.file = None
+        self.session.game = self.expand._read(self.expand._field_text(self.note["PGN"]))
+        self.hold(1, on_screen=1)
+        self.hold(3, on_screen=3)
+        self.session.dirty = True
+        for name in ("grower", "live", "judge"):
+            setattr(self.session, name, mock.Mock())
+        with (
+            mock.patch.object(self.expand, "_session", self.session),
+            mock.patch.object(self.expand, "askUser") as ask,
+        ):
+            self.expand._leave()
+        ask.assert_not_called()
 
     def test_the_last_card_takes_the_note_and_saving_still_writes_the_file(self):
         self.hold(1, on_screen=1)

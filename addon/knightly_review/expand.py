@@ -22,6 +22,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any
 
+from anki.collection import OpChanges
 from aqt import gui_hooks, mw
 from aqt.reviewer import Reviewer
 from aqt.utils import askUser, tooltip
@@ -32,7 +33,7 @@ from .engine import shared
 from .vendor import chess as v_chess
 from .vendor.chess import engine as v_engine
 from .vendor.chess import pgn as v_pgn
-from .vendor.knightly import database, explore, http, moveinfo, pgnfiles, walk
+from .vendor.knightly import database, explore, http, moveinfo, nags, pgnfiles, walk
 from .vendor.knightly.cache import SqliteCache
 from .vendor.knightly.winpct import Eval
 
@@ -551,6 +552,7 @@ class Session:
             return
         if card.id in retired.cards:
             tooltip(f"At depth {depth}, the move of this card turns out to hold: the card is removed.", period=5000)
+            mw.reviewer.card = None  # it is gone: not the previous card either
             mw.reviewer.nextCard()
             return
         card.load()
@@ -560,19 +562,25 @@ class Session:
             tooltip(f"At depth {depth}, {others}: {'its card is' if n == 1 else 'their cards are'} removed.")
 
     def _retire(self, moves: list) -> kc.Retired:
-        """The marks `moves` lost go to the saved game, which is otherwise left as it is, and their cards go."""
+        """The marks `moves` lost go to the saved game, which is otherwise left as it is, and their cards go: only of
+        those the saved game has, or the next sync would bring them back."""
         saved = _read(self.file.read_text(encoding="utf-8-sig") if self.file else _field_text(self.note()["PGN"]))
         at = {n.ply(): n for n in saved.mainline()}
+        plies = []
         for move in moves:
             there = at.get(move.ply())
-            if there is not None and there.move == move.move:
+            if there is not None and there.move == move.move and there.nags & nags.BAD:
                 there.nags, there.comment = set(move.nags), move.comment
+                plies.append(move.ply())
+        if not plies:
+            return kc.Retired(changes=OpChanges(), cards=[])
         text = str(saved) + "\n"
         if self.file:
             _write(self.file, text)
-        retired = kc.retire(mw.col, self.nid, text, [m.ply() for m in moves])
+        retired = kc.retire(mw.col, self.nid, text, plies, filed=self.file is not None)
         self.gone = retired.note
         mw.update_undo_actions()
+        gui_hooks.operation_did_execute(retired.changes, mw.reviewer)  # the browser, the sync button; not the reviewer
         return retired
 
     def note(self) -> Any:
@@ -625,6 +633,10 @@ def _leave() -> None:
     session.grower.stop()
     session.live.close()
     session.judge.close()
+    if session.gone and not session.file:
+        if session.dirty:
+            tooltip("The game's note went with its last mistake, and it has no PGN file: what you added is not saved.")
+        return
     question = "Save the moves and comments you added to this game?"
     if session.dirty and mw.col is not None and askUser(question, title="Knightly Review"):
         session.save()

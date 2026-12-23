@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import re
+
 import chess
 
 from . import nags
@@ -77,3 +79,26 @@ def of_error(
 
 def of_playable(best_san: str) -> str:
     return f"Not a bad move, but better moves were available (best: {best_san})."
+
+
+_PCT = r"(?:<1|\d+)%"
+_KIND = r"(?:inaccuracy|mistake|blunder)"
+_ODDS = rf"\(Maia-3: {_PCT} for it, {_PCT} for \S+\)"
+# What `of_move` and `of_error` say about a ?!, ? or ??, sentence by sentence.
+_ERROR = re.compile(
+    "|".join(
+        (
+            rf"Misses mate in \d+ \(\S+\)\. Expected score {_PCT} → {_PCT}\.",
+            r"Mates in \d+; \S+ mates in \d+\.",
+            rf"Loses {_PCT} \({_PCT} → {_PCT}\)\. Best was \S+ \({_PCT}\)\.",
+            rf"This is an? {_KIND} you wouldn't expect from a player rated \d+ {_ODDS}\. What was your reasoning\?",
+            rf"This {_KIND} is expected from a player rated \d+ {_ODDS}\.",
+            r"Finding a good move here is only expected from (?:a chess engine|about \d+)\.",
+        )
+    )
+)
+
+
+def without_error(words: str) -> str:
+    """A mistake's comment without what was written about it as a mistake: the player's own words stay."""
+    return " ".join(_ERROR.sub(" ", words).split())

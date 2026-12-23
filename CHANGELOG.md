@@ -8,6 +8,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - A card whose mistake turns out to hold in the deeper analysis on its back is removed, and the review moves on to the next card. The game loses the mistake's mark in its PGN file and note, so the card doesn't come back. The note goes with its last card, and no empty cards are left behind (#158).
+- A card whose move is no longer a mistake in its PGN file (edited by hand, or a removal undone) is removed at the next sync instead of being left empty.
 
 ## [0.4.1] - 2026-12-21
 

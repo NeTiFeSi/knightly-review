@@ -76,6 +76,11 @@ def cards_field(plies: Iterable[int]) -> str:
     return " ".join(f"{{{{c{p}::{p}}}}}" for p in plies)
 
 
+def _plies(cards: str) -> list[int]:
+    """The plies of a Cards field."""
+    return [int(p) for p in re.findall(r"\{\{c(\d+)::", cards)]
+
+
 def pgn_field(text: str) -> str:
     return html.escape(text.strip(), quote=False).replace("\n", "<br>")
 
@@ -104,11 +109,13 @@ class Synced:
     changes: OpChanges
     cards: int = 0
     updated: int = 0
+    removed: int = 0  # cards whose mistake is one no longer
 
 
 def sync(col: Collection, folder: Path, names: Iterable[str], deck: str, card_dir: Path = CARD_DIR) -> Synced:
     """Bring the notes in line with the files of `folder`, as one undo step. A file without a note gets one (if it
-    has a mistake of yours); a note whose file changed gets the file's text. Nothing is ever deleted."""
+    has a mistake of yours); a note whose file changed gets the file's text, and loses the cards of moves that are no
+    longer mistakes, which Anki would keep as empty cards. A note is never deleted."""
     files = pgnfiles.existing(folder)
     nt = ensure_installed(col, card_dir)
     notes = {}
@@ -118,7 +125,7 @@ def sync(col: Collection, folder: Path, names: Iterable[str], deck: str, card_di
     step = col.add_custom_undo_entry("Knightly Review: annotated games")
     out = Synced(changes=OpChanges())
     did = None
-    changed, added = [], []
+    changed, added, gone = [], [], []
     names = tuple(sorted(names))
     for key, path in files.items():
         try:
@@ -138,6 +145,9 @@ def sync(col: Collection, folder: Path, names: Iterable[str], deck: str, card_di
             added.append(AddNoteRequest(note, did))
             out.cards += cards.count("{{c")
         elif (note["Cards"], note["PGN"]) != (cards, pgn):
+            if note["Cards"] != cards:
+                left = _plies(cards)
+                gone += [c.id for c in note.cards() if c.ord + 1 not in left]
             note["Cards"], note["PGN"] = cards, pgn
             changed.append(note)
             out.updated += 1
@@ -145,6 +155,8 @@ def sync(col: Collection, folder: Path, names: Iterable[str], deck: str, card_di
         col.add_notes(added)
     if changed:
         col.update_notes(changed)
+    if gone:  # each note keeps a mistake, so none goes with them
+        out.removed = col.remove_cards_and_orphaned_notes(gone).count
     out.changes = col.merge_undo_entries(step)
     return out
 
@@ -156,13 +168,17 @@ class Retired:
     note: bool = False  # whether the note went with its last card
 
 
-def retire(col: Collection, nid: int, text: str, plies: Iterable[int]) -> Retired:
+def retire(col: Collection, nid: int, text: str, plies: Iterable[int], filed: bool = False) -> Retired:
     """The note gets `text`, its game where the moves at `plies` are no longer mistakes: their cards go, and the note
-    with its last card, as one undo step. Anki would otherwise keep them as empty cards."""
+    with its last card, as one undo step. Anki would otherwise keep them as empty cards. `filed`: `text` is in the
+    game's PGN file, which the next sync brings to the note; moves without a card (the opponent's) then leave the note
+    alone, and add no undo step."""
     note = col.get_note(nid)
     plies = set(plies)
-    left = [p for p in map(int, re.findall(r"\{\{c(\d+)::", note["Cards"])) if p not in plies]
+    left = [p for p in _plies(note["Cards"]) if p not in plies]
     gone = [c.id for c in note.cards() if c.ord + 1 in plies or not left]
+    if not gone and filed:
+        return Retired(changes=OpChanges(), cards=[])
     step = col.add_custom_undo_entry("Knightly Review: a mistake that holds")
     if not left:
         col.remove_notes([note.id])

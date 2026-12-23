@@ -83,6 +83,21 @@ class SyncTest(unittest.TestCase):
         self.assertIn("I was asleep &lt;here&gt;.", note["PGN"])
         self.assertEqual(note.card_ids(), ids)
 
+    def test_a_move_that_is_no_longer_a_mistake_takes_its_card(self):
+        self.sync()
+        ids = {c.ord + 1: c.id for c in self.notes()[0].cards()}
+        self.file.write_text(PGN.replace("2. g4 $4", "2. g4"))  # also what undoing a removal leaves
+        self.assertEqual(self.sync().removed, 1)
+        (note,) = self.notes()
+        self.assertEqual(note.card_ids(), [ids[1]])
+        self.assertEqual(self.col.get_empty_cards().notes, [])
+
+    def test_a_game_left_without_a_mistake_keeps_its_note(self):
+        self.sync()
+        self.file.write_text(PGN.replace("$2", "").replace("$4", ""))
+        self.assertEqual(self.sync().removed, 0)
+        self.assertEqual(len(self.notes()[0].cards()), 2)
+
     def test_a_removed_file_leaves_its_note(self):
         self.sync()
         self.file.unlink()
@@ -153,6 +168,10 @@ class SyncTest(unittest.TestCase):
         self.assertEqual(out.cards, [])
         self.assertEqual(self.notes()[0].card_ids(), ids)
         self.assertIn("Qh4# $1", self.notes()[0]["PGN"])
+        undo = self.col.undo_status().undo
+        self.kc.retire(self.col, note.id, PGN.replace("Qh4#", "Qh4# $3"), [4], filed=True)  # the sync brings it
+        self.assertNotIn("Qh4# $3", self.notes()[0]["PGN"])
+        self.assertEqual(self.col.undo_status().undo, undo)
 
 
 if __name__ == "__main__":
