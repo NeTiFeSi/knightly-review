@@ -559,7 +559,7 @@ export class CardView {
     if (this.side !== 'back' || this.playing) return;
     if (msg.type === 'error') {
       this.busy = false;
-      this.go(this.current);
+      this.showBoard(); // not go(), which would ask again for what just failed, without end
       return this.say('bad', msg.error);
     }
     if (msg.type === 'database') {
@@ -703,13 +703,17 @@ export class CardView {
     bar.text.textContent = text;
   }
 
+  private showBoard(): void {
+    this.board.show(this.current, { movable: (!!window.KnightlyDesktop || this.analysing) && !this.busy });
+  }
+
   private go(node: MoveNode): void {
     this.flushNote();
     const old = this.current && this.links.get(this.current);
     if (old) old.classList.remove('kr-active');
     const moved = !this.current || pathTo(this.current).join(' ') !== pathTo(node).join(' ') || !this.live;
     this.current = node;
-    this.board.show(node, { movable: (!!window.KnightlyDesktop || this.analysing) && !this.busy });
+    this.showBoard();
     const link = this.links.get(node);
     if (link && this.moves) {
       link.classList.add('kr-active');
