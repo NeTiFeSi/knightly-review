@@ -17,6 +17,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- On AnkiDroid, turning on *Stockfish + Maia-3* started both engines twice, and turning it off left one Stockfish running, which drained the battery.
 - AnkiDroid remembers whether *Stockfish + Maia-3* was on from one review to the next.
 - When Stockfish or Maia-3 stops during *Play from here*, the board no longer takes moves. A move made then left the game stuck, without a way back to the card.
 - *Play from here* on desktop says so when a move can't be judged, for example because Stockfish or Maia-3 is not set up, instead of waiting forever (#171).
