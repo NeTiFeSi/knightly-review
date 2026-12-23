@@ -135,6 +135,15 @@ describe('taking back the end of a game', () => {
     expect(m.left).toEqual({ white: 190, black: 180 });
   });
 
+  it('gives back the time of a turn that ended the game', () => {
+    const m = as('white');
+    play(m, 'e2e4', 'e7e5');
+    m.spend(200);
+    expect(m.left).toEqual({ white: 0, black: 177 });
+    m.takeBack();
+    expect(m.left).toEqual({ white: 190, black: 180 });
+  });
+
   it('does not undo a resignation', () => {
     const m = as('white');
     play(m, 'e2e4', 'e7e5');

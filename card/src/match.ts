@@ -82,6 +82,12 @@ export class Match {
     return ply;
   }
 
+  /** Take `seconds` off the clock of the side to move, which makes no move any more. */
+  spend(seconds: number): void {
+    const turn = this.node.turn;
+    if (this.left) this.left = { ...this.left, [turn]: Math.max(0, this.left[turn] - seconds) };
+  }
+
   /** Whether the player has made a move to take back, and has not resigned. */
   get canTakeBack(): boolean {
     return !this.resigned && this.plies.some(p => p.turn !== this.mine);

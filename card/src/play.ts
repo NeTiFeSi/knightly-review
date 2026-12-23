@@ -292,10 +292,16 @@ export class PlayView {
     if (!this.paused) this.button('Back to the card', () => this.close());
   }
 
+  /** The clock of the side to move stands at what it shows. */
+  private stopClock(): void {
+    if (this.since !== undefined) this.match.spend((Date.now() - this.since) / 1000);
+    this.since = undefined;
+  }
+
   private end(text: string): void {
     this.turn++;
     this.engine?.stop();
-    this.since = undefined;
+    this.stopClock();
     this.paused = true;
     this.draw();
     this.say('', text);
@@ -306,7 +312,7 @@ export class PlayView {
   private fail(e: unknown): void {
     if (this.gone) return;
     this.turn++;
-    this.since = undefined;
+    this.stopClock();
     this.paused = true;
     this.draw(); // the board takes no more moves
     this.say('bad', 'Stockfish or Maia-3 stopped: ' + (e instanceof Error ? e.message : String(e)));
