@@ -265,12 +265,42 @@ class Live(unittest.TestCase):
             explore.refresh(game, self.evals, self.judged, mainline=True, depth=20, floor=floor)
             self.assertEqual("-3.00,20" in game.variations[1].comment, replaced, stored)
 
-    def test_refresh_never_makes_or_unmakes_a_mistake_of_the_game(self):
+    def test_refresh_never_makes_a_mistake_of_the_game(self):
         game = chess.pgn.read_game(io.StringIO("1. f3 $1 *"))
-        explore.refresh(game, self.evals, self.judged, mainline=True, depth=20, floor=12)
+        self.assertEqual(explore.refresh(game, self.evals, self.judged, mainline=True, depth=20, floor=12), [])
         self.assertEqual(game.variations[0].nags, {nags.GOOD})
-        game = chess.pgn.read_game(io.StringIO("1. e4 $4 *"))
+
+    def test_refresh_clears_a_mistake_of_the_game_that_holds(self):
+        game = chess.pgn.read_game(io.StringIO("1. e4 $4 { Loses 30%. This blunder is expected. } *"))
+        cleared = explore.refresh(game, self.evals, self.judged, mainline=True, depth=20, floor=12)
+        self.assertEqual(cleared, [game.variations[0]])
+        self.assertEqual(game.variations[0].nags, {nags.GOOD})
+        self.assertEqual(
+            moveinfo.words(game.variations[0].comment), "A deeper search (depth 20) finds that this move holds."
+        )
+
+    def test_a_cleared_mistake_keeps_the_game_summary(self):
+        game = chess.pgn.read_game(io.StringIO("1. e4 $2 { Loses 12%. After the game: 3 losses • a draw } *"))
         explore.refresh(game, self.evals, self.judged, mainline=True, depth=20, floor=12)
+        self.assertTrue(moveinfo.words(game.variations[0].comment).endswith("holds. After the game: 3 losses • a draw"))
+
+    def test_refresh_keeps_a_mistake_of_the_game_that_does_not_hold(self):
+        uci = chess.Move.from_uci
+        evals = {uci("e2e4"): Eval(cp=40), uci("d2d4"): Eval(cp=0)}  # d4 loses 3.7: no mistake, and no ! either
+        judged = explore.judge(self.board, evals, [])
+        game = chess.pgn.read_game(io.StringIO("1. d4 $6 *"))
+        self.assertEqual(explore.refresh(game, evals, judged, mainline=True, depth=20, floor=12), [])
+        self.assertEqual(game.variations[0].nags, {nags.DUBIOUS})
+
+    def test_a_variation_or_a_shallower_search_clears_nothing(self):
+        game = chess.pgn.read_game(io.StringIO("1. d4 (1. e4 $4) *"))
+        self.assertEqual(explore.refresh(game, self.evals, self.judged, mainline=True, depth=20, floor=12), [])
+        self.assertEqual(game.variations[1].nags, {nags.GOOD})
+        game = chess.pgn.read_game(io.StringIO("1. e4 $4 { [%eval -3.00,22] } *"))
+        self.assertEqual(explore.refresh(game, self.evals, self.judged, mainline=True, depth=20, floor=12), [])
+        self.assertEqual(game.variations[0].nags, {nags.BLUNDER})
+        game = chess.pgn.read_game(io.StringIO("1. e4 $4 *"))  # unscored: as deep as the annotation
+        self.assertEqual(explore.refresh(game, self.evals, self.judged, mainline=True, depth=12, floor=12), [])
         self.assertEqual(game.variations[0].nags, {nags.BLUNDER})
 
 

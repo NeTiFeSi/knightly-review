@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import html
 import logging
+import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
@@ -146,3 +147,28 @@ def sync(col: Collection, folder: Path, names: Iterable[str], deck: str, card_di
         col.update_notes(changed)
     out.changes = col.merge_undo_entries(step)
     return out
+
+
+@dataclass
+class Retired:
+    changes: OpChanges
+    cards: list[int]  # the ids of the cards removed
+    note: bool = False  # whether the note went with its last card
+
+
+def retire(col: Collection, nid: int, text: str, plies: Iterable[int]) -> Retired:
+    """The note gets `text`, its game where the moves at `plies` are no longer mistakes: their cards go, and the note
+    with its last card, as one undo step. Anki would otherwise keep them as empty cards."""
+    note = col.get_note(nid)
+    plies = set(plies)
+    left = [p for p in map(int, re.findall(r"\{\{c(\d+)::", note["Cards"])) if p not in plies]
+    gone = [c.id for c in note.cards() if c.ord + 1 in plies or not left]
+    step = col.add_custom_undo_entry("Knightly Review: a mistake that holds")
+    if not left:
+        col.remove_notes([note.id])
+    else:
+        note["Cards"], note["PGN"] = cards_field(left), pgn_field(text)
+        col.update_note(note)
+        if gone:
+            col.remove_cards_and_orphaned_notes(gone)
+    return Retired(changes=col.merge_undo_entries(step), cards=gone, note=not left)

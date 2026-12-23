@@ -14,6 +14,7 @@ import chess.pgn
 from . import moveinfo, nags, pgnfiles, ratings, walk
 from .engine.search import Searcher
 from .options import Options
+from .summary import AFTER, BEFORE
 from .tree import Annotator
 from .winpct import Eval
 
@@ -200,12 +201,16 @@ def refresh(
     mainline: bool,
     depth: int,
     floor: int,
-) -> None:
+) -> list[chess.pgn.ChildNode]:
     """Put the evaluations and marks of a search to `depth` on the moves under `node` that were searched less deep
     (`floor`: the depth of an evaluation that doesn't say). A move of the game itself keeps its mark when the new one
-    would make it a mistake or stop it being one: the cards hang off those."""
+    would make it a mistake, or stop it being one while still losing more than a move that holds: the cards hang off
+    those. A mistake of the game that turns out to hold loses its mark and its comment; those are returned, for their
+    cards to go."""
     board = node.board()
     by_uci = {j["uci"]: j for j in judged}
+    best = next(iter(evals.values()), None)
+    cleared = []
     for child in node.variations:
         found = by_uci.get(board.uci(child.move, chess960=True))
         if not found:
@@ -216,9 +221,15 @@ def refresh(
         new = found["nag"]
         if old == nags.INTERESTING and new not in nags.BAD:
             new = old
-        if not (mainline and child.is_main_variation()) or (old in nags.BAD) == (new in nags.BAD):
-            child.nags = {new} - {0}
         ev = evals[child.move]
+        of_game = mainline and child.is_main_variation()
+        deeper = depth > (child.eval_depth() or floor)  # than the annotation: a move it didn't score included
+        if of_game and old in nags.BAD and deeper and nags.holds(best, ev, board.turn):
+            child.nags = {new} - {0}
+            child.comment = moveinfo.with_text(child.comment, _holds_after_all(child.comment, depth))
+            cleared.append(child)
+        elif not of_game or (old in nags.BAD) == (new in nags.BAD):
+            child.nags = {new} - {0}
         clock = child.clock()
         if ev.pov() is not None:
             child.set_eval(ev.pov(), depth)
@@ -229,6 +240,14 @@ def refresh(
             if k in m:
                 kept[k] = m[k]
         child.comment = moveinfo.put(child.comment, {**found["info"], **kept})
+    return cleared
+
+
+def _holds_after_all(comment: str, depth: int) -> str:
+    """The words of a mistake's comment once a deeper search finds the move holds: the game summaries stay."""
+    words = moveinfo.words(comment)
+    at = min((i for i in (words.find(BEFORE), words.find(AFTER)) if i >= 0), default=len(words))
+    return f"A deeper search (depth {depth}) finds that this move holds. {words[at:]}".strip()
 
 
 def grow(game: chess.pgn.Game, path: Sequence[str], action: str, move: str, tree: Annotator) -> list[str]:

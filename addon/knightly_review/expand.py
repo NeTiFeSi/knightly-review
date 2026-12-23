@@ -377,6 +377,7 @@ class Session:
         text = self.file.read_text(encoding="utf-8-sig") if self.file else _field_text(note["PGN"])
         self.game = _read(text)
         self.dirty = False
+        self.gone = False  # the note was removed: none of its mistakes is one any more
         self.busy = False
         self.waiting: list[tuple[list[str], str, str]] = []
         self.path: list[str] = []
@@ -485,14 +486,18 @@ class Session:
             if _session is not self or self.busy:
                 return
             epd = board.epd()
-            nodes = [self.game]
+            nodes, cleared = [self.game], []
             while nodes:
                 node = nodes.pop()
                 nodes.extend(node.variations)
                 there = node.board()
                 if node.variations and there.epd() == epd:
                     judged = explore.judge(there, evals, policy)
-                    explore.refresh(node, evals, judged, node.is_mainline(), depth=depth, floor=self.opts.depth)
+                    cleared += explore.refresh(
+                        node, evals, judged, node.is_mainline(), depth=depth, floor=self.opts.depth
+                    )
+            if cleared:
+                self._clear(cleared, depth)
 
         mw.taskman.run_on_main(on_main)
 
@@ -504,7 +509,9 @@ class Session:
                 return
             node = explore.find(self.game, self.path)
             judged = explore.judge(node.board(), evals, policy)
-            explore.refresh(node, evals, judged, mainline=node.is_mainline(), depth=depth, floor=self.opts.depth)
+            cleared = explore.refresh(
+                node, evals, judged, mainline=node.is_mainline(), depth=depth, floor=self.opts.depth
+            )
             _send(
                 {
                     "type": "live",
@@ -516,24 +523,81 @@ class Session:
                     "pgn": str(self.game),
                 }
             )
+            if cleared:
+                self._clear(cleared, depth)
 
         mw.taskman.run_on_main(on_main)
+
+    def _clear(self, moves: list, depth: int) -> None:
+        """Main thread: mistakes of the game that a deeper search found to hold lost their mark. They lose it in the
+        saved game too, and their cards go; when the card on screen is one of them, the review moves on."""
+        if self.gone:
+            return
+        try:
+            retired = self._retire(moves)
+        except Exception as e:
+            log.exception("%s: a mistake that holds could not be cleared", self.key)
+            _send({"type": "error", "error": f"Could not remove the card of a move that holds: {e}"})
+            return
+        log.info(
+            "%s: at depth %d, plies %s hold; cards removed: %s",
+            self.key,
+            depth,
+            [m.ply() for m in moves],
+            retired.cards,
+        )
+        card = mw.reviewer.card
+        if card is None or card.nid != self.nid:
+            return
+        if card.id in retired.cards:
+            tooltip(f"At depth {depth}, the move of this card turns out to hold: the card is removed.", period=5000)
+            mw.reviewer.nextCard()
+            return
+        card.load()
+        if retired.cards:
+            n = len(retired.cards)
+            others = "another mistake of this game holds" if n == 1 else f"{n} other mistakes of this game hold"
+            tooltip(f"At depth {depth}, {others}: {'its card is' if n == 1 else 'their cards are'} removed.")
+
+    def _retire(self, moves: list) -> kc.Retired:
+        """The marks `moves` lost go to the saved game, which is otherwise left as it is, and their cards go."""
+        saved = _read(self.file.read_text(encoding="utf-8-sig") if self.file else _field_text(self.note()["PGN"]))
+        at = {n.ply(): n for n in saved.mainline()}
+        for move in moves:
+            there = at.get(move.ply())
+            if there is not None and there.move == move.move:
+                there.nags, there.comment = set(move.nags), move.comment
+        text = str(saved) + "\n"
+        if self.file:
+            _write(self.file, text)
+        retired = kc.retire(mw.col, self.nid, text, [m.ply() for m in moves])
+        self.gone = retired.note
+        mw.update_undo_actions()
+        return retired
+
+    def note(self) -> Any:
+        return mw.col.get_note(self.nid)
 
     def save(self) -> None:
         text = str(self.game) + "\n"
         if self.file:
-            tmp = self.file.with_suffix(".pgn.tmp")
-            tmp.write_text(text, encoding="utf-8")
-            os.replace(tmp, self.file)
-        note = mw.col.get_note(self.nid)
-        note["PGN"] = kc.pgn_field(text)
-        # Not as a CollectionOp: the reviewer would answer the change by going back to the front.
-        mw.col.update_note(note)
-        card = mw.reviewer.card
-        if card is not None and card.nid == self.nid:
-            card.load()
+            _write(self.file, text)
+        if not self.gone:  # the note went with the last of its mistakes
+            note = self.note()
+            note["PGN"] = kc.pgn_field(text)
+            # Not as a CollectionOp: the reviewer would answer the change by going back to the front.
+            mw.col.update_note(note)
+            card = mw.reviewer.card
+            if card is not None and card.nid == self.nid:
+                card.load()
         self.dirty = False
         tooltip("Analysis saved")
+
+
+def _write(path: Path, text: str) -> None:
+    tmp = path.with_suffix(".pgn.tmp")
+    tmp.write_text(text, encoding="utf-8")
+    os.replace(tmp, path)
 
 
 def _read(text: str) -> Any:

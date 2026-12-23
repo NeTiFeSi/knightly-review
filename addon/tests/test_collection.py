@@ -122,6 +122,38 @@ class SyncTest(unittest.TestCase):
         with mock.patch.object(self.kc, "mistakes", side_effect=AssertionError("read again")):
             self.sync()
 
+    def test_a_mistake_that_holds_takes_its_card_and_leaves_no_empty_one(self):
+        self.sync()
+        (note,) = self.notes()
+        third = next(c.id for c in note.cards() if c.ord == 2)
+        text = PGN.replace("2. g4 $4", "2. g4 $1")
+        out = self.kc.retire(self.col, note.id, text, [3])
+        self.assertEqual((out.cards, out.note), ([third], False))
+        (note,) = self.notes()
+        self.assertEqual([c.ord + 1 for c in note.cards()], [1])
+        self.assertEqual(note["Cards"], self.kc.cards_field([1]))
+        self.assertIn("2. g4 $1", note["PGN"])
+        self.assertEqual(self.col.get_empty_cards().notes, [])
+        self.file.write_text(text)  # what the card writes; the next sync brings nothing back
+        self.assertEqual((self.sync().cards, self.notes()[0].card_ids()), (0, note.card_ids()))
+
+    def test_the_last_mistake_takes_the_note(self):
+        self.sync()
+        (note,) = self.notes()
+        ids = note.card_ids()
+        out = self.kc.retire(self.col, note.id, PGN.replace("$2", "$1").replace("$4", "$1"), [1, 3])
+        self.assertEqual((sorted(out.cards), out.note), (sorted(ids), True))
+        self.assertEqual(self.notes(), [])
+
+    def test_a_move_without_a_card_only_changes_the_game(self):
+        self.sync()
+        (note,) = self.notes()
+        ids = note.card_ids()
+        out = self.kc.retire(self.col, note.id, PGN.replace("Qh4#", "Qh4# $1"), [4])
+        self.assertEqual(out.cards, [])
+        self.assertEqual(self.notes()[0].card_ids(), ids)
+        self.assertIn("Qh4# $1", self.notes()[0]["PGN"])
+
 
 if __name__ == "__main__":
     unittest.main()
