@@ -25,6 +25,21 @@
   #kr-stats .sq { aspect-ratio: 1; display: flex; flex-direction: column; align-items: center; justify-content: center;
     font-size: 11px; position: relative; box-shadow: inset 0 0 0 .5px var(--line); }
   #kr-stats .sq small { font-size: 8px; opacity: .7; }
+  #kr-stats { --s1: #257de0; --s2: #f47230; --s0: #8a8a8a; --bg: #fff; --ink: #191919; }
+  .nightMode #kr-stats { --s1: #338ced; --s2: #e76624; --s0: #9c9c9c; --bg: #2c2c2c; --ink: #efefef; }
+  #kr-stats .legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; margin: 8px 0; }
+  #kr-stats .key { display: inline-block; width: 14px; height: 2px; vertical-align: middle; margin-right: 6px; background: var(--c); }
+  #kr-stats .you { --c: var(--s1); } #kr-stats .them { --c: var(--s2); } #kr-stats .real { --c: var(--s0); }
+  #kr-stats .trend { position: relative; max-width: 800px; }
+  #kr-stats .trend svg { display: block; width: 100%; }
+  #kr-stats .trend svg text { font-size: 11px; fill: currentColor; opacity: .75; }
+  #kr-stats .trend .rule { stroke: var(--line); }
+  #kr-stats .trend .line { fill: none; stroke: var(--c); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+  #kr-stats .trend .dot { fill: var(--c); stroke: var(--bg); stroke-width: 2; }
+  #kr-stats .trend .hit { fill: transparent; stroke: none; outline: none; }
+  #kr-stats .trend .cross { stroke: currentColor; opacity: .4; }
+  #kr-stats .tip { position: absolute; bottom: calc(100% - 6px); pointer-events: none; background: var(--bg); color: var(--ink); border: 1px solid var(--line);
+    border-radius: 6px; padding: 6px 10px; font-size: 12px; white-space: nowrap; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
   #kr-stats .sq i { position: absolute; left: 2px; top: 1px; font-size: 8px; font-style: normal; opacity: .45; }
 </style>
 <div id="kr-stats"></div>
@@ -39,7 +54,7 @@
     if (parent) parent.appendChild(e);
     return e;
   };
-  // kind: share [%, n, of] · score [value, moves] · time [seconds, moves]. better: +1 higher, -1 lower, 0 neither.
+  // kind: share [%, n, of] · score [value, moves] · time [seconds, moves] · rating [rating, games]. better: +1 higher, -1 lower, 0 neither.
   const M = {
     accuracy: ['How good the moves were (0–100)', 'score', 1],
     good: ['Found a good move when there was one', 'share', 1],
@@ -48,6 +63,8 @@
     creative: ['Played a good move few players at that rating would, when there was one', 'share', 1],
     punish: ['Found a good move right after the other side’s mistake', 'share', 1],
     critical: ['Found a good move when only one or two were good', 'share', 1],
+    like: ['Plays like a player rated', 'rating', 1], rating: ['Real rating in these games', 'rating', 0],
+    unexpected: ['Errors unexpected at that rating', 'share', -1],
     errors: ['All errors', 'share', -1], dubious: ['Inaccuracies (?!)', 'share', -1],
     mistake: ['Mistakes (?)', 'share', -1], blunder: ['Blunders (??)', 'share', -1],
     time: ['Time per move', 'time', 0], time_fine: ['Time per move without error', 'time', 0],
@@ -59,7 +76,7 @@
   const groups = [
     ['Move quality', ['accuracy']],
     ['Good moves', ['good', 'only', 'brilliant', 'creative', 'punish', 'critical']],
-    ['Errors', ['errors', 'dubious', 'mistake', 'blunder']],
+    ['Errors', ['errors', 'dubious', 'mistake', 'blunder', 'unexpected']],
     ['Time', ['time', 'time_fine', 'time_bad', 'fast_errors', 'trouble_errors']],
   ];
   const byPiece = [
@@ -80,7 +97,7 @@
     if (!v) return void td.appendChild(document.createTextNode('–'));
     const kind = M[m][1];
     el('span', '', v[0] + (kind === 'share' ? '%' : kind === 'time' ? ' s' : ''), td);
-    el('span', 'n', kind === 'share' ? v[1] + '/' + v[2] : v[1] + ' moves', td);
+    el('span', 'n', kind === 'share' ? v[1] + '/' + v[2] : v[1] + (kind === 'rating' ? ' games' : ' moves'), td);
   };
   const diff = (td, m, a, b) => {
     if (!a || !b) return;
@@ -92,7 +109,10 @@
     return;
   }
   el('div', 'muted', data.games + (data.games === 1 ? ' game' : ' games') + '. Beside each percentage: how many, out of how many positions or moves.', root);
-  el('div', 'muted', 'A good move is within 2% of Stockfish’s best. “Few players see it”: Maia-3 gives it under 10% at that rating.', root);
+  el('div', 'muted', 'A good move is within 2% of Stockfish’s best. “Few players see it”: Maia-3 gives it under 10% at that rating. “Unexpected”: Maia-3 finds a good move at least as likely as the error.', root);
+  const site = data.scale === 'chesscom' ? 'Chess.com' : 'Lichess';
+  const rated = data.you.all && data.you.all.like || data.them.all && data.them.all.like;
+  if (rated) el('div', 'muted', '“Plays like”: whose moves these resemble most, by Maia-3, on ' + site + '’s scale. It can be off by 200 or more, for both sides alike: compare yourself with your opponents rather than with your real rating.', root);
 
   const table = heads => {
     const t = el('table', '', undefined, root);
@@ -110,10 +130,93 @@
   };
   el('h2', '', 'Overall', root);
   let t = table(['', 'You', 'Opponents', 'Difference']);
-  for (const [name, list] of [...groups, ['Games', ['conversion', 'resilience']]]) {
+  for (const [name, list] of [...(rated ? [['Rating (' + site + ')', ['like', 'rating']]] : []), ...groups, ['Games', ['conversion', 'resilience']]]) {
     const tr = el('tr', 'group', undefined, t);
     el('td', '', name, tr).colSpan = 4;
     for (const m of list) row(t, M[m][0], 'all', m);
+  }
+
+  const months = [...new Set(['you', 'them'].flatMap(s => Object.keys(data[s])))]
+    .filter(k => k.startsWith('month:')).map(k => k.slice(6)).sort();
+  if (months.length > 1) {
+    el('h2', '', 'Plays like, by month (' + site + ' ratings)', root);
+    const NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+    const index = k => +k.slice(0, 4) * 12 + +k.slice(5) - 1;
+    const say = i => NAMES[i % 12] + ' ' + Math.floor(i / 12);
+    const at = (side, m) => months.map(k => [index(k), get(side, 'month:' + k, m)]).filter(p => p[1]);
+    const lines = [['real', 'Your real rating', at('you', 'rating')], ['them', 'Opponents play like', at('them', 'like')], ['you', 'You play like', at('you', 'like')]];
+    const legend = el('div', 'legend', undefined, root);
+    for (const [cls, name] of [...lines].reverse()) {
+      const item = el('span', '', undefined, legend);
+      el('span', 'key ' + cls, undefined, item);
+      item.appendChild(document.createTextNode(name));
+    }
+    const box = el('div', 'trend', undefined, root);
+    const W = 640, H = 220, left = 40, right = 44, up = 10, down = 24;
+    const first = index(months[0]), last = index(months[months.length - 1]);
+    const all = lines.flatMap(l => l[2].map(p => p[1][0]));
+    const step = [50, 100, 200, 400, 1000].find(s => Math.max(...all) - Math.min(...all) <= 5 * s) || 2000;
+    const low = Math.floor(Math.min(...all) / step) * step, high = Math.max(low + step, Math.ceil(Math.max(...all) / step) * step);
+    const x = i => left + (i - first) / (last - first) * (W - left - right);
+    const y = v => H - down - (v - low) / (high - low) * (H - up - down);
+    const draw = (tag, cls, attributes, parent) => {
+      const e = document.createElementNS('http://www.w3.org/2000/svg', tag);
+      if (cls) e.setAttribute('class', cls);
+      for (const k in attributes) e.setAttribute(k, attributes[k]);
+      parent.appendChild(e);
+      return e;
+    };
+    const svg = draw('svg', '', { viewBox: `0 0 ${W} ${H}`, role: 'group', 'aria-label': 'Ratings by month' }, box);
+    const text = (x, y, anchor, what) => { draw('text', '', { x, y, 'text-anchor': anchor }, svg).textContent = what; };
+    for (let v = low; v <= high; v += step) {
+      draw('line', 'rule', { x1: left, x2: W - right, y1: y(v), y2: y(v) }, svg);
+      text(left - 6, y(v) + 4, 'end', v);
+    }
+    const every = Math.max(1, Math.ceil((last - first) / 7));
+    for (let i = first; i <= last; i += every) text(x(i), H - 6, 'middle', say(i));
+    const cross = draw('line', 'cross', { y1: up, y2: H - down, visibility: 'hidden' }, svg);
+    const ends = [];
+    for (const [cls, , points] of lines) {
+      const joined = n => n > 0 && n < points.length && points[n - 1][0] === points[n][0] - 1;
+      // a month without games breaks the line
+      draw('path', 'line ' + cls, { d: points.map(([i, v], n) => (joined(n) ? 'L' : 'M') + x(i) + ' ' + y(v[0])).join('') }, svg);
+      points.forEach(([i, v], n) => {
+        if (n === points.length - 1 || !joined(n) && !joined(n + 1)) draw('circle', 'dot ' + cls, { cx: x(i), cy: y(v[0]), r: 5 }, svg);
+      });
+      const end = points[points.length - 1];
+      if (end && end[0] === last) ends.push([y(end[1][0]) + 4, end[1][0]]);
+    }
+    ends.sort((a, b) => a[0] - b[0]);
+    for (let n = 1; n < ends.length; n++) ends[n][0] = Math.max(ends[n][0], ends[n - 1][0] + 12);
+    for (const [y, what] of ends) text(W - right + 10, y, 'start', what);
+    const tip = el('div', 'tip', undefined, box);
+    tip.hidden = true;
+    const hide = () => { tip.hidden = true; cross.setAttribute('visibility', 'hidden'); };
+    const wide = (W - left - right) / (last - first);
+    for (const k of months) {
+      const i = index(k);
+      const values = [['you', 'You'], ['them', 'Opponents']].map(([side, name]) =>
+        [side, name, get(side, 'month:' + k, 'like'), get(side, 'month:' + k, 'rating')]).filter(v => v[2]);
+      const hit = draw('rect', 'hit', { x: x(i) - wide / 2, y: 0, width: wide, height: H, tabindex: 0, role: 'img',
+        'aria-label': say(i) + ': ' + values.map(([, name, v, real]) => `${name} ${v[0]} ± ${v[2]}, real rating ${real[0]}, ${v[1]} games`).join('; ') }, svg);
+      hit.onpointerenter = hit.onfocus = () => {
+        tip.textContent = '';
+        el('div', 'muted', say(i), tip);
+        for (const [side, name, v, real] of values) {
+          const line = el('div', '', undefined, tip);
+          el('span', 'key ' + side, undefined, line);
+          el('strong', '', v[0] + ' ± ' + v[2], line);
+          el('span', 'n', name + ', real rating ' + real[0] + ', ' + v[1] + (v[1] === 1 ? ' game' : ' games'), line);
+        }
+        tip.hidden = false;
+        for (const end of ['x1', 'x2']) cross.setAttribute(end, x(i));
+        cross.setAttribute('visibility', 'visible');
+        const px = x(i) / W * box.clientWidth;
+        tip.style.left = Math.max(0, px + 12 + tip.offsetWidth > box.clientWidth ? px - 12 - tip.offsetWidth : px + 12) + 'px';
+      };
+      hit.onblur = hide;
+    }
+    svg.onpointerleave = hide;
   }
 
   const all = groups.flatMap(g => g[1]).map(k => [k, M[k][0]]);

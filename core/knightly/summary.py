@@ -34,6 +34,9 @@ RECENT = 20
 AHEAD = 65.0  # expected score from which a side has the advantage
 ELO_GRID = range(800, 2601, 200)
 ELO_MIN_MOVES = 10
+LIKE = "Played (Maia-3, Lichess ratings):"
+_LIKE_ONE = re.compile(r"(you|opponent) like (\d+)–(\d+)")
+_LIKE = re.compile(re.escape(LIKE) + r"(?:,? (?:you|opponent) like \d+–\d+)+")
 SUSPECT_MIN_MOVES = 20
 SUSPECT_PROBABILITY = 0.10
 SUSPECT_LOSS = 2.0
@@ -329,6 +332,12 @@ def elo_range(nodes: Sequence[chess.pgn.ChildNode], maia: Any, opponent: int) ->
     return round(low / 100) * 100, round(high / 100) * 100
 
 
+def played_like(comment: str) -> dict[str, tuple[int, int]]:
+    """The ranges of `elo_range` that the comment of a game's last move gives, of "you" and "opponent"."""
+    said = _LIKE.search(comment)
+    return {who: (int(low), int(high)) for who, low, high in _LIKE_ONE.findall(said[0])} if said else {}
+
+
 def suspicion(nodes: Sequence[chess.pgn.ChildNode], spent: dict[int, float]) -> str:
     """How many of a player's moves were both strong and unlikely for their rating, and how those were timed. No
     verdict: short or forcing games and memorised lines look the same."""
@@ -465,7 +474,7 @@ def after(pg: chess.pgn.Game, game: Game, history: History, maia: Any, ratings: 
         if found:
             ranges.append(f"{who[color].lower()} like {found[0]}–{found[1]}")
     if ranges:
-        out.append(f"Played (Maia-3, Lichess ratings): {', '.join(ranges)}.")
+        out.append(f"{LIKE} {', '.join(ranges)}.")
 
     for color in (me, not me):
         text = suspicion([n for n in side[color] if n.ply() > book], spent)

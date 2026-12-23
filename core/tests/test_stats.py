@@ -8,8 +8,10 @@ from pathlib import Path
 import chess
 import chess.pgn
 from helpers import SICILIAN, game_from
-from knightly import moveinfo, pgnfiles, stats
-from test_tree import BLUNDER, annotate
+from knightly import moveinfo, pgnfiles, ratings, stats, summary
+from knightly.engine.search import Searcher
+from knightly.tree import Annotator
+from test_tree import BLUNDER, Engine, Maia, annotate
 
 
 def game(pgn):
@@ -105,6 +107,85 @@ class Found(unittest.TestCase):
     def test_errors_by_mark(self):
         you = self.you("e4 $4 { [%kr loss=30] }")
         self.assertEqual((you["blunder"], you["mistake"], you["errors"]), ([100, 1, 1], [0, 0, 1], [100, 1, 1]))
+
+
+class Unexpected(unittest.TestCase):
+    def errors(self, played, good, others=""):
+        pgn = (
+            f"1. a4 $4 {{ [%kr loss=30 p={played}] [%best 0 0 e2e4,d2d4] }} (1. e4 $1 {{ [%kr p={good}] }}) {others} *"
+        )
+        return of(pgn)["you"]["all"].get("unexpected")
+
+    def test_an_error_no_likelier_than_a_good_move(self):
+        self.assertEqual(self.errors(0.2, 0.3), [100, 1, 1])
+        self.assertEqual(self.errors(0.2, 0.2), [100, 1, 1])
+        self.assertEqual(self.errors(0.3, 0.2), [0, 0, 1])
+
+    def test_only_the_good_moves_of_the_variations_count(self):
+        self.assertEqual(self.errors(0.3, 0.2, "(1. Nf3 { [%kr p=0.9] })"), [0, 0, 1])
+        self.assertEqual(self.errors(0.3, 0.2, "(1. d4 $1 { [%kr p=0.4] })"), [100, 1, 1])
+
+    def test_as_the_comment_says(self):
+        for picked, unexpected in (({"f3": 0.2, "e4": 0.6}, 1), ({"f3": 0.6, "e4": 0.2}, 0)):
+            maia = Maia(lambda b, picked=picked: picked if b.fen() == chess.STARTING_FEN else {})
+            pg = game("1. f3 *")
+            Annotator(Searcher(Engine(BLUNDER, -400), 1), maia, {True: 1500, False: 1400}).annotate(pg, chess.WHITE)
+            self.assertEqual("wouldn't expect" in pg.variations[0].comment, bool(unexpected))
+            s = stats.Stats()
+            s.add(pg, chess.WHITE)
+            self.assertEqual(s.result()["you"]["all"]["unexpected"], [100 * unexpected, unexpected, 1])
+
+
+class Like(unittest.TestCase):
+    def game(self, text, date="2026.11.30", site="https://lichess.org/abc", tc="600+0"):
+        head = f'[Date "{date}"]\n[Site "{site}"]\n[TimeControl "{tc}"]\n[WhiteElo "1500"]\n[BlackElo "1400"]\n\n'
+        return game(head + f"1. e4 e5 {{ {text} }} *")
+
+    def result(self, *games):
+        s = stats.Stats()
+        for g in games:
+            s.add(g, chess.WHITE)
+        return s.result()
+
+    BOTH = summary.LIKE + " you like 1200–1800, opponent like 1400–2200."
+
+    def test_of_each_side_overall_and_by_month(self):
+        r = self.result(self.game("It ended. • " + self.BOTH + " • More."))
+        self.assertEqual((r["you"]["all"]["like"], r["you"]["all"]["rating"]), ([1500, 1, 300], [1500, 1]))
+        self.assertEqual((r["them"]["all"]["like"], r["them"]["all"]["rating"]), ([1800, 1, 400], [1400, 1]))
+        self.assertEqual(r["you"]["month:2026.11"], {"like": [1500, 1, 300], "rating": [1500, 1]})
+        self.assertNotIn("month:????.??", self.result(self.game(self.BOTH, date="????.??.??"))["you"])
+
+    def test_the_narrower_range_counts_more(self):
+        wide, narrow = summary.LIKE + " you like 1000–2000.", summary.LIKE + " you like 1900–2100."
+        like, games, margin = self.result(self.game(wide), self.game(narrow))["you"]["all"]["like"]
+        self.assertGreater(like, 1950)
+        self.assertEqual(games, 2)
+        self.assertLess(margin, 100)
+
+    def test_without_an_estimate_or_a_rating_there_is_none(self):
+        r = self.result(self.game("It ended."), self.game(summary.LIKE + " opponent like 1400–2200."))
+        self.assertNotIn("like", r["you"].get("all", {}))
+        self.assertEqual(r["them"]["all"]["like"][1], 1)
+
+    def test_on_the_scale_of_the_site_of_most_games(self):
+        def played(site, tc="600+0"):
+            return self.game(self.BOTH, site=site, tc=tc)
+
+        def like(source, target, kind, *ends):
+            return round(sum(ratings.convert(e, source, target, kind) for e in ends) / len(ends))
+
+        lichess, chesscom = "https://lichess.org/abc", "https://www.chess.com/game/1"
+        # the ratings the players had, and Maia-3's range brought to them, in the game's own time class
+        for tc, kind in (("1800+0", "rapid"), ("600+0", "rapid"), ("300+5", "blitz"), ("60+0", "bullet")):
+            r = self.result(played(chesscom, tc))
+            self.assertEqual((r["scale"], r["you"]["all"]["rating"]), (ratings.CHESSCOM, [1500, 1]))
+            expected = like(ratings.LICHESS, ratings.CHESSCOM, kind, 1200, 1800)
+            self.assertAlmostEqual(r["you"]["all"]["like"][0], expected, delta=1)
+        r = self.result(played(lichess), played(lichess), played(chesscom))
+        self.assertEqual((r["scale"], r["you"]["all"]["like"][0]), (ratings.LICHESS, 1500))
+        theirs = ratings.convert(1500, ratings.CHESSCOM, ratings.LICHESS, "rapid")
+        self.assertEqual(r["you"]["all"]["rating"], [round((1500 + 1500 + theirs) / 3), 3])
 
 
 class Clocks(unittest.TestCase):

@@ -36,6 +36,8 @@ Play the position out against Maia-3 at your opponent's rating, on the game's cl
 *Tools → Knightly Review → Statistics*: your games against your opponents', with the count behind every percentage.
 
 - How often you found a good move: when there was one, when only one was good, right after their mistake, when few players at your rating would see it.
+- The rating you and your opponents play like, by Maia-3, beside your real ratings, by month. Ratings are Lichess's or Chess.com's, whichever you play more on.
+- Errors unexpected at your rating: Maia-3 finds a good move at least as likely.
 - Errors per move, time used, errors played fast or in time trouble, won games converted and lost games saved.
 - Wins, draws and losses by colour and by opening.
 - By phase, piece and square: how often you made a good move with a knight when other pieces had good moves too, or moved to e4 when no good move went there.

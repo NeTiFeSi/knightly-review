@@ -1,4 +1,4 @@
-"""Your moves against your opponents', over all your annotated games, in total and by phase, piece and square; and your results, by colour and by opening.
+"""Your moves against your opponents', over all your annotated games, in total and by phase, piece and square; the ratings you and they play like, in total and by month; and your results, by colour and by opening.
 
 - accuracy: Lichess's, of the moves' losses.
 - `good`, `only`, `brilliant`: how many of the positions that offered a !!/□/!/!? move, a single move, or a single move
@@ -9,6 +9,11 @@
   the share where a ! move of that kind was played; `anyway` and `anyway_error`, of the positions with ! moves, none of
   that kind though one could be played, the share where it was played at all and where it was played as a ?!, ? or ??.
 - `dubious`, `mistake`, `blunder`, `errors`: the share of the moves marked so.
+- `unexpected`: of the ?!, ? and ??, the share where Maia-3 finds a good move at least as likely at the mover's rating,
+  as the comment on the card says.
+- `like`: the rating whose players' moves these resemble, by Maia-3: the games' estimates (see `summary.elo_range`)
+  pooled, the narrower counting more. `rating`: the mean real rating in the same games. Both on the scale of `scale`,
+  the site most of the games come from.
 - time, by the clocks; `conversion` and `resilience`: of the games where a side was winning (80 %) or losing (20 %),
   those it won or did not lose.
 """
@@ -17,15 +22,20 @@ from __future__ import annotations
 
 import io
 import logging
+import math
 import re
+import statistics
+from collections import Counter
 from collections.abc import Iterable, Iterator, Sequence
+from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
 import chess
 import chess.pgn
 
-from . import moveinfo, nags, openings, pgnfiles, summary
+from . import moveinfo, nags, openings, pgnfiles, ratings, summary
+from .sources import pgn
 
 log = logging.getLogger(__name__)
 
@@ -37,6 +47,8 @@ CRITICAL = 2  # ! moves, at most, in a critical position
 WINNING = 80.0
 FAST = 5.0  # seconds
 TROUBLE = 0.10  # of the starting clock
+SPREAD = 2.563  # standard deviations in the middle 80 % of a normal distribution
+NARROWEST = 100  # a range's width: they are rounded to 100
 PIECES = {
     chess.PAWN: "pawn",
     chess.KNIGHT: "knight",
@@ -69,6 +81,7 @@ class _Bucket:
         self.losses: list[float] = []
         self.shares: dict[str, list[int]] = {}  # measure: [so many, out of]
         self.times: dict[str, list[float]] = {}  # measure: [seconds, moves]
+        self.like: list[_Like] = []
 
     def count(self, measure: str, hit: bool) -> None:
         share = self.shares.setdefault(measure, [0, 0])
@@ -80,7 +93,7 @@ class _Bucket:
         t[0] += seconds
         t[1] += 1
 
-    def result(self) -> dict[str, Any]:
+    def result(self, scale: str) -> dict[str, Any]:
         out: dict[str, Any] = {}
         if self.losses:
             out["accuracy"] = [summary.accuracy(self.losses), len(self.losses)]
@@ -88,12 +101,46 @@ class _Bucket:
             out[name] = [round(100 * hits / total), hits, total]
         for name, (seconds, moves) in self.times.items():
             out[name] = [round(seconds / moves, 1), int(moves)]
+        if self.like:
+            games = [g.on(scale) for g in self.like]
+            weights = [(SPREAD / max(NARROWEST, high - low)) ** 2 for low, high, _ in games]
+            middle = sum(w * (low + high) / 2 for w, (low, high, _) in zip(weights, games, strict=True))
+            margin = SPREAD / 2 / math.sqrt(sum(weights))
+            out["like"] = [round(middle / sum(weights)), len(games), round(margin)]
+            out["rating"] = [round(statistics.fmean(real for _, _, real in games)), len(games)]
         return out
 
 
 def _control(game: chess.pgn.Game) -> tuple[float, float] | None:
     m = re.fullmatch(r"(\d+)(?:\+(\d+))?", game.headers.get("TimeControl", ""))
     return (float(m[1]), float(m[2] or 0)) if m else None
+
+
+def _pool(headers: chess.pgn.Headers) -> tuple[str, str]:
+    """The site and the time class of the game's ratings, which are Lichess's when it doesn't say."""
+    control = headers.get("TimeControl", "")
+    kind = pgn.time_class(control)
+    if "chess.com" not in headers.get("Site", ""):
+        return ratings.LICHESS, kind
+    if kind in ("rapid", "classical"):  # Chess.com's rapid starts later than Lichess's and has no end
+        start, increment = pgn.time_control(control)
+        kind = "blitz" if start + 40 * increment < 600 else "rapid"
+    return ratings.CHESSCOM, kind
+
+
+@dataclass(frozen=True)
+class _Like:
+    """What a side of a game played like, by Maia-3 on Lichess's scale, and its real rating on the game's site."""
+
+    low: int
+    high: int
+    real: int
+    site: str
+    kind: str
+
+    def on(self, scale: str) -> tuple[float, float, float]:
+        low, high = (ratings.convert(r, ratings.LICHESS, scale, self.kind) for r in (self.low, self.high))
+        return low, high, ratings.convert(self.real, self.site, scale, self.kind)
 
 
 def _clock(node: chess.pgn.ChildNode, control: tuple[float, float] | None) -> tuple[float, float] | None:
@@ -114,6 +161,7 @@ def _clock(node: chess.pgn.ChildNode, control: tuple[float, float] | None) -> tu
 class Stats:
     def __init__(self) -> None:
         self.games = 0
+        self._sites: Counter[str] = Counter()
         self._openings: dict[str, dict[str, list[int]]] = {"white": {}, "black": {}}  # [won, drawn, lost]
         self._results = {"white": [0, 0, 0], "black": [0, 0, 0]}
         self._buckets: dict[str, dict[str, _Bucket]] = {s: {} for s in SIDES}
@@ -131,6 +179,7 @@ class Stats:
             if white is not None:
                 high, low = max(high, white), min(low, white)
             self._move(node, mine, book, control)
+        self._like(game, mine)
         points = {"1-0": 1.0, "0-1": 0.0, "1/2-1/2": 0.5}.get(game.headers.get("Result", "*"))
         if points is None:
             return
@@ -149,6 +198,19 @@ class Stats:
                 bucket.count("conversion", score == 1)
             if worst <= 100 - WINNING:
                 bucket.count("resilience", score > 0)
+
+    def _like(self, game: chess.pgn.Game, mine: chess.Color) -> None:
+        date = re.match(r"\d{4}\.(?:0[1-9]|1[0-2])", game.headers.get("Date", ""))
+        ranges = summary.played_like(moveinfo.words(game.end().comment))
+        site, kind = _pool(game.headers)
+        self._sites[site] += 1
+        for side, who, color in (("you", "you", mine), ("them", "opponent", not mine)):
+            real = game.headers.get("WhiteElo" if color else "BlackElo", "")
+            if who not in ranges or not real.isdigit() or not int(real):
+                continue
+            like = _Like(*ranges[who], int(real), site, kind)
+            for key in ("all", f"month:{date[0]}") if date else ("all",):
+                self._at(side, key).like.append(like)
 
     def _move(self, node: chess.pgn.ChildNode, mine: chess.Color, book: int, control: tuple[float, float] | None):
         info = moveinfo.read(node.comment)
@@ -176,6 +238,12 @@ class Stats:
         found = moveinfo.read_best(node.comment)
         if found is None or not all(board.is_legal(m) for m in found.good):
             return
+        if not clean:
+            known = [moveinfo.read(v.comment).get("p") for v in node.parent.variations if v.move in found.good]
+            best = max((p for p in known if p is not None), default=None)
+            if best is not None and "p" in info:
+                for key in keys:
+                    self._at(side, key).count("unexpected", info["p"] <= best)
         marked_good = bool(marks & GOOD_MARKS)
         hit = node.move in found.good
         results = {"good": marked_good} if found.good or marked_good else {}
@@ -218,10 +286,17 @@ class Stats:
 
     def result(self) -> dict[str, Any]:
         """`{"games": n, "you": {key: {measure: [...]}}, "them": {…}, "results": {colour: [won, drawn, lost]},
-        "openings": {colour: {opening: [won, drawn, lost]}}}`. A share is `[percent, so many, out of]`; accuracy is
-        `[value, moves]` and a time `[seconds per move, moves]`."""
-        sides = {s: {k: b.result() for k, b in found.items()} for s, found in self._buckets.items()}
-        return {"games": self.games, "results": self._results, "openings": self._openings, **sides}
+        "openings": {colour: {opening: [won, drawn, lost]}}, "scale": the site of the ratings}`. A share is `[percent, so many, out of]`; accuracy is
+        `[value, moves]`, a time `[seconds per move, moves]`, `like` `[rating, games, margin]` and `rating` `[rating, games]`."""
+        scale = ratings.CHESSCOM if self._sites[ratings.CHESSCOM] > self._sites[ratings.LICHESS] else ratings.LICHESS
+        sides = {s: {k: b.result(scale) for k, b in found.items()} for s, found in self._buckets.items()}
+        return {
+            "games": self.games,
+            "scale": scale,
+            "results": self._results,
+            "openings": self._openings,
+            **sides,
+        }
 
 
 def _games(paths: Iterable[Path]) -> Iterator[chess.pgn.Game]:
