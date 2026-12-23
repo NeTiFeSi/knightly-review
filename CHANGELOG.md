@@ -19,6 +19,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - When Stockfish or Maia-3 stops during *Play from here*, the board no longer takes moves. A move made then left the game stuck, without a way back to the card.
 - *Play from here* on desktop says so when a move can't be judged, for example because Stockfish or Maia-3 is not set up, instead of waiting forever (#171).
 - A double click on *Continue* in *Play from here* no longer leaves the game (#171).
+- When a game in *Play from here* ends on time or by resigning, the clock stays where it stopped instead of going back to the start of the turn.
 - A card whose mistake turns out to hold in the deeper analysis on its back is removed when you leave it, and the review moves on to the next card. It takes a clearly deeper search than the annotation's, whose latest result still says so. The game loses the mistake's mark in its PGN file and note, so the card doesn't come back. The note goes with its last card, and no empty cards are left behind (#158).
 - When such a removal is undone in Anki, the card goes again at the next sync, as its PGN file says that the move holds.
 - The back of a card no longer asks for the analysis over and over when Stockfish or Maia-3 is not set up or fails to start (#173).
