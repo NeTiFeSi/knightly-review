@@ -41,6 +41,7 @@ from .vendor.knightly.winpct import Eval
 log = logging.getLogger(__name__)
 
 PREFIX = "knightly:"
+ARROWS = "knightlyArrows"  # in Anki's profile: whose arrows the back shows
 PUSH_EVERY = 0.4  # seconds between two updates of the card
 
 
@@ -232,6 +233,8 @@ class Live:
             if kept:
                 shown = kept[0]
                 self.report(generation, *kept, policy, wdl, 0)
+            if board.turn == self.mine:
+                self._judge_replies(engine, generation, board, policy)
             if not self._depths.settled(here):
                 shown = self._show(engine, cache, generation, board, policy, wdl, explore.DEEP, shown)
         while self._current(generation):
@@ -255,29 +258,40 @@ class Live:
             self._show(engine, cache, generation, board, policy, wdl, None, shown)
 
     def _judge_replies(self, engine: Any, generation: int, board: Any, policy: list) -> None:
-        """On the opponent's turn the card draws Maia-3's likely moves, which may not be among Stockfish's lines: one
-        quick search of every move says what each is worth."""
+        """The card draws Maia-3's likely moves, which may not be among Stockfish's lines: a quick search says what each
+        is worth. On the opponent's turn it is of every move; on the player's only of these and the best two (a move
+        is marked against another one), so that the analysis starts soon."""
         epd = board.epd()
         if epd not in self._replies:
-            with self._cond:
-                if not self._current(generation):
+            moves = None
+            if board.turn == self.mine:
+                best = self._quick(engine, generation, board, 2)
+                if not best:
                     return
-                limit = v_engine.Limit(depth=explore.REPLY_DEPTH)
-                running = self._search = engine.analysis(board, limit, multipv=board.legal_moves.count())
-            try:
-                with running:
-                    running.wait()
-                    infos = running.multipv
-            finally:
-                with self._cond:
-                    self._search = None
-            if not self._current(generation):
-                return
-            evals = {i["pv"][0]: Eval.of(i["score"]) for i in infos if i.get("pv") and "score" in i}
+                moves = list(dict.fromkeys([*explore.likely(policy), *best]))
+            evals = self._quick(engine, generation, board, len(moves or list(board.legal_moves)), moves)
             if not evals:
                 return
             self._replies[epd] = explore.replies(board, evals, policy)
         self.replies(generation, self._replies[epd])
+
+    def _quick(self, engine: Any, generation: int, board: Any, lines: int, moves: list | None = None) -> dict:
+        """The evaluations of a search to `REPLY_DEPTH`, best first; none if it was interrupted."""
+        with self._cond:
+            if not self._current(generation):
+                return {}
+            limit = v_engine.Limit(depth=explore.REPLY_DEPTH)
+            running = self._search = engine.analysis(board, limit, multipv=lines, root_moves=moves)
+        try:
+            with running:
+                running.wait()
+                infos = running.multipv
+        finally:
+            with self._cond:
+                self._search = None
+        if not self._current(generation):
+            return {}
+        return {i["pv"][0]: Eval.of(i["score"]) for i in infos if i.get("pv") and "score" in i}
 
     def _lines(self, engine: Any, generation: int, board: Any, depth: int | None) -> Iterator[Any]:
         @contextlib.contextmanager
@@ -726,6 +740,9 @@ def _handle(request: dict[str, Any]) -> None:
         if request.get("ease") in (1, 2, 3, 4):
             _grade = (card.id, request["ease"])
         return
+    if request["op"] == "arrows":
+        mw.pm.profile[ARROWS] = str(request.get("shown", ""))
+        return
     if mw.reviewer.state != "answer":
         return
     opts = settings.options()
@@ -767,7 +784,9 @@ def _on_message(handled: tuple[bool, Any], message: str, context: Any) -> tuple[
 
 def _on_card_html(text: str, card: Any, kind: str) -> str:
     if kind.startswith("review") and _ours(card):
-        return "<script>window.KnightlyDesktop = true;</script>" + text
+        shown = (mw.pm.profile or {}).get(ARROWS)
+        arrows = "" if shown is None else f" window.KnightlyArrows = {json.dumps(shown)};".replace("<", "\\u003c")
+        return f"<script>window.KnightlyDesktop = true;{arrows}</script>" + text
     return text
 
 

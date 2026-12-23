@@ -442,6 +442,7 @@ class Replies(unittest.TestCase):
         self.assertEqual(set(found), {"f2f3", "d2d4"})
         self.assertEqual(found["f2f3"]["nag"], nags.BLUNDER)
         self.assertEqual(found["f2f3"]["info"]["maia"], 1)
+        self.assertNotIn("sf", found["f2f3"]["info"])  # not every move was searched
 
 
 class LiveLines(unittest.TestCase):

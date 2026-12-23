@@ -228,9 +228,12 @@
 
 /* Arrows. Okabe-Ito colours, which stay apart with the common colour-vision deficiencies; every arrow also carries
    its numbers as text, and the move list its mark. */
-.kr-root { --kr-arrow-good: #009e73; --kr-arrow-neutral: #f0e442; --kr-arrow-bad: #d55e00; }
+.kr-root { --kr-arrow-good: #009e73; --kr-arrow-neutral: #f0e442; --kr-arrow-bad: #d55e00; --kr-maia: #7a4fd0; }
 .kr-arrows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
-.kr-arrow { opacity: 0.78; stroke: rgba(0, 0, 0, 0.55); stroke-width: 0.018; stroke-linejoin: round; }
+.kr-arrow-group { opacity: 0.82; }
+.kr-arrow { stroke: rgba(0, 0, 0, 0.55); stroke-width: 0.018; stroke-linejoin: round; }
+.kr-arrow-maia { fill: var(--kr-maia); stroke: #ffffff; }
+.kr-arrow-inside { fill: #ffffff; stroke: none; }
 .kr-arrow-good { fill: var(--kr-arrow-good); }
 .kr-arrow-neutral { fill: var(--kr-arrow-neutral); }
 .kr-arrow-bad { fill: var(--kr-arrow-bad); }
@@ -252,6 +255,7 @@
 .kr-swatch-good { background: var(--kr-arrow-good); }
 .kr-swatch-neutral { background: var(--kr-arrow-neutral); }
 .kr-swatch-bad { background: var(--kr-arrow-bad); }
+.kr-swatch-maia { border: 2px solid var(--kr-maia); background: #ffffff; }
 .kr-bar-col { display: flex; flex-direction: column; flex: 0 0 22px; align-items: center; gap: 2px; }
 .kr-bar-col .kr-evalbar { flex: 1 1 auto; width: 18px; }
 .kr-bar-name { font-size: 8px; color: var(--kr-muted); line-height: 1; }

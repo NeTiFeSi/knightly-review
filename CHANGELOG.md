@@ -8,6 +8,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 ### Added
 
 - *Play from here* has a *Take back* button on your turn: it takes back your last move and Maia-3's reply, as many times as you like, down to the starting position, and gives the clocks back. It is there too when the game has ended, unless you resigned (#166).
+- *SF arrows* and *Maia arrows* on the back show the moves Stockfish finds good, those Maia-3 expects from players of that rating, or both. Maia-3's have a purple outline; a filled arrow with the outline is a move of both. The choice is remembered. Maia-3's moves are now there on your turn too, and Stockfish's on the opponent's (#159).
 
 ### Changed
 
@@ -16,6 +17,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- AnkiDroid remembers whether *Stockfish + Maia-3* was on from one review to the next.
 - When Stockfish or Maia-3 stops during *Play from here*, the board no longer takes moves. A move made then left the game stuck, without a way back to the card.
 - *Play from here* on desktop says so when a move can't be judged, for example because Stockfish or Maia-3 is not set up, instead of waiting forever (#171).
 - A double click on *Continue* in *Play from here* no longer leaves the game (#171).

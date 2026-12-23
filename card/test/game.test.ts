@@ -82,15 +82,38 @@ describe('the arrows', () => {
     expect(all).not.toContain('g2g4');
   });
 
-  it('are Maia-3’s moves on the opponent’s turn, with Stockfish’s verdicts', () => {
+  it('are both engines’ moves on the opponent’s turn, with Stockfish’s verdicts', () => {
     const move = (uci: string, nag: number, info = {}) => ({ uci, nag, san: '', cp: 0, mate: null, info });
     const node = mistake; // Black to move
     const replies = [move('g8f6', 4, { loss: 40 }), move('d7d6', 0, { loss: 3 })];
     const drawn = arrowsAt(node, mistake, new Set(), [move('b8c6', 1), move('d7d6', 1, { loss: 1 })], replies);
     expect(drawn).toEqual([
-      { uci: 'g8f6', nag: 4, info: { loss: 40 } },
-      { uci: 'd7d6', nag: 1, info: { loss: 1 } },
+      { uci: 'b8c6', nag: 1, info: {}, maia: false, onlyMaia: false },
+      { uci: 'g8f6', nag: 4, info: { loss: 40 }, maia: true, onlyMaia: true },
+      { uci: 'd7d6', nag: 1, info: { loss: 1 }, maia: true, onlyMaia: false },
     ]);
+  });
+
+  it('are those of the engines that are switched on, the mistake and what was played', () => {
+    const move = (uci: string, nag: number, info = {}) => ({ uci, nag, san: '', cp: 0, mate: null, info });
+    const replies = [move('g1f3', 1, { p: 0.5 }), move('h2h4', 6, { p: 0.3 })];
+    const shown = (sf: boolean, maia: boolean) =>
+      arrowsAt(before, mistake, new Set(['a2a3']), [], replies, { sf, maia }).map(
+        a => a.uci + (a.maia ? ' maia' : '') + (a.onlyMaia ? ' only' : ''),
+      );
+    expect(shown(true, false)).toEqual(['d1h5', 'g1f3', 'b1c3', 'd2d4', 'f1c4', 'a2a3']);
+    expect(shown(false, true)).toEqual(['d1h5', 'g1f3 maia only', 'a2a3', 'h2h4 maia only']);
+    expect(shown(true, true)).toEqual(['d1h5', 'g1f3 maia', 'b1c3', 'd2d4', 'f1c4', 'a2a3', 'h2h4 maia only']);
+    expect(shown(false, false)).toEqual(['d1h5', 'a2a3']);
+  });
+
+  it('keep the file’s verdict on your turn, and take the search’s for a move it does not mark', () => {
+    const move = (uci: string, nag: number) => ({ uci, nag, san: '', cp: 0, mate: null, info: {} });
+    const drawn = arrowsAt(before, mistake, new Set(), [move('g1f3', 6), move('h2h4', 1)], [move('h2h4', 6)]);
+    expect(drawn.find(a => a.uci === 'g1f3')!.nag).toBe(1);
+    expect(drawn.find(a => a.uci === 'h2h4')).toMatchObject({ nag: 1, maia: true, onlyMaia: false });
+    // a2a3 is in the file, but without a mark
+    expect(arrowsAt(before, mistake, new Set(['a2a3']), [move('a2a3', 1)]).find(a => a.uci === 'a2a3')!.nag).toBe(1);
   });
 
   it('are coloured by the mark', () => {
@@ -104,7 +127,7 @@ describe('the arrows', () => {
 
   it('carry both engines\u2019 numbers', () => {
     const info = parseInfo('words [%eval 0.3] [%kr loss=1.3 sf=2 maia=1 p=0.42 wdl=0.55]');
-    expect(labelLines({ uci: 'e2e4', nag: 1, info })).toEqual(['SF2 −1.3%', 'M1 42%']);
+    expect(labelLines({ uci: 'e2e4', nag: 1, info, maia: false, onlyMaia: false })).toEqual(['SF2 −1.3%', 'M1 42%']);
   });
 });
 
