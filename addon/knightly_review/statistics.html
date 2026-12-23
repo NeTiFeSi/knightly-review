@@ -54,7 +54,7 @@
     if (parent) parent.appendChild(e);
     return e;
   };
-  // kind: share [%, n, of] · score [value, moves] · time [seconds, moves] · rating [rating, games]. better: +1 higher, -1 lower, 0 neither.
+  // kind: share [%, n, of] · score [value, moves] · time [seconds, moves] · rating [rating, games, margin]. better: +1 higher, -1 lower, 0 neither.
   const M = {
     accuracy: ['How good the moves were (0–100)', 'score', 1],
     good: ['Found a good move when there was one', 'share', 1],
@@ -96,7 +96,7 @@
   const value = (td, m, v) => {
     if (!v) return void td.appendChild(document.createTextNode('–'));
     const kind = M[m][1];
-    el('span', '', v[0] + (kind === 'share' ? '%' : kind === 'time' ? ' s' : ''), td);
+    el('span', '', v[0] + (kind === 'share' ? '%' : kind === 'time' ? ' s' : m === 'like' ? ' ± ' + v[2] : ''), td);
     el('span', 'n', kind === 'share' ? v[1] + '/' + v[2] : v[1] + (kind === 'rating' ? ' games' : ' moves'), td);
   };
   const diff = (td, m, a, b) => {
@@ -111,47 +111,53 @@
   el('div', 'muted', data.games + (data.games === 1 ? ' game' : ' games') + '. Beside each percentage: how many, out of how many positions or moves.', root);
   el('div', 'muted', 'A good move is within 2% of Stockfish’s best. “Few players see it”: Maia-3 gives it under 10% at that rating. “Unexpected”: Maia-3 finds a good move at least as likely as the error.', root);
   const site = data.scale === 'chesscom' ? 'Chess.com' : 'Lichess';
-  const rated = data.you.all && data.you.all.like || data.them.all && data.them.all.like;
-  if (rated) el('div', 'muted', '“Plays like”: whose moves these resemble most, by Maia-3, on ' + site + '’s scale. It can be off by 200 or more, for both sides alike: compare yourself with your opponents rather than with your real rating.', root);
+  if (Object.keys(data.ratings).length) el('div', 'muted', '“Plays like”: whose moves these resemble most, by Maia-3, on ' + site + '’s scale. It can be off by hundreds, for both sides alike: compare yourself with your opponents rather than with your real rating.', root);
 
-  const table = heads => {
-    const t = el('table', '', undefined, root);
+  const table = (heads, parent = root) => {
+    const t = el('table', '', undefined, parent);
     const tr = el('tr', '', undefined, t);
     for (const h of heads) el('th', '', h, tr);
     return t;
   };
-  const row = (t, label, key, m) => {
+  const compare = (t, label, m, a, b) => {
     const tr = el('tr', '', undefined, t);
     el('td', '', label, tr);
-    const a = get('you', key, m), b = get('them', key, m);
     value(el('td', '', undefined, tr), m, a);
     value(el('td', '', undefined, tr), m, b);
     diff(el('td', '', undefined, tr), m, a, b);
   };
-  el('h2', '', 'Overall', root);
-  let t = table(['', 'You', 'Opponents', 'Difference']);
-  for (const [name, list] of [...(rated ? [['Rating (' + site + ')', ['like', 'rating']]] : []), ...groups, ['Games', ['conversion', 'resilience']]]) {
-    const tr = el('tr', 'group', undefined, t);
-    el('td', '', name, tr).colSpan = 4;
-    for (const m of list) row(t, M[m][0], 'all', m);
-  }
+  const row = (t, label, key, m) => compare(t, label, m, get('you', key, m), get('them', key, m));
+  const select = (parent, options, change) => {
+    const s = el('select', '', undefined, parent);
+    const set = list => {
+      const old = s.value;
+      s.textContent = '';
+      for (const [v, label] of list) el('option', '', label, s).value = v;
+      if (list.some(o => o[0] === old)) s.value = old;
+    };
+    set(options);
+    s.set = set;
+    s.onchange = change;
+    return s;
+  };
 
-  const months = [...new Set(['you', 'them'].flatMap(s => Object.keys(data[s])))]
-    .filter(k => k.startsWith('month:')).map(k => k.slice(6)).sort();
-  if (months.length > 1) {
-    el('h2', '', 'Plays like, by month (' + site + ' ratings)', root);
+  const FEW = 10; // games in a month: with fewer, the estimate says nothing
+  const trend = (parent, sides) => {
+    const months = [...new Set(['you', 'them'].flatMap(s => Object.keys(sides[s])))].filter(k => k !== 'all' &&
+      ['you', 'them'].some(s => sides[s][k] && sides[s][k].like[1] >= FEW)).sort();
+    if (months.length < 2) return;
     const NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const index = k => +k.slice(0, 4) * 12 + +k.slice(5) - 1;
     const say = i => NAMES[i % 12] + ' ' + Math.floor(i / 12);
-    const at = (side, m) => months.map(k => [index(k), get(side, 'month:' + k, m)]).filter(p => p[1]);
+    const at = (side, m) => months.map(k => [index(k), (sides[side][k] || {})[m]]).filter(p => p[1]);
     const lines = [['real', 'Your real rating', at('you', 'rating')], ['them', 'Opponents play like', at('them', 'like')], ['you', 'You play like', at('you', 'like')]];
-    const legend = el('div', 'legend', undefined, root);
+    const legend = el('div', 'legend', undefined, parent);
     for (const [cls, name] of [...lines].reverse()) {
       const item = el('span', '', undefined, legend);
       el('span', 'key ' + cls, undefined, item);
       item.appendChild(document.createTextNode(name));
     }
-    const box = el('div', 'trend', undefined, root);
+    const box = el('div', 'trend', undefined, parent);
     const W = 640, H = 220, left = 40, right = 44, up = 10, down = 24;
     const first = index(months[0]), last = index(months[months.length - 1]);
     const all = lines.flatMap(l => l[2].map(p => p[1][0]));
@@ -178,7 +184,7 @@
     const ends = [];
     for (const [cls, , points] of lines) {
       const joined = n => n > 0 && n < points.length && points[n - 1][0] === points[n][0] - 1;
-      // a month without games breaks the line
+      // a missing month breaks the line
       draw('path', 'line ' + cls, { d: points.map(([i, v], n) => (joined(n) ? 'L' : 'M') + x(i) + ' ' + y(v[0])).join('') }, svg);
       points.forEach(([i, v], n) => {
         if (n === points.length - 1 || !joined(n) && !joined(n + 1)) draw('circle', 'dot ' + cls, { cx: x(i), cy: y(v[0]), r: 5 }, svg);
@@ -196,7 +202,7 @@
     for (const k of months) {
       const i = index(k);
       const values = [['you', 'You'], ['them', 'Opponents']].map(([side, name]) =>
-        [side, name, get(side, 'month:' + k, 'like'), get(side, 'month:' + k, 'rating')]).filter(v => v[2]);
+        [side, name, ...['like', 'rating'].map(m => (sides[side][k] || {})[m])]).filter(v => v[2]);
       const hit = draw('rect', 'hit', { x: x(i) - wide / 2, y: 0, width: wide, height: H, tabindex: 0, role: 'img',
         'aria-label': say(i) + ': ' + values.map(([, name, v, real]) => `${name} ${v[0]} ± ${v[2]}, real rating ${real[0]}, ${v[1]} games`).join('; ') }, svg);
       hit.onpointerenter = hit.onfocus = () => {
@@ -217,6 +223,31 @@
       hit.onblur = hide;
     }
     svg.onpointerleave = hide;
+    el('div', 'muted', 'By month. Months with fewer than ' + FEW + ' games are left out.', parent);
+  };
+  const played = Object.entries(data.ratings);
+  if (played.length) {
+    const size = sides => Math.max(...['you', 'them'].map(s => sides[s].all ? sides[s].all.like[1] : 0));
+    const title = g => g === 'other' ? 'Other time controls' : g[0].toUpperCase() + g.slice(1);
+    el('h2', '', 'Rating (' + site + ')', root);
+    const controls = el('div', 'controls', undefined, root);
+    const body = el('div', '', undefined, root);
+    const show = () => {
+      body.textContent = '';
+      const sides = data.ratings[pick.value], t = table(['', 'You', 'Opponents', 'Difference'], body);
+      for (const m of ['like', 'rating']) compare(t, M[m][0], m, ...['you', 'them'].map(s => (sides[s].all || {})[m]));
+      trend(body, sides);
+    };
+    const pick = select(controls, played.map(([g, sides]) => [g, title(g) + ' (' + size(sides) + (size(sides) === 1 ? ' game)' : ' games)')]), show);
+    show();
+  }
+
+  el('h2', '', 'Overall', root);
+  let t = table(['', 'You', 'Opponents', 'Difference']);
+  for (const [name, list] of [...groups, ['Games', ['conversion', 'resilience']]]) {
+    const tr = el('tr', 'group', undefined, t);
+    el('td', '', name, tr).colSpan = 4;
+    for (const m of list) row(t, M[m][0], 'all', m);
   }
 
   const all = groups.flatMap(g => g[1]).map(k => [k, M[k][0]]);
@@ -252,19 +283,6 @@
     if (list.length) results(title, 'Opening', list.sort((a, b) => size(b) - size(a)));
   }
 
-  const select = (parent, options, change) => {
-    const s = el('select', '', undefined, parent);
-    const set = list => {
-      const old = s.value;
-      s.textContent = '';
-      for (const [v, label] of list) el('option', '', label, s).value = v;
-      if (list.some(o => o[0] === old)) s.value = old;
-    };
-    set(options);
-    s.set = set;
-    s.onchange = change;
-    return s;
-  };
   for (const [title, options, rows] of sections) {
     el('h2', '', title, root);
     const s = select(el('div', 'controls', undefined, root), options, () => fill());
