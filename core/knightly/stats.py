@@ -49,6 +49,7 @@ FAST = 5.0  # seconds
 TROUBLE = 0.10  # of the starting clock
 SPREAD = 2.563  # standard deviations in the middle 80 % of a normal distribution
 NARROWEST = 100  # a range's width: they are rounded to 100
+CUT_OFF = 600  # at least the width of a range that ends where Maia-3's ratings do: the usual one
 CLASSES = frozenset({"ultrabullet", "bullet", "blitz", "rapid", "classical", "correspondence", "daily"})
 PIECES = {
     chess.PAWN: "pawn",
@@ -109,9 +110,15 @@ def _control(game: chess.pgn.Game) -> tuple[float, float] | None:
     return (float(m[1]), float(m[2] or 0)) if m else None
 
 
+def _site(headers: chess.pgn.Headers) -> str:
+    """The site the game says it is from, "" for any other."""
+    named = headers.get("Site", "").lower()
+    return ratings.CHESSCOM if "chess.com" in named else ratings.LICHESS if "lichess" in named else ""
+
+
 def _pool(headers: chess.pgn.Headers) -> tuple[str, str]:
     """The site and the time class of the game's ratings: Lichess's when it doesn't say, and "" when it can't be told."""
-    site = ratings.CHESSCOM if "chess.com" in headers.get("Site", "") else ratings.LICHESS
+    site = _site(headers) or ratings.LICHESS
     named = re.fullmatch(r"(?:Rated|Casual) (\w+) game", headers.get("Event", ""))  # as the site calls it
     if named and named[1].lower() in CLASSES:
         return site, named[1].lower()
@@ -134,8 +141,14 @@ class _Like:
     kind: str
 
     def on(self, scale: str) -> tuple[float, float, float]:
-        low, high = (ratings.convert(r, ratings.LICHESS, scale, self.kind) for r in (self.low, self.high))
-        return low, high, ratings.convert(self.real, self.site, scale, self.kind)
+        low, high = (ratings.near(r, ratings.LICHESS, scale, self.kind) for r in (self.low, self.high))
+        return low, high, ratings.near(self.real, self.site, scale, self.kind)
+
+    def width(self, scale: str) -> float:
+        low, high, _ = self.on(scale)
+        wide = max(NARROWEST, self.high - self.low)
+        cut = self.low <= summary.ELO_GRID[0] or self.high >= summary.ELO_GRID[-1]
+        return max(NARROWEST, high - low) * (max(1.0, CUT_OFF / wide) if cut else 1.0)
 
     def group(self, scale: str) -> str:
         """The class these ratings are in on the site `scale`."""
@@ -146,7 +159,7 @@ class _Like:
 
 def _pooled(played: Sequence[_Like], scale: str) -> dict[str, Any]:
     games = [g.on(scale) for g in played]
-    weights = [(SPREAD / max(NARROWEST, high - low)) ** 2 for low, high, _ in games]
+    weights = [(SPREAD / g.width(scale)) ** 2 for g in played]
     middle = sum(w * (low + high) / 2 for w, (low, high, _) in zip(weights, games, strict=True))
     margin = SPREAD / 2 / math.sqrt(sum(weights))
     return {
@@ -214,9 +227,11 @@ class Stats:
 
     def _like(self, game: chess.pgn.Game, mine: chess.Color) -> None:
         date = re.match(r"\d{4}\.(?:0[1-9]|1[0-2])", game.headers.get("Date", ""))
-        ranges = summary.played_like(moveinfo.words(game.end().comment))
+        ranges: dict[str, tuple[int, int]] = {}
+        for node in game.mainline():  # moves saved after the game's last one follow it
+            ranges.update(summary.played_like(moveinfo.words(node.comment)))
         site, kind = _pool(game.headers)
-        self._sites[site] += 1
+        self._sites[_site(game.headers)] += 1
         for side, who, color in (("you", "you", mine), ("them", "opponent", not mine)):
             real = game.headers.get("WhiteElo" if color else "BlackElo", "")
             if who not in ranges or not real.isdigit() or not int(real):

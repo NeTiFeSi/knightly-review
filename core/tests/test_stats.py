@@ -193,13 +193,39 @@ class Like(unittest.TestCase):
         ):
             self.assertEqual(self.groups(self.game(site=site, tc=tc, event=event)), [group], (site, tc, event))
 
+    def test_a_game_of_no_site_does_not_choose_the_scale(self):
+        r = self.result(self.game(site="?"), self.game(site="?"), self.game(site=self.CHESSCOM))
+        self.assertEqual(r["scale"], ratings.CHESSCOM)
+        self.assertEqual(self.result(self.game(site="?"))["scale"], ratings.LICHESS)
+
+    def test_below_the_conversion_table(self):
+        low = self.game(summary.LIKE + " you like 1000–1600.", tc="1800+0")
+        low.headers["WhiteElo"] = "900"
+        r = self.result(low, self.game(site=self.CHESSCOM), self.game(site=self.CHESSCOM))
+        self.assertEqual(r["scale"], ratings.CHESSCOM)
+        rapid = r["ratings"]["rapid"]["you"]["all"]
+        self.assertGreater(rapid["rating"][0], 1000)  # of 1500, 1500 and that one
+        self.assertGreater(rapid["like"][0], 600)
+
+    def test_a_range_that_is_cut_off_does_not_count_more(self):
+        usual, cut = (summary.LIKE + f" you like {r}." for r in ("1000–1600", "800–1000"))
+        r = self.result(*[self.game(usual)] * 5, self.game(cut))["ratings"]["rapid"]["you"]["all"]
+        self.assertEqual(r["like"][0], round((5 * 1300 + 900) / 6))
+        r = self.result(self.game(usual), self.game(summary.LIKE + " you like 2400–2600."))["ratings"]["rapid"]
+        self.assertEqual(r["you"]["all"]["like"][0], 1900)
+
+    def test_moves_saved_after_the_last_one(self):
+        pgn = str(self.game()).replace(" *", " 2. Nf3 Nc6 *")
+        self.assertEqual(self.result(game(pgn))["ratings"], self.result(self.game())["ratings"])
+        self.assertTrue(self.result(game(pgn))["ratings"])
+
     def test_on_the_scale_of_the_site_of_most_games(self):
         for tc, kind in (("600+0", "rapid"), ("300+5", "blitz"), ("60+0", "bullet")):
             r = self.result(self.game(site=self.CHESSCOM, tc=tc))
             self.assertEqual(r["scale"], ratings.CHESSCOM)
             you = r["ratings"][kind]["you"]["all"]
             self.assertEqual(you["rating"], [1500, 1])  # the one the player had
-            ends = [ratings.convert(e, ratings.LICHESS, ratings.CHESSCOM, kind) for e in (1200, 1800)]
+            ends = [ratings.near(e, ratings.LICHESS, ratings.CHESSCOM, kind) for e in (1200, 1800)]
             self.assertAlmostEqual(you["like"][0], sum(ends) / 2, delta=1)
         r = self.result(self.game(), self.game(), self.game(site=self.CHESSCOM))
         you = r["ratings"]["rapid"]["you"]["all"]
