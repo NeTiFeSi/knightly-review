@@ -1,23 +1,49 @@
 <style>
   body { margin: 0; font-size: 14px; }
   #kr-stats { max-width: 1060px; margin: 0 auto; padding: 16px 20px 32px; --you: #2e7d32; --them: #c62828; --line: rgba(128,128,128,.25); }
-  #kr-stats h2 { font-size: 15px; margin: 26px 0 8px; }
-  #kr-stats h2 select { font-weight: 400; margin-left: 10px; }
   #kr-stats .muted { opacity: .65; font-size: 12px; }
   #kr-stats table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; }
   #kr-stats th, #kr-stats td { padding: 6px 8px; border-bottom: 1px solid var(--line); text-align: right; }
   #kr-stats th:first-child, #kr-stats td:first-child { text-align: left; }
   #kr-stats th { font-weight: 600; font-size: 12px; }
-  #kr-stats tr.group td { padding-top: 16px; font-size: 12px; font-weight: 600; opacity: .7; }
   #kr-stats .n { opacity: .6; font-size: 12px; margin-left: 6px; }
-  #kr-stats .up { color: var(--you); } #kr-stats .down { color: var(--them); }
   .nightMode #kr-stats { --you: #66bb6a; --them: #ef5350; }
-  #kr-stats .wdl { display: inline-flex; width: 120px; height: 8px; border-radius: 4px; overflow: hidden; vertical-align: middle; }
+  #kr-stats h2 { font-size: 16px; margin: 30px 0 2px; }
+  #kr-stats h2 + .muted { margin-bottom: 8px; }
+  #kr-stats h4 { font-size: 13px; margin: 14px 0 2px; }
+  #kr-stats .head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px 16px; }
+  #kr-stats .head b { font-size: 18px; margin-right: 10px; }
+  #kr-stats .names { font-size: 12px; }
+  #kr-stats .swatch { display: inline-block; width: 12px; height: 8px; border-radius: 2px; margin: 0 5px 0 14px; background: var(--c); }
+  #kr-stats .tiles { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin: 14px 0 6px; }
+  #kr-stats .tile, #kr-stats .card { border: 1px solid var(--line); border-radius: 8px; padding: 10px 14px; }
+  #kr-stats .tile b { display: block; font-size: 24px; line-height: 1.35; }
+  #kr-stats .cards { display: grid; grid-template-columns: repeat(auto-fit, minmax(230px, 1fr)); gap: 14px; margin-top: 8px; }
+  #kr-stats .card { border-top: 4px solid var(--k); }
+  #kr-stats .card b { display: block; margin-bottom: 6px; }
+  #kr-stats .card p { margin: 0 0 10px; }
+  #kr-stats small { display: block; opacity: .65; font-size: 12px; }
+  #kr-stats { --bar: 120px; }
+  #kr-stats .wide { overflow-x: auto; }
+  @media (max-width: 640px) {
+    #kr-stats { --bar: 40px; padding: 12px 8px 24px; }
+    #kr-stats th, #kr-stats td { padding: 6px 4px; }
+  }
+  #kr-stats .better { --k: var(--you); } #kr-stats .worse { --k: var(--them); } #kr-stats .same, #kr-stats .unclear { --k: #8a8a8a; }
+  #kr-stats .says { font-size: 12px; white-space: nowrap; color: var(--k); }
+  #kr-stats th.start, #kr-stats td.pair { text-align: left; }
+  #kr-stats .pair { min-width: calc(var(--bar) + 40px); }
+  #kr-stats .pair div { font-size: 12px; line-height: 15px; white-space: nowrap; }
+  #kr-stats .pair i { display: inline-block; height: 8px; border-radius: 0 4px 4px 0; vertical-align: middle; margin-right: 6px; background: var(--c); }
+  #kr-stats details { border-top: 1px solid var(--line); padding: 10px 0; }
+  #kr-stats summary { cursor: pointer; font-weight: 600; }
+  #kr-stats summary span { font-weight: 400; margin-left: 8px; }
+  #kr-stats .wdl { display: inline-flex; width: var(--bar); height: 8px; border-radius: 4px; overflow: hidden; vertical-align: middle; }
   #kr-stats .wdl i:nth-child(1) { background: #43a047; }
   #kr-stats .wdl i:nth-child(2) { background: #9e9e9e; }
   #kr-stats .wdl i:nth-child(3) { background: #e53935; }
-  #kr-stats .controls { display: flex; gap: 10px; margin-bottom: 12px; }
-  #kr-stats select { padding: 4px 6px; }
+  #kr-stats .controls { display: flex; flex-wrap: wrap; gap: 10px; margin: 10px 0 12px; }
+  #kr-stats select { padding: 4px 6px; max-width: 100%; }
   #kr-stats .boards { display: flex; gap: 18px; flex-wrap: wrap; }
   #kr-stats .board { flex: 1 1 280px; max-width: 340px; }
   #kr-stats .board b { display: block; text-align: center; margin-bottom: 6px; }
@@ -54,79 +80,25 @@
     if (parent) parent.appendChild(e);
     return e;
   };
-  // kind: share [%, n, of] · score [value, moves] · time [seconds, moves] · rating [rating, games, margin]. better: +1 higher, -1 lower, 0 neither.
-  const M = {
-    accuracy: ['How good the moves were (0–100)', 'score', 1],
-    good: ['Found a good move when there was one', 'share', 1],
-    only: ['Found the move when only one was good', 'share', 1],
-    brilliant: ['Found it when only one was good and few players see it', 'share', 1],
-    creative: ['Played a good move few players at that rating would, when there was one', 'share', 1],
-    punish: ['Found a good move right after the other side’s mistake', 'share', 1],
-    critical: ['Found a good move when only one or two were good', 'share', 1],
-    like: ['Plays like a player rated', 'rating', 1], rating: ['Real rating in these games', 'rating', 0],
-    unexpected: ['Errors unexpected at that rating', 'share', -1],
-    errors: ['All errors', 'share', -1], dubious: ['Inaccuracies (?!)', 'share', -1],
-    mistake: ['Mistakes (?)', 'share', -1], blunder: ['Blunders (??)', 'share', -1],
-    time: ['Time per move', 'time', 0], time_fine: ['Time per move without error', 'time', 0],
-    time_bad: ['Time per error', 'time', 0], fast_errors: ['Errors played in under 5 s', 'share', -1],
-    trouble_errors: ['Errors in time trouble (<10% of clock)', 'share', -1],
-    conversion: ['Won after being winning (80%)', 'share', 1], resilience: ['Saved after being lost (20%)', 'share', 1],
-    chosen: ['', 'share', 1], anyway: ['', 'share', -1], anyway_error: ['', 'share', -1],
-  };
-  const groups = [
-    ['Move quality', ['accuracy']],
-    ['Good moves', ['good', 'only', 'brilliant', 'creative', 'punish', 'critical']],
-    ['Errors', ['errors', 'dubious', 'mistake', 'blunder', 'unexpected']],
-    ['Time', ['time', 'time_fine', 'time_bad', 'fast_errors', 'trouble_errors']],
-  ];
-  const byPiece = [
-    ['chosen', 'Made a good move with this piece, when other pieces had good moves too'],
-    ['anyway', 'Moved this piece, when it had no good move'],
-    ['anyway_error', 'Made an error with this piece, when it had no good move'],
-    ['accuracy', M.accuracy[0]],
-  ];
-  const bySquare = {
-    to: [['chosen', 'Made a good move to this square, when other squares had good moves too'],
-      ['anyway', 'Moved to this square, when no good move went there'], ['accuracy', M.accuracy[0]]],
-    from: [['chosen', 'Made a good move from this square, when other squares had good moves too'],
-      ['anyway', 'Moved from this square, when no good move started there'], ['accuracy', M.accuracy[0]]],
-  };
-  const get = (side, key, m) => (data[side][key] || {})[m];
-  const signed = d => (d > 0 ? '+' : d < 0 ? '−' : '±') + Math.abs(Math.round(d * 10) / 10);
-  const value = (td, m, v) => {
-    if (!v) return void td.appendChild(document.createTextNode('–'));
-    const kind = M[m][1];
-    el('span', '', v[0] + (kind === 'share' ? '%' : kind === 'time' ? ' s' : m === 'like' ? ' ± ' + v[2] : ''), td);
-    el('span', 'n', kind === 'share' ? v[1] + '/' + v[2] : v[1] + (kind === 'rating' ? ' games' : ' moves'), td);
-  };
-  const diff = (td, m, a, b) => {
-    if (!a || !b) return;
-    const d = a[0] - b[0], good = d * M[m][2];
-    el('span', good > 0 ? 'up' : good < 0 ? 'down' : 'muted', signed(d), td);
-  };
   if (!data.games) {
     el('p', '', 'No annotated games of yours yet.', root);
     return;
   }
-  el('div', 'muted', data.games + (data.games === 1 ? ' game' : ' games') + '. Beside each percentage: how many, out of how many positions or moves.', root);
-  el('div', 'muted', 'A good move is within 2% of Stockfish’s best. “Few players see it”: Maia-3 gives it under 10% at that rating. “Unexpected”: Maia-3 finds a good move at least as likely as the error.', root);
+  const SIDES = ['you', 'them'];
   const site = data.scale === 'chesscom' ? 'Chess.com' : 'Lichess';
-  if (Object.keys(data.ratings).length) el('div', 'muted', '“Plays like”: whose moves these resemble most, by Maia-3, on ' + site + '’s scale. It can be off by hundreds, for both sides alike: compare yourself with your opponents rather than with your real rating.', root);
-
-  const table = (heads, parent = root) => {
-    const t = el('table', '', undefined, parent);
-    const tr = el('tr', '', undefined, t);
-    for (const h of heads) el('th', '', h, tr);
-    return t;
-  };
-  const compare = (t, label, m, a, b) => {
-    const tr = el('tr', '', undefined, t);
-    el('td', '', label, tr);
-    value(el('td', '', undefined, tr), m, a);
-    value(el('td', '', undefined, tr), m, b);
-    diff(el('td', '', undefined, tr), m, a, b);
-  };
-  const row = (t, label, key, m) => compare(t, label, m, get('you', key, m), get('them', key, m));
+  const PIECES = [['pawn', 'Pawn'], ['knight', 'Knight'], ['bishop_light', 'Light-squared bishop'], ['bishop_dark', 'Dark-squared bishop'],
+    ['rook', 'Rook'], ['queen', 'Queen'], ['king', 'King']];
+  const PHASES = [['opening', 'Opening'], ['middlegame', 'Middlegame'], ['endgame', 'Endgame']];
+  const TACTICS = [
+    ['brilliant', 'Brilliant moves (!!) found', 'The only good move, and few players at that rating see it'],
+    ['only', 'Only moves (□) found', 'A single move keeps the position'],
+    ['punish', 'Mistakes punished', 'A good move right after a ? or ??'],
+    ['conversion', 'Converting winning positions', 'Games won, of those with 80% win chance at some point'],
+  ];
+  const n = x => x.toLocaleString('en-US');
+  const games = x => n(x) + (x === 1 ? ' game' : ' games');
+  let group; // the time class shown
+  const get = (side, key, m) => (group[side][key] || {})[m];
   const select = (parent, options, change) => {
     const s = el('select', '', undefined, parent);
     const set = list => {
@@ -140,6 +112,159 @@
     s.onchange = change;
     return s;
   };
+  const table = (heads, parent) => {
+    const t = el('table', '', undefined, el('div', 'wide', undefined, parent));
+    const tr = el('tr', '', undefined, t);
+    for (const h of heads) el('th', h.startsWith('<') ? 'start' : '', h.replace('<', ''), tr);
+    return t;
+  };
+  const VERDICT = { '1': ['better', '✓ better'], '0': ['same', '= on par'], '-1': ['worse', '! worse'] };
+  const says = (tr, v) => {
+    const [cls, text] = VERDICT[v] || ['unclear', '? not clear'];
+    const e = el('span', 'says ' + cls, text, el('td', '', undefined, tr));
+    if (cls === 'unclear') e.title = 'Too few moves or games to tell this difference from chance';
+  };
+  const verdict = (key, m) => (group.verdicts[key] || {})[m];
+  const both = (tr, a, b) => el('small', '', b, el('td', '', a, tr));
+  const share = v => v ? v[0] + '%' : '–';
+  const pair = (tr, a, b, most, unit = '%') => {
+    const td = el('td', 'pair', undefined, tr);
+    [a, b].forEach((v, i) => {
+      const line = el('div', SIDES[i], undefined, td);
+      if (v === undefined) return void (line.textContent = '–');
+      el('i', '', undefined, line).style.width = `calc(var(--bar) * ${Math.max(.01, v / most)})`;
+      line.appendChild(document.createTextNode(Math.round(v) + unit));
+    });
+  };
+
+  function tiles(body) {
+    const box = el('div', 'tiles', undefined, body);
+    const tile = (name, value, below) => {
+      const t = el('div', 'tile', undefined, box);
+      el('span', 'muted', name, t);
+      el('b', '', value, t);
+      el('span', 'muted', below, t);
+    };
+    const [won, drawn, lost] = [0, 1, 2].map(i => group.results.white[i] + group.results.black[i]), all = won + drawn + lost;
+    if (all) tile('Score', Math.round(100 * (won + drawn / 2) / all) + '%', `${n(won)} won · ${n(drawn)} drawn · ${n(lost)} lost`);
+    const [mine, theirs] = SIDES.map(s => get(s, 'all', 'accuracy'));
+    if (mine) tile('Accuracy, average of the games', mine[0] + '%', theirs ? 'opponents ' + theirs[0] + '%' : '');
+    const [a, b] = SIDES.map(s => group.ratings[s].all);
+    if (a) {
+      tile('Rating in these games (' + site + ')', a.rating[0], b ? 'opponents ' + b.rating[0] : '');
+      tile('Plays like, by Maia-3', a.like[0] + ' ± ' + a.like[2], b ? 'opponents ' + b.like[0] + ' ± ' + b.like[2] : '');
+      el('div', 'muted', '“Plays like”: whose moves these resemble most. It can be off by hundreds, for both sides alike: compare yourself with your opponents, not with your rating.', body);
+    }
+    const apart = a && b ? a.rating[0] - b.rating[0] : 0;
+    if (Math.abs(apart) >= 50)
+      el('div', '', 'Your opponents were rated ' + Math.abs(apart) + (apart > 0 ? ' lower' : ' higher') + ' than you on average, so expect to do ' + (apart > 0 ? 'better' : 'worse') + ' than them below.', body);
+  }
+
+  // The words of what stands out: a title, and what the numbers are.
+  const words = x => {
+    const a = x.you && x.you[0] + '%', b = x.them && x.them[0] + '%';
+    const name = list => list.find(p => p[0] === x.key.split(':')[1])[1];
+    switch (x.what) {
+      case 'phase': return [name(PHASES), `${a} of your moves are errors, against ${b}`];
+      case 'piece': return [name(PIECES) + ' moves', `You find the good move with it ${a} of the time, against ${b}`];
+      case 'fast': {
+        const part = side => Math.round(100 * x[side][2] / [0, 1, 2, 3].reduce((sum, i) => sum + (get(side, 'think:' + i, 'errors') || [0, 0, 0])[2], 0));
+        return ['Fast moves in the middlegame', `${part('you')}% of your moves take under ${group.think[0]} s, against ${part('them')}%. ${a} of yours are errors, against ${b}`];
+      }
+      case 'trouble': return ['Time trouble', `${a} of your moves are made with under 10% of the clock left, against ${b}`];
+      case 'hurried': return ['Moves in time trouble', `${a} of those made with under 10% of the clock left are errors, against ${b}`];
+      case 'conversion': return ['Converting winning positions', `You win ${a} of them, against ${b}.` +
+        (group.thrown ? ` ${n(group.thrown)} of your ${n(group.results.white[2] + group.results.black[2])} losses were winning at some point` : '')];
+      case 'opening': return [x.key + ' as ' + (x.color === 'white' ? 'White' : 'Black'), `${x.score}% score in ${games(x.wdl[0] + x.wdl[1] + x.wdl[2])}, against your usual ${x.usual}%`];
+      case 'punish': return ['Punishing mistakes', `A good move right after a ? or ?? ${a} of the time, against ${b}`];
+      case 'only': return ['Only moves (□)', `${a} found, against ${b}`];
+      default: return ['Brilliant moves (!!)', `${a} found, against ${b}`];
+    }
+  };
+
+  function standsOut(body) {
+    el('h2', '', 'What stands out', body);
+    el('div', 'muted', 'You against your opponents, the most important first. A difference counts when it is at least 2 points and unlikely to be chance.', body);
+    const box = el('div', 'cards', undefined, body);
+    const most = PHASES.map(([k, name]) => [get('you', 'phase:' + k, 'lost') || 0, name]).sort((a, b) => b[0] - a[0])[0];
+    const nothing = {
+      better: 'Nothing clearly better than your opponents.',
+      same: 'Nothing that is clearly the same.',
+      worse: 'Nothing clearly worse than your opponents.' + (most[0] ? ' You lose the most win chance in the ' + most[1].toLowerCase() + '.' : ''),
+    };
+    for (const [kind, title] of [['better', '✓ You do well'], ['same', '= On par'], ['worse', '! Costs you most']]) {
+      const card = el('div', 'card ' + kind, undefined, box);
+      el('b', '', title, card);
+      for (const x of group.stands_out[kind]) {
+        const [what, how] = words(x);
+        el('small', '', how, el('p', '', what, card));
+      }
+      if (!group.stands_out[kind].length) el('p', 'muted', nothing[kind], card);
+    }
+    if (group.games < 50) el('p', 'muted', 'With ' + games(group.games) + ', few differences are clear. More games will show more.', body);
+  }
+
+  function phases(body) {
+    const shown = PHASES.filter(([k]) => SIDES.some(s => group[s]['phase:' + k]));
+    if (!shown.length) return;
+    el('h2', '', 'Where you lose ground', body);
+    el('div', 'muted', 'Points of win chance lost: a move that takes it from 60% to 40% loses 20; all moves of a game are added up. Unexpected errors: Maia-3 finds a good move at least as likely at that rating.', body);
+    const t = table(['Phase', '<Points lost per game', 'Accuracy', 'Errors (?!, ?, ??)', 'Blunders (??)', 'Unexpected errors', ''], body);
+    const most = Math.max(...shown.flatMap(([k]) => SIDES.map(s => get(s, 'phase:' + k, 'lost') || 0)), 1);
+    for (const [k, name] of shown) {
+      const key = 'phase:' + k, tr = el('tr', '', undefined, t);
+      el('td', '', name, tr);
+      pair(tr, get('you', key, 'lost'), get('them', key, 'lost'), most, '');
+      for (const m of ['accuracy', 'errors', 'blunder', 'unexpected']) both(tr, ...SIDES.map(s => share(get(s, key, m))));
+      says(tr, verdict(key, 'errors'));
+    }
+  }
+
+  function tactics(body) {
+    const shown = TACTICS.filter(([m]) => get('you', 'all', m));
+    if (!shown.length) return;
+    el('h2', '', 'Tactics and chances', body);
+    const t = table(['', 'You', 'Opponents', ''], body);
+    for (const [m, name, how] of shown) {
+      const tr = el('tr', '', undefined, t);
+      el('small', '', how, el('td', '', name, tr));
+      for (const s of SIDES) {
+        const v = get(s, 'all', m);
+        both(tr, share(v), v ? n(v[1]) + ' of ' + n(v[2]) : '');
+      }
+      says(tr, verdict('all', m));
+    }
+  }
+
+  function clock(body) {
+    if (!group.think || !get('you', 'think:0', 'errors') && !get('you', 'think:1', 'errors')) return;
+    el('h2', '', 'Clock', body);
+    el('div', 'muted', 'Errors in the middlegame by the time spent on the move. Long thinks have more errors because the positions are harder: compare the two sides.', body);
+    const t = table(['Time on the move', 'Your moves', 'Theirs', '<Errors', ''], body);
+    const [a, b, c] = group.think;
+    const rows = [['think:0', `under ${a} s`], ['think:1', `${a}–${b} s`], ['think:2', `${b}–${c} s`], ['think:3', `${c} s or more`]];
+    const errors = key => SIDES.map(s => get(s, key, 'errors'));
+    const total = SIDES.map((_, i) => rows.reduce((sum, [key]) => sum + (errors(key)[i] || [0, 0, 0])[2], 0));
+    const rate = v => v && 100 * v[1] / v[2];
+    const most = Math.max(...[...rows.map(r => r[0]), 'trouble'].flatMap(key => errors(key).map(v => rate(v) || 0)), 1);
+    const row = (key, name, parts) => {
+      const tr = el('tr', '', undefined, t), found = errors(key);
+      el('td', '', name, tr);
+      for (const p of parts) el('td', '', p, tr);
+      pair(tr, rate(found[0]), rate(found[1]), most);
+      says(tr, verdict(key, 'errors'));
+      return tr;
+    };
+    for (const [key, name] of rows)
+      if (errors(key).some(v => v)) row(key, name, errors(key).map((v, i) => total[i] ? Math.round(100 * (v ? v[2] : 0) / total[i]) + '%' : '–'));
+    if (errors('trouble').some(v => v)) {
+      const tr = row('trouble', 'In time trouble', SIDES.map(s => {
+        const v = get(s, 'all', 'trouble');
+        return v ? (v[0] || !v[1] ? v[0] : 'under 1') + '%' : '–';
+      }));
+      el('small', '', 'under 10% of the clock left, any phase', tr.cells[0]);
+    }
+  }
 
   const FEW = 10; // games in a month: with fewer, the estimate says nothing
   const trend = (parent, sides) => {
@@ -223,121 +348,153 @@
       hit.onblur = hide;
     }
     svg.onpointerleave = hide;
-    el('div', 'muted', 'By month. Months with fewer than ' + FEW + ' games are left out.', parent);
+    el('div', 'muted', 'Months with fewer than ' + FEW + ' games are left out.', parent);
   };
-  const played = Object.entries(data.ratings);
-  if (played.length) {
-    const size = sides => Math.max(...['you', 'them'].map(s => sides[s].all ? sides[s].all.like[1] : 0));
-    const title = g => g === 'other' ? 'Other time controls' : g[0].toUpperCase() + g.slice(1);
-    el('h2', '', 'Rating (' + site + ')', root);
-    const controls = el('div', 'controls', undefined, root);
-    const body = el('div', '', undefined, root);
-    const show = () => {
-      body.textContent = '';
-      const sides = data.ratings[pick.value], t = table(['', 'You', 'Opponents', 'Difference'], body);
-      for (const m of ['like', 'rating']) compare(t, M[m][0], m, ...['you', 'them'].map(s => (sides[s].all || {})[m]));
-      trend(body, sides);
-    };
-    const pick = select(controls, played.map(([g, sides]) => [g, title(g) + ' (' + size(sides) + (size(sides) === 1 ? ' game)' : ' games)')]), show);
-    show();
-    window.addEventListener('resize', show); // the chart is drawn for the width
-  }
 
-  el('h2', '', 'Overall', root);
-  let t = table(['', 'You', 'Opponents', 'Difference']);
-  for (const [name, list] of [...groups, ['Games', ['conversion', 'resilience']]]) {
-    const tr = el('tr', 'group', undefined, t);
-    el('td', '', name, tr).colSpan = 4;
-    for (const m of list) row(t, M[m][0], 'all', m);
-  }
-
-  const all = groups.flatMap(g => g[1]).map(k => [k, M[k][0]]);
-  const sections = [
-    ['By phase', all, [['phase:opening', 'Opening'], ['phase:middlegame', 'Middlegame'], ['phase:endgame', 'Endgame']]],
-    ['By piece', byPiece, [['piece:pawn', 'Pawn'], ['piece:knight', 'Knight'], ['piece:bishop_light', 'Light-squared bishop'],
-      ['piece:bishop_dark', 'Dark-squared bishop'], ['piece:rook', 'Rook'], ['piece:queen', 'Queen'], ['piece:king', 'King']]],
-  ];
-  const results = (title, first, rows) => {
-    el('h2', '', title, root);
-    const t = table([first, 'Games', 'Won', 'Drawn', 'Lost', '']);
-    for (const [label, wdl] of rows) {
-      const tr = el('tr', '', undefined, t);
-      el('td', '', label, tr);
-      const n = wdl[0] + wdl[1] + wdl[2];
-      el('td', '', String(n), tr);
-      const bar = () => {
-        const b = el('span', 'wdl', undefined, el('td', '', undefined, tr));
-        for (const k of wdl) el('i', '', undefined, b).style.width = (n ? 100 * k / n : 0) + '%';
-      };
-      for (const k of wdl) {
-        const td = el('td', '', n ? Math.round(100 * k / n) + '%' : '–', tr);
-        if (n) el('span', 'n', k + '/' + n, td);
+  const FEWEST = 10; // games with an opening
+  function openings(body) {
+    const color = (title, side) => {
+      const size = v => v[0] + v[1] + v[2], score = v => Math.round(100 * (v[0] + v[1] / 2) / size(v));
+      const all = Object.entries(group.openings[side]).sort((a, b) => size(b[1]) - size(a[1]));
+      if (!all.length) return;
+      el('h4', '', title, body);
+      const shown = all.filter(o => size(o[1]) >= FEWEST);
+      const rows = shown.length ? shown : all.slice(0, 5);
+      const t = table(['', 'Games', 'Score', 'Won', 'Drawn', 'Lost', ''], body);
+      for (const [name, v] of [['All games', group.results[side]], ...rows]) {
+        const tr = el('tr', '', undefined, t);
+        el('td', '', name, tr);
+        el('td', '', n(size(v)), tr);
+        el('td', '', score(v) + '%', tr);
+        for (const k of v) el('td', '', n(k), tr);
+        const bar = el('span', 'wdl', undefined, el('td', '', undefined, tr));
+        for (const k of v) el('i', '', undefined, bar).style.width = 100 * k / size(v) + '%';
       }
-      bar();
-    }
-  };
-  const r = data.results, sum = [0, 1, 2].map(i => r.white[i] + r.black[i]);
-  results('Results', '', [['All games', sum], ['As White', r.white], ['As Black', r.black]]);
-  for (const [color, title] of [['white', 'Openings as White'], ['black', 'Openings as Black']]) {
-    const list = Object.entries(data.openings[color]);
-    const size = e => e[1][0] + e[1][1] + e[1][2];
-    if (list.length) results(title, 'Opening', list.sort((a, b) => size(b) - size(a)));
-  }
-
-  for (const [title, options, rows] of sections) {
-    el('h2', '', title, root);
-    const s = select(el('div', 'controls', undefined, root), options, () => fill());
-    const body = table(['', 'You', 'Opponents', 'Difference']);
-    const fill = () => {
-      while (body.rows.length > 1) body.deleteRow(1);
-      for (const [key, label] of rows) row(body, label, key, s.value);
+      const rest = all.length - rows.length;
+      if (rest) el('div', 'muted', rest + (rest === 1 ? ' other opening' : ' other openings') + (shown.length ? ' with fewer than ' + FEWEST + ' games.' : '.'), body);
     };
-    fill();
+    color('As White', 'white');
+    color('As Black', 'black');
   }
 
-  el('h2', '', 'By square', root);
-  const measure = select(el('div', 'controls', undefined, root), bySquare.to, () => draw());
-  const controls = el('div', 'controls', undefined, root);
-  const end = select(controls, [['to', 'Destination square'], ['from', 'Origin square']], () => {
-    measure.set(bySquare[end.value]);
-    draw();
-  });
-  const boards = el('div', 'boards', undefined, root);
-  function draw() {
-    boards.textContent = '';
-    const m = measure.value, [, kind, better] = M[m];
-    for (const [who, title] of [['you', 'You'], ['them', 'Opponents'], ['diff', 'You − opponents']]) {
-      const b = el('div', 'board', undefined, boards);
-      el('b', '', title, b);
-      const g = el('div', 'grid', undefined, b);
-      for (let i = 0; i < 64; i++) {
-        const file = i % 8, rank = 7 - (i >> 3);
-        const name = 'abcdefgh'[file] + (rank + 1);
-        const key = end.value + ':' + name;
-        const sq = el('div', 'sq', undefined, g);
-        el('i', '', name, sq);
-        const a = get('you', key, m), c = get('them', key, m);
-        const say = v => v ? (kind === 'share' ? v[0] + '% (' + v[1] + '/' + v[2] + ')' : v[0] + (kind === 'time' ? ' s' : '') + ' (' + v[1] + ' moves)') : '–';
-        sq.title = name + '\nYou: ' + say(a) + '\nOpponents: ' + say(c);
-        if (who === 'diff') {
-          if (!a || !c) continue;
-          const d = a[0] - c[0], good = d * better;
-          el('span', '', signed(d), sq);
-          const alpha = Math.min(Math.abs(d), 40) / 40 * .75;
-          if (good) sq.style.backgroundColor = good < 0 ? 'rgba(229,57,53,' + alpha + ')' : 'rgba(67,160,71,' + alpha + ')';
-        } else {
-          const v = who === 'you' ? a : c;
-          if (!v) continue;
-          el('span', '', String(v[0]), sq);
-          el('small', '', kind === 'share' ? v[1] + '/' + v[2] : String(v[1]), sq);
-          const n = kind === 'share' ? v[2] : v[1];
-          const hue = better > 0 ? v[0] * 1.2 : better < 0 ? (100 - v[0]) * 1.2 : 210;
-          sq.style.backgroundColor = 'hsla(' + hue + ', 65%, 45%, ' + (n < 5 ? .25 : .6) + ')';
+  function pieces(body) {
+    el('div', 'muted', 'Good moves found: how often you played a good move with the piece when Stockfish’s best move was with it or you found one. When other pieces had good moves too: how often you chose this one.', body);
+    const t = table(['', 'Good moves found', 'When other pieces had good moves too', 'Errors', 'Blunders', ''], body);
+    for (const [k, name] of PIECES) {
+      const key = 'piece:' + k;
+      if (!group.you[key]) continue;
+      const tr = el('tr', '', undefined, t);
+      el('td', '', name, tr);
+      for (const m of ['good', 'chosen', 'errors', 'blunder']) both(tr, ...SIDES.map(s => share(get(s, key, m))));
+      says(tr, verdict(key, 'good'));
+    }
+    el('div', 'muted', 'You above, your opponents below. Better or worse is by the good moves found.', body);
+  }
+
+  const M = { chosen: ['', 'share', 1], anyway: ['', 'share', -1], accuracy: ['Accuracy', 'score', 1] };
+  const bySquare = {
+    to: [['chosen', 'Made a good move to this square, when other squares had good moves too'],
+      ['anyway', 'Moved to this square, when no good move went there'], ['accuracy', M.accuracy[0]]],
+    from: [['chosen', 'Made a good move from this square, when other squares had good moves too'],
+      ['anyway', 'Moved from this square, when no good move started there'], ['accuracy', M.accuracy[0]]],
+  };
+  const signed = d => (d > 0 ? '+' : d < 0 ? '−' : '±') + Math.abs(Math.round(d * 10) / 10);
+  function squares(body) {
+    const controls = el('div', 'controls', undefined, body);
+    const end = select(controls, [['to', 'Destination square'], ['from', 'Origin square']], () => {
+      measure.set(bySquare[end.value]);
+      draw();
+    });
+    const measure = select(controls, bySquare.to, () => draw());
+    const boards = el('div', 'boards', undefined, body);
+    function draw() {
+      boards.textContent = '';
+      const m = measure.value, [, kind, better] = M[m];
+      for (const [who, title] of [['you', 'You'], ['them', 'Opponents'], ['diff', 'You − opponents']]) {
+        const b = el('div', 'board', undefined, boards);
+        el('b', '', title, b);
+        const g = el('div', 'grid', undefined, b);
+        for (let i = 0; i < 64; i++) {
+          const file = i % 8, rank = 7 - (i >> 3);
+          const name = 'abcdefgh'[file] + (rank + 1);
+          const key = end.value + ':' + name;
+          const sq = el('div', 'sq', undefined, g);
+          el('i', '', name, sq);
+          const a = get('you', key, m), c = get('them', key, m);
+          const say = v => v ? (kind === 'share' ? v[0] + '% (' + v[1] + '/' + v[2] + ')' : v[0] + (kind === 'time' ? ' s' : '') + ' (' + v[1] + ' moves)') : '–';
+          sq.title = name + '\nYou: ' + say(a) + '\nOpponents: ' + say(c);
+          if (who === 'diff') {
+            if (!a || !c) continue;
+            const d = a[0] - c[0], good = d * better;
+            el('span', '', signed(d), sq);
+            const alpha = Math.min(Math.abs(d), 40) / 40 * .75;
+            if (good) sq.style.backgroundColor = good < 0 ? 'rgba(229,57,53,' + alpha + ')' : 'rgba(67,160,71,' + alpha + ')';
+          } else {
+            const v = who === 'you' ? a : c;
+            if (!v) continue;
+            el('span', '', String(v[0]), sq);
+            el('small', '', kind === 'share' ? v[1] + '/' + v[2] : String(v[1]), sq);
+            const n = kind === 'share' ? v[2] : v[1];
+            const hue = better > 0 ? v[0] * 1.2 : better < 0 ? (100 - v[0]) * 1.2 : 210;
+            sq.style.backgroundColor = 'hsla(' + hue + ', 65%, 45%, ' + (n < 5 ? .25 : .6) + ')';
+          }
         }
       }
     }
+    draw();
+    el('p', 'muted', 'Faded squares have fewer than 5 moves or positions.', body);
   }
-  draw();
-  el('p', 'muted', 'Faded squares have fewer than 5 moves or positions. Good moves, and everything by piece and square except move quality, count only the games annotated by this version on.', root);
+
+  // What is folded is drawn when it is opened, as the chart needs its width, and stays open for the next time class.
+  const open = new Set();
+  function more(body) {
+    el('h2', '', 'More', body);
+    const months = SIDES.some(s => Object.keys(group.ratings[s]).filter(k => k !== 'all' && group.ratings[s][k].like[1] >= FEW).length > 1);
+    for (const [title, about, fill, has] of [
+      ['Rating by month', 'what you and your opponents play like, and your real rating', b => trend(b, group.ratings), months],
+      ['Openings', 'your results as White and as Black', openings, group.results.white.concat(group.results.black).some(x => x)],
+      ['Pieces', 'good moves and errors with each', pieces, PIECES.some(p => group.you['piece:' + p[0]])],
+      ['Board', 'good moves by square', squares, get('you', 'all', 'accuracy')],
+    ]) {
+      if (!has) continue;
+      const d = el('details', '', undefined, body);
+      el('span', 'muted', about, el('summary', '', title, d));
+      const inside = el('div', '', undefined, d);
+      d.redraw = () => {
+        inside.textContent = '';
+        if (d.open) fill(inside);
+      };
+      d.ontoggle = () => {
+        if (d.open) open.add(title);
+        else open.delete(title);
+        d.redraw();
+      };
+      if (open.has(title)) d.open = true;
+    }
+  }
+
+  const title = g => (g === 'other' ? 'Other time controls' : g[0].toUpperCase() + g.slice(1)) + ' (' + games(data.classes[g].games) + ')';
+  const head = el('div', 'head', undefined, root), left = el('div', '', undefined, head), key = el('div', 'names', undefined, head);
+  el('b', '', 'How you play', left);
+  for (const [side, name] of [['you', 'You'], ['them', 'Your opponents']]) {
+    const item = el('span', side, undefined, key);
+    el('span', 'swatch', undefined, item);
+    item.appendChild(document.createTextNode(name));
+  }
+  const body = el('div', '', undefined, root);
+  const show = () => {
+    group = data.classes[pick.value];
+    body.textContent = '';
+    for (const part of [tiles, standsOut, phases, tactics, clock, more]) part(body);
+  };
+  const pick = select(left, Object.keys(data.classes).map(g => [g, title(g)]), show);
+  show();
+  let width = root.clientWidth;
+  window.addEventListener('resize', () => {
+    if (root.clientWidth === width) return;
+    width = root.clientWidth;
+    const chart = body.querySelector('details[open] .trend');
+    if (chart) chart.closest('details').redraw(); // it is drawn for the width
+  });
 })();
 </script>

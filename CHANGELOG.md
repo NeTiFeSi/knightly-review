@@ -10,15 +10,18 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - *Play from here* has a *Take back* button on your turn: it takes back your last move and Maia-3's reply, as many times as you like, down to the starting position, and gives the clocks back. It is there too when the game has ended, unless you resigned (#166).
 - *SF arrows* and *Maia arrows* on the back show the moves Stockfish finds good, those Maia-3 expects from players of that rating, or both. Maia-3's have a purple outline; a filled arrow with the outline is a move of both. The choice is remembered. Maia-3's moves are now there on your turn too, and Stockfish's on the opponent's (#159).
 - *Threats* on the back also shows what the side that is not to move would win by a move now: 5 % win chance or more beyond what any free move is worth, a mate, or a quarter of the advantage once the game is decided. It follows the *SF arrows* and *Maia arrows* buttons, is off at first, and is remembered (#160).
-- The statistics show the rating you and your opponents play like, by Maia-3, beside the real ratings, for each time class (bullet, blitz, rapid…) and by month, on the scale of the site most of your games come from, and how many errors were unexpected at the player's rating, by the rule of the card's comment. Games annotated before count too (#161).
+- The statistics show the rating you and your opponents play like, by Maia-3, beside the real ratings, by month, on the scale of the site most of your games come from, and how many errors were unexpected at the player's rating, by the rule of the card's comment. Games annotated before count too (#161).
 
 ### Changed
 
+- The statistics page says how well you play. *What stands out* lists what you do well, what is on par and what costs you the most, against your opponents. Only differences that matter and are unlikely to be chance count. Everything is for one time class at a time, in the terms chess players use: accuracy, brilliant moves, only moves, converting winning positions. Openings, pieces and squares are folded under *More*. Rows that repeated others or misled, such as the time per error, are gone (#162).
+- Accuracy in the statistics is the average of your games' accuracies, as the sites show it, not of all moves together (#162).
 - *Play from here* pauses only when your move loses 20 % win chance or more against the best move, not at every ?, ?? or ?!. A slower mate or a forced mate given up while still clearly winning no longer stops the game; the move keeps its mark in the list (#166).
 - The comment of a mistake gives the best move's win % once: "Loses 12% (54% → 42%). Best was Nf3." Games annotated before keep their comments (#157).
 
 ### Fixed
 
+- The statistics page fits a narrow window (#187).
 - On AnkiDroid, turning on *Stockfish + Maia-3* started both engines twice, and turning it off left one Stockfish running, which drained the battery.
 - AnkiDroid remembers whether *Stockfish + Maia-3* was on from one review to the next.
 - When Stockfish or Maia-3 stops during *Play from here*, the board no longer takes moves. A move made then left the game stuck, without a way back to the card.

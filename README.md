@@ -33,18 +33,18 @@ Play the position out against Maia-3 at your opponent's rating, on the game's cl
 
 ### Statistics
 
-*Tools → Knightly Review → Statistics*: your games against your opponents', with the count behind every percentage.
+*Tools → Knightly Review → Statistics*: how well you play, against opponents of your level, for each time class (bullet, blitz, rapid…).
 
-- How often you found a good move: when there was one, when only one was good, right after their mistake, when few players at your rating would see it.
-- The rating you and your opponents play like, by Maia-3, beside your real ratings, for each time class and by month. Ratings are Lichess's or Chess.com's, whichever you play more on.
-- Errors unexpected at your rating: Maia-3 finds a good move at least as likely.
-- Errors per move, time used, errors played fast or in time trouble, won games converted and lost games saved.
-- Wins, draws and losses by colour and by opening.
-- By phase, piece and square: how often you made a good move with a knight when other pieces had good moves too, or moved to e4 when no good move went there.
+- **What stands out:** what you do well, what is on par, and what costs you the most. A difference counts only when it is large enough to matter and unlikely to be chance.
+- **Your score, accuracy and rating,** and the rating you play like, by Maia-3. Ratings are Lichess's or Chess.com's, whichever you play more on.
+- **Opening, middlegame and endgame:** win chance lost, accuracy, errors and blunders, and how many errors were unexpected at your rating.
+- **Tactics and chances:** brilliant moves and only moves found, mistakes punished, winning positions converted.
+- **Clock:** errors by the time you spent on the move, and in time trouble.
+- **More:** your rating by month, results by opening, and how you play each piece and square.
 
-![Statistics, overall](docs/media/statistics.png)
+![Statistics: what stands out, phases, tactics and clock (example numbers)](docs/media/statistics.png)
 
-![Statistics by piece and by square](docs/media/statistics-board.png)
+![Statistics: rating by month, openings and pieces (example numbers)](docs/media/statistics-more.png)
 
 ### One annotated PGN per game
 

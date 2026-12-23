@@ -4,6 +4,7 @@ import io
 import tempfile
 import unittest
 from pathlib import Path
+from unittest import mock
 
 import chess
 import chess.pgn
@@ -21,7 +22,13 @@ def game(pgn):
 def of(pgn, mine=chess.WHITE):
     s = stats.Stats()
     s.add(game(pgn), mine)
-    return s.result()
+    return only(s)
+
+
+def only(s):
+    """The one time class of `s`."""
+    (one,) = s.result()["classes"].values()
+    return one
 
 
 class Sides(unittest.TestCase):
@@ -97,16 +104,11 @@ class Found(unittest.TestCase):
         self.assertEqual(missed["only"], [0, 0, 1])
         self.assertNotIn("brilliant", missed)
 
-    def test_creative_needs_the_unexpected_move(self):
-        rare = self.you("e4 $1 { [%kr loss=0 p=0.04] [%best 0 1 e2e4,d2d4,g1f3] }")
-        self.assertEqual(rare["creative"], [100, 1, 1])
-        common = self.you("e4 $1 { [%kr loss=0 p=0.40] [%best 0 1 e2e4,d2d4,g1f3] }")
-        self.assertEqual(common["creative"], [0, 0, 1])
-        self.assertEqual(common["good"], [100, 1, 1])
-
     def test_errors_by_mark(self):
         you = self.you("e4 $4 { [%kr loss=30] }")
-        self.assertEqual((you["blunder"], you["mistake"], you["errors"]), ([100, 1, 1], [0, 0, 1], [100, 1, 1]))
+        self.assertEqual((you["blunder"], you["errors"], you["lost"]), ([100, 1, 1], [100, 1, 1], 30))
+        you = self.you("e4 $2 { [%kr loss=12] }")
+        self.assertEqual((you["blunder"], you["errors"]), ([0, 0, 1], [100, 1, 1]))
 
 
 class Unexpected(unittest.TestCase):
@@ -133,7 +135,7 @@ class Unexpected(unittest.TestCase):
             self.assertEqual("wouldn't expect" in pg.variations[0].comment, bool(unexpected))
             s = stats.Stats()
             s.add(pg, chess.WHITE)
-            self.assertEqual(s.result()["you"]["all"]["unexpected"], [100 * unexpected, unexpected, 1])
+            self.assertEqual(only(s)["you"]["all"]["unexpected"], [100 * unexpected, unexpected, 1])
 
 
 class Like(unittest.TestCase):
@@ -148,7 +150,9 @@ class Like(unittest.TestCase):
         s = stats.Stats()
         for g in games:
             s.add(g, chess.WHITE)
-        return s.result()
+        r = s.result()
+        rated = {k: c["ratings"] for k, c in r["classes"].items() if any(c["ratings"].values())}
+        return {"scale": r["scale"], "ratings": rated}
 
     def groups(self, *games):
         return list(self.result(*games)["ratings"])
@@ -234,27 +238,78 @@ class Like(unittest.TestCase):
         self.assertEqual(you["rating"], [round((1500 + 1500 + theirs) / 3), 3])
 
 
+class Accuracy(unittest.TestCase):
+    def test_the_mean_of_the_games(self):
+        s = stats.Stats()
+        for loss in (0, 0, 40):
+            s.add(game(f"1. e4 {{ [%kr loss={loss}] }} *"), chess.WHITE)
+        you = only(s)["you"]
+        mean = round((100 + 100 + summary.accuracy([40])) / 3)
+        self.assertEqual((you["all"]["accuracy"], you["phase:opening"]["accuracy"]), ([mean, 3], [mean, 3]))
+        self.assertEqual(you["all"]["lost"], round(40 / 3, 1))
+
+
 class Clocks(unittest.TestCase):
-    def test_time_per_move_fast_errors_and_time_trouble(self):
-        pgn = (
-            '[TimeControl "60+2"]\n\n1. e4 { [%kr loss=0] [%clk 0:00:50] } 1... e5 { [%kr loss=0] [%clk 0:00:40] } '
-            "2. Nf3 { [%kr loss=0] [%clk 0:00:04] } 2... Nc6 { [%kr loss=0] [%clk 0:00:30] } "
-            "3. Bc4 $2 { [%kr loss=15] [%clk 0:00:03] } *"
+    def test_moves_in_time_trouble(self):
+        r = of(
+            '[TimeControl "60+0"]\n\n1. e4 { [%kr loss=0] [%clk 0:00:05] } 1... e5 { [%kr loss=0] [%clk 0:00:40] } '
+            "2. Nf3 $2 { [%kr loss=15] [%clk 0:00:04] } 2... Nc6 { [%kr loss=0] [%clk 0:00:30] } *"
         )
-        r = of(pgn)
-        self.assertEqual(r["you"]["all"]["time"], [round((10 + 48 + 3) / 3, 1), 3])
-        self.assertEqual(r["them"]["all"]["time"], [16.0, 2])
-        self.assertEqual(r["you"]["all"]["time_bad"], [3.0, 1])
-        self.assertEqual(r["you"]["all"]["fast_errors"], [100, 1, 1])
-        self.assertEqual(r["you"]["all"]["trouble_errors"], [100, 1, 1])
+        self.assertEqual((r["you"]["all"]["trouble"], r["them"]["all"]["trouble"]), ([50, 1, 2], [0, 0, 2]))
+        self.assertEqual(r["you"]["trouble"]["errors"], [100, 1, 1])
+        self.assertNotIn("trouble", r["them"])
+
+    def thought(self, *seconds, control="600+0"):
+        """The groups that White's middlegame moves of so many seconds are in."""
+        left, moves = 600.0, ["1. a3 { [%clk 0:10:00] } a6"]
+        for i, spent in enumerate(seconds):
+            left -= spent
+            move, reply = (("Ra2", "Ra7"), ("Ra1", "Ra8"))[i % 2]
+            clock = f"{int(left // 60):02}:{left % 60:04.1f}"
+            moves.append(f"{i + 2}. {move} {{ [%kr loss=0] [%clk 0:{clock}] }} {reply}")
+        with mock.patch.object(summary, "_phase", return_value="middlegame"):
+            return of(f'[TimeControl "{control}"]\n\n{" ".join(moves)} *')
+
+    def test_by_the_time_spent(self):
+        r = self.thought(1, 2.9, 3, 9, 10, 29, 30, 90)
+        self.assertEqual([r["you"][f"think:{i}"]["errors"][2] for i in range(4)], [2, 2, 2, 2])
+        self.assertEqual(r["think"], (3, 10, 30))
+
+    def test_without_clocks_or_in_daily_games_there_is_none(self):
+        self.assertEqual([k for k in of("1. e4 { [%kr loss=0] } *")["you"] if k.startswith("think")], [])
+        self.assertIsNone(of('[Event "Rated daily game"]\n\n1. e4 { [%kr loss=0] } *')["think"])
+
+    def test_what_is_fast_depends_on_the_time_control(self):
+        limits = {tc: of(f'[TimeControl "{tc}"]\n\n1. e4 *')["think"] for tc in ("60+0", "180+0", "900+0", "5400+30")}
+        self.assertEqual(limits, {"60+0": (1, 3, 8), "180+0": (2, 5, 15), "900+0": (3, 10, 30), "5400+30": (3, 10, 30)})
+
+
+class Classes(unittest.TestCase):
+    def test_apart_and_the_site_s_own(self):
+        lichess = '[Site "https://lichess.org/a"]\n[TimeControl "{}"]\n[Result "1-0"]\n\n1. e4 {{ [%kr loss=0] }} 1-0'
+        chesscom = lichess.replace("lichess.org", "www.chess.com")
+        s = stats.Stats()
+        for pgn, tc in ((lichess, "1800+0"), (chesscom, "900+0"), (chesscom, "900+0"), (chesscom, "180+0")):
+            s.add(game(pgn.format(tc)), chess.WHITE)
+        r = s.result()["classes"]
+        self.assertEqual({k: c["games"] for k, c in r.items()}, {"rapid": 3, "blitz": 1})  # classical is in rapid
+        rapid = r["rapid"]
+        self.assertEqual(rapid["results"], {"white": [3, 0, 0], "black": [0, 0, 0]})
+        self.assertEqual(rapid["openings"]["white"], {"King's Pawn Game": [3, 0, 0]})
+        self.assertEqual(rapid["you"]["all"]["errors"], [0, 0, 3])
+        self.assertEqual(rapid["you"]["all"]["accuracy"], [100, 3])
 
 
 class Games(unittest.TestCase):
-    def test_conversion_and_resilience(self):
-        pgn = '[Result "1/2-1/2"]\n\n1. e4 { [%eval 6.0] } 1... e5 { [%eval 0.0] } 1/2-1/2'
-        r = of(pgn)
-        self.assertEqual(r["you"]["all"]["conversion"], [0, 0, 1])
-        self.assertEqual(r["them"]["all"]["resilience"], [100, 1, 1])
+    def test_conversion(self):
+        def one(result, mine=chess.WHITE):
+            return of(f'[Result "{result}"]\n\n1. e4 {{ [%eval 6.0] }} 1... e5 {{ [%eval 0.0] }} {result}', mine)
+
+        r = one("1/2-1/2")
+        self.assertEqual((r["you"]["all"]["conversion"], r["thrown"]), ([0, 0, 1], 0))
+        self.assertNotIn("all", r["them"])
+        self.assertEqual((one("0-1")["thrown"], one("1-0")["thrown"]), (1, 0))
+        self.assertEqual(one("1-0", chess.BLACK)["them"]["all"]["conversion"], [100, 1, 1])
 
 
 class Results(unittest.TestCase):
