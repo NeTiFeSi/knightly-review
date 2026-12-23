@@ -60,6 +60,8 @@ export class PlayView {
   /** Changes with every take-back and at the end: what was being waited for no longer counts. */
   private turn = 0;
   private gone = false;
+  /** Clicks on the buttons count from then on. */
+  private deafUntil = 0;
 
   constructor(
     root: HTMLElement,
@@ -211,7 +213,10 @@ export class PlayView {
     if (!this.match.over()) void this.ask(); // for Maia-3's bar, and ready if the player goes on
     this.say('bad', ply.san + (SYMBOLS[ply.nag]?.[0] ?? '') + ' is a big mistake. The game is paused.');
     this.button('Take back', () => this.takeBack()).classList.add('kr-save');
-    this.button('Continue', () => void this.next());
+    this.button('Continue', () => {
+      this.deafUntil = Date.now() + 500; // a double click would land on "Back to the card", which comes in its place
+      void this.next();
+    });
   }
 
   /** Gives the move its mark and evaluation; the move as judged, if it was. */
@@ -310,7 +315,9 @@ export class PlayView {
   private button(text: string, onClick: () => void): HTMLButtonElement {
     const b = this.tools.appendChild(h('button', 'kr-btn', text)) as HTMLButtonElement;
     b.type = 'button';
-    b.addEventListener('click', onClick);
+    b.addEventListener('click', () => {
+      if (Date.now() >= this.deafUntil) onClick();
+    });
     return b;
   }
 

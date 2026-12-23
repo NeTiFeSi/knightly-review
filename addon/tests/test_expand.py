@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import pathlib
 import sys
 import tempfile
@@ -100,6 +101,28 @@ class ExpandTest(unittest.TestCase):
                 for _ in range(3):
                     self.expand._database(self.opts)
             self.assertEqual(update.call_count, updates)
+
+    def test_a_played_game_is_told_when_its_request_fails(self):
+        def answer(op, **opts):
+            request = "knightly:" + json.dumps({"op": op, "id": 7, "path": [], "moves": []})
+            mw = mock.Mock(**{"reviewer.state": "answer"})
+            with (
+                mock.patch.object(self.expand, "mw", mw),
+                mock.patch.object(self.expand, "_ours", return_value=True),
+                mock.patch.object(self.expand, "_send") as send,
+                mock.patch.object(self.expand.settings, "options", **opts),
+            ):
+                self.expand._on_message((False, None), request, mock.Mock(spec=self.expand.Reviewer))
+            return send.call_args.args[0]
+
+        not_set_up = {"return_value": mock.Mock(stockfish_path="")}
+        found = answer("assess", **not_set_up)
+        self.assertEqual((found["type"], found["id"]), ("assessed", 7))
+        self.assertIn("Set up Stockfish", found["error"])
+        self.assertEqual(answer("open", **not_set_up)["type"], "error")
+        with self.assertLogs(self.expand.log, "ERROR"):
+            found = answer("assess", side_effect=RuntimeError("boom"))
+        self.assertEqual(found, {"type": "assessed", "id": 7, "error": "boom"})
 
     def test_other_filters_make_another_index(self):
         first = self.expand._database(self.opts)
