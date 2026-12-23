@@ -40,7 +40,8 @@ export type Message =
   | { type: 'replies'; path: string[]; moves: LiveMove[] }
   | { type: 'database'; path: string[]; data: Database }
   | ({ type: 'assessed'; id: number; error?: string } & Assessment)
-  | { type: 'error'; error: string };
+  | { type: 'skipped'; path: string[] }
+  | { type: 'error'; error: string; action?: string | null };
 
 /** The player's games that reached a position. Results are the player's. */
 interface Database {
@@ -174,6 +175,8 @@ export class CardView {
   private readonly played = new Map<string, Set<string>>();
   private live?: { depth: number; moves: LiveMove[]; wdl: number | null; deepening: number };
   private busy = false;
+  /** An error is shown. It goes when something is asked again. */
+  private failed = false;
   private readonly key: string;
 
   private constructor(
@@ -284,10 +287,18 @@ export class CardView {
       this.note = h('textarea', 'kr-note-edit') as HTMLTextAreaElement;
       this.note.placeholder = 'Comment on this position…';
       this.note.rows = 3;
+      let kept = '';
       this.note.addEventListener('input', () => {
+        if (this.busy) return void (this.note!.value = kept);
         window.clearTimeout(this.noteTimer);
         const path = pathTo(this.current);
         this.noteTimer = window.setTimeout(() => this.sendNote(path), 300);
+      });
+      // Text written while a move is being added would be split between the two positions. Not `readOnly`: the keys
+      // would then be Anki's shortcuts, and grade the card. Composed text can't be cancelled, and is taken out again.
+      this.note.addEventListener('beforeinput', e => {
+        kept = this.note!.value;
+        if (this.busy) e.preventDefault();
       });
       this.note.addEventListener('blur', () => this.flushNote());
       // Keys typed here are text, not the reviewer's shortcuts.
@@ -329,7 +340,7 @@ export class CardView {
 
   /** The position shown, played out against Maia-3 in place of the back until the player comes back. */
   private startPlay(): void {
-    if (this.playing) return;
+    if (this.playing || this.busy) return; // the answer to a move being added would be missed
     this.flushNote();
     window.clearTimeout(this.autoTimer);
     if (window.KnightlyDesktop) send({ op: 'pause' });
@@ -556,11 +567,13 @@ export class CardView {
       if (msg.error) return waiting?.fail(new Error(msg.error));
       return waiting?.ok(msg);
     }
+    if (msg.type === 'skipped') return void this.filled.delete(msg.path.join(' '));
     if (this.side !== 'back' || this.playing) return;
     if (msg.type === 'error') {
-      this.busy = false;
+      if (msg.action === 'move') this.busy = false; // other failures don't end the wait for a move
       this.showBoard(); // not go(), which would ask again for what just failed, without end
-      return this.say('bad', msg.error);
+      this.failed = true;
+      return this.say('bad', msg.error + (this.busy ? ' Your move is still being added…' : ''));
     }
     if (msg.type === 'database') {
       if (msg.path.join(' ') === pathTo(this.current).join(' ')) this.showDatabase(msg.data);
@@ -711,7 +724,8 @@ export class CardView {
     this.flushNote();
     const old = this.current && this.links.get(this.current);
     if (old) old.classList.remove('kr-active');
-    const moved = !this.current || pathTo(this.current).join(' ') !== pathTo(node).join(' ') || !this.live;
+    const elsewhere = !this.current || pathTo(this.current).join(' ') !== pathTo(node).join(' ');
+    const moved = elsewhere || !this.live;
     this.current = node;
     this.showBoard();
     const link = this.links.get(node);
@@ -722,6 +736,8 @@ export class CardView {
       if (r.top < box.top || r.bottom > box.bottom) this.moves.scrollTop += r.top - box.top - box.height / 3;
     }
     if (moved) {
+      if (this.failed) this.describe();
+      this.failed = false;
       this.live = undefined;
       this.replies = [];
       this.showDatabase();
@@ -730,7 +746,8 @@ export class CardView {
     }
     this.fillIn();
     this.showClocks(node);
-    if (this.note && document.activeElement !== this.note) this.note.value = node.comment;
+    // Not over what is being written about the same position.
+    if (this.note && (elsewhere || document.activeElement !== this.note)) this.note.value = node.comment;
     this.paint();
   }
 

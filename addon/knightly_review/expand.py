@@ -57,6 +57,24 @@ def _send(data: dict[str, Any]) -> None:
         mw.reviewer.web.eval(f"window.KnightlyGame && window.KnightlyGame.message({json.dumps(data)})")
 
 
+class _Maia:
+    """Maia-3, opened when first asked for, and again after a failure or when another model is set."""
+
+    def __init__(self, opts: Any):
+        self.opts = opts
+        self._maia: Any = None
+        self._model = ""
+
+    def get(self) -> Any:
+        if self._maia is None or self._model != self.opts.maia_model:
+            self._maia, self._model = None, self.opts.maia_model
+            self._maia = walk.open_maia(self.opts)
+        return self._maia
+
+    def drop(self) -> None:
+        self._maia = None
+
+
 class Live:
     """One thread with its own Maia-3, on the shared Stockfish. It analyses the position asked for last; once that is deep enough
     or a forced mate, it deepens the game's other positions, and then comes back to it without a limit. What it finds
@@ -131,11 +149,8 @@ class Live:
             return generation == self._generation and not self._closed and not self._interrupted
 
     def _run(self) -> None:
-        cache = None
+        maia, cache = _Maia(self.opts), None
         try:
-            maia = walk.open_maia(self.opts)
-            settings.USER_FILES.mkdir(exist_ok=True)
-            cache = SqliteCache(settings.CACHE_PATH)
             while True:
                 with self._cond:
                     while (self._target is None or self._held) and not self._closed:
@@ -145,21 +160,36 @@ class Live:
                     target, self._target = self._target, None
                     self._interrupted = False
                 generation, board, positions = target
-                with (
-                    contextlib.suppress(http.Cancelled),
-                    shared.use(self.opts, self._interrupt, lambda g=generation: self._current(g)) as engine,
-                ):
-                    self._analyse(engine, maia, cache, generation, board, positions)
+                try:
+                    model = maia.get()
+                    if cache is None:
+                        settings.USER_FILES.mkdir(exist_ok=True)
+                        cache = SqliteCache(settings.CACHE_PATH)
+                    with (
+                        contextlib.suppress(http.Cancelled),
+                        shared.use(self.opts, self._interrupt, lambda g=generation: self._current(g)) as engine,
+                    ):
+                        self._analyse(engine, model, cache, generation, board, positions)
+                except Exception as e:  # not tried again until the next `look`
+                    log.exception("the live analysis failed")
+                    maia.drop()
+                    self._failed(generation, f"Stockfish or Maia-3 stopped: {e}")
+                    continue
                 with self._cond:
                     if self._interrupted and generation == self._generation:
                         self._target = target
-        except Exception as e:
-            log.exception("the live analysis failed")
-            message = f"Stockfish or Maia-3 stopped: {e}"
-            mw.taskman.run_on_main(lambda: _send({"type": "error", "error": message}))
         finally:
             if cache is not None:
                 cache.close()
+
+    def _failed(self, generation: int, message: str) -> None:
+        def on_main() -> None:
+            with self._cond:
+                wanted = generation == self._generation and not self._closed
+            if wanted:
+                _send({"type": "error", "error": message})
+
+        mw.taskman.run_on_main(on_main)
 
     def _cached(self, cache: Any, board: Any) -> tuple[int, dict] | None:
         found = cache.get("live:" + board.epd())
@@ -309,7 +339,7 @@ class Judge:
 
     def __init__(self, opts: Any):
         self.opts = opts
-        self.maia: Any = None
+        self.maia = _Maia(opts)
         self._closed = threading.Event()
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="knightly-play")
 
@@ -318,14 +348,14 @@ class Judge:
             if self._closed.is_set():
                 return
             try:
-                if self.maia is None:
-                    self.maia = walk.open_maia(self.opts)
+                maia = self.maia.get()
                 with shared.use(self.opts, wanted=lambda: not self._closed.is_set()) as engine:
-                    found = explore.assess(board, engine, self.maia, ratings)
+                    found = explore.assess(board, engine, maia, ratings)
             except http.Cancelled:
                 return
             except Exception as e:
                 log.exception("a move could not be judged")
+                self.maia.drop()
                 found = {"error": str(e) or type(e).__name__}
             done(found)
 
@@ -335,7 +365,7 @@ class Judge:
         self._closed.set()
 
         def work() -> None:
-            self.maia = None
+            self.maia.drop()
 
         self._worker.submit(work)
         self._worker.shutdown(wait=False)
@@ -382,7 +412,9 @@ class Session:
         self.held = explore.Held(self.game, opts.depth)
         self.told = False  # that the card on screen is about to go
         self.busy = False
+        self.adding = ""  # the action being worked on, while busy
         self.waiting: list[tuple[list[str], str, str]] = []
+        self.written: list[tuple[list[str], str]] = []  # comments made while busy
         self.path: list[str] = []
         self.generation = -1
         self.grower = shared.per_search(opts, threading.Event())
@@ -431,47 +463,61 @@ class Session:
     def add(self, path: list[str], action: str, move: str) -> None:
         if self.busy:
             self.waiting.append((path, action, move))
+            if action == "move" and self.adding == "auto":  # can take a minute, and the player is waiting
+                self.adding = ""
+                self.grower.stop()
+                self.grower = shared.per_search(self.opts, threading.Event())
             return
-        copy = _read(str(self.game))
-        self.busy = True
+        copy, grower = _read(str(self.game)), self.grower
+        self.busy, self.adding = True, action
         self.live.hold(True)  # what it finds meanwhile would not be shown
 
         def work() -> list[str]:
-            return explore.expand(copy, self.source, path, action, move, self.opts, self.grower, self.grower.cancel)
+            return explore.expand(copy, self.source, path, action, move, self.opts, grower, grower.cancel)
 
         def done(future: Any) -> None:
             self.busy = False
             self.live.hold(False)
             if _session is not self:
                 return
+            written, self.written = self.written, []
+            here = self.path
             try:
                 shown = future.result()
+            except http.Cancelled:  # for a move of the player's, which goes first
+                self.waiting.append((path, action, move))
             except Exception as e:
                 log.exception("expanding %s failed", self.key)
-                _send({"type": "error", "error": f"Could not expand: {e}"})
+                _send({"type": "error", "error": f"Could not expand: {e}", "action": action})
             else:
+                for at, text in written:
+                    explore.set_comment(copy, at, text)
                 # What is added by itself is not worth asking about: it comes back the next time.
                 if action != "auto" and str(copy) != str(self.game):
                     self.dirty = True
                 self.game = copy
                 reply = {"type": "game", "pgn": str(self.game), "dirty": self.dirty}
                 if action == "move":  # the rest arrives behind the player's back and moves nothing
-                    reply["path"] = shown
+                    reply["path"] = here = shown
                 _send(reply)
-            while self.waiting and not self.busy:
-                path_, action_, move_ = self.waiting.pop(0)
-                if action_ == "comment":
-                    self.comment(path_, move_)
-                else:
-                    self.add(path_, action_, move_)
+            self._next(here)
 
         mw.taskman.run_in_background(work, done, uses_collection=False)
 
+    def _next(self, here: list[str]) -> None:
+        """Go on with what waits: the player's moves first, and what the card adds by itself last, only for the position
+        it is `here` at. The card asks for the others again when it comes to them."""
+        self.waiting.sort(key=lambda w: {"move": 0, "auto": 2}.get(w[1], 1))
+        while self.waiting:
+            path, action, move = self.waiting.pop(0)
+            if action != "auto" or path == here:
+                return self.add(path, action, move)
+            _send({"type": "skipped", "path": path})
+
     def comment(self, path: list[str], text: str) -> None:
-        if self.busy:  # the game is about to be replaced by the one being worked on
-            self.waiting.append((path, "comment", text))
-            return
         explore.set_comment(self.game, path, text)
+        if self.busy:  # the game is about to be replaced by the one being worked on, which gets it too
+            self.written.append((path, text))
         self.dirty = True
         _send({"type": "game", "pgn": str(self.game), "dirty": True})
 
@@ -668,7 +714,7 @@ def _refuse(request: dict[str, Any], error: str) -> None:
     if request.get("op") == "assess":
         _send({"type": "assessed", "id": request["id"], "error": error})
     else:
-        _send({"type": "error", "error": error})
+        _send({"type": "error", "error": error, "action": request.get("action")})
 
 
 def _handle(request: dict[str, Any]) -> None:
@@ -683,11 +729,14 @@ def _handle(request: dict[str, Any]) -> None:
     if mw.reviewer.state != "answer":
         return
     opts = settings.options()
-    if not (opts.stockfish_path and opts.maia_model):
+    ready = opts.stockfish_path and opts.maia_model
+    if not ready and request["op"] not in ("comment", "save"):  # these need no engine
         return _refuse(request, "Set up Stockfish and Maia-3 in Tools → Knightly Review → Settings.")
     if _session is None or _session.nid != card.nid:
         _leave()
         _session = Session(card.note(), opts, mine=card.ord % 2 == 0)  # the cloze number is the mistake's ply
+    elif ready:  # they may have been set up, or corrected, since the card was opened; its engines share these options
+        _session.opts.stockfish_path, _session.opts.maia_model = opts.stockfish_path, opts.maia_model
     op, path = request["op"], request.get("path", [])
     if op == "open":
         _session.open(path)

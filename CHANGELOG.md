@@ -21,6 +21,11 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - A card whose mistake turns out to hold in the deeper analysis on its back is removed when you leave it, and the review moves on to the next card. It takes a clearly deeper search than the annotation's, whose latest result still says so. The game loses the mistake's mark in its PGN file and note, so the card doesn't come back. The note goes with its last card, and no empty cards are left behind (#158).
 - When such a removal is undone in Anki, the card goes again at the next sync, as its PGN file says that the move holds.
 - The back of a card no longer asks for the analysis over and over when Stockfish or Maia-3 is not set up or fails to start (#173).
+- The comment box follows the board when a move is added while the cursor is in it, so a comment is not written to the wrong move. Until the move is there, the box takes no text and *Play from here* does not start (#175).
+- Comments written while Stockfish or Maia-3 is not set up are kept, and can be saved (#176).
+- A comment written while the card looks for moves by itself, which can take a minute, is no longer lost on leaving the card or missing after *Save analysis*. A move you add meanwhile no longer waits for it.
+- After Stockfish or Maia-3 stops, or once their paths are corrected, the analysis on the back starts again when you go to another position, without leaving the card (#177).
+- An error on the back goes away when you go to another position (#178).
 
 ## [0.4.1] - 2026-12-21
 
