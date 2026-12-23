@@ -83,6 +83,30 @@ class SyncTest(unittest.TestCase):
         self.assertIn("I was asleep &lt;here&gt;.", note["PGN"])
         self.assertEqual(note.card_ids(), ids)
 
+    def test_an_undone_removal_is_made_again(self):
+        for marks, left in (([3], [1]), ([1, 3], [])):
+            text = PGN
+            for ply in marks:
+                move, nag = {1: ("1. f3", "$2"), 3: ("2. g4", "$4")}[ply]
+                self.assertIn(f"{move} {nag}", text)
+                text = text.replace(f"{move} {nag}", f"{move} $1 {{ [%held 20] }}")
+            self.file.write_text(PGN)
+            self.sync()
+            self.assertEqual(len(self.notes()[0].cards()), 2)
+            self.file.write_text(text)
+            self.assertEqual(self.sync().removed, len(marks))
+            self.assertEqual([c.ord + 1 for n in self.notes() for c in n.cards()], left)
+            self.assertEqual(self.col.get_empty_cards().notes, [])
+            self.assertEqual(self.sync().removed, 0)
+
+    def test_a_mark_that_is_missing_for_another_reason_takes_no_card(self):
+        self.sync()
+        ids = self.notes()[0].card_ids()
+        for text in (PGN.replace("2. g4 $4", "2. g4"), PGN.replace("$2", "").replace("$4", "")):
+            self.file.write_text(text)  # annotated differently on another computer, or edited
+            self.assertEqual(self.sync().removed, 0)
+            self.assertEqual(self.notes()[0].card_ids(), ids)
+
     def test_a_removed_file_leaves_its_note(self):
         self.sync()
         self.file.unlink()
@@ -121,6 +145,42 @@ class SyncTest(unittest.TestCase):
         self.sync()
         with mock.patch.object(self.kc, "mistakes", side_effect=AssertionError("read again")):
             self.sync()
+
+    def test_a_mistake_that_holds_takes_its_card_and_leaves_no_empty_one(self):
+        self.sync()
+        (note,) = self.notes()
+        third = next(c.id for c in note.cards() if c.ord == 2)
+        text = PGN.replace("2. g4 $4", "2. g4 $1")
+        out = self.kc.retire(self.col, note.id, text, [3])
+        self.assertEqual((out.cards, out.note), ([third], False))
+        (note,) = self.notes()
+        self.assertEqual([c.ord + 1 for c in note.cards()], [1])
+        self.assertEqual(note["Cards"], self.kc.cards_field([1]))
+        self.assertIn("2. g4 $1", note["PGN"])
+        self.assertEqual(self.col.get_empty_cards().notes, [])
+        self.file.write_text(text)  # what the card writes; the next sync brings nothing back
+        self.assertEqual((self.sync().cards, self.notes()[0].card_ids()), (0, note.card_ids()))
+
+    def test_the_last_mistake_takes_the_note(self):
+        self.sync()
+        (note,) = self.notes()
+        ids = note.card_ids()
+        out = self.kc.retire(self.col, note.id, PGN.replace("$2", "$1").replace("$4", "$1"), [1, 3])
+        self.assertEqual((sorted(out.cards), out.note), (sorted(ids), True))
+        self.assertEqual(self.notes(), [])
+
+    def test_a_move_without_a_card_only_changes_the_game(self):
+        self.sync()
+        (note,) = self.notes()
+        ids = note.card_ids()
+        out = self.kc.retire(self.col, note.id, PGN.replace("Qh4#", "Qh4# $1"), [4])
+        self.assertEqual(out.cards, [])
+        self.assertEqual(self.notes()[0].card_ids(), ids)
+        self.assertIn("Qh4# $1", self.notes()[0]["PGN"])
+        undo = self.col.undo_status().undo
+        self.kc.retire(self.col, note.id, PGN.replace("Qh4#", "Qh4# $3"), [4], filed=True)  # the sync brings it
+        self.assertNotIn("Qh4# $3", self.notes()[0]["PGN"])
+        self.assertEqual(self.col.undo_status().undo, undo)
 
 
 if __name__ == "__main__":

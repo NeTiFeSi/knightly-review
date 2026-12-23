@@ -23,6 +23,18 @@ GOOD, MISTAKE, BRILLIANT, BLUNDER, INTERESTING, DUBIOUS, ONLY = 1, 2, 3, 4, 5, 6
 BAD = frozenset({DUBIOUS, MISTAKE, BLUNDER})
 SYMBOL = {GOOD: "!", MISTAKE: "?", BRILLIANT: "!!", BLUNDER: "??", INTERESTING: "!?", DUBIOUS: "?!", ONLY: "□"}
 
+
+def of(marks: Iterable[int]) -> int:
+    """The one of a move's NAGs that says how good it is, a bad one first; 0 without any. The others (an evaluation
+    of the position, a novelty) are the player's."""
+    return min((n for n in marks if n in SYMBOL), key=lambda n: (n not in BAD, n), default=0)
+
+
+def replaced(marks: Iterable[int], nag: int) -> set[int]:
+    """`marks` with `nag` (0: none) as the one that says how good the move is."""
+    return ({n for n in marks if n not in SYMBOL} | {nag}) - {0}
+
+
 HOLDS = 2.0
 INACCURACY = 5.0
 MISTAKE_FROM = 10.0

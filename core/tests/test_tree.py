@@ -4,11 +4,12 @@ import contextlib
 import io
 import threading
 import unittest
+from unittest import mock
 
 import chess
 import chess.engine
 import chess.pgn
-from knightly import explore, moveinfo, nags
+from knightly import comments, explore, moveinfo, nags
 from knightly.engine.search import Searcher
 from knightly.http import Cancelled
 from knightly.tree import Annotator
@@ -265,12 +266,127 @@ class Live(unittest.TestCase):
             explore.refresh(game, self.evals, self.judged, mainline=True, depth=20, floor=floor)
             self.assertEqual("-3.00,20" in game.variations[1].comment, replaced, stored)
 
-    def test_refresh_never_makes_or_unmakes_a_mistake_of_the_game(self):
+    def found(self, game, evals=None, depth=20, floor=12, node=None, held=None):
+        """What a search to `depth` finds to hold, as `Held.settled` gives it."""
+        held = held or explore.Held(game, floor)
+        evals = evals or self.evals
+        judged = explore.judge(self.board, evals, [])
+        explore.refresh(node or game, evals, judged, mainline=True, depth=depth, floor=floor, held=held)
+        return held.settled()
+
+    def test_refresh_neither_makes_nor_unmakes_a_mistake_of_the_game(self):
         game = chess.pgn.read_game(io.StringIO("1. f3 $1 *"))
-        explore.refresh(game, self.evals, self.judged, mainline=True, depth=20, floor=12)
+        self.assertEqual(self.found(game), {})
         self.assertEqual(game.variations[0].nags, {nags.GOOD})
         game = chess.pgn.read_game(io.StringIO("1. e4 $4 *"))
-        explore.refresh(game, self.evals, self.judged, mainline=True, depth=20, floor=12)
+        self.assertEqual(self.found(game), {1: (20, nags.GOOD)})
+        self.assertEqual(game.variations[0].nags, {nags.BLUNDER})
+
+    def test_a_mistake_holds_by_a_clearly_deeper_search_only(self):
+        for depth, floor, settled in (
+            (13, 12, False),
+            (15, 12, False),
+            (16, 12, True),
+            (21, 20, False),
+            (24, 20, True),
+        ):
+            game = chess.pgn.read_game(io.StringIO("1. e4 $4 *"))
+            self.assertEqual(bool(self.found(game, depth=depth, floor=floor)), settled, (depth, floor))
+
+    def test_a_forced_mate_is_searched_no_deeper(self):
+        uci = chess.Move.from_uci
+        evals = {uci("e2e4"): Eval(mate=3), uci("d2d4"): Eval(cp=0)}
+        game = chess.pgn.read_game(io.StringIO("1. e4 $6 *"))
+        self.assertTrue(self.found(game, evals, depth=16, floor=14))
+
+    def test_a_deeper_search_takes_back_that_a_mistake_holds(self):
+        uci = chess.Move.from_uci
+        worse = {uci("d2d4"): Eval(cp=300), uci("e2e4"): Eval(cp=0)}
+        unlisted = {uci("d2d4"): Eval(cp=300), uci("c2c4"): Eval(cp=290)}
+        for later in (worse, unlisted):
+            game = chess.pgn.read_game(io.StringIO("1. e4 $4 *"))
+            held = explore.Held(game, 12)
+            self.assertTrue(self.found(game, held=held))
+            self.assertEqual(self.found(game, later, depth=21, held=held), {})
+
+    def test_clearing_a_mistake(self):
+        said = (
+            "Loses 30% (50% → 20%). Best was d4 (50%). This blunder is expected from a player rated 1500 (Maia-3: 12% "
+            "for it, <1% for d4). Finding a good move here is only expected from about 1900. I saw a ghost."
+        )
+        saved = chess.pgn.read_game(io.StringIO("1. e4 $4 $14 { " + said + " [%best 1 0 d2d4] } *")).variations[0]
+        game = chess.pgn.read_game(io.StringIO("1. e4 $4 { Not saved. } *"))
+        self.found(game)
+        explore.clear(saved, game.variations[0], 20, nags.GOOD)
+        self.assertEqual(saved.nags, {nags.GOOD, 14})
+        words = moveinfo.words(saved.comment)
+        self.assertEqual(words, "A deeper search (depth 20) finds that this move holds. I saw a ghost.")
+        self.assertEqual(saved.eval_depth(), 20)
+        self.assertIn("loss", moveinfo.read(saved.comment))
+        best = moveinfo.read_best(saved.comment)
+        self.assertEqual(([m.uci() for m in best.good], best.only), (["d2d4", "e2e4"], False))
+        self.assertTrue(moveinfo.is_held(saved.comment))
+
+    def test_the_good_moves_once_a_mistake_holds(self):
+        e4 = chess.Move.from_uci("e2e4")
+        for nag, p, after in (
+            (nags.GOOD, 0.05, "[%best 0 2 d2d4,e2e4]"),
+            (nags.ONLY, 0.5, "[%best 1 0 e2e4]"),
+            (nags.BRILLIANT, 0.05, "[%best 1 1 e2e4]"),
+            (0, 0.5, "[%best 0 0 -]"),
+        ):
+            self.assertEqual(moveinfo.now_holds("[%best 1 1 d2d4]", e4, nag, p), after)
+        self.assertEqual(moveinfo.now_holds("Mine.", e4, nags.GOOD, 0.5), "Mine.")
+
+    def test_a_mark_of_the_players_neither_hides_a_mistake_nor_goes(self):
+        game = chess.pgn.read_game(io.StringIO("1. e4 $4 $18 (1. d4 $14) *"))
+        self.assertTrue(self.found(game))
+        self.assertEqual(game.variations[0].nags, {nags.BLUNDER, 18})
+        self.assertIn(14, game.variations[1].nags)
+
+    def test_what_is_said_of_a_mistake_is_told_from_the_players_words(self):
+        board = chess.Board()
+        pos = mock.Mock(best=Eval(cp=40), best_move=chess.Move.from_uci("e2e4"))
+        for after, nag in ((Eval(cp=-300), nags.BLUNDER), (Eval(mate=-2), nags.BLUNDER)):
+            text = comments.of_move(board, pos, after, nag, probability=0, trap=0, rating=1500, opponent_rating=1500)
+            self.assertEqual(comments.without_error(f"{text} Mine."), "Mine.", text)
+        pos = mock.Mock(best=Eval(mate=3), best_move=chess.Move.from_uci("e2e4"))
+        for after in (Eval(cp=100), Eval(mate=5)):
+            text = comments.of_move(board, pos, after, nags.MISTAKE, probability=0, trap=0, rating=1, opponent_rating=1)
+            self.assertEqual(comments.without_error(text), "", text)
+        for expected, found in ((False, None), (True, None), (True, 1900)):
+            text = comments.of_error(nags.DUBIOUS, 1500, 0.005, "Nf3", 0.4, expected, found)
+            self.assertEqual(comments.without_error(f"Mine. {text}"), "Mine.", text)
+
+    def test_a_repetition_clears_nothing(self):
+        game = chess.pgn.read_game(io.StringIO("1. Nf3 Nf6 2. Ng1 Ng8 3. e4 $4 *"))
+        node = game.variations[0].variations[0].variations[0].variations[0]
+        self.assertEqual(self.found(game, node=node), {})
+        self.assertEqual(node.variations[0].nags, {nags.BLUNDER})
+
+    def test_a_cleared_mistake_keeps_the_game_summary(self):
+        game = chess.pgn.read_game(
+            io.StringIO("1. e4 $2 { Loses 12% (50% → 38%). Best was d4 (50%). After the game: 3 losses • a draw } *")
+        )
+        explore.clear(game.variations[0], game.variations[0], 20, nags.GOOD)
+        self.assertTrue(moveinfo.words(game.variations[0].comment).endswith("holds. After the game: 3 losses • a draw"))
+
+    def test_refresh_keeps_a_mistake_of_the_game_that_does_not_hold(self):
+        uci = chess.Move.from_uci
+        evals = {uci("e2e4"): Eval(cp=40), uci("d2d4"): Eval(cp=0)}  # d4 loses 3.7: no mistake, and no ! either
+        game = chess.pgn.read_game(io.StringIO("1. d4 $6 *"))
+        self.assertEqual(self.found(game, evals), {})
+        self.assertEqual(game.variations[0].nags, {nags.DUBIOUS})
+
+    def test_a_variation_or_a_shallower_search_clears_nothing(self):
+        game = chess.pgn.read_game(io.StringIO("1. d4 (1. e4 $4) *"))
+        self.assertEqual(self.found(game), {})
+        self.assertEqual(game.variations[1].nags, {nags.GOOD})
+        game = chess.pgn.read_game(io.StringIO("1. e4 $4 { [%eval -3.00,22] } *"))
+        self.assertEqual(self.found(game), {})
+        self.assertEqual(game.variations[0].nags, {nags.BLUNDER})
+        game = chess.pgn.read_game(io.StringIO("1. e4 $4 *"))  # unscored: as deep as the annotation
+        self.assertEqual(self.found(game, depth=12), {})
         self.assertEqual(game.variations[0].nags, {nags.BLUNDER})
 
 

@@ -11,7 +11,7 @@ import chess
 import chess.engine
 import chess.pgn
 
-from . import moveinfo, nags, pgnfiles, ratings, walk
+from . import comments, moveinfo, nags, pgnfiles, ratings, walk
 from .engine.search import Searcher
 from .options import Options
 from .tree import Annotator
@@ -66,6 +66,7 @@ def live_lines(
         n += 1
 
 
+HALFMOVES_SAFE = 80  # from here on, the 50-move rule may decide what a move is worth
 DEEP = 30  # a position searched this deep needs no more, while others do
 MATE_SETTLED = 16  # nor does one that is a forced mate at this depth
 STEP = 4  # plies a position is deepened by before the next one gets its turn
@@ -193,6 +194,29 @@ def judge(board: chess.Board, evals: dict[chess.Move, Eval], policy: Sequence[tu
     return out
 
 
+class Held:
+    """The mistakes of a game that a deeper search finds to hold, as of its latest reading of each: one that a later
+    depth takes back is forgotten."""
+
+    def __init__(self, game: chess.pgn.Game, floor: int) -> None:
+        """`floor`: the depth of an evaluation that doesn't say."""
+        self._annotated = {n.ply(): n.eval_depth() or floor for n in game.mainline()}
+        self._found: dict[int, tuple[int, int, bool]] = {}
+
+    def note(self, ply: int, depth: int, nag: int | None, mate: bool) -> None:
+        """`nag`: the move's new mark, None when it doesn't hold. `mate`: the position is a forced mate, which is
+        searched no deeper than `MATE_SETTLED`."""
+        if nag is None:
+            self._found.pop(ply, None)
+            return
+        wanted = min(DEEP, max(MATE_SETTLED, self._annotated.get(ply, 0) + STEP))
+        self._found[ply] = (depth, nag, depth >= wanted or (mate and depth >= MATE_SETTLED))
+
+    def settled(self) -> dict[int, tuple[int, int]]:
+        """Ply → (depth, new mark) of those searched enough deeper than the annotation to go by."""
+        return {ply: (depth, nag) for ply, (depth, nag, enough) in self._found.items() if enough}
+
+
 def refresh(
     node: chess.pgn.GameNode,
     evals: dict[chess.Move, Eval],
@@ -200,35 +224,65 @@ def refresh(
     mainline: bool,
     depth: int,
     floor: int,
+    held: Held | None = None,
 ) -> None:
     """Put the evaluations and marks of a search to `depth` on the moves under `node` that were searched less deep
     (`floor`: the depth of an evaluation that doesn't say). A move of the game itself keeps its mark when the new one
-    would make it a mistake or stop it being one: the cards hang off those."""
+    would make it a mistake, or stop it being one: the cards hang off those. Whether a mistake of the game holds goes
+    to `held`, for `clear`. Not where the game's history may change what a move is worth (a repetition, or the 50-move
+    rule drawing near), which a search of the same position reached otherwise doesn't see."""
     board = node.board()
     by_uci = {j["uci"]: j for j in judged}
+    best = next(iter(evals.values()), None)
     for child in node.variations:
+        deeper = depth > (child.eval_depth() or floor)
+        if child.eval() is not None and not deeper:
+            continue
         found = by_uci.get(board.uci(child.move, chess960=True))
+        old = nags.of(child.nags)
+        of_game = mainline and child.is_main_variation()
+        if of_game and old in nags.BAD and deeper and held is not None and best is not None:
+            # A move that is no longer among the search's lines is not known to hold.
+            holds = found and nags.holds(best, evals[child.move], board.turn) and _plain(child)
+            held.note(child.ply(), depth, found["nag"] if holds else None, best.mate is not None)
         if not found:
             continue
-        if child.eval() is not None and depth <= (child.eval_depth() or floor):
-            continue
-        old = next(iter(child.nags), 0)
         new = found["nag"]
         if old == nags.INTERESTING and new not in nags.BAD:
             new = old
-        if not (mainline and child.is_main_variation()) or (old in nags.BAD) == (new in nags.BAD):
-            child.nags = {new} - {0}
-        ev = evals[child.move]
-        clock = child.clock()
-        if ev.pov() is not None:
-            child.set_eval(ev.pov(), depth)
-            child.set_clock(clock)
-        kept = {}
-        m = moveinfo.read(child.comment)
-        for k in ("wdl", "why"):
-            if k in m:
-                kept[k] = m[k]
+        if not of_game or (old in nags.BAD) == (new in nags.BAD):
+            child.nags = nags.replaced(child.nags, new)
+        _score(child, evals[child.move].pov(), depth)
+        kept = {k: v for k, v in moveinfo.read(child.comment).items() if k in ("wdl", "why")}
         child.comment = moveinfo.put(child.comment, {**found["info"], **kept})
+
+
+def clear(node: chess.pgn.ChildNode, scored: chess.pgn.ChildNode, depth: int, nag: int) -> None:
+    """The mistake at `node` holds, says a search to `depth`: it gets the mark `nag`, and loses what its comment said
+    of it as a mistake. `scored`: the same move with the evaluations of that search."""
+    node.nags = nags.replaced(node.nags, nag)
+    said = comments.without_error(moveinfo.words(node.comment))
+    text = f"A deeper search (depth {depth}) finds that this move holds. {said}".strip()
+    node.comment = moveinfo.with_text(node.comment, text)
+    _score(node, scored.eval(), scored.eval_depth())
+    info = moveinfo.read(scored.comment)
+    if info:
+        node.comment = moveinfo.put(node.comment, info)
+    node.comment = moveinfo.now_holds(node.comment, node.move, nag, info.get("p", 0.0))
+    node.comment = moveinfo.put_held(node.comment, depth)
+
+
+def _score(node: chess.pgn.ChildNode, score: chess.engine.PovScore | None, depth: int | None) -> None:
+    if score is not None:
+        clock = node.clock()
+        node.set_eval(score, depth)
+        node.set_clock(clock)
+
+
+def _plain(node: chess.pgn.ChildNode) -> bool:
+    """Whether what the move is worth hangs on the position alone, not on how the game got there."""
+    before, after = node.parent.board(), node.board()
+    return not (before.is_repetition(2) or after.is_repetition(2)) and after.halfmove_clock < HALFMOVES_SAFE
 
 
 def grow(game: chess.pgn.Game, path: Sequence[str], action: str, move: str, tree: Annotator) -> list[str]:
