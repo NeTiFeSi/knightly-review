@@ -82,9 +82,19 @@ export class Match {
     return ply;
   }
 
+  /** Whether the player has made a move to take back. */
+  get canTakeBack(): boolean {
+    return this.plies.some(p => p.turn !== this.mine);
+  }
+
+  /** Takes back the player's last move and whatever followed it, with the clocks. Nothing if they have not moved. */
   takeBack(): void {
-    const ply = this.plies.pop();
-    if (ply) this.left = ply.left;
+    if (!this.canTakeBack) return;
+    let ply: Ply | undefined;
+    do {
+      ply = this.plies.pop()!;
+    } while (ply.turn === this.mine);
+    this.left = ply.left;
     this.flagged = false;
   }
 
@@ -103,6 +113,12 @@ export class Match {
     return '';
   }
 }
+
+/** The win% points a move of the player's loses, against the best move, for the game to pause. */
+export const PAUSE_LOSS = 20;
+
+/** Whether a move that loses `loss` win% points pauses the game; a move Stockfish did not judge does not. */
+export const pauses = (loss: number | undefined): boolean => loss !== undefined && loss >= PAUSE_LOSS;
 
 /** How long Maia-3 takes over a move, in seconds: a share of what it has left, as a player would. */
 export function thinkingTime(left: number | null, random: number): number {

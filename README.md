@@ -27,7 +27,7 @@ Stockfish and Maia-3 analyse any position you look at, on desktop and on AnkiDro
 
 ### Play from here
 
-Play the position out against Maia-3 at your opponent's rating, on the game's clocks, on desktop and AnkiDroid. Both evaluation bars follow the game, every move of both sides gets its mark, a mistake of yours pauses the game so you can take it back, and you can ask for a hint. Nothing of it is saved.
+Play the position out against Maia-3 at your opponent's rating, on the game's clocks, on desktop and AnkiDroid. Both evaluation bars follow the game, every move of both sides gets its mark, a big mistake of yours (20 % win chance or more) pauses the game, you can take back moves at any time on your turn, and you can ask for a hint. Nothing of it is saved.
 
 ![Playing from a position against Maia-3, with a hint](docs/media/play.png)
 

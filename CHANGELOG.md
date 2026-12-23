@@ -5,6 +5,14 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- *Play from here* has a *Take back* button on your turn: it takes back your last move and Maia-3's reply, as many times as you like, down to the starting position, and gives the clocks back (#166).
+
+### Changed
+
+- *Play from here* pauses only when your move loses 20 % win chance or more against the best move, not at every ?, ?? or ?!. A slower mate or a forced mate given up while still winning no longer stops the game; the move keeps its mark in the list (#166).
+
 ### Fixed
 
 - A card whose mistake turns out to hold in the deeper analysis on its back is removed when you leave it, and the review moves on to the next card. It takes a clearly deeper search than the annotation's, whose latest result still says so. The game loses the mistake's mark in its PGN file and note, so the card doesn't come back. The note goes with its last card, and no empty cards are left behind (#158).
