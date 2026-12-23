@@ -12,6 +12,7 @@
   "time_classes": ["blitz", "rapid", "classical", "correspondence"],
   "rated_only": false,
   "deck": "Knightly Review",
+  "order_new_cards": true,
   "update_on_startup": true,
   "update_every_hours": 6,
   "setup_done": false

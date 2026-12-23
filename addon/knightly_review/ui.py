@@ -391,6 +391,13 @@ class SettingsDialog(QDialog):
         f.addRow("Annotated games go to:", row)
         self.deck = QLineEdit(self.cfg.get("deck", "Knightly Review"))
         f.addRow("Deck:", self.deck)
+        self.order = QCheckBox("What teaches most first, one of each game a day")
+        self.order.setChecked(bool(self.cfg.get("order_new_cards", True)))
+        self.order.setToolTip(
+            "First the mistakes that cost you much, that players at your rating can avoid, that you repeat, and that are "
+            "recent.\nThe deck gets an options preset of its own. Reviews and other decks stay as they are."
+        )
+        f.addRow("New cards:", self.order)
 
         self.days = QSpinBox()
         self.days.setRange(0, 36500)
@@ -598,6 +605,7 @@ class SettingsDialog(QDialog):
                 "time_classes": classes,
                 "rated_only": self.rated_only.isChecked(),
                 "deck": self.deck.text().strip() or "Knightly Review",
+                "order_new_cards": self.order.isChecked(),
                 "update_on_startup": self.on_start.isChecked(),
                 "update_every_hours": self.every.value(),
                 "setup_done": True,

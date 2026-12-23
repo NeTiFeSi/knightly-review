@@ -11,7 +11,7 @@ from pathlib import Path
 from aqt import gui_hooks, mw
 from aqt.operations import CollectionOp
 from aqt.qt import QTimer
-from aqt.utils import showWarning, tooltip
+from aqt.utils import showInfo, showWarning, tooltip
 
 from . import collection as kc
 from . import mobile, settings
@@ -156,7 +156,7 @@ class Updater:
         box: list[kc.Synced] = []
 
         def op(col):
-            box.append(kc.sync(col, folder, names, deck))
+            box.append(kc.sync(col, folder, names, deck, order=bool(cfg.get("order_new_cards", True))))
             mobile.sync_media(col, settings.MOBILE_DIR)
             return box[0].changes
 
@@ -168,7 +168,16 @@ class Updater:
 
         def ok(_changes) -> None:
             cards = box[0].cards
-            if cards:
+            if box[0].reordered:
+                showInfo(
+                    f"The new cards of the deck “{deck}” now come in the order of what teaches most: mistakes that cost "
+                    "you much, that players at your rating can avoid, that you repeat, and that are recent. You get at "
+                    "most one new card of each game a day.\n\nThe deck has an options preset of its own for this. "
+                    "Reviews and your other decks are as before. You can turn it off in Tools → Knightly Review → "
+                    "Settings.",
+                    title="Knightly Review",
+                )
+            elif cards:
                 tooltip(f"Knightly Review: {cards} new card{'s' if cards != 1 else ''}", period=5000)
             finished()
 

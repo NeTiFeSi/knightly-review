@@ -25,6 +25,12 @@ The back is the whole annotated game, opened at the mistake, with Stockfish's an
 
 Stockfish and Maia-3 analyse any position you look at, on desktop and on AnkiDroid. *SF arrows* and *Maia arrows* choose whose moves are drawn: those Stockfish finds good, filled, and those Maia-3 expects from players of that rating, with a purple outline. *Threats* adds what the side that is not to move would win by a move now. On desktop you can also write comments and save moves to the game. If other games of yours reached the position, the card shows what you played there and how it went.
 
+### The mistakes that teach most come first
+
+You make more mistakes than you can learn, so new cards come in order of what they teach: mistakes that cost you much, that players at your rating can avoid, that you repeat, and that are recent. A mistake you made in several games comes once, early. You get at most one new card of each game a day.
+
+For this the deck gets an options preset of its own, named *Knightly Review*, where you can change the rest as you like. Reviews keep the order you chose in Anki. *What teaches most first* in the settings turns it off.
+
 ### Play from here
 
 Play the position out against Maia-3 at your opponent's rating, on the game's clocks, on desktop and AnkiDroid. Both evaluation bars follow the game, every move of both sides gets its mark, a big mistake of yours (20 % win chance or more) pauses the game, you can take back moves at any time on your turn or when the game has ended, and you can ask for a hint. Nothing of it is saved.
