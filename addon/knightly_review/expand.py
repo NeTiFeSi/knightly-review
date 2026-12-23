@@ -663,6 +663,14 @@ def _forget_grade(_card: Any) -> None:
     _grade = None
 
 
+def _refuse(request: dict[str, Any], error: str) -> None:
+    """Tell the card why. A game being played waits for the answer to its own request, and shows no other errors."""
+    if request.get("op") == "assess":
+        _send({"type": "assessed", "id": request["id"], "error": error})
+    else:
+        _send({"type": "error", "error": error})
+
+
 def _handle(request: dict[str, Any]) -> None:
     global _session, _grade
     card = mw.reviewer.card
@@ -676,7 +684,7 @@ def _handle(request: dict[str, Any]) -> None:
         return
     opts = settings.options()
     if not (opts.stockfish_path and opts.maia_model):
-        return _send({"type": "error", "error": "Set up Stockfish and Maia-3 in Tools → Knightly Review → Settings."})
+        return _refuse(request, "Set up Stockfish and Maia-3 in Tools → Knightly Review → Settings.")
     if _session is None or _session.nid != card.nid:
         _leave()
         _session = Session(card.note(), opts, mine=card.ord % 2 == 0)  # the cloze number is the mistake's ply
@@ -699,11 +707,12 @@ def _handle(request: dict[str, Any]) -> None:
 def _on_message(handled: tuple[bool, Any], message: str, context: Any) -> tuple[bool, Any]:
     if not message.startswith(PREFIX) or not isinstance(context, Reviewer):
         return handled
+    request = json.loads(message[len(PREFIX) :])
     try:
-        _handle(json.loads(message[len(PREFIX) :]))
+        _handle(request)
     except Exception as e:
         log.exception("a request from the card failed")
-        _send({"type": "error", "error": str(e)})
+        _refuse(request, str(e) or type(e).__name__)
     return (True, None)
 
 
