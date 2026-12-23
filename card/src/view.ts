@@ -100,18 +100,23 @@ function saveArrows(shown: Shown): void {
   else keep(ARROWS_KEY, on);
 }
 
+let loading: Promise<NonNullable<Window['KnightlyMobile']>> | undefined;
+
+/** The script is run once: a second copy would have engines of its own, which nothing stops. */
 function loadMobile(): Promise<NonNullable<Window['KnightlyMobile']>> {
   if (window.KnightlyMobile) return Promise.resolve(window.KnightlyMobile);
-  return new Promise((ok, fail) => {
+  loading ??= new Promise((ok, fail) => {
     const s = document.createElement('script');
     s.src = MOBILE_SCRIPT;
     s.onload = () => ok(window.KnightlyMobile!);
     s.onerror = () => {
       s.remove();
+      loading = undefined;
       fail(new Error('missing'));
     };
     document.head.appendChild(s);
   });
+  return loading;
 }
 
 /** Whether a move is one to ask the add-on for a comment on: not a good one, and not commented yet. */
@@ -429,8 +434,7 @@ export class CardView {
       window.KnightlyMobile?.stop();
       this.depth!.textContent = '';
     }
-    this.go(this.current);
-    if (on) this.analyse();
+    this.go(this.current); // starts the analysis
   }
 
   private analyse(): void {
