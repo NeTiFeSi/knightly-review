@@ -1,14 +1,16 @@
 // "Play from here": the position of a card played out against Maia-3, on the card. Stockfish judges every move of both
-// sides, and a mistake of the player's pauses the game. Nothing of it is kept.
+// sides, and a big mistake of the player's pauses the game. On their turn, and once the game has ended, they can take back
+// their moves. Nothing of it is kept.
 import { makeUci } from 'chessops/util';
 import type { Key } from 'chessground/types';
 import type { Color, Move } from 'chessops/types';
 import { Board } from './board';
 import { formatEval, whiteShare, Evaluation } from './eval';
-import { choose, Match, Ply, thinkingTime } from './match';
+import { choose, Match, Ply, pauses, thinkingTime } from './match';
 import { AnnotatedGame, formatClock, MoveNode } from './moves';
 import { cancelZoom } from './zoom';
 import type { Assessment } from './mobile/engine';
+import type { LiveMove } from './arrows';
 
 const SYMBOLS: Record<number, [string, string]> = {
   1: ['!', 'good'],
@@ -19,7 +21,6 @@ const SYMBOLS: Record<number, [string, string]> = {
   6: ['?!', 'dubious'],
   7: ['□', 'singular'],
 };
-const BAD = [2, 4, 6];
 
 /** Stockfish and Maia-3, wherever they run. `moves`: the UCIs played since the game was started here. */
 export type Engine = {
@@ -51,6 +52,8 @@ export class PlayView {
   /** The judgement of the current position, asked for as soon as the position is reached. */
   private assessment?: Promise<Assessment>;
   private assessed = '';
+  /** The assessments that came, by the moves played: a position gone back to is not searched again. */
+  private readonly done = new Map<string, Assessment>();
   /** When the clock of the side to move was started; undefined while it stands. */
   private since?: number;
   private paused = false;
@@ -103,12 +106,18 @@ export class PlayView {
     const moves = this.match.plies.map(p => p.uci);
     const key = moves.join(' ');
     if (this.assessment && this.assessed === key) return this.assessment;
+    const known = this.done.get(key);
+    if (known) {
+      this.assessment = Promise.resolve(known);
+      this.assessed = key;
+      this.showMaia(known);
+      return this.assessment;
+    }
     const asked = this.engine!.assess(this.match.fens(), this.ratings, moves);
     asked.then(
       a => {
-        if (this.assessment !== asked || a.wdl === null) return;
-        this.maiaFill.style.height = a.wdl * 100 + '%';
-        this.maiaText.textContent = Math.round(a.wdl * 100) + '%';
+        this.done.set(key, a);
+        if (this.assessment === asked) this.showMaia(a);
       },
       () => {
         if (this.assessment === asked) this.assessment = undefined;
@@ -117,6 +126,18 @@ export class PlayView {
     this.assessment = asked;
     this.assessed = key;
     return asked;
+  }
+
+  private showMaia(a: Assessment): void {
+    if (a.wdl === null) return;
+    this.maiaFill.style.height = a.wdl * 100 + '%';
+    this.maiaText.textContent = Math.round(a.wdl * 100) + '%';
+  }
+
+  /** Takes back the player's last move and what followed it, and goes on from there. */
+  private takeBack(): void {
+    this.match.takeBack();
+    void this.next();
   }
 
   /** Marks the piece of Stockfish's best move. */
@@ -184,25 +205,23 @@ export class PlayView {
       return;
     }
     if (at !== this.turn) return;
-    this.mark(ply, a);
-    if (!BAD.includes(ply.nag)) return void this.next();
+    const found = this.mark(ply, a);
+    if (!pauses(found?.info.loss)) return void this.next();
     this.draw();
     if (!this.match.over()) void this.ask(); // for Maia-3's bar, and ready if the player goes on
-    this.say('bad', ply.san + SYMBOLS[ply.nag][0] + ' is a mistake. The game is paused.');
-    this.button('Try again', () => {
-      this.match.takeBack();
-      this.showBest(a);
-      void this.next();
-    }).classList.add('kr-save');
+    this.say('bad', ply.san + (SYMBOLS[ply.nag]?.[0] ?? '') + ' is a big mistake. The game is paused.');
+    this.button('Take back', () => this.takeBack()).classList.add('kr-save');
     this.button('Continue', () => void this.next());
   }
 
-  private mark(ply: Ply, a: Assessment): void {
+  /** Gives the move its mark and evaluation; the move as judged, if it was. */
+  private mark(ply: Ply, a: Assessment): LiveMove | undefined {
     const found = a.moves.find(m => m.uci === makeUci(ply.move!));
     if (!found) return;
     ply.nag = found.nag;
     ply.eval = evaluation(found);
     this.showEval(ply.eval);
+    return found;
   }
 
   private showBest(a: Assessment): void {
@@ -254,16 +273,17 @@ export class PlayView {
     this.status.className = 'kr-status' + (kind ? ' kr-' + kind : '');
     this.status.textContent = text;
     this.tools.textContent = '';
-    if (!this.paused && !this.match.over() && this.engine)
-      {
-        if (this.match.node.turn === this.match.mine) {
-          const hint = this.button('Hint', () => this.hint(hint));
-        }
-        this.button('Resign', () => {
-        this.match.resigned = true;
-          this.end(this.match.over());
-        });
+    if (!this.paused && !this.match.over() && this.engine) {
+      if (this.match.node.turn === this.match.mine) {
+        const hint = this.button('Hint', () => this.hint(hint));
+        // Always there, so that clicking it again and again never ends on Resign.
+        this.button('Take back', () => this.takeBack()).disabled = !this.match.canTakeBack;
       }
+      this.button('Resign', () => {
+        this.match.resigned = true;
+        this.end(this.match.over());
+      });
+    }
     if (!this.paused) this.button('Back to the card', () => this.close());
   }
 
@@ -274,6 +294,7 @@ export class PlayView {
     this.paused = true;
     this.draw();
     this.say('', text);
+    if (this.match.canTakeBack) this.button('Take back', () => this.takeBack());
     this.button('Back to the card', () => this.close());
   }
 
@@ -282,6 +303,7 @@ export class PlayView {
     this.turn++;
     this.since = undefined;
     this.paused = true;
+    this.draw(); // the board takes no more moves
     this.say('bad', 'Stockfish or Maia-3 stopped: ' + (e instanceof Error ? e.message : String(e)));
     this.button('Back to the card', () => this.close());
   }
