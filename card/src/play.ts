@@ -1,6 +1,6 @@
 // "Play from here": the position of a card played out against Maia-3, on the card. Stockfish judges every move of both
-// sides, and a big mistake of the player's pauses the game. On their turn they can take back their moves. Nothing of it
-// is kept.
+// sides, and a big mistake of the player's pauses the game. On their turn, and once the game has ended, they can take back
+// their moves. Nothing of it is kept.
 import { makeUci } from 'chessops/util';
 import type { Key } from 'chessground/types';
 import type { Color, Move } from 'chessops/types';
@@ -299,6 +299,7 @@ export class PlayView {
     this.paused = true;
     this.draw();
     this.say('', text);
+    if (this.match.canTakeBack) this.button('Take back', () => this.takeBack());
     this.button('Back to the card', () => this.close());
   }
 

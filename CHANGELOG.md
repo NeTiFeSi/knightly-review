@@ -7,7 +7,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- *Play from here* has a *Take back* button on your turn: it takes back your last move and Maia-3's reply, as many times as you like, down to the starting position, and gives the clocks back (#166).
+- *Play from here* has a *Take back* button on your turn: it takes back your last move and Maia-3's reply, as many times as you like, down to the starting position, and gives the clocks back. It is there too when the game has ended, unless you resigned (#166).
 
 ### Changed
 

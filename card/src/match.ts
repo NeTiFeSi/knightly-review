@@ -82,12 +82,12 @@ export class Match {
     return ply;
   }
 
-  /** Whether the player has made a move to take back. */
+  /** Whether the player has made a move to take back, and has not resigned. */
   get canTakeBack(): boolean {
-    return this.plies.some(p => p.turn !== this.mine);
+    return !this.resigned && this.plies.some(p => p.turn !== this.mine);
   }
 
-  /** Takes back the player's last move and whatever followed it, with the clocks. Nothing if they have not moved. */
+  /** Takes back the player's last move and whatever followed it, with the clocks. Nothing if there is none to take back. */
   takeBack(): void {
     if (!this.canTakeBack) return;
     let ply: Ply | undefined;
