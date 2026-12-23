@@ -15,8 +15,10 @@ from pathlib import Path
 
 from anki.collection import AddNoteRequest, Collection, OpChanges
 from anki.consts import MODEL_CLOZE
+from anki.notes import Note
 
-from .vendor.knightly import pgnfiles
+from . import order as new_cards
+from .vendor.knightly import pgnfiles, priority
 from .vendor.knightly.nags import BAD
 
 MODEL = "Knightly Review Games"
@@ -60,18 +62,21 @@ def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> dict:
     return nt
 
 
-def mistakes(text: str, names: Iterable[str]) -> tuple[list[int], list[int]]:
+def mistakes(text: str, names: Iterable[str]) -> tuple[list[int], list[int], list[priority.Mistake]]:
     """The plies (1 = White's first move) of the game's ?!, ? and ?? moves played by one of `names`, and those of the
-    moves, by anyone, that lost such a mark because a deeper search found that they hold."""
+    moves, by anyone, that lost such a mark because a deeper search found that they hold. Then what the former are
+    worth learning."""
     game = pgnfiles.read_mainline(text)
     if game is None:
-        return [], []
+        return [], [], []
     mine = {n.strip().lower() for n in names if n.strip()}
     sides = {side for side, h in ((True, "White"), (False, "Black")) if game.headers.get(h, "").lower() in mine}
     start = game.headers.board().ply()
     bad = [ply for ply, nags in enumerate(game.nags, start=start + 1) if nags & set(BAD)]
     # White moves at the even plies.
-    return [p for p in bad if (p % 2 == 1) in sides], [p for p in (start + 1 + i for i in game.held) if p not in bad]
+    mine_bad = [p for p in bad if (p % 2 == 1) in sides]
+    held = [p for p in (start + 1 + i for i in game.held) if p not in bad]
+    return mine_bad, held, priority.of_game(game, mine_bad)
 
 
 def cards_field(plies: Iterable[int]) -> str:
@@ -87,13 +92,18 @@ def pgn_field(text: str) -> str:
     return html.escape(text.strip(), quote=False).replace("\n", "<br>")
 
 
+def pgn_text(field: str) -> str:
+    return html.unescape(re.sub(r"<br\s*/?>", "\n", field))
+
+
 # What each file gave the last time it was read: (mtime, size, your names), and what `_contents` returns. A sync
 # follows every annotated game, and reading thousands of files again each time takes long and fills the memory.
-_read: dict[Path, tuple[tuple, tuple[str, str, list[int]]]] = {}
+Contents = tuple[str, str, list[int], list[priority.Mistake]]
+_read: dict[Path, tuple[tuple, Contents]] = {}
 
 
-def _contents(path: Path, names: tuple[str, ...]) -> tuple[str, str, list[int]]:
-    """The note's Cards and PGN fields for `path`, and the plies of the mistakes that turned out to hold; no Cards for
+def _contents(path: Path, names: tuple[str, ...]) -> Contents:
+    """The note's Cards and PGN fields for `path`, the plies of the mistakes that turned out to hold, and what the others are worth; no Cards for
     a game without a mistake of yours, and no PGN when none turned out to hold either."""
     stat = path.stat()
     stamp = (stat.st_mtime_ns, stat.st_size, names)
@@ -101,10 +111,28 @@ def _contents(path: Path, names: tuple[str, ...]) -> tuple[str, str, list[int]]:
     if found and found[0] == stamp:
         return found[1]
     text = path.read_text(encoding="utf-8-sig")
-    plies, held = mistakes(text, names)
-    out = (cards_field(plies), pgn_field(text) if plies or held else "", held)
+    plies, held, worth = mistakes(text, names)
+    out = (cards_field(plies), pgn_field(text) if plies or held else "", held, worth)
     _read[path] = (stamp, out)
     return out
+
+
+# The same for the notes whose file is on another computer: (when it was changed, your names), and its mistakes.
+_noted: dict[int, tuple[tuple, list[priority.Mistake]]] = {}
+
+
+def _of_note(note: Note, names: tuple[str, ...]) -> list[priority.Mistake]:
+    stamp = (note.mod, names)
+    found = _noted.get(note.id)
+    if found and found[0] == stamp:
+        return found[1]
+    try:
+        worth = mistakes(pgn_text(note["PGN"]), names)[2]
+    except ValueError:  # it can be edited in Anki
+        log.warning("could not read the game of note %s", note.id)
+        worth = []
+    _noted[note.id] = (stamp, worth)
+    return worth
 
 
 @dataclass
@@ -113,6 +141,7 @@ class Synced:
     cards: int = 0
     updated: int = 0
     removed: int = 0  # cards whose mistake turned out to hold
+    reordered: bool = False  # whether a deck that had cards got our order of new cards, unasked
 
 
 def sync(col: Collection, folder: Path, names: Iterable[str], deck: str, card_dir: Path = CARD_DIR) -> Synced:
@@ -120,21 +149,21 @@ def sync(col: Collection, folder: Path, names: Iterable[str], deck: str, card_di
     has a mistake of yours); a note whose file changed gets the file's text. The cards of mistakes that the file says
     turned out to hold go (a removal was undone, or made on another computer), and the note with its last one. A mark
     that is missing for another reason takes no card, which would lose its history: the files of another computer may
-    be annotated differently, or the player's names be set otherwise."""
+    be annotated differently, or the player's names be set otherwise. The deck's new cards come in the
+    order of what they teach, if wanted (`order.wanted`)."""
     files = pgnfiles.existing(folder)
     nt = ensure_installed(col, card_dir)
     notes = {}
     for nid in col.find_notes(f'"note:{MODEL}"'):
         note = col.get_note(nid)
         notes[note["Key"]] = note
-    step = col.add_custom_undo_entry("Knightly Review: annotated games")
     out = Synced(changes=OpChanges())
-    did = None
     changed, added, gone = [], [], []
+    worth: dict[str, list[priority.Mistake]] = {}  # by the note's key
     names = tuple(sorted(names))
     for key, path in files.items():
         try:
-            cards, pgn, held = _contents(path, names)
+            cards, pgn, held, worth[key] = _contents(path, names)
         except (OSError, UnicodeDecodeError, ValueError):
             log.exception("could not read %s", path)
             continue
@@ -148,23 +177,33 @@ def sync(col: Collection, folder: Path, names: Iterable[str], deck: str, card_di
             if not cards:  # its last card goes, and the note with it
                 continue
         if note is None:
-            if did is None:
-                did = col.decks.id(deck)
             note = col.new_note(nt)
             note["Key"], note["Cards"], note["PGN"] = key, cards, pgn
             note.tags = [TAG]
-            added.append(AddNoteRequest(note, did))
+            added.append(note)
             out.cards += cards.count("{{c")
         elif (note["Cards"], note["PGN"]) != (cards, pgn):
             note["Cards"], note["PGN"] = cards, pgn
             changed.append(note)
             out.updated += 1
+    did = col.decks.id(deck) if added else None
+    had = new_cards.has_cards(col, nt["id"], deck)
+    unasked, left = new_cards.prepare(col, deck)
+    out.reordered = unasked and had
+    step = col.add_custom_undo_entry("Knightly Review: annotated games")
     if added:  # in one step: Anki forgets the undo entry to merge into after 30 of them
-        col.add_notes(added)
+        col.add_notes([AddNoteRequest(note, did) for note in added])
     if changed:
         col.update_notes(changed)
     if gone:
         out.removed = col.remove_cards_and_orphaned_notes(gone).count
+    if left:
+        new_cards.by_age(col, nt["id"], left)
+    if new_cards.wanted(col):
+        by_key = {note.id: worth[note["Key"]] for note in [*notes.values(), *added] if note["Key"] in worth}
+        new_cards.by_worth(
+            col, nt["id"], deck, lambda nid: by_key[nid] if nid in by_key else _of_note(col.get_note(nid), names)
+        )
     out.changes = col.merge_undo_entries(step)
     return out
 

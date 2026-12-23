@@ -1,6 +1,6 @@
 # Add-on
 
-Runs the core in a background thread and keeps one note per annotated PGN file. `collection.py` touches the collection, `runner.py` the thread, `ui.py` and `statistics.py` the windows, `expand.py` what a card asks for during a review, `mobile.py` the engines for AnkiDroid.
+Runs the core in a background thread and keeps one note per annotated PGN file. `collection.py` touches the collection, `order.py` the order of its new cards, `runner.py` the thread, `ui.py` and `statistics.py` the windows, `expand.py` what a card asks for during a review, `mobile.py` the engines for AnkiDroid.
 
 ```bash
 (cd ../card && npm ci && npm run build)

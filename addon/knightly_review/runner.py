@@ -11,7 +11,7 @@ from pathlib import Path
 from aqt import gui_hooks, mw
 from aqt.operations import CollectionOp
 from aqt.qt import QTimer
-from aqt.utils import showWarning, tooltip
+from aqt.utils import showInfo, showWarning, tooltip
 
 from . import collection as kc
 from . import mobile, settings
@@ -168,7 +168,19 @@ class Updater:
 
         def ok(_changes) -> None:
             cards = box[0].cards
-            if cards:
+            if box[0].reordered:
+                above = (
+                    "\n\nStudy this deck itself for that: the deck above it has its own order." if "::" in deck else ""
+                )
+                showInfo(
+                    f"New cards of the deck “{deck}” now come with the most useful mistakes first: those that cost you "
+                    "much, that players at your rating can avoid, that you repeat, and that are recent. You get at most "
+                    "one new card per game a day.\n\nThis deck now has its own options in Anki, a copy of the ones it "
+                    "had. Change its new cards per day there as you like. Reviews and your other decks are as before."
+                    f"{above}\n\nYou can turn this off in Tools → Knightly Review → Settings.",
+                    title="Knightly Review",
+                )
+            elif cards:
                 tooltip(f"Knightly Review: {cards} new card{'s' if cards != 1 else ''}", period=5000)
             finished()
 

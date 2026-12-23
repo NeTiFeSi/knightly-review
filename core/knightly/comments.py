@@ -77,6 +77,22 @@ def of_error(
     return f"{lead} Finding a good move here is only expected from about {found_at}."
 
 
+_EXPECTED = re.compile(
+    r"This is an? \w+ you wouldn't expect from a player rated \d+"
+    r"|This \w+ is expected from a player rated (\d+) \([^)]*\)\."
+    r" Finding a good move here is only expected from (?:a chess engine|about (\d+))\."
+)
+
+
+def expectation(comment: str) -> tuple[bool, int, int | None] | None:
+    """What `of_error` says in `comment`: whether the mistake is expected, and if so, at which rating, and from which a
+    good move is (None: for an engine). None when it says nothing."""
+    m = _EXPECTED.search(" ".join(comment.split()))
+    if not m:
+        return None
+    return bool(m[1]), int(m[1] or 0), int(m[2]) if m[2] else None
+
+
 def of_playable(best_san: str) -> str:
     return f"Not a bad move, but better moves were available (best: {best_san})."
 

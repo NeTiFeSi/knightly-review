@@ -11,6 +11,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - *SF arrows* and *Maia arrows* on the back show the moves Stockfish finds good, those Maia-3 expects from players of that rating, or both. Maia-3's have a purple outline; a filled arrow with the outline is a move of both. The choice is remembered. Maia-3's moves are now there on your turn too, and Stockfish's on the opponent's (#159).
 - *Threats* on the back also shows what the side that is not to move would win by a move now: 5 % win chance or more beyond what any free move is worth, a mate, or a quarter of the advantage once the game is decided. It follows the *SF arrows* and *Maia arrows* buttons, is off at first, and is remembered (#160).
 - The statistics show the rating you and your opponents play like, by Maia-3, beside the real ratings, by month, on the scale of the site most of your games come from, and how many errors were unexpected at the player's rating, by the rule of the card's comment. Games annotated before count too (#161).
+- New cards come in the order of what teaches most: mistakes that cost you much, that players at your rating can avoid, that you repeat, and that are recent. Of a mistake you made in several games, one card comes early and the others last. You get at most one new card of each game a day. For this the deck gets an options preset of its own, a copy of the one it had; your other decks and all reviews stay as they are. It is on for everyone and can be turned off in the settings, which brings back the deck's preset (#163).
 
 ### Changed
 
