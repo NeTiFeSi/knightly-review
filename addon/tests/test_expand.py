@@ -109,6 +109,46 @@ class ExpandTest(unittest.TestCase):
                 self.assertEqual(len(sent), errors)
         self.assertIn("engine process died", sent[0]["error"])
 
+    def test_maias_moves_are_judged_among_themselves_on_the_players_turn(self):
+        from knightly_review.vendor import chess
+
+        uci = chess.Move.from_uci
+        scores = {uci("e2e4"): 30, uci("d2d4"): 25, uci("f2f3"): -300}
+        asked = []
+
+        def analysis(board, _limit, multipv, root_moves):
+            asked.append(root_moves and [m.uci() for m in root_moves])
+            moves = [m for m in scores if m in (root_moves or board.legal_moves)][:multipv]
+            infos = [{"pv": [m], "score": chess.engine.PovScore(chess.engine.Cp(scores[m]), True)} for m in moves]
+            running = mock.MagicMock(multipv=infos)
+            running.__enter__.return_value = running
+            return running
+
+        policy = [(uci("f2f3"), 0.6), (uci("d2d4"), 0.3), (uci("e2e4"), 0.1)]
+        for mine, searched in ((True, [None, ["f2f3", "d2d4", "e2e4"]]), (False, [None])):
+            live = self.live(lambda *_: None)
+            live.mine, live._generation = mine, 1
+            asked.clear()
+            for _ in range(2):  # the second time it is known
+                live._judge_replies(mock.Mock(analysis=analysis), 1, chess.Board(), policy)
+            self.assertEqual(asked, searched)
+            self.assertEqual(live.replies.call_count, 2)
+            found = {m["uci"]: m["nag"] for m in live.replies.call_args.args[1]}
+            self.assertEqual(found, {"d2d4": 1, "f2f3": 4})
+        live = self.live(lambda *_: None)
+        live.mine, live._generation = True, 1
+        live._judge_replies(mock.Mock(analysis=analysis), 1, chess.Board(), [(uci("e2e4"), 0.99)])
+        self.assertEqual([m["nag"] for m in live.replies.call_args.args[1]], [1])  # marked, though it is the only one
+
+    def test_the_card_is_told_whose_arrows_were_shown_last(self):
+        mw = mock.Mock(**{"reviewer.state": "question", "pm.profile": {}})
+        with mock.patch.object(self.expand, "mw", mw), mock.patch.object(self.expand, "_ours", return_value=True):
+            self.assertNotIn("KnightlyArrows", self.expand._on_card_html("", None, "reviewAnswer"))
+            for shown in ("maia", ""):
+                self.expand._handle({"op": "arrows", "shown": shown})
+                html = self.expand._on_card_html("", None, "reviewAnswer")
+                self.assertIn(f'window.KnightlyArrows = "{shown}";', html)
+
     def test_maia_is_opened_again_after_a_failure_or_with_another_model(self):
         self.opts.maia_model = "a"
         with mock.patch.object(self.expand.walk, "open_maia", side_effect=lambda _: object()):

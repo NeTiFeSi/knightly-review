@@ -1,5 +1,5 @@
 // The arrows of the back: one per move worth showing, coloured by verdict, sized by how good or bad the move is, with
-// Stockfish's and Maia-3's numbers on it.
+// Stockfish's and Maia-3's numbers on it. Maia-3's moves have an outline, Stockfish's are filled.
 import { parseSquare } from 'chessops/util';
 import type { Color } from 'chessops/types';
 import type { MoveInfo, MoveNode } from './moves';
@@ -10,6 +10,15 @@ export interface Arrow {
   uci: string;
   nag: number;
   info: MoveInfo;
+  /** Whether it is there because Maia-3 expects it, and only for that. */
+  maia: boolean;
+  onlyMaia: boolean;
+}
+
+/** Whose moves are shown. */
+export interface Shown {
+  sf: boolean;
+  maia: boolean;
 }
 
 /** A move as the add-on's live search reports it. */
@@ -30,38 +39,46 @@ export function kindOf(nag: number): Kind {
   return GOOD.indexOf(nag) >= 0 ? 'good' : BAD.indexOf(nag) >= 0 ? 'bad' : 'neutral';
 }
 
-/** The arrows at `node`, and the moves played during this review. On your turn they are the accepted moves and the
- * game's mistake; on the opponent's they are the moves Maia-3 expects (`replies`, or what the file knows until those
- * arrive). Either way the colour and the width are Stockfish's verdict. */
+/** The arrows at `node`: the moves Stockfish finds good and those Maia-3 expects (`replies`, or what the file knows until
+ * those arrive), as `shown` says; and always the game's mistake and the moves played during this review. The colour and
+ * the width are Stockfish's verdict. On your turn that is the file's for a move it marks, as the front was judged by it. */
 export function arrowsAt(
   node: MoveNode,
   mistake: MoveNode,
   played: Set<string>,
   live: LiveMove[],
   replies: LiveMove[] = [],
+  shown: Shown = { sf: true, maia: true },
 ): Arrow[] {
-  const out = new Map<string, Arrow>();
+  const all = new Map<string, { nag: number; info: MoveInfo; good: boolean; marked: boolean }>();
   const theirs = node.turn !== mistake.parent!.turn;
   const expected = new Set(replies.map(m => m.uci));
-  const wanted = (uci: string, nag: number, info: MoveInfo) => {
-    if (played.has(uci)) return true;
-    if (!theirs) return kindOf(nag) === 'good';
-    return replies.length ? expected.has(uci) : info.maia === 1 || (info.p || 0) >= 0.1;
-  };
   for (const c of node.children) {
     const nag = c.nags.find(n => GLYPH[n]) || 0;
-    if (c === mistake || wanted(c.uci!, nag, c.info)) out.set(c.uci!, { uci: c.uci!, nag, info: c.info });
+    all.set(c.uci!, { nag, info: c.info, good: kindOf(nag) === 'good', marked: nag !== 0 });
   }
-  // The live search is the deeper one: it has the last word on a move both know.
-  for (const m of [...replies, ...live]) {
-    const known = out.get(m.uci);
-    if (known) {
-      known.info = { ...known.info, ...m.info };
-      if (theirs) known.nag = m.nag;
-    } else if (wanted(m.uci, m.nag, m.info)) out.set(m.uci, { uci: m.uci, nag: m.nag, info: m.info });
+  const merge = (m: LiveMove, searched: boolean) => {
+    const known = all.get(m.uci) || { nag: 0, info: {}, good: false, marked: false };
+    const filed = !theirs && known.marked;
+    // The quick search behind `replies` is no deeper than the file's: its numbers would contradict the file's mark.
+    known.info = filed && !searched ? { ...m.info, ...known.info } : { ...known.info, ...m.info };
+    if (!filed) {
+      known.nag = m.nag;
+      if (searched) known.good = kindOf(m.nag) === 'good';
+    }
+    all.set(m.uci, known);
+  };
+  for (const m of replies) merge(m, false);
+  for (const m of live) merge(m, true); // the deeper search: it has the last word on a move both know
+  for (const uci of played) if (!all.has(uci)) all.set(uci, { nag: 0, info: {}, good: false, marked: false });
+  const out: Arrow[] = [];
+  for (const [uci, { nag, info, good }] of all) {
+    const maia = shown.maia && (replies.length ? expected.has(uci) : info.maia === 1 || (info.p || 0) >= 0.1);
+    const always = played.has(uci) || (node === mistake.parent && uci === mistake.uci);
+    const filled = always || (shown.sf && good);
+    if (filled || maia) out.push({ uci, nag, info, maia, onlyMaia: !filled });
   }
-  for (const uci of played) if (!out.has(uci)) out.set(uci, { uci, nag: 0, info: {} });
-  return [...out.values()];
+  return out;
 }
 
 /** Stroke width, in squares. A mistake grows with what it loses, a good move with how little it loses. */
@@ -103,10 +120,14 @@ export function draw(layer: SVGElement, arrows: Arrow[], orientation: Color): vo
   };
   const labels = svg('g', {});
   const taken: [number, number][] = [];
-  // Wide arrows first, so the narrow ones stay visible on top of them.
+  // Long arrows first, then wide ones, so that the others stay visible on top of them.
+  const length = (a: Arrow) => {
+    const [[x1, y1], [x2, y2]] = ends(a.uci).map(xy);
+    return Math.hypot(x2 - x1, y2 - y1);
+  };
   const sorted = arrows
     .map(a => ({ a, kind: kindOf(a.nag) }))
-    .sort((x, y) => widthOf(y.kind, y.a.info.loss) - widthOf(x.kind, x.a.info.loss));
+    .sort((x, y) => length(y.a) - length(x.a) || widthOf(y.kind, y.a.info.loss) - widthOf(x.kind, x.a.info.loss));
   for (const { a, kind } of sorted) {
     const [from, to] = ends(a.uci);
     const [x1, y1] = xy(from);
@@ -115,29 +136,34 @@ export function draw(layer: SVGElement, arrows: Arrow[], orientation: Color): vo
     const ux = (x2 - x1) / len;
     const uy = (y2 - y1) / len;
     const w = widthOf(kind, a.info.loss);
-    const head = w * 1.9;
-    const bx = x2 - ux * head;
-    const by = y2 - uy * head;
-    const sx = x1 + ux * 0.2;
-    const sy = y1 + uy * 0.2;
-    const h = w / 2;
-    const H = w * 1.25;
-    const pts = [
-      [sx - uy * h, sy + ux * h],
-      [bx - uy * h, by + ux * h],
-      [bx - uy * H, by + ux * H],
-      [x2, y2],
-      [bx + uy * H, by - ux * H],
-      [bx + uy * h, by - ux * h],
-      [sx + uy * h, sy - ux * h],
-    ];
-    layer.appendChild(
-      svg('polygon', {
-        class: 'kr-arrow kr-arrow-' + kind,
-        'data-uci': a.uci,
-        points: pts.map(p => p[0].toFixed(3) + ',' + p[1].toFixed(3)).join(' '),
-      }),
-    );
+    /** An arrow of that width, `grow` larger on every side. */
+    const shape = (cls: string, width: number, grow = 0) => {
+      const head = width * 1.9 + grow * 2.4;
+      const tx = x2 + ux * grow * 1.6;
+      const ty = y2 + uy * grow * 1.6;
+      const bx = tx - ux * head;
+      const by = ty - uy * head;
+      const sx = x1 + ux * (0.2 - grow);
+      const sy = y1 + uy * (0.2 - grow);
+      const h = width / 2 + grow;
+      const H = width * 1.25 + grow * 1.8;
+      const pts = [
+        [sx - uy * h, sy + ux * h],
+        [bx - uy * h, by + ux * h],
+        [bx - uy * H, by + ux * H],
+        [tx, ty],
+        [bx + uy * H, by - ux * H],
+        [bx + uy * h, by - ux * h],
+        [sx + uy * h, sy - ux * h],
+      ];
+      const points = pts.map(p => p[0].toFixed(3) + ',' + p[1].toFixed(3)).join(' ');
+      return svg('polygon', { class: 'kr-arrow ' + cls, 'data-uci': a.uci, points });
+    };
+    const arrow = svg('g', { class: 'kr-arrow-group' });
+    if (a.maia) arrow.appendChild(shape('kr-arrow-maia', w, 0.055));
+    if (a.onlyMaia) arrow.appendChild(shape('kr-arrow-inside', w));
+    arrow.appendChild(shape('kr-arrow-' + kind, a.onlyMaia ? w * 0.45 : w));
+    layer.appendChild(arrow);
     const [l1, l2] = labelLines(a);
     const bw = 0.14 + 0.092 * Math.max(l1.length, l2.length);
     const bh = 0.42;

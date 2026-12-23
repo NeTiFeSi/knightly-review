@@ -137,9 +137,14 @@ def likely(policy: Sequence[tuple[chess.Move, float]]) -> list[chess.Move]:
 def replies(
     board: chess.Board, evals: dict[chess.Move, Eval], policy: Sequence[tuple[chess.Move, float]]
 ) -> list[dict]:
-    """Maia-3's likely moves at `board`, judged by a search of every move (`evals`, best first)."""
+    """Maia-3's likely moves at `board`, judged by a search of every move, or of these and the best two (`evals`, best
+    first). Stockfish's rank is only given by the former."""
     shown = {board.uci(m, chess960=True) for m in likely(policy)}
-    return [j for j in judge(board, evals, policy) if j["uci"] in shown]
+    judged = [j for j in judge(board, evals, policy) if j["uci"] in shown]
+    if len(evals) < board.legal_moves.count():
+        for j in judged:
+            j["info"].pop("sf", None)
+    return judged
 
 
 def game_ratings(headers: chess.pgn.Headers, source: str) -> dict[chess.Color, int]:

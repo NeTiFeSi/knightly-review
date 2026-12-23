@@ -8,7 +8,7 @@ import { makeFen } from 'chessops/fen';
 import { makeSanAndPlay } from 'chessops/san';
 import type { Move } from 'chessops/types';
 import { makeUci, parseUci } from 'chessops/util';
-import { arrowsAt, draw, hover, kindOf, LiveMove, newLayer } from './arrows';
+import { arrowsAt, draw, hover, kindOf, LiveMove, newLayer, Shown } from './arrows';
 import { Board } from './board';
 import { formatEval, whiteShare, Evaluation } from './eval';
 import { label, writeMoves } from './movelist';
@@ -54,6 +54,8 @@ declare global {
   interface Window {
     /** Set by the add-on on Anki desktop, where Stockfish and Maia-3 can be asked. */
     KnightlyDesktop?: boolean;
+    /** Whose arrows are shown, as the add-on remembers it: 'sf', 'maia', both or neither. */
+    KnightlyArrows?: string;
     pycmd?: (message: string) => void;
     /** `_kr_mobile.js`, once loaded: Stockfish and Maia-3 in the card, for clients without the add-on. */
     KnightlyMobile?: typeof import('./mobile/engine');
@@ -62,6 +64,41 @@ declare global {
 
 const MOBILE_SCRIPT = '_kr_mobile.js';
 const ANALYSE_KEY = 'kr-analyse';
+const ARROWS_KEY = 'kr-arrows';
+
+/** What `keep` kept on this device. AnkiDroid serves each review from another port, which has a storage of its own but
+ * the same cookies. */
+function kept(key: string): string | undefined {
+  try {
+    const found = document.cookie.split('; ').find(c => c.startsWith(key + '='));
+    return found ? decodeURIComponent(found.slice(key.length + 1)) : (localStorage.getItem(key) ?? undefined);
+  } catch (_) {
+    return undefined; // no storage
+  }
+}
+
+function keep(key: string, value: string): void {
+  try {
+    document.cookie = key + '=' + encodeURIComponent(value) + '; max-age=31536000; path=/; SameSite=Lax';
+    localStorage.setItem(key, value);
+  } catch (_) {
+    /* no storage */
+  }
+}
+
+/** Whose arrows are shown. On desktop the add-on keeps it. */
+function savedArrows(): Shown {
+  const saved = window.KnightlyDesktop ? window.KnightlyArrows : kept(ARROWS_KEY);
+  const on = (saved ?? 'sf maia').split(' ');
+  return { sf: on.includes('sf'), maia: on.includes('maia') };
+}
+
+function saveArrows(shown: Shown): void {
+  const on = (['sf', 'maia'] as const).filter(k => shown[k]).join(' ');
+  window.KnightlyArrows = on;
+  if (window.KnightlyDesktop) send({ op: 'arrows', shown: on });
+  else keep(ARROWS_KEY, on);
+}
 
 function loadMobile(): Promise<NonNullable<Window['KnightlyMobile']>> {
   if (window.KnightlyMobile) return Promise.resolve(window.KnightlyMobile);
@@ -167,7 +204,7 @@ export class CardView {
   private database?: HTMLElement;
   private readonly links = new Map<MoveNode, HTMLElement>();
   private autoTimer?: number;
-  /** Maia-3's likely moves in the position shown, when it is the opponent's turn. */
+  /** Maia-3's likely moves in the position shown. */
   private replies: LiveMove[] = [];
   /** The positions already asked to be filled in, by path. */
   private readonly filled = new Set<string>();
@@ -175,6 +212,7 @@ export class CardView {
   private readonly played = new Map<string, Set<string>>();
   private live?: { depth: number; moves: LiveMove[]; wdl: number | null; deepening: number };
   private busy = false;
+  private readonly shown = savedArrows();
   /** An error is shown. It goes when something is asked again. */
   private failed = false;
   private readonly key: string;
@@ -256,11 +294,29 @@ export class CardView {
     this.button(controls, '◀', () => this.prev());
     this.button(controls, '▶', () => this.next());
     this.button(controls, 'Puzzle position', () => this.go(this.mistake.parent!));
+    for (const [who, text, name] of [
+      ['sf', 'SF arrows', 'The moves Stockfish finds good'],
+      ['maia', 'Maia arrows', 'The moves Maia-3 expects from players of that rating'],
+    ] as const) {
+      const b = this.button(controls, text, () => {
+        this.shown[who] = !this.shown[who];
+        saveArrows(this.shown);
+        show();
+        this.paintArrows();
+      });
+      b.title = name;
+      const show = () => {
+        b.classList.toggle('kr-save', this.shown[who]);
+        b.setAttribute('aria-pressed', String(this.shown[who]));
+      };
+      show();
+    }
     const legend = h('div', 'kr-legend');
     for (const [kind, text] of [
       ['good', 'good'],
       ['neutral', 'playable'],
       ['bad', 'mistake'],
+      ['maia', 'expected by Maia-3'],
     ]) {
       const item = h('span', 'kr-legend-item');
       item.appendChild(h('i', 'kr-swatch kr-swatch-' + kind));
@@ -287,9 +343,9 @@ export class CardView {
       this.note = h('textarea', 'kr-note-edit') as HTMLTextAreaElement;
       this.note.placeholder = 'Comment on this position…';
       this.note.rows = 3;
-      let kept = '';
+      let was = '';
       this.note.addEventListener('input', () => {
-        if (this.busy) return void (this.note!.value = kept);
+        if (this.busy) return void (this.note!.value = was);
         window.clearTimeout(this.noteTimer);
         const path = pathTo(this.current);
         this.noteTimer = window.setTimeout(() => this.sendNote(path), 300);
@@ -297,7 +353,7 @@ export class CardView {
       // Text written while a move is being added would be split between the two positions. Not `readOnly`: the keys
       // would then be Anki's shortcuts, and grade the card. Composed text can't be cancelled, and is taken out again.
       this.note.addEventListener('beforeinput', e => {
-        kept = this.note!.value;
+        was = this.note!.value;
         if (this.busy) e.preventDefault();
       });
       this.note.addEventListener('blur', () => this.flushNote());
@@ -328,13 +384,7 @@ export class CardView {
       if (first && unexplained(before.children.find(c => c.uci === first.uci))) moves.add(first.uci);
       if (moves.size) send({ op: 'add', action: 'explain', move: [...moves].join(' '), path: pathTo(before) });
     } else {
-      let wanted = false;
-      try {
-        wanted = localStorage.getItem(ANALYSE_KEY) === '1';
-      } catch (_) {
-        /* no storage */
-      }
-      if (wanted) this.setAnalysing(true);
+      if (kept(ANALYSE_KEY) === '1') this.setAnalysing(true);
     }
   }
 
@@ -371,11 +421,7 @@ export class CardView {
 
   private setAnalysing(on: boolean): void {
     this.analysing = on;
-    try {
-      localStorage.setItem(ANALYSE_KEY, on ? '1' : '0');
-    } catch (_) {
-      /* no storage */
-    }
+    keep(ANALYSE_KEY, on ? '1' : '0');
     this.analyseButton!.classList.toggle('kr-save', on);
     this.live = undefined;
     this.replies = [];
@@ -690,18 +736,23 @@ export class CardView {
     this.say(`grade-${ease}`, 'You played ' + san + '.' + tail + grade);
   }
 
-  /** Arrows, bars and depth for the current position, from the file and from the live search. */
-  private paint(): void {
+  private paintArrows(): void {
     const node = this.current;
     const played = new Set(this.played.get(pathTo(node).join(' ')) || []);
     const before = this.mistake.parent!;
     const first = node === before && recall(this.key);
     if (first) played.add(first.uci);
     const live = this.live ? this.live.moves : [];
-    draw(this.layer!, arrowsAt(node, this.mistake, played, live, this.replies), before.turn);
+    draw(this.layer!, arrowsAt(node, this.mistake, played, live, this.replies, this.shown), before.turn);
     hover(this.layer!, this.pointer);
+  }
+
+  /** Arrows, bars and depth for the current position, from the file and from the live search. */
+  private paint(): void {
+    this.paintArrows();
+    const node = this.current;
+    const best = this.live?.moves[0];
     let ev: Evaluation | undefined = node.eval;
-    const best = live[0];
     if (best && best.mate !== null) ev = { mate: best.mate } as Evaluation;
     else if (best && best.cp !== null) ev = { pawns: best.cp / 100 } as Evaluation;
     this.fillBar(this.sfBar!, ev ? whiteShare(ev) : undefined, ev ? formatEval(ev) : '');

@@ -38,7 +38,7 @@ interface Position {
   /** FENs up to the position, oldest first, the position itself last. */
   fens: string[];
   ratings: { white: number; black: number };
-  /** Whether it is the opponent's turn. */
+  /** Whether it is the opponent's turn: then the likely moves are ranked among all. */
   theirs: boolean;
 }
 
@@ -60,8 +60,14 @@ class Stockfish {
   }
 
   /** Search `fen` until Stockfish says bestmove. `onDepth` gets the lines of each completed depth, best first, and
-   * returns false to end the search. */
-  search(fen: string, lines: number, depth: number, onDepth: (depth: number, lines: Line[]) => boolean): Promise<void> {
+   * returns false to end the search. `only`: the moves to search, all without it. */
+  search(
+    fen: string,
+    lines: number,
+    depth: number,
+    onDepth: (depth: number, lines: Line[]) => boolean,
+    only: string[] = [],
+  ): Promise<void> {
     const run = () =>
       new Promise<void>(done => {
         const white = fen.split(' ')[1] === 'w';
@@ -87,7 +93,7 @@ class Stockfish {
         };
         this.worker.postMessage('setoption name MultiPV value ' + lines);
         this.worker.postMessage('position fen ' + fen);
-        this.worker.postMessage('go depth ' + depth);
+        this.worker.postMessage('go depth ' + depth + (only.length ? ' searchmoves ' + only.join(' ') : ''));
       });
     this.queue = this.queue.then(run);
     return this.queue;
@@ -178,15 +184,36 @@ export async function look(p: Position, to: Listener): Promise<void> {
   const written = new Map(legalMoves(fen).map(m => [m.standard, m.uci]));
   const asCard = (lines: Line[]) => lines.map(l => ({ ...l, uci: written.get(l.uci) || l.uci }));
   try {
-    if (p.theirs && policy.length) {
-      let all: Line[] = [];
-      await sf.search(fen, legal, REPLY_DEPTH, (_d, lines) => {
-        all = asCard(lines);
-        return current();
-      });
-      if (!current()) return;
+    if (policy.length) {
+      const quick = async (lines: number, only?: string[]) => {
+        let found: Line[] = [];
+        await sf.search(
+          fen,
+          lines,
+          REPLY_DEPTH,
+          (_d, l) => {
+            found = l;
+            return current();
+          },
+          only,
+        );
+        return found;
+      };
       const shown = new Set(likely(policy));
-      to.replies(judge(all, legal, white, policy).filter(m => shown.has(m.uci)));
+      let only: string[] | undefined;
+      if (!p.theirs) {
+        // On the player's turn just these moves and the best two (a move is marked against another one), so that the
+        // analysis starts soon.
+        const best = await quick(Math.min(2, legal));
+        if (!current()) return;
+        const standard = legalMoves(fen).filter(m => shown.has(m.uci)).map(m => m.standard);
+        only = [...new Set([...standard, ...best.map(l => l.uci)])];
+      }
+      const all = asCard(await quick(only ? only.length : legal, only));
+      if (!current()) return;
+      const judged = judge(all, legal, white, policy).filter(m => shown.has(m.uci));
+      if (only) for (const m of judged) delete m.info.sf; // its rank among a few moves only
+      to.replies(judged);
     }
     let lines = Math.min(2, legal);
     let reported = 0;
