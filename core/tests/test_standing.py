@@ -26,6 +26,23 @@ class Verdict(unittest.TestCase):
         self.assertEqual(standing.verdict(share(25500, 100000), share(25000, 100000)), SAME)  # though sure
         self.assertEqual(standing.verdict(share(0, 5000), share(0, 5000)), SAME)
 
+    def test_none_or_all_of_a_few_is_not_known_well(self):
+        self.assertIsNone(standing.verdict(share(0, 30), share(0, 30)))
+        self.assertIsNone(standing.verdict(share(30, 30), share(30, 30)))
+
+
+class Lost(unittest.TestCase):
+    def verdict(self, games, more, spread=40.0, theirs=60.0):
+        return standing.lost([games, games * more, games * (more**2 + spread**2), games * theirs])
+
+    def test_by_the_win_chance_lost_game_by_game(self):
+        self.assertEqual((self.verdict(2000, 6), self.verdict(2000, -6)), (WORSE, BETTER))
+        self.assertEqual(self.verdict(2000, 1), SAME)
+        self.assertIsNone(self.verdict(200, 6))  # could be chance
+        self.assertIsNone(self.verdict(200, 1))  # the same, but known badly
+        self.assertIsNone(self.verdict(15, 60, spread=1))
+        self.assertIsNone(standing.lost([100, 0, 0, 0]))
+
 
 class Opening(unittest.TestCase):
     USUAL = (500, 50, 450)
@@ -42,13 +59,13 @@ class Opening(unittest.TestCase):
 
 
 class StandsOut(unittest.TestCase):
-    def group(self, you, them, openings=None, results=None):
+    def group(self, you, them, apart=None, openings=None, results=None):
         sides = {s: {k: {"lost": 10.0, **m} for k, m in found.items()} for s, found in (("you", you), ("them", them))}
         results = results or [50, 0, 50]
         return {
             **sides,
             "games": 100,
-            "verdicts": standing.verdicts(sides["you"], sides["them"]),
+            "verdicts": standing.verdicts(sides["you"], sides["them"], apart or {}),
             "openings": {"white": openings or {}, "black": {}},
             "results": {"white": results, "black": [0, 0, 0]},
         }
@@ -57,16 +74,26 @@ class StandsOut(unittest.TestCase):
         found = standing.stands_out(self.group(*args, **kw))
         return {k: [x["what"] + " " + x["key"] for x in v] for k, v in found.items()}
 
-    def test_the_most_costly_first(self):
-        you = {
-            "phase:opening": {"errors": share(300, 1000), "lost": 12.0},
-            "phase:middlegame": {"errors": share(300, 1000), "lost": 30.0},
-            "phase:endgame": {"errors": share(100, 1000), "lost": 10.0},
-        }
-        them = {k: {"errors": share(200, 1000), "lost": 10.0} for k in you}
-        out = self.out(you, them)
+    def phases(self, **lost):
+        """Phases with as many errors on both sides; `lost`: what you and they lose per game, with some spread."""
+        you, them, apart = {}, {}, {}
+        for name, (mine, theirs) in lost.items():
+            key, more, n = f"phase:{name}", mine - theirs, 400
+            you[key] = {"errors": share(200, 1000), "lost": mine}
+            them[key] = {"errors": share(200, 1000), "lost": theirs}
+            apart[key] = [n, n * more, n * (more**2 + 100), n * theirs]
+        return you, them, apart
+
+    def test_the_most_costly_phase_first_whatever_the_errors(self):
+        out = self.out(*self.phases(opening=(12.0, 10.0), middlegame=(40.0, 25.0), endgame=(5.0, 15.0)))
         self.assertEqual(out["worse"], ["phase phase:middlegame", "phase phase:opening"])
         self.assertEqual(out["better"], ["phase phase:endgame"])
+
+    def test_errors_that_cost_no_more_are_not_a_problem(self):
+        you = {"think:0": {"errors": share(500, 2000), "lost": 5.0}}
+        them = {"think:0": {"errors": share(300, 2000), "lost": 15.0}}
+        self.assertEqual(self.out(you, them), {"better": [], "same": [], "worse": []})
+        self.assertEqual(self.out(them, you), {"better": [], "same": [], "worse": []})
 
     def test_players_of_other_habits(self):
         many, few = share(400, 2000), share(100, 2000)

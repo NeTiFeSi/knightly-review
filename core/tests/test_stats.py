@@ -249,6 +249,19 @@ class Accuracy(unittest.TestCase):
         self.assertEqual(you["all"]["lost"], round(40 / 3, 1))
 
 
+class Apart(unittest.TestCase):
+    def test_the_win_chance_lost_is_compared_game_by_game(self):
+        s = stats.Stats()
+        for mine, theirs in ((30, 10), (0, 5)):
+            s.add(game(f"1. e4 {{ [%kr loss={mine}] }} e5 {{ [%kr loss={theirs}] }} *"), chess.WHITE)
+        (one,) = s._classes.values()
+        expected = [2, 20 - 5, 20**2 + 5**2, 15]
+        self.assertEqual(one.apart, {"phase:opening": expected})
+        one.merge(one)
+        self.assertEqual(one.apart, {"phase:opening": [2 * x for x in expected]})
+        self.assertIsNone(only(s)["verdicts"]["phase:opening"]["lost"])
+
+
 class Clocks(unittest.TestCase):
     def test_moves_in_time_trouble(self):
         r = of(

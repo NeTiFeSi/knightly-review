@@ -200,6 +200,7 @@ class _Class:
         self.openings: dict[str, dict[str, list[int]]] = {"white": {}, "black": {}}  # [won, drawn, lost]
         self.results = {"white": [0, 0, 0], "black": [0, 0, 0]}
         self.thrown = 0  # games lost after winning
+        self.apart: dict[str, list[float]] = {}  # by phase, what `standing.lost` takes
         self.buckets: dict[str, dict[str, _Bucket]] = {s: {} for s in SIDES}
         # Chess.com's class, as its rapid takes in Lichess's classical
         self.think = None if kind in ("", "correspondence", "daily") else THINK[ratings.pool(ratings.CHESSCOM, kind)]
@@ -210,6 +211,8 @@ class _Class:
     def merge(self, other: _Class) -> None:
         self.games += other.games
         self.thrown += other.thrown
+        for key, sums in other.apart.items():
+            self.apart[key] = [a + b for a, b in zip(self.apart.get(key, [0, 0, 0, 0]), sums, strict=True)]
         for side in SIDES:
             self.played[side] += other.played[side]
             for key, bucket in other.buckets[side].items():
@@ -239,6 +242,10 @@ class _Class:
                     losses.setdefault((side, key), []).append(loss)
         for (side, key), lost in losses.items():
             self._at(side, key).games.append(summary.accuracy(lost))
+        for key in {k for _, k in losses} - {"all"}:
+            yours, theirs = (sum(losses.get((side, key), ())) for side in SIDES)
+            old, more = self.apart.get(key, [0, 0, 0, 0]), yours - theirs
+            self.apart[key] = [a + b for a, b in zip(old, (1, more, more**2, theirs), strict=True)]
         points = {"1-0": 1.0, "0-1": 0.0, "1/2-1/2": 0.5}.get(game.headers.get("Result", "*"))
         if points is None:
             return
@@ -350,7 +357,7 @@ class _Class:
         }
         for side, found in self.buckets.items():
             out[side] = {k: b.result(self.games) for k, b in found.items()}
-        out["verdicts"] = standing.verdicts(out["you"], out["them"])
+        out["verdicts"] = standing.verdicts(out["you"], out["them"], self.apart)
         out["stands_out"] = standing.stands_out(out)
         return out
 
