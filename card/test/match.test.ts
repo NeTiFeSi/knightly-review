@@ -105,6 +105,47 @@ describe('taking moves back', () => {
   });
 });
 
+describe('taking back the end of a game', () => {
+  const as = (color: 'white' | 'black') => {
+    const g = game();
+    return new Match(g, g.root, color);
+  };
+
+  it('undoes a mate by Maia-3 and a mate or draw by the player', () => {
+    const lost = as('white');
+    play(lost, 'f2f3', 'e7e5', 'g2g4', 'd8h4');
+    expect(lost.canTakeBack).toBe(true);
+    lost.takeBack();
+    expect(lost.plies.map(p => p.uci)).toEqual(['f2f3', 'e7e5']);
+    expect(lost.over()).toBe('');
+    const drawn = as('black');
+    play(drawn, 'g1f3', 'g8f6', 'f3g1', 'f6g8', 'g1f3', 'g8f6', 'f3g1', 'f6g8');
+    expect(drawn.over()).toBe('Draw: threefold repetition.');
+    drawn.takeBack();
+    expect(drawn.plies).toHaveLength(7);
+    expect(drawn.over()).toBe('');
+  });
+
+  it('undoes running out of time, with the clocks', () => {
+    const m = as('white');
+    play(m, 'e2e4', 'e7e5');
+    m.flagged = true;
+    m.takeBack();
+    expect(m.over()).toBe('');
+    expect(m.left).toEqual({ white: 190, black: 180 });
+  });
+
+  it('does not undo a resignation', () => {
+    const m = as('white');
+    play(m, 'e2e4', 'e7e5');
+    m.resigned = true;
+    expect(m.canTakeBack).toBe(false);
+    m.takeBack();
+    expect(m.plies).toHaveLength(2);
+    expect(m.over()).toBe('You resigned.');
+  });
+});
+
 describe('the pause', () => {
   const line = (uci: string, mate: number | null, cp: number | null = null) => ({ uci, cp, mate });
   const lossOf = (lines: ReturnType<typeof line>[], uci: string) =>
