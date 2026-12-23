@@ -13,7 +13,7 @@ from pathlib import Path
 import chess
 import chess.pgn
 
-from . import ratings
+from . import moveinfo, ratings
 from .model import Game
 
 DEFAULT_RATING = 1500
@@ -62,6 +62,7 @@ class Mainline(chess.pgn.BaseVisitor):
         self.headers = chess.pgn.Headers({})
         self.moves: list[chess.Move] = []
         self.nags: list[set[int]] = []  # of each move
+        self.held: set[int] = set()  # indexes of the mistakes that turned out to hold
         self._depth = 0  # variations we are inside of
 
     def begin_headers(self) -> chess.pgn.Headers:
@@ -84,6 +85,10 @@ class Mainline(chess.pgn.BaseVisitor):
     def visit_nag(self, nag: int) -> None:
         if not self._depth and self.nags:
             self.nags[-1].add(nag)
+
+    def visit_comment(self, comment: str) -> None:
+        if not self._depth and self.moves and moveinfo.is_held(comment):
+            self.held.add(len(self.moves) - 1)
 
     def visit_result(self, result: str) -> None:
         if self.headers.get("Result", "*") == "*":

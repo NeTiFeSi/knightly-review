@@ -148,76 +148,106 @@ class HoldsTest(unittest.TestCase):
             self.addCleanup(patch.stop)
         self.session = session = object.__new__(expand.Session)
         session.opts = Options(accounts=[Account("lichess", "me")], pgn_dir=str(games))
-        session.nid, session.key, session.file, session.gone = nid, "lichess-abc", self.file, False
+        session.nid, session.key, session.file, session.busy = nid, "lichess-abc", self.file, False
         session.game = expand._read(GAME)
 
-    def hold(self, ply, on_screen):
-        """The live search clears the move at `ply` while the card of the mistake at `on_screen` is shown."""
+        session.dirty, session.told = False, False
+        session.held = expand.explore.Held(session.game, 12)
+        for name in ("grower", "live", "judge"):
+            setattr(session, name, mock.Mock())
+
+    def hold(self, ply, on_screen, depth=22):
+        """The live search finds that the move at `ply` holds, while the card of the mistake at `on_screen` is shown."""
         card = next(c for c in self.note.cards() if c.ord + 1 == on_screen)
         card.load = mock.Mock()
         self.mw.reviewer.card = card
-        move = list(self.session.game.mainline())[ply - 1]
-        move.nags = {1}
-        self.session._clear([move], 22)
-        return move
+        self.session.held.note(ply, depth, 1, False)
+        self.session._tell()
 
-    def test_the_card_on_screen_goes_and_the_review_moves_on(self):
+    def leave(self, save=False):
+        """The player answers the card. Returns whether the answer goes on."""
+        with (
+            mock.patch.object(self.expand, "_session", self.session),
+            mock.patch.object(self.expand, "askUser", return_value=save),
+        ):
+            return self.expand._on_answer((True, 3), self.mw.reviewer, self.mw.reviewer.card)[0]
+
+    def cards(self):
+        return [c.ord + 1 for n in self.col.find_notes("") for c in self.col.get_note(n).cards()]
+
+    def test_the_card_on_screen_goes_when_it_is_left(self):
         self.hold(3, on_screen=3)
+        self.expand.tooltip.assert_called_once()
+        self.mw.reviewer.nextCard.assert_not_called()  # a comment may be being written
+        self.assertEqual((self.cards(), self.file.read_text()), ([1, 3], GAME))
+        self.assertFalse(self.leave())
         self.mw.reviewer.nextCard.assert_called_once()
         self.assertIsNone(self.mw.reviewer.card)  # not kept as the previous card
-        self.assertEqual([c.ord + 1 for c in self.col.get_note(self.note.id).cards()], [1])
+        self.assertEqual(self.cards(), [1])
         self.assertIn("2. g4 $1", self.file.read_text())
         self.assertIn("( 2. Nc3 $1 )", self.file.read_text())
 
-    def test_another_card_of_the_game_goes_quietly(self):
+    def test_a_card_stays_when_a_deeper_search_takes_it_back_or_was_not_deep_enough(self):
+        self.hold(3, on_screen=3, depth=13)
         self.hold(1, on_screen=3)
-        self.mw.reviewer.nextCard.assert_not_called()
-        self.mw.reviewer.card.load.assert_called_once()
-        self.assertEqual([c.ord + 1 for c in self.col.get_note(self.note.id).cards()], [3])
+        self.session.held.note(1, 23, None, False)
+        self.assertTrue(self.leave())
+        self.assertEqual((self.cards(), self.file.read_text()), ([1, 3], GAME))
 
-    def test_only_the_mark_is_saved_not_what_was_added_on_the_card(self):
-        f3 = self.session.game.variations[0]
-        f3.add_variation(f3.board().parse_san("d5"))
-        self.hold(1, on_screen=1)
-        self.assertNotIn("d5", self.file.read_text())
+    def test_another_card_of_the_game_goes_and_the_answer_counts(self):
+        self.hold(1, on_screen=3)
+        self.assertTrue(self.leave())
+        self.mw.reviewer.nextCard.assert_not_called()
+        self.assertEqual(self.cards(), [3])
+
+    def test_closing_the_reviewer_removes_the_card_without_another(self):
+        self.hold(3, on_screen=3)
+        with (
+            mock.patch.object(self.expand, "_session", self.session),
+            mock.patch.object(self.expand, "shared"),
+        ):
+            self.expand._quit()
+        self.mw.reviewer.nextCard.assert_not_called()
+        self.assertEqual(self.cards(), [1])
+
+    def test_what_was_added_on_the_card_is_saved_only_when_wanted(self):
+        for save in (False, True):
+            self.setUp()
+            f3 = self.session.game.variations[0]
+            f3.add_variation(f3.board().parse_san("d5"))
+            self.session.comment(["f2f3"], "Mine, today.")
+            self.hold(1, on_screen=1)
+            self.assertFalse(self.leave(save))
+            text = self.file.read_text()
+            self.assertIn("1. f3 $1", text)
+            self.assertEqual(("d5" in text, "Mine, today." in text), (save, save))
 
     def test_a_mark_the_saved_game_does_not_have_takes_no_card(self):
         self.file.write_text(GAME.replace("2. g4 $4", "2. g4"))  # changed under the session
         self.hold(3, on_screen=3)
-        self.mw.reviewer.nextCard.assert_not_called()
-        self.assertEqual(len(self.col.get_note(self.note.id).cards()), 2)
+        self.assertTrue(self.leave())
+        self.assertEqual(self.cards(), [1, 3])
 
     def test_an_opponents_move_changes_the_game_without_an_undo_step(self):
         self.file.write_text(GAME.replace("Qh4#", "Qh4# $2"))
-        self.session.game = self.expand._read(self.file.read_text())
         undo = self.col.undo_status().undo
         self.hold(4, on_screen=1)
+        self.assertTrue(self.leave())
         self.assertNotIn("Qh4# $2", self.file.read_text())
-        self.assertEqual(len(self.col.get_note(self.note.id).cards()), 2)
+        self.assertEqual(self.cards(), [1, 3])
         self.assertEqual(self.col.undo_status().undo, undo)
 
-    def test_without_a_note_or_a_file_nothing_is_offered_to_save(self):
-        self.session.file = None
-        self.session.game = self.expand._read(self.expand._field_text(self.note["PGN"]))
+    def test_the_last_card_takes_the_note_and_undoing_that_does_not_last(self):
+        from knightly_review import collection
+
         self.hold(1, on_screen=1)
         self.hold(3, on_screen=3)
-        self.session.dirty = True
-        for name in ("grower", "live", "judge"):
-            setattr(self.session, name, mock.Mock())
-        with (
-            mock.patch.object(self.expand, "_session", self.session),
-            mock.patch.object(self.expand, "askUser") as ask,
-        ):
-            self.expand._leave()
-        ask.assert_not_called()
-
-    def test_the_last_card_takes_the_note_and_saving_still_writes_the_file(self):
-        self.hold(1, on_screen=1)
-        self.hold(3, on_screen=3)  # the second card was not removed with the first
+        self.assertFalse(self.leave())
         self.assertEqual(self.col.find_notes(""), [])
-        self.session.dirty = True
-        self.session.save()
-        self.assertIn("2. g4 $1", self.file.read_text())
+        self.col.undo()
+        self.assertEqual(self.cards(), [1, 3])
+        collection.sync(self.col, self.file.parent, ["me"], "Games", self.file.parent.parent / "card")
+        self.assertEqual(self.col.find_notes(""), [])
 
 
 if __name__ == "__main__":

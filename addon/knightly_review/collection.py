@@ -60,16 +60,18 @@ def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> dict:
     return nt
 
 
-def mistakes(text: str, names: Iterable[str]) -> list[int]:
-    """The plies (1 = White's first move) of the game's ?!, ? and ?? moves played by one of `names`."""
+def mistakes(text: str, names: Iterable[str]) -> tuple[list[int], list[int]]:
+    """The plies (1 = White's first move) of the game's ?!, ? and ?? moves played by one of `names`, and those of the
+    moves, by anyone, that lost such a mark because a deeper search found that they hold."""
     game = pgnfiles.read_mainline(text)
     if game is None:
-        return []
+        return [], []
     mine = {n.strip().lower() for n in names if n.strip()}
     sides = {side for side, h in ((True, "White"), (False, "Black")) if game.headers.get(h, "").lower() in mine}
     start = game.headers.board().ply()
+    bad = [ply for ply, nags in enumerate(game.nags, start=start + 1) if nags & set(BAD)]
     # White moves at the even plies.
-    return [ply for ply, nags in enumerate(game.nags, start=start + 1) if nags & set(BAD) and (ply % 2 == 1) in sides]
+    return [p for p in bad if (p % 2 == 1) in sides], [p for p in (start + 1 + i for i in game.held) if p not in bad]
 
 
 def cards_field(plies: Iterable[int]) -> str:
@@ -85,23 +87,24 @@ def pgn_field(text: str) -> str:
     return html.escape(text.strip(), quote=False).replace("\n", "<br>")
 
 
-# What each file gave the last time it was read: (mtime, size, your names), the cards and the PGN field. A sync
+# What each file gave the last time it was read: (mtime, size, your names), and what `_contents` returns. A sync
 # follows every annotated game, and reading thousands of files again each time takes long and fills the memory.
-_read: dict[Path, tuple[tuple, str, str]] = {}
+_read: dict[Path, tuple[tuple, tuple[str, str, list[int]]]] = {}
 
 
-def _contents(path: Path, names: tuple[str, ...]) -> tuple[str, str]:
-    """The note's Cards and PGN fields for `path`; no Cards for a game without a mistake of yours."""
+def _contents(path: Path, names: tuple[str, ...]) -> tuple[str, str, list[int]]:
+    """The note's Cards and PGN fields for `path`, and the plies of the mistakes that turned out to hold; no Cards for
+    a game without a mistake of yours, and no PGN when none turned out to hold either."""
     stat = path.stat()
     stamp = (stat.st_mtime_ns, stat.st_size, names)
     found = _read.get(path)
     if found and found[0] == stamp:
-        return found[1], found[2]
+        return found[1]
     text = path.read_text(encoding="utf-8-sig")
-    plies = mistakes(text, names)
-    cards, pgn = (cards_field(plies), pgn_field(text)) if plies else ("", "")
-    _read[path] = (stamp, cards, pgn)
-    return cards, pgn
+    plies, held = mistakes(text, names)
+    out = (cards_field(plies), pgn_field(text) if plies or held else "", held)
+    _read[path] = (stamp, out)
+    return out
 
 
 @dataclass
@@ -109,13 +112,15 @@ class Synced:
     changes: OpChanges
     cards: int = 0
     updated: int = 0
-    removed: int = 0  # cards whose mistake is one no longer
+    removed: int = 0  # cards whose mistake turned out to hold
 
 
 def sync(col: Collection, folder: Path, names: Iterable[str], deck: str, card_dir: Path = CARD_DIR) -> Synced:
     """Bring the notes in line with the files of `folder`, as one undo step. A file without a note gets one (if it
-    has a mistake of yours); a note whose file changed gets the file's text, and loses the cards of moves that are no
-    longer mistakes, which Anki would keep as empty cards. A note is never deleted."""
+    has a mistake of yours); a note whose file changed gets the file's text. The cards of mistakes that the file says
+    turned out to hold go (a removal was undone, or made on another computer), and the note with its last one. A mark
+    that is missing for another reason takes no card, which would lose its history: the files of another computer may
+    be annotated differently, or the player's names be set otherwise."""
     files = pgnfiles.existing(folder)
     nt = ensure_installed(col, card_dir)
     notes = {}
@@ -129,13 +134,19 @@ def sync(col: Collection, folder: Path, names: Iterable[str], deck: str, card_di
     names = tuple(sorted(names))
     for key, path in files.items():
         try:
-            cards, pgn = _contents(path, names)
+            cards, pgn, held = _contents(path, names)
         except (OSError, UnicodeDecodeError, ValueError):
             log.exception("could not read %s", path)
             continue
-        if not cards:
-            continue
         note = notes.get(key)
+        if note is not None and held:
+            gone += [c.id for c in note.cards() if c.ord + 1 in held]
+        if not cards:
+            if note is None or not held:
+                continue
+            cards = cards_field(p for p in _plies(note["Cards"]) if p not in held)
+            if not cards:  # its last card goes, and the note with it
+                continue
         if note is None:
             if did is None:
                 did = col.decks.id(deck)
@@ -145,9 +156,6 @@ def sync(col: Collection, folder: Path, names: Iterable[str], deck: str, card_di
             added.append(AddNoteRequest(note, did))
             out.cards += cards.count("{{c")
         elif (note["Cards"], note["PGN"]) != (cards, pgn):
-            if note["Cards"] != cards:
-                left = _plies(cards)
-                gone += [c.id for c in note.cards() if c.ord + 1 not in left]
             note["Cards"], note["PGN"] = cards, pgn
             changed.append(note)
             out.updated += 1
@@ -155,7 +163,7 @@ def sync(col: Collection, folder: Path, names: Iterable[str], deck: str, card_di
         col.add_notes(added)
     if changed:
         col.update_notes(changed)
-    if gone:  # each note keeps a mistake, so none goes with them
+    if gone:
         out.removed = col.remove_cards_and_orphaned_notes(gone).count
     out.changes = col.merge_undo_entries(step)
     return out

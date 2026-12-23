@@ -2,7 +2,8 @@
 
 While the back is shown, a `Session` holds the card's game in memory. Stockfish analyses the position the card is at
 and the results go to the card as they deepen; moves and comments the player adds grow the game. Nothing is written
-until the player saves, from the card or when asked on leaving it.
+until the player saves, from the card or when asked on leaving it, except that a mistake which turns out to hold loses
+its mark and its card then.
 """
 
 from __future__ import annotations
@@ -378,7 +379,8 @@ class Session:
         text = self.file.read_text(encoding="utf-8-sig") if self.file else _field_text(note["PGN"])
         self.game = _read(text)
         self.dirty = False
-        self.gone = False  # the note was removed: none of its mistakes is one any more
+        self.held = explore.Held(self.game, opts.depth)
+        self.told = False  # that the card on screen is about to go
         self.busy = False
         self.waiting: list[tuple[list[str], str, str]] = []
         self.path: list[str] = []
@@ -487,18 +489,15 @@ class Session:
             if _session is not self or self.busy:
                 return
             epd = board.epd()
-            nodes, cleared = [self.game], []
+            nodes = [self.game]
             while nodes:
                 node = nodes.pop()
                 nodes.extend(node.variations)
                 there = node.board()
                 if node.variations and there.epd() == epd:
                     judged = explore.judge(there, evals, policy)
-                    cleared += explore.refresh(
-                        node, evals, judged, node.is_mainline(), depth=depth, floor=self.opts.depth
-                    )
-            if cleared:
-                self._clear(cleared, depth)
+                    self._refresh(node, evals, judged, depth)
+            self._tell()
 
         mw.taskman.run_on_main(on_main)
 
@@ -510,9 +509,7 @@ class Session:
                 return
             node = explore.find(self.game, self.path)
             judged = explore.judge(node.board(), evals, policy)
-            cleared = explore.refresh(
-                node, evals, judged, mainline=node.is_mainline(), depth=depth, floor=self.opts.depth
-            )
+            self._refresh(node, evals, judged, depth)
             _send(
                 {
                     "type": "live",
@@ -524,61 +521,71 @@ class Session:
                     "pgn": str(self.game),
                 }
             )
-            if cleared:
-                self._clear(cleared, depth)
+            self._tell()
 
         mw.taskman.run_on_main(on_main)
 
-    def _clear(self, moves: list, depth: int) -> None:
-        """Main thread: mistakes of the game that a deeper search found to hold lost their mark. They lose it in the
-        saved game too, and their cards go; when the card on screen is one of them, the review moves on."""
-        if self.gone:
+    def _refresh(self, node: Any, evals: dict, judged: list, depth: int) -> None:
+        explore.refresh(node, evals, judged, node.is_mainline(), depth, floor=self.opts.depth, held=self.held)
+
+    def _tell(self) -> None:
+        """Say once that the card on screen is about to go. Not before the player leaves it: a deeper search may
+        still take it back, and they may be writing a comment."""
+        card = mw.reviewer.card
+        if self.told or card is None or card.nid != self.nid:
             return
+        found = self.held.settled().get(card.ord + 1)
+        if found:
+            self.told = True
+            tooltip(
+                f"At depth {found[0]}, the move of this card holds. Unless a deeper search takes that back, "
+                "the card is removed when you leave it.",
+                period=5000,
+            )
+
+    def clear(self) -> bool:
+        """Main thread, on leaving the back: the mistakes that a deeper search found to hold lose their mark in the
+        saved game, and their cards go. Returns whether the reviewer's card is one of them."""
+        held = self.held.settled()
+        if not held:
+            return False
         try:
-            retired = self._retire(moves)
+            retired = self._retire(held)
         except Exception as e:
             log.exception("%s: a mistake that holds could not be cleared", self.key)
-            _send({"type": "error", "error": f"Could not remove the card of a move that holds: {e}"})
-            return
-        log.info(
-            "%s: at depth %d, plies %s hold; cards removed: %s",
-            self.key,
-            depth,
-            [m.ply() for m in moves],
-            retired.cards,
-        )
+            tooltip(f"Could not remove the card of a move that holds: {html.escape(str(e))}")
+            return False
+        log.info("%s: ply → (depth, mark) that hold: %s; cards removed: %s", self.key, held, retired.cards)
+        n = len(retired.cards)
         card = mw.reviewer.card
-        if card is None or card.nid != self.nid:
-            return
-        if card.id in retired.cards:
-            tooltip(f"At depth {depth}, the move of this card turns out to hold: the card is removed.", period=5000)
-            mw.reviewer.card = None  # it is gone: not the previous card either
-            mw.reviewer.nextCard()
-            return
-        card.load()
-        if retired.cards:
-            n = len(retired.cards)
-            others = "another mistake of this game holds" if n == 1 else f"{n} other mistakes of this game hold"
-            tooltip(f"At depth {depth}, {others}: {'its card is' if n == 1 else 'their cards are'} removed.")
+        here = card is not None and card.id in retired.cards
+        if here:
+            tooltip("The move of this card turned out to hold: the card is removed.", period=5000)
+        elif n:
+            others = "Another mistake of that game holds" if n == 1 else f"{n} other mistakes of that game hold"
+            tooltip(f"{others}: {'its card is' if n == 1 else 'their cards are'} removed.")
+        if not here and card is not None and card.nid == self.nid:
+            card.load()
+        return here
 
-    def _retire(self, moves: list) -> kc.Retired:
-        """The marks `moves` lost go to the saved game, which is otherwise left as it is, and their cards go: only of
-        those the saved game has, or the next sync would bring them back."""
+    def _retire(self, held: dict[int, tuple[int, int]]) -> kc.Retired:
+        """The saved game is otherwise left as it is, and only the cards of marks it has go, or the next sync would
+        bring them back."""
         saved = _read(self.file.read_text(encoding="utf-8-sig") if self.file else _field_text(self.note()["PGN"]))
         at = {n.ply(): n for n in saved.mainline()}
         plies = []
-        for move in moves:
+        for move in self.game.mainline():
             there = at.get(move.ply())
-            if there is not None and there.move == move.move and there.nags & nags.BAD:
-                there.nags, there.comment = set(move.nags), move.comment
-                plies.append(move.ply())
+            if move.ply() not in held or there is None or there.move != move.move or not there.nags & nags.BAD:
+                continue
+            explore.clear(there, move, *held[move.ply()])
+            plies.append(move.ply())
         if not plies:
             return kc.Retired(changes=OpChanges(), cards=[])
         text = str(saved) + "\n"
         if self.file:
             _write(self.file, text)
         retired = kc.retire(mw.col, self.nid, text, plies, filed=self.file is not None)
-        self.gone = retired.note
         mw.update_undo_actions()
         gui_hooks.operation_did_execute(retired.changes, mw.reviewer)  # the browser, the sync button; not the reviewer
         return retired
@@ -590,14 +597,13 @@ class Session:
         text = str(self.game) + "\n"
         if self.file:
             _write(self.file, text)
-        if not self.gone:  # the note went with the last of its mistakes
-            note = self.note()
-            note["PGN"] = kc.pgn_field(text)
-            # Not as a CollectionOp: the reviewer would answer the change by going back to the front.
-            mw.col.update_note(note)
-            card = mw.reviewer.card
-            if card is not None and card.nid == self.nid:
-                card.load()
+        note = self.note()
+        note["PGN"] = kc.pgn_field(text)
+        # Not as a CollectionOp: the reviewer would answer the change by going back to the front.
+        mw.col.update_note(note)
+        card = mw.reviewer.card
+        if card is not None and card.nid == self.nid:
+            card.load()
         self.dirty = False
         tooltip("Analysis saved")
 
@@ -624,22 +630,20 @@ def _quit() -> None:
     shared.close()
 
 
-def _leave() -> None:
-    """The back is going away: offer to save what was done on it, and stop the engines."""
+def _leave() -> bool:
+    """The back is going away: stop the engines, offer to save what was done on it, and remove the cards of mistakes
+    that turned out to hold. Returns whether the reviewer's card is one of those."""
     global _session
     session, _session = _session, None
     if session is None:
-        return
+        return False
     session.grower.stop()
     session.live.close()
     session.judge.close()
-    if session.gone and not session.file:
-        if session.dirty:
-            tooltip("The game's note went with its last mistake, and it has no PGN file: what you added is not saved.")
-        return
     question = "Save the moves and comments you added to this game?"
     if session.dirty and mw.col is not None and askUser(question, title="Knightly Review"):
         session.save()
+    return mw.col is not None and session.clear()
 
 
 _grade: tuple[int, int] | None = None  # (card id, the ease the front's tries earned)
@@ -710,15 +714,27 @@ def _on_card_html(text: str, card: Any, kind: str) -> str:
 
 
 def _on_answer(proceed: tuple[bool, Any], reviewer: Any, card: Any) -> tuple[bool, Any]:
-    _leave()
-    return proceed
+    if not _leave():
+        return proceed
+    _next()  # the card is gone: there is nothing to answer
+    return (False, proceed[1])
+
+
+def _on_question(_card: Any) -> None:
+    if _leave():
+        _next()
+
+
+def _next() -> None:
+    mw.reviewer.card = None  # not the previous card either
+    mw.reviewer.nextCard()
 
 
 def setup() -> None:
     gui_hooks.webview_did_receive_js_message.append(_on_message)
     gui_hooks.card_will_show.append(_on_card_html)
     gui_hooks.reviewer_will_answer_card.append(_on_answer)
-    gui_hooks.reviewer_did_show_question.append(lambda _card: _leave())
+    gui_hooks.reviewer_did_show_question.append(_on_question)
     gui_hooks.reviewer_will_end.append(_quit)
     gui_hooks.reviewer_did_show_question.append(_forget_grade)
     original = Reviewer._defaultEase

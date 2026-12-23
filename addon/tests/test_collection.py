@@ -83,20 +83,29 @@ class SyncTest(unittest.TestCase):
         self.assertIn("I was asleep &lt;here&gt;.", note["PGN"])
         self.assertEqual(note.card_ids(), ids)
 
-    def test_a_move_that_is_no_longer_a_mistake_takes_its_card(self):
-        self.sync()
-        ids = {c.ord + 1: c.id for c in self.notes()[0].cards()}
-        self.file.write_text(PGN.replace("2. g4 $4", "2. g4"))  # also what undoing a removal leaves
-        self.assertEqual(self.sync().removed, 1)
-        (note,) = self.notes()
-        self.assertEqual(note.card_ids(), [ids[1]])
-        self.assertEqual(self.col.get_empty_cards().notes, [])
+    def test_an_undone_removal_is_made_again(self):
+        for marks, left in (([3], [1]), ([1, 3], [])):
+            text = PGN
+            for ply in marks:
+                move, nag = {1: ("1. f3", "$2"), 3: ("2. g4", "$4")}[ply]
+                self.assertIn(f"{move} {nag}", text)
+                text = text.replace(f"{move} {nag}", f"{move} $1 {{ [%held 20] }}")
+            self.file.write_text(PGN)
+            self.sync()
+            self.assertEqual(len(self.notes()[0].cards()), 2)
+            self.file.write_text(text)
+            self.assertEqual(self.sync().removed, len(marks))
+            self.assertEqual([c.ord + 1 for n in self.notes() for c in n.cards()], left)
+            self.assertEqual(self.col.get_empty_cards().notes, [])
+            self.assertEqual(self.sync().removed, 0)
 
-    def test_a_game_left_without_a_mistake_keeps_its_note(self):
+    def test_a_mark_that_is_missing_for_another_reason_takes_no_card(self):
         self.sync()
-        self.file.write_text(PGN.replace("$2", "").replace("$4", ""))
-        self.assertEqual(self.sync().removed, 0)
-        self.assertEqual(len(self.notes()[0].cards()), 2)
+        ids = self.notes()[0].card_ids()
+        for text in (PGN.replace("2. g4 $4", "2. g4"), PGN.replace("$2", "").replace("$4", "")):
+            self.file.write_text(text)  # annotated differently on another computer, or edited
+            self.assertEqual(self.sync().removed, 0)
+            self.assertEqual(self.notes()[0].card_ids(), ids)
 
     def test_a_removed_file_leaves_its_note(self):
         self.sync()

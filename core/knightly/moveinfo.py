@@ -16,6 +16,7 @@ from .winpct import Eval, of_game_over
 
 _COMMAND = re.compile(r"\s*\[%kr[^\]]*\]")
 _COMMANDS = re.compile(r"\[%[^\]]*\]")
+_HELD = re.compile(r"\s*\[%held \d+\]")
 _BEST = re.compile(r"\[%best ([01]) (\d+) (-|[a-h1-8qrbn,]+)\]")
 
 
@@ -39,6 +40,33 @@ def read_best(comment: str) -> Best | None:
         return None
     moves = () if m[3] == "-" else tuple(chess.Move.from_uci(u) for u in m[3].split(","))
     return Best(moves, m[1] == "1", int(m[2]))
+
+
+def now_holds(comment: str, move: chess.Move, nag: int, p: float) -> str:
+    """`comment`, of a mistake that a deeper search found to hold, with `move` among the position's ! moves: `nag` is
+    its new mark, `p` Maia-3's probability for it."""
+    found = read_best(comment)
+    if found is None:
+        return comment
+    rare = int(p < nags.RARE)
+    if not nag:  # every move holds
+        new = best((), False, 0)
+    elif nag in (nags.ONLY, nags.BRILLIANT):
+        new = best((move,), True, rare)
+    elif move in found.good:
+        new = best(found.good, False, found.rare)
+    else:
+        new = best((*found.good, move), False, found.rare + rare)
+    return _BEST.sub(new, comment)
+
+
+def put_held(comment: str, depth: int) -> str:
+    """Note that the move was marked as a mistake until a search to `depth` found that it holds."""
+    return f"{_HELD.sub('', comment)} [%held {depth}]".strip()
+
+
+def is_held(comment: str) -> bool:
+    return _HELD.search(comment) is not None
 
 
 def of_move(
