@@ -276,7 +276,8 @@ export class PlayView {
     if (!this.paused && !this.match.over() && this.engine) {
       if (this.match.node.turn === this.match.mine) {
         const hint = this.button('Hint', () => this.hint(hint));
-        if (this.match.canTakeBack) this.button('Take back', () => this.takeBack());
+        // Always there, so that clicking it again and again never ends on Resign.
+        this.button('Take back', () => this.takeBack()).disabled = !this.match.canTakeBack;
       }
       this.button('Resign', () => {
         this.match.resigned = true;
