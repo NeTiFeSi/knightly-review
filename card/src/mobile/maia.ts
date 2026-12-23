@@ -1,6 +1,6 @@
 // Maia-3's input and output, as core/knightly/engine/maia.py has them.
 import { Chess } from 'chessops/chess';
-import { parseFen } from 'chessops/fen';
+import { makeFen, parseFen } from 'chessops/fen';
 import { makeUci, parseSquare } from 'chessops/util';
 import type { Policy } from './judge';
 
@@ -35,6 +35,16 @@ export function moveIndex(uci: string, black: boolean): number {
   }
   if (uci.length > 4) return 4096 + ((from & 7) * 8 + (to & 7)) * 4 + 'qrbn'.indexOf(uci[4]);
   return from * 64 + to;
+}
+
+/** `fen` as if the side to move had passed, for the threats of the other side; undefined in check or without moves. */
+export function passed(fen: string): string | undefined {
+  const setup = parseFen(fen).unwrap();
+  if (Chess.fromSetup(setup).unwrap().isCheck()) return undefined;
+  setup.turn = setup.turn === 'white' ? 'black' : 'white';
+  setup.epSquare = undefined;
+  const other = makeFen(setup);
+  return legalMoves(other).length ? other : undefined;
 }
 
 /** The legal moves of `fen`, each as the card writes it (castling: king takes rook) and in standard UCI. */

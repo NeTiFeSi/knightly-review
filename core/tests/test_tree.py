@@ -445,6 +445,76 @@ class Replies(unittest.TestCase):
         self.assertNotIn("sf", found["f2f3"]["info"])  # not every move was searched
 
 
+class Threats(unittest.TestCase):
+    def found(self, now, evals, policy=(), free=None, third=None):
+        first = [Eval(cp=0)] * 2 + [third or free] + [free] * 2 if free else []
+        board = chess.Board()
+        moves = [(chess.Move.from_uci(m), p) for m, p in policy]
+        evals = {chess.Move.from_uci(m): e for m, e in evals.items()}
+        return {t["uci"]: (t["expected"], t["info"]["gain"]) for t in explore.threats(board, now, first, evals, moves)}
+
+    def test_only_what_wins_something_and_is_good_or_expected(self):
+        evals = {"e2e4": Eval(cp=200), "d2d4": Eval(cp=100), "g1f3": Eval(cp=90), "a2a3": Eval(cp=30)}
+        policy = [("d2d4", 0.6), ("a2a3", 0.3)]
+        self.assertEqual(self.found(Eval(cp=0), evals, policy), {"e2e4": (False, 17.6), "d2d4": (True, 9.1)})
+        self.assertEqual(self.found(Eval(cp=180), evals, policy), {})
+
+    def test_what_any_free_move_wins_is_no_threat(self):
+        evals = {"e2e4": Eval(cp=150), "d2d4": Eval(cp=70)}
+        policy = [("d2d4", 0.9)]
+        self.assertEqual(list(self.found(Eval(cp=0), evals, policy)), ["e2e4", "d2d4"])
+        self.assertEqual(list(self.found(Eval(cp=0), evals, policy, free=Eval(cp=50))), ["e2e4"])
+        evals = {"e2e4": Eval(cp=410), "d2d4": Eval(cp=400)}  # when all of them win a lot they are threats
+        self.assertEqual(list(self.found(Eval(cp=0), evals, free=Eval(cp=400))), ["e2e4", "d2d4"])
+
+    def test_what_only_parries_a_tactic_is_no_threat(self):
+        lost, level = Eval(cp=-900), Eval(cp=0)  # the other side is about to win a queen, and any move saves it
+        self.assertEqual(self.found(lost, {"e2e4": Eval(cp=20), "d2d4": level}, free=Eval(cp=-20)), {})
+        evals = {"e2e4": Eval(cp=500), "d2d4": level}  # and this one wins something as well
+        self.assertEqual(list(self.found(lost, evals, free=Eval(cp=-20))), ["e2e4"])
+        self.assertEqual(list(self.found(lost, evals, free=Eval(cp=-880))), ["e2e4"])
+        evals = {"e2e4": level, "d2d4": Eval(cp=-880)}  # one that wins the queen back when others don't
+        self.assertEqual(list(self.found(lost, evals, free=Eval(cp=-880))), ["e2e4"])
+
+    def test_a_queen_is_a_threat_in_a_decided_game_too(self):
+        for scale in (1, 2):  # the phone's Stockfish gives about twice the desktop's
+            lost, free = Eval(cp=-1450 * scale), Eval(cp=-1400 * scale)
+            for after, threat in ((-900, True), (-1200, False)):
+                evals = {"e2e4": Eval(cp=after * scale), "d2d4": free}
+                self.assertEqual(bool(self.found(lost, evals, free=free)), threat, (scale, after))
+        # three moves that do as much: that is what a free move is worth
+        evals = {"e2e4": Eval(cp=-900), "d2d4": Eval(cp=-1400)}
+        self.assertEqual(self.found(Eval(cp=-1450), evals, free=Eval(cp=-1400), third=Eval(cp=-950)), {})
+        self.assertEqual(self.found(Eval(cp=300), {"e2e4": Eval(cp=350), "d2d4": Eval(cp=300)}, free=Eval(cp=300)), {})
+
+    def test_a_mate_is_a_threat_in_a_won_position_too(self):
+        evals = {"e2e4": Eval(mate=2, winner=True), "d2d4": Eval(cp=950)}
+        self.assertEqual(list(self.found(Eval(cp=990), evals)), ["e2e4"])
+        self.assertEqual(self.found(Eval(mate=3, winner=True), evals), {})  # a move ahead, but the same mate
+        self.assertEqual(list(self.found(Eval(mate=4, winner=True), evals)), ["e2e4"])
+
+    def test_the_position_after_a_pass(self):
+        board = chess.Board()
+        for san in ("e4", "a6", "e5", "d5"):
+            board.push_san(san)
+        other = explore.passed(board)
+        self.assertEqual((other.turn, other.ep_square), (chess.BLACK, None))
+        board.push_san("Bb5+")
+        self.assertIsNone(explore.passed(board))
+        self.assertEqual(board.turn, chess.BLACK)
+
+    def test_evaluations_from_two_searches_are_ordered(self):
+        evals = [
+            Eval(mate=-1, winner=False),
+            Eval(cp=50),
+            Eval(mate=3, winner=True),
+            Eval(mate=1, winner=True),
+            Eval(cp=1500),
+        ]
+        best = sorted(evals, key=lambda e: explore.rank(e, chess.WHITE), reverse=True)
+        self.assertEqual([e.mate or e.cp for e in best], [1, 3, 1500, 50, -1])
+
+
 class LiveLines(unittest.TestCase):
     """The live search widens until its last line loses 5 or more."""
 

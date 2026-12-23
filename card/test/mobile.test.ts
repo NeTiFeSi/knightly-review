@@ -1,6 +1,7 @@
-import { describe, expect, it } from 'vitest';
-import { judge, likely, win } from '../src/mobile/judge';
-import { encode, legalMoves, moveIndex, outcomeOf, policyOf } from '../src/mobile/maia';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { look } from '../src/mobile/engine';
+import { judge, likely, threats, win } from '../src/mobile/judge';
+import { encode, legalMoves, moveIndex, outcomeOf, passed, policyOf } from '../src/mobile/maia';
 
 const START = 'rnbqkbnr/pppppppp/8/8/8/8/PPPPPPPP/RNBQKBNR w KQkq - 0 1';
 const line = (uci: string, cp: number) => ({ uci, cp, mate: null });
@@ -51,5 +52,93 @@ describe('Maia-3 on the phone', () => {
   it('turns the value into White’s score', () => {
     expect(outcomeOf([0, 0, 0], START)).toBeCloseTo(0.5);
     expect(outcomeOf([-20, -20, 0], START.replace(' w ', ' b '))).toBeCloseTo(0);
+  });
+});
+
+describe('the threats on the phone', () => {
+  type Score = Parameters<typeof threats>[0];
+  const found = (now: Score, lines: Parameters<typeof threats>[2], free?: Score) =>
+    threats(now, free ? [now, now, free, free, free] : [], lines, 20, true, [['d2d4', 0.6], ['a2a3', 0.3]]).map(t => [t.uci, t.expected, t.info.gain]);
+
+  it('are the add-on’s', () => {
+    // a search of the missing moves comes after the first: they are sorted again
+    const lines = [line('d2d4', 100), line('g1f3', 90), line('a2a3', 30), line('e2e4', 200)];
+    expect(found({ cp: 0, mate: null }, lines)).toEqual([
+      ['e2e4', false, 17.6],
+      ['d2d4', true, 9.1],
+    ]);
+    expect(found({ cp: 180, mate: null }, lines)).toEqual([]);
+  });
+
+  it('include a mate in a won position', () => {
+    const lines = [{ uci: 'e2e4', cp: null, mate: 2 }, line('d2d4', 950)];
+    expect(found({ cp: 990, mate: null }, lines).map(t => t[0])).toEqual(['e2e4']);
+    expect(found({ cp: null, mate: 3 }, lines)).toEqual([]);
+    expect(found({ cp: null, mate: 4 }, lines).map(t => t[0])).toEqual(['e2e4']);
+  });
+
+  it('win more than any free move, or a lot in a decided game', () => {
+    const cp = (n: number) => ({ cp: n, mate: null });
+    const names = (...args: Parameters<typeof found>) => found(...args).map(t => t[0]);
+    expect(names(cp(0), [line('e2e4', 150), line('d2d4', 70)], cp(50))).toEqual(['e2e4']);
+    expect(names(cp(0), [line('e2e4', 410), line('d2d4', 400)], cp(400))).toEqual(['e2e4', 'd2d4']);
+    // the phone's Stockfish gives about twice the desktop's scores
+    for (const scale of [1, 2]) {
+      const at = (after: number) =>
+        names(cp(-1450 * scale), [line('e2e4', after * scale), line('d2d4', -1400 * scale)], cp(-1400 * scale));
+      expect(at(-900)).toEqual(['e2e4']);
+      expect(at(-1200)).toEqual([]);
+    }
+  });
+
+  it('are not what only parries a tactic of the other side', () => {
+    const cp = (n: number) => ({ cp: n, mate: null });
+    expect(found(cp(-900), [line('e2e4', 20), line('d2d4', 0)], cp(-20))).toEqual([]);
+    const win = [line('e2e4', 500), line('d2d4', 0)];
+    expect(found(cp(-900), win, cp(-20)).map(t => t[0])).toEqual(['e2e4']);
+    expect(found(cp(-900), win, cp(-880)).map(t => t[0])).toEqual(['e2e4', 'd2d4']);
+  });
+
+  it('are looked for after a pass, which is not possible in check', () => {
+    expect(passed(START)!.split(' ')[1]).toBe('b');
+    expect(passed('rnbqkbnr/1pp1pppp/p7/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 3')!.split(' ').slice(1, 4)).toEqual(['b', 'KQkq', '-']);
+    expect(passed('rnbqkbnr/1pp1pppp/p7/1B1pP3/8/8/PPPP1PPP/RNBQK1NR b KQkq - 1 3')).toBeUndefined();
+  });
+});
+
+describe('the analysis on the phone', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('goes on, threats and all, when Maia-3 fails', async () => {
+    let fen = '';
+    let lines = 1;
+    class Stockfish {
+      onmessage = (_: { data: string }) => {};
+      postMessage(text: string) {
+        if (text.startsWith('setoption')) lines = +text.split(' ').pop()!;
+        if (text.startsWith('position')) fen = text.slice('position fen '.length);
+        if (!text.startsWith('go')) return;
+        // a pass lets the other side win a lot with its best move only
+        const theirs = fen.split(' ')[1] === 'b';
+        const moves = legalMoves(fen).slice(0, lines);
+        queueMicrotask(() => {
+          moves.forEach((m, i) =>
+            this.onmessage({ data: `info depth 11 multipv ${i + 1} score cp ${theirs && !i ? 500 : 0} nodes 1 pv ${m.standard}` }),
+          );
+          this.onmessage({ data: 'bestmove ' + moves[0].standard });
+        });
+      }
+      terminate() {}
+    }
+    const run = vi.fn().mockRejectedValue(new Error('out of memory'));
+    vi.stubGlobal('Worker', Stockfish);
+    vi.stubGlobal('document', { baseURI: 'http://card/' });
+    vi.stubGlobal('window', { ort: { env: { wasm: {} }, Tensor: class {}, InferenceSession: { create: async () => ({ run }) } } });
+    const seen = { live: vi.fn(), replies: vi.fn(), threats: vi.fn(), status: vi.fn() };
+    await look({ fens: [START], ratings: { white: 1500, black: 1500 }, theirs: false, threats: true }, seen);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(seen.status).toHaveBeenCalledWith('Stockfish or Maia-3 stopped: out of memory');
+    expect(seen.threats.mock.calls[0][0]).toHaveLength(1);
+    expect(seen.live).toHaveBeenCalled();
   });
 });

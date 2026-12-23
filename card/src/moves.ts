@@ -31,6 +31,11 @@ export interface MoveNode {
 export interface MoveInfo {
   sf?: number;
   loss?: number;
+  /** Of a threat: the win% it would gain. */
+  gain?: number;
+  pawns?: number;
+  /** The moves to the mate it threatens. */
+  mate?: number;
   maia?: number;
   p?: number;
   wdl?: number;

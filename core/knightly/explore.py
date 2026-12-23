@@ -147,6 +147,81 @@ def replies(
     return judged
 
 
+THREAT_GAIN = 5.0  # what a threat wins beyond a free move, in expected score: as much as a ?! loses
+THREAT_LINES = 5  # searched for threats: what the last of them wins is what any free move does,
+FREE_MOVE = 6.0  # up to this much; more, and they are all threats,
+LEVEL = 50.0  # but for what only brings a side back to this: any move does that by parrying a tactic of the other side
+DECIDED = 700  # centipawns from which the expected score hardly moves: there a threat
+DECIDED_GAIN = 0.25  # wins this share of them, as Stockfish versions score such positions very differently
+THREAT_SECONDS = 2.0  # for each of the searches, which can take long in a decided position
+GOOD = frozenset({nags.GOOD, nags.ONLY, nags.BRILLIANT})
+
+
+def passed(board: chess.Board) -> chess.Board | None:
+    """`board` as if the side to move had passed: what the other side then plays shows its threats. None in check."""
+    if board.is_check() or board.is_game_over():
+        return None
+    other = board.copy(stack=False)
+    other.turn, other.ep_square = not board.turn, None
+    return other if any(other.legal_moves) else None
+
+
+def rank(e: Eval, side: chess.Color) -> tuple[float, int]:
+    """To sort evaluations by how good they are for `side`: of two mates, the shorter is the better one to give."""
+    mate, mated = e.mate_for(side), e.mate_for(not side)
+    if mate is not None:
+        return 101.0, -mate
+    if mated is not None:
+        return -1.0, mated
+    return e.win(side), (e.cp or 0) * (1 if side == chess.WHITE else -1)
+
+
+def _cp(e: Eval, side: chess.Color) -> int:
+    cp = (e.cp or 0) if e.mate is None else 10_000 if e.winner == chess.WHITE else -10_000
+    return cp if side == chess.WHITE else -cp
+
+
+def _is_threat(after: Eval, now: Eval, first: Sequence[Eval], side: chess.Color) -> bool:
+    mate, had = after.mate_for(side), now.mate_for(side)
+    if mate is not None and (had is None or mate <= had - 2):  # a free move alone makes a mate one shorter
+        return True
+    enough = len(first) == THREAT_LINES
+    before = now.win(side)
+    free = max(0.0, first[-1].win(side) - before) if enough else 0.0
+    if after.win(side) - before - min(free, max(FREE_MOVE, LEVEL - before)) >= THREAT_GAIN:
+        return True
+    if not enough or mate is not None:
+        return False
+    cp = max(_cp(now, side), _cp(first[2], side))
+    return abs(cp) >= DECIDED and _cp(after, side) - cp >= DECIDED_GAIN * abs(cp)
+
+
+def threats(
+    other: chess.Board,
+    now: Eval,
+    first: Sequence[Eval],
+    evals: dict[chess.Move, Eval],
+    policy: Sequence[tuple[chess.Move, float]],
+) -> list[dict]:
+    """The moves at `other` (see `passed`) that win something over `now`, the position as it is, beyond what any free
+    move does, and that Stockfish finds good or Maia-3 expects (`expected`). `first`: the `THREAT_LINES` best, or fewer
+    if there are no more. `evals`: best first; it need not have every move."""
+    side = other.turn
+    found = {other.uci(m, chess960=True): e for m, e in evals.items()}
+    likeliest = {other.uci(m, chess960=True) for m in likely(policy)}
+    out = []
+    for j in judge(other, evals, policy):
+        after, expected = found[j["uci"]], j["uci"] in likeliest
+        if not (expected or j["nag"] in GOOD) or not _is_threat(after, now, first, side):
+            continue
+        j["info"].pop("sf", None)
+        info = {**j["info"], "gain": round(after.win(side) - now.win(side), 1)}
+        if after.mate is None and now.mate is None:
+            info["pawns"] = round((_cp(after, side) - _cp(now, side)) / 100, 1)
+        out.append({**j, "expected": expected, "info": info})
+    return out
+
+
 def game_ratings(headers: chess.pgn.Headers, source: str) -> dict[chess.Color, int]:
     def one(tag: str, other: str) -> int:
         for value in (headers.get(tag, ""), headers.get(other, "")):

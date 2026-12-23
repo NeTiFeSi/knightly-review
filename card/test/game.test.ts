@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { parseUci } from 'chessops/util';
-import { arrowsAt, kindOf, labelLines, widthOf } from '../src/arrows';
+import { arrowsAt, kindOf, labelLines, threatArrows, widthOf } from '../src/arrows';
 import { answers, check, easeOf, fresh, mistakeAt, parseGame, parseInfo, tried } from '../src/moves';
 
 const PGN = `[White "me"]
@@ -126,6 +126,25 @@ describe('the arrows', () => {
     expect(drawn.find(a => a.uci === 'h2h4')).toMatchObject({ nag: 1, maia: true, onlyMaia: false });
     // a2a3 is in the file, but without a mark
     expect(arrowsAt(before, mistake, new Set(['a2a3']), [move('a2a3', 1)]).find(a => a.uci === 'a2a3')!.nag).toBe(1);
+  });
+
+  it('of the threats follow the engines that are switched on', () => {
+    const threat = (uci: string, nag: number, expected: boolean) => ({
+      ...{ uci, nag, expected, san: '', cp: 0, mate: null, info: { gain: 17, loss: 0, maia: 1, p: 0.4 } },
+    });
+    const all = [threat('f3e5', 7, true), threat('d2d4', 2, true), threat('c4f7', 1, false)];
+    const shown = (sf: boolean, maia: boolean, threats = true) =>
+      threatArrows(all, { sf, maia, threats }).map(a => a.uci + (a.maia ? ' maia' : '') + (a.onlyMaia ? ' only' : ''));
+    expect(shown(true, true)).toEqual(['f3e5 maia', 'd2d4 maia only', 'c4f7']);
+    expect(shown(true, false)).toEqual(['f3e5', 'c4f7']);
+    expect(shown(false, true)).toEqual(['f3e5 maia only', 'd2d4 maia only']);
+    expect(shown(false, false)).toEqual([]);
+    expect(shown(true, true, false)).toEqual([]);
+    const label = (change: object) =>
+      labelLines(threatArrows([{ ...all[0], ...change }], { sf: true, maia: true, threats: true })[0])[0];
+    expect(label({})).toBe('SF +17%');
+    expect(label({ mate: -1, info: { gain: 0 } })).toBe('SF #1');
+    expect(label({ info: { gain: 0.9, pawns: 4.4 } })).toBe('SF +4.4 pawns');
   });
 
   it('are coloured by the mark', () => {
