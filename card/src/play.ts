@@ -302,6 +302,7 @@ export class PlayView {
     this.turn++;
     this.since = undefined;
     this.paused = true;
+    this.draw(); // the board takes no more moves
     this.say('bad', 'Stockfish or Maia-3 stopped: ' + (e instanceof Error ? e.message : String(e)));
     this.button('Back to the card', () => this.close());
   }
