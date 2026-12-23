@@ -23,7 +23,7 @@ The back is the whole annotated game, opened at the mistake, with Stockfish's an
 
 ![The back of a card](docs/media/back.png)
 
-Stockfish and Maia-3 analyse any position you look at, on desktop and on AnkiDroid. *SF arrows* and *Maia arrows* choose whose moves are drawn: those Stockfish finds good, filled, and those Maia-3 expects from players of that rating, with a purple outline. On desktop you can also write comments and save moves to the game. If other games of yours reached the position, the card shows what you played there and how it went.
+Stockfish and Maia-3 analyse any position you look at, on desktop and on AnkiDroid. *SF arrows* and *Maia arrows* choose whose moves are drawn: those Stockfish finds good, filled, and those Maia-3 expects from players of that rating, with a purple outline. *Threats* adds what the side that is not to move would win by a move now. On desktop you can also write comments and save moves to the game. If other games of yours reached the position, the card shows what you played there and how it went.
 
 ### Play from here
 

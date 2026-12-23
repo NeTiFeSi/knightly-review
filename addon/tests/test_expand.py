@@ -48,7 +48,7 @@ class ExpandTest(unittest.TestCase):
 
     def live(self, analyse):
         with mock.patch.object(self.expand.Live, "_analyse", analyse):
-            live = self.expand.Live(self.opts, {}, True, mock.Mock(), mock.Mock(), mock.Mock())
+            live = self.expand.Live(self.opts, {}, True, mock.Mock(), mock.Mock(), mock.Mock(), mock.Mock())
         live._analyse = analyse.__get__(live)
         self.addCleanup(live.close)
         return live
@@ -139,6 +139,38 @@ class ExpandTest(unittest.TestCase):
         live.mine, live._generation = True, 1
         live._judge_replies(mock.Mock(analysis=analysis), 1, chess.Board(), [(uci("e2e4"), 0.99)])
         self.assertEqual([m["nag"] for m in live.replies.call_args.args[1]], [1])  # marked, though it is the only one
+
+    def test_threats_are_found_for_the_side_that_is_not_to_move(self):
+        from knightly_review.vendor import chess
+
+        board = chess.Board("rnbqkbnr/pppp1ppp/8/4p3/4P3/5N2/PPPP1PPP/RNBQKB1R b KQkq - 1 2")  # Nxe5 is threatened
+        scores = {"f3e5": 200, "d2d4": 90, "a2a3": 40}
+        asked = []
+
+        def analysis(at, _limit, multipv, root_moves):
+            asked.append((at.turn, multipv, root_moves and [m.uci() for m in root_moves]))
+            moves = [m.uci() for m in root_moves] if root_moves else list(scores)[:2] if at.turn else ["b8c6"]
+            infos = [
+                {
+                    "pv": [chess.Move.from_uci(m)],
+                    "score": chess.engine.PovScore(chess.engine.Cp(scores.get(m, 40)), True),
+                }
+                for m in moves
+            ]
+            running = mock.MagicMock(multipv=infos)
+            running.__enter__.return_value = running
+            return running
+
+        live = self.live(lambda *_: None)
+        live._generation = 1
+        live.ratings = {chess.WHITE: 1500, chess.BLACK: 1500}
+        maia = mock.Mock(policy=lambda *_: [(chess.Move.from_uci("a2a3"), 0.7), (chess.Move.from_uci("f3e5"), 0.2)])
+        for _ in range(2):  # the second time they are known
+            live._find_threats(mock.Mock(analysis=analysis), maia, 1, board)
+        self.assertEqual(asked, [(False, 1, None), (True, 5, None), (True, 1, ["a2a3"])])
+        (threat,) = live.threats.call_args.args[1]
+        self.assertEqual((threat["uci"], threat["expected"]), ("f3e5", True))
+        self.assertEqual(live.threats.call_count, 2)
 
     def test_the_card_is_told_whose_arrows_were_shown_last(self):
         mw = mock.Mock(**{"reviewer.state": "question", "pm.profile": {}})
@@ -360,6 +392,18 @@ class HoldsTest(unittest.TestCase):
             finish()
         self.assertEqual(done, [("move", [])])
         self.assertEqual(sent[-1]["path"], ["d2d4"])
+
+    def test_switching_the_threats_on_looks_for_them_and_off_does_not(self):
+        session = self.session
+        session.live = mock.Mock(with_threats=False)
+        session.live.look.return_value = 4
+        session.generation, session.path = 3, ["f2f3"]
+        self.mw.pm.profile = {}
+        with mock.patch.object(self.expand, "_session", session):
+            for shown, looks in (("sf maia threats", 1), ("sf threats", 1), ("sf", 1), ("sf threats", 2)):
+                self.ask(session.opts, op="arrows", shown=shown)
+                self.assertEqual(session.live.with_threats, "threats" in shown)
+                self.assertEqual(session.live.look.call_count, looks, shown)
 
     def test_engines_set_up_later_are_used_on_the_same_card(self):
         opts = self.session.opts

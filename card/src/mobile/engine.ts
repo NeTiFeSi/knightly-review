@@ -2,9 +2,9 @@
 // here" on all of them. Both run from files in the collection's media. Nothing here can change the note.
 import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
-import type { LiveMove } from '../arrows';
-import { judge, likely, Line, Policy } from './judge';
-import { encode, legalMoves, outcomeOf, policyOf } from './maia';
+import type { LiveMove, Threat } from '../arrows';
+import { judge, likely, Line, Policy, THREAT_LINES, threats } from './judge';
+import { encode, legalMoves, outcomeOf, passed, policyOf } from './maia';
 
 const FILES = {
   stockfish: '_krg_stockfish.js',
@@ -17,11 +17,13 @@ const MAX_DEPTH = 24; // a phone's battery is the limit
 const SETTLE = 10;
 const GAP = 5;
 const REPLY_DEPTH = 11;
+const THREAT_MS = 2000; // for each search for threats, which can take long in a decided position
 const PLAY_DEPTH = 11; // of the search of every move that marks the moves of a game being played
 
 export interface Listener {
   live(depth: number, moves: LiveMove[], wdl: number | null): void;
   replies(moves: LiveMove[]): void;
+  threats(moves: Threat[]): void;
   status(text: string): void;
 }
 
@@ -40,6 +42,8 @@ interface Position {
   ratings: { white: number; black: number };
   /** Whether it is the opponent's turn: then the likely moves are ranked among all. */
   theirs: boolean;
+  /** Whether to look for the threats of the side that is not to move. */
+  threats?: boolean;
 }
 
 /** Stockfish in a worker, one search at a time. */
@@ -60,13 +64,15 @@ class Stockfish {
   }
 
   /** Search `fen` until Stockfish says bestmove. `onDepth` gets the lines of each completed depth, best first, and
-   * returns false to end the search. `only`: the moves to search, all without it. */
+   * returns false to end the search. `only`: the moves to search, all without it. `ms`: the most
+   * it may take. */
   search(
     fen: string,
     lines: number,
     depth: number,
     onDepth: (depth: number, lines: Line[]) => boolean,
     only: string[] = [],
+    ms = 0,
   ): Promise<void> {
     const run = () =>
       new Promise<void>(done => {
@@ -93,7 +99,7 @@ class Stockfish {
         };
         this.worker.postMessage('setoption name MultiPV value ' + lines);
         this.worker.postMessage('position fen ' + fen);
-        this.worker.postMessage('go depth ' + depth + (only.length ? ' searchmoves ' + only.join(' ') : ''));
+        this.worker.postMessage('go depth ' + depth + (ms ? ' movetime ' + ms : '') + (only.length ? ' searchmoves ' + only.join(' ') : ''));
       });
     this.queue = this.queue.then(run);
     return this.queue;
@@ -184,21 +190,22 @@ export async function look(p: Position, to: Listener): Promise<void> {
   const written = new Map(legalMoves(fen).map(m => [m.standard, m.uci]));
   const asCard = (lines: Line[]) => lines.map(l => ({ ...l, uci: written.get(l.uci) || l.uci }));
   try {
+    const quick = async (lines: number, only?: string[], at = fen, ms = 0) => {
+      let found: Line[] = [];
+      await sf.search(
+        at,
+        lines,
+        REPLY_DEPTH,
+        (_d, l) => {
+          found = l;
+          return current();
+        },
+        only,
+        ms,
+      );
+      return found;
+    };
     if (policy.length) {
-      const quick = async (lines: number, only?: string[]) => {
-        let found: Line[] = [];
-        await sf.search(
-          fen,
-          lines,
-          REPLY_DEPTH,
-          (_d, l) => {
-            found = l;
-            return current();
-          },
-          only,
-        );
-        return found;
-      };
       const shown = new Set(likely(policy));
       let only: string[] | undefined;
       if (!p.theirs) {
@@ -214,6 +221,24 @@ export async function look(p: Position, to: Listener): Promise<void> {
       const judged = judge(all, legal, white, policy).filter(m => shown.has(m.uci));
       if (only) for (const m of judged) delete m.info.sf; // its rank among a few moves only
       to.replies(judged);
+    }
+    const other = p.threats ? passed(fen) : undefined;
+    if (other) {
+      const [now] = await quick(1, undefined, fen, THREAT_MS);
+      if (!current()) return;
+      const moves = legalMoves(other);
+      const found = await quick(Math.min(THREAT_LINES, moves.length), undefined, other, THREAT_MS);
+      const first = found.slice();
+      if (!current()) return;
+      const ask = { fens: [other], ratings: p.ratings, theirs: !p.theirs };
+      const theirs = maia ? (await (await maia).ask(ask)).policy : [];
+      const expected = new Set(likely(theirs));
+      const missing = moves.filter(m => expected.has(m.uci) && !found.some(l => l.uci === m.standard)).map(m => m.standard);
+      if (missing.length && current()) found.push(...(await quick(missing.length, missing, other, THREAT_MS)));
+      if (!current()) return;
+      const name = new Map(moves.map(m => [m.standard, m.uci]));
+      const named = found.map(l => ({ ...l, uci: name.get(l.uci) || l.uci }));
+      if (now) to.threats(threats(now, first, named, moves.length, !white, theirs));
     }
     let lines = Math.min(2, legal);
     let reported = 0;

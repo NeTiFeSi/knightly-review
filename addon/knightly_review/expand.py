@@ -90,10 +90,13 @@ class Live:
         report: Callable[..., None],
         deepened: Callable[..., None],
         replies: Callable[..., None],
+        threats: Callable[..., None],
     ):
         self.opts, self.ratings, self.mine = opts, ratings, mine
-        self.report, self.deepened, self.replies = report, deepened, replies
+        self.report, self.deepened, self.replies, self.threats = report, deepened, replies, threats
+        self.with_threats = False  # whether the card shows them
         self._replies: dict[str, list] = {}
+        self._threats: dict[str, list] = {}
         self._cond = threading.Condition()
         self._target: tuple[int, Any, list] | None = None
         self._generation = 0
@@ -235,6 +238,8 @@ class Live:
                 self.report(generation, *kept, policy, wdl, 0)
             if board.turn == self.mine:
                 self._judge_replies(engine, generation, board, policy)
+            if self.with_threats:
+                self._find_threats(engine, maia, generation, board)
             if not self._depths.settled(here):
                 shown = self._show(engine, cache, generation, board, policy, wdl, explore.DEEP, shown)
         while self._current(generation):
@@ -275,12 +280,43 @@ class Live:
             self._replies[epd] = explore.replies(board, evals, policy)
         self.replies(generation, self._replies[epd])
 
-    def _quick(self, engine: Any, generation: int, board: Any, lines: int, moves: list | None = None) -> dict:
+    def _find_threats(self, engine: Any, maia: Any, generation: int, board: Any) -> None:
+        """What the side that is not to move would win by a move now: quick searches of the position as it is, and of it
+        with the other side to move."""
+        epd = board.epd()
+        if epd not in self._threats:
+            other, found = explore.passed(board), []
+            if other is not None:
+                seconds = explore.THREAT_SECONDS
+                now = self._quick(engine, generation, board, 1, seconds=seconds)
+                lines = min(explore.THREAT_LINES, other.legal_moves.count())
+                evals = self._quick(engine, generation, other, lines, seconds=seconds)
+                first = list(evals.values())
+                policy = self._policy(maia, other)
+                missing = [m for m in explore.likely(policy) if m not in evals]
+                if missing:
+                    evals |= self._quick(engine, generation, other, len(missing), missing, seconds)
+                if not now or not self._current(generation):
+                    return
+                evals = dict(sorted(evals.items(), key=lambda e: explore.rank(e[1], other.turn), reverse=True))
+                found = explore.threats(other, next(iter(now.values())), first, evals, policy)
+            self._threats[epd] = found
+        self.threats(generation, self._threats[epd])
+
+    def _quick(
+        self,
+        engine: Any,
+        generation: int,
+        board: Any,
+        lines: int,
+        moves: list | None = None,
+        seconds: float | None = None,
+    ) -> dict:
         """The evaluations of a search to `REPLY_DEPTH`, best first; none if it was interrupted."""
         with self._cond:
             if not self._current(generation):
                 return {}
-            limit = v_engine.Limit(depth=explore.REPLY_DEPTH)
+            limit = v_engine.Limit(depth=explore.REPLY_DEPTH, time=seconds)
             running = self._search = engine.analysis(board, limit, multipv=lines, root_moves=moves)
         try:
             with running:
@@ -440,13 +476,13 @@ class Session:
             self._report,
             self._deepened,
             self._replied,
+            self._threatened,
         )
+        self.live.with_threats = _shows_threats()
 
     def open(self, path: list[str]) -> None:
-        node = explore.find(self.game, path)
         self.path = path
-        board = node.board()
-        self.generation = self.live.look(board, explore.positions(self.game, self.opts.depth))
+        board = self._look()
 
         def done(future: Any) -> None:
             if _session is not self or self.path != path:
@@ -459,6 +495,18 @@ class Session:
             _send({"type": "database", "path": path, "data": data})
 
         mw.taskman.run_in_background(lambda: _database(self.opts), done, uses_collection=False)
+
+    def _look(self) -> Any:
+        board = explore.find(self.game, self.path).board()
+        self.generation = self.live.look(board, explore.positions(self.game, self.opts.depth))
+        return board
+
+    def show_threats(self, on: bool) -> None:
+        if on == self.live.with_threats:
+            return
+        self.live.with_threats = on
+        if on and self.generation >= 0:  # the search under way was begun without them
+            self._look()
 
     def assess(self, request: int, path: list[str], moves: list[str]) -> None:
         board = explore.find(self.game, path).board()
@@ -539,6 +587,13 @@ class Session:
         def on_main() -> None:
             if _session is self and generation == self.generation:
                 _send({"type": "replies", "path": self.path, "moves": moves})
+
+        mw.taskman.run_on_main(on_main)
+
+    def _threatened(self, generation: int, moves: list) -> None:
+        def on_main() -> None:
+            if _session is self and generation == self.generation:
+                _send({"type": "threats", "path": self.path, "moves": moves})
 
         mw.taskman.run_on_main(on_main)
 
@@ -723,6 +778,10 @@ def _forget_grade(_card: Any) -> None:
     _grade = None
 
 
+def _shows_threats() -> bool:
+    return "threats" in str((mw.pm.profile or {}).get(ARROWS, "")).split()
+
+
 def _refuse(request: dict[str, Any], error: str) -> None:
     """Tell the card why. A game being played waits for the answer to its own request, and shows no other errors."""
     if request.get("op") == "assess":
@@ -742,6 +801,8 @@ def _handle(request: dict[str, Any]) -> None:
         return
     if request["op"] == "arrows":
         mw.pm.profile[ARROWS] = str(request.get("shown", ""))
+        if _session is not None and _session.nid == card.nid:
+            _session.show_threats(_shows_threats())
         return
     if mw.reviewer.state != "answer":
         return

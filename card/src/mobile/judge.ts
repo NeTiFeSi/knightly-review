@@ -1,6 +1,6 @@
 // What a Stockfish search says about each move: the mark and the numbers the arrows show. The same rules as the
 // add-on's (core/knightly/nags.py and winpct.py).
-import type { LiveMove } from '../arrows';
+import type { LiveMove, Threat } from '../arrows';
 
 /** An evaluation from White's side: centipawns, or moves to a mate (negative: Black mates). */
 export interface Score {
@@ -74,6 +74,58 @@ export function likely(policy: Policy): string[] {
     if (out.length === 6 || total >= 0.8) break;
     out.push(uci);
     total += p;
+  }
+  return out;
+}
+
+// The threats, by the rules of core/knightly/explore.py.
+export const THREAT_LINES = 5;
+const THREAT_GAIN = 5;
+const FREE_MOVE = 6;
+const DECIDED = 700;
+const DECIDED_GAIN = 0.25;
+const GOOD = [1, 3, 7];
+
+const centipawns = (s: Score, white: boolean) =>
+  (s.mate !== null ? Math.sign(s.mate) * 10000 : s.cp || 0) * (white ? 1 : -1);
+
+function isThreat(after: Score, now: Score, first: Score[], white: boolean): boolean {
+  const mate = mateFor(after, white);
+  const had = mateFor(now, white);
+  if (mate !== null && (had === null || mate <= had - 2)) return true; // a free move alone makes a mate one shorter
+  const enough = first.length === THREAT_LINES;
+  const free = enough ? win(first[THREAT_LINES - 1], white) - win(now, white) : 0;
+  if (win(after, white) - win(now, white) - Math.min(FREE_MOVE, Math.max(0, free)) >= THREAT_GAIN) return true;
+  if (!enough || mate !== null) return false;
+  const before = Math.max(centipawns(now, white), centipawns(first[2], white));
+  return Math.abs(before) >= DECIDED && centipawns(after, white) - before >= DECIDED_GAIN * Math.abs(before);
+}
+
+/** The moves of `lines` that win something over `now`, the position as it is, beyond what any free move does, and that
+ * Stockfish finds good or Maia-3 expects. `lines`: searches with the other side (`white`) to move; they need not have
+ * every move. `first`: the `THREAT_LINES` best, or fewer if there are no more. */
+export function threats(
+  now: Score,
+  first: Score[],
+  lines: Line[],
+  legal: number,
+  white: boolean,
+  policy: Policy,
+): Threat[] {
+  const value = (s: Score) => {
+    if (s.mate !== null) return s.mate > 0 === white ? 1000 - Math.abs(s.mate) : Math.abs(s.mate) - 1000;
+    return win(s, white);
+  };
+  const sorted = [...lines].sort((a, b) => value(b) - value(a));
+  const expected = new Set(likely(policy));
+  const out: Threat[] = [];
+  for (const m of judge(sorted, legal, white, policy)) {
+    if (!(expected.has(m.uci) || GOOD.includes(m.nag)) || !isThreat(m, now, first, white)) continue;
+    const { sf: _, ...info } = m.info;
+    const gain = Math.round((win(m, white) - win(now, white)) * 10) / 10;
+    const pawns = Math.round((centipawns(m, white) - centipawns(now, white)) / 10) / 10;
+    const scored = m.mate === null && now.mate === null;
+    out.push({ ...m, expected: expected.has(m.uci), info: { ...info, gain, ...(scored ? { pawns } : {}) } });
   }
   return out;
 }

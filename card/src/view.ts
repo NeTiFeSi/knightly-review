@@ -8,7 +8,7 @@ import { makeFen } from 'chessops/fen';
 import { makeSanAndPlay } from 'chessops/san';
 import type { Move } from 'chessops/types';
 import { makeUci, parseUci } from 'chessops/util';
-import { arrowsAt, draw, hover, kindOf, LiveMove, newLayer, Shown } from './arrows';
+import { arrowsAt, draw, hover, kindOf, LiveMove, newLayer, Shown, Threat, threatArrows } from './arrows';
 import { Board } from './board';
 import { formatEval, whiteShare, Evaluation } from './eval';
 import { label, writeMoves } from './movelist';
@@ -38,6 +38,7 @@ export type Message =
   | { type: 'game'; pgn: string; path?: string[]; dirty: boolean }
   | { type: 'live'; pgn: string; path: string[]; depth: number; moves: LiveMove[]; wdl: number | null; deepening: number }
   | { type: 'replies'; path: string[]; moves: LiveMove[] }
+  | { type: 'threats'; path: string[]; moves: Threat[] }
   | { type: 'database'; path: string[]; data: Database }
   | ({ type: 'assessed'; id: number; error?: string } & Assessment)
   | { type: 'skipped'; path: string[] }
@@ -90,11 +91,11 @@ function keep(key: string, value: string): void {
 function savedArrows(): Shown {
   const saved = window.KnightlyDesktop ? window.KnightlyArrows : kept(ARROWS_KEY);
   const on = (saved ?? 'sf maia').split(' ');
-  return { sf: on.includes('sf'), maia: on.includes('maia') };
+  return { sf: on.includes('sf'), maia: on.includes('maia'), threats: on.includes('threats') };
 }
 
 function saveArrows(shown: Shown): void {
-  const on = (['sf', 'maia'] as const).filter(k => shown[k]).join(' ');
+  const on = (['sf', 'maia', 'threats'] as const).filter(k => shown[k]).join(' ');
   window.KnightlyArrows = on;
   if (window.KnightlyDesktop) send({ op: 'arrows', shown: on });
   else keep(ARROWS_KEY, on);
@@ -206,6 +207,7 @@ export class CardView {
   private autoTimer?: number;
   /** Maia-3's likely moves in the position shown. */
   private replies: LiveMove[] = [];
+  private threats: Threat[] = [];
   /** The positions already asked to be filled in, by path. */
   private readonly filled = new Set<string>();
   /** The moves played during this review, by the path of the position they were played in. */
@@ -297,12 +299,18 @@ export class CardView {
     for (const [who, text, name] of [
       ['sf', 'SF arrows', 'The moves Stockfish finds good'],
       ['maia', 'Maia arrows', 'The moves Maia-3 expects from players of that rating'],
+      ['threats', 'Threats', 'What the side that is not to move would win by a move now, beyond what any free move does'],
     ] as const) {
       const b = this.button(controls, text, () => {
         this.shown[who] = !this.shown[who];
-        saveArrows(this.shown);
+        saveArrows(this.shown); // on desktop the add-on then looks for the threats
         show();
         this.paintArrows();
+        if (who === 'threats' && !window.KnightlyDesktop) {
+          const text = 'Threats are found by the analysis: turn on Stockfish + Maia-3.';
+          if (!this.analysing) this.depth!.textContent = this.shown.threats ? text : '';
+          else if (this.shown.threats) this.analyse();
+        }
       });
       b.title = name;
       const show = () => {
@@ -425,6 +433,7 @@ export class CardView {
     this.analyseButton!.classList.toggle('kr-save', on);
     this.live = undefined;
     this.replies = [];
+    this.threats = [];
     if (!on) {
       window.KnightlyMobile?.stop();
       this.depth!.textContent = '';
@@ -447,6 +456,7 @@ export class CardView {
             fens,
             ratings: { white: elo('WhiteElo'), black: elo('BlackElo') },
             theirs: node.turn !== this.mistake.parent!.turn,
+            threats: this.shown.threats,
           },
           {
             live: (depth, moves, wdl) => {
@@ -458,6 +468,11 @@ export class CardView {
               if (this.gone || this.current !== node) return;
               this.replies = moves;
               this.paint();
+            },
+            threats: moves => {
+              if (this.gone || this.current !== node) return;
+              this.threats = moves;
+              this.paintArrows();
             },
             status: text => {
               if (!this.gone && this.current === node && !this.live) this.depth!.textContent = text;
@@ -630,6 +645,11 @@ export class CardView {
       this.replies = msg.moves;
       return this.paint();
     }
+    if (msg.type === 'threats') {
+      if (msg.path.join(' ') !== pathTo(this.current).join(' ')) return;
+      this.threats = msg.moves;
+      return this.paintArrows();
+    }
     const game = parseGame(msg.pgn);
     const mistake = game && mistakeAt(game, this.mistake.ply);
     if (!game || !mistake) return;
@@ -743,7 +763,8 @@ export class CardView {
     const first = node === before && recall(this.key);
     if (first) played.add(first.uci);
     const live = this.live ? this.live.moves : [];
-    draw(this.layer!, arrowsAt(node, this.mistake, played, live, this.replies, this.shown), before.turn);
+    const arrows = arrowsAt(node, this.mistake, played, live, this.replies, this.shown);
+    draw(this.layer!, [...arrows, ...threatArrows(this.threats, this.shown)], before.turn);
     hover(this.layer!, this.pointer);
   }
 
@@ -791,6 +812,7 @@ export class CardView {
       this.failed = false;
       this.live = undefined;
       this.replies = [];
+      this.threats = [];
       this.showDatabase();
       if (window.KnightlyDesktop) send({ op: 'open', path: pathTo(node) });
       else if (this.analysing) this.analyse();

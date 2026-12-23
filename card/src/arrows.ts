@@ -19,6 +19,13 @@ export interface Arrow {
 export interface Shown {
   sf: boolean;
   maia: boolean;
+  /** Also what the side that is not to move threatens. */
+  threats: boolean;
+}
+
+/** A move of the side that is not to move which would win something now. `expected`: by Maia-3. */
+export interface Threat extends LiveMove {
+  expected: boolean;
 }
 
 /** A move as the add-on's live search reports it. */
@@ -48,7 +55,7 @@ export function arrowsAt(
   played: Set<string>,
   live: LiveMove[],
   replies: LiveMove[] = [],
-  shown: Shown = { sf: true, maia: true },
+  shown: Pick<Shown, 'sf' | 'maia'> = { sf: true, maia: true },
 ): Arrow[] {
   const all = new Map<string, { nag: number; info: MoveInfo; good: boolean; marked: boolean }>();
   const theirs = node.turn !== mistake.parent!.turn;
@@ -81,6 +88,20 @@ export function arrowsAt(
   return out;
 }
 
+/** The arrows of the threats, from the engines whose arrows are shown. They need no look of their own: they start at the
+ * pieces of the side that is not to move. */
+export function threatArrows(threats: Threat[], shown: Shown): Arrow[] {
+  if (!shown.threats) return [];
+  const out: Arrow[] = [];
+  for (const { uci, nag, info, mate, expected } of threats) {
+    const filled = shown.sf && kindOf(nag) === 'good';
+    const maia = shown.maia && expected;
+    const mates = mate ? { mate: Math.abs(mate) } : {};
+    if (filled || maia) out.push({ uci, nag, info: { ...info, ...mates }, maia, onlyMaia: !filled });
+  }
+  return out;
+}
+
 /** Stroke width, in squares. A mistake grows with what it loses, a good move with how little it loses. */
 export function widthOf(kind: Kind, loss: number | undefined): number {
   if (kind === 'neutral' || loss === undefined) return 0.15;
@@ -88,11 +109,19 @@ export function widthOf(kind: Kind, loss: number | undefined): number {
   return 0.25 - 0.1 * Math.min(loss, 5) / 5;
 }
 
+/** What a threat wins: a mate, win%, or pawns where the win% hardly moves any more. */
+function gained(i: MoveInfo): string {
+  if (i.mate) return '#' + i.mate;
+  if (i.gain! < 5 && i.pawns) return '+' + i.pawns.toFixed(1) + ' pawns';
+  return '+' + (i.gain! < 10 ? i.gain!.toFixed(1) : i.gain!.toFixed(0)) + '%';
+}
+
 export function labelLines(a: Arrow): [string, string] {
   const i = a.info;
-  const loss = i.loss === undefined ? '' : ' −' + (i.loss < 10 ? i.loss.toFixed(1) : i.loss.toFixed(0)) + '%';
+  const win = (x: number) => (x < 10 ? x.toFixed(1) : x.toFixed(0)) + '%';
+  const loss = i.loss === undefined ? '' : ' −' + win(i.loss);
   const p = i.p === undefined ? '' : ' ' + (i.p > 0 && i.p < 0.01 ? '<1' : Math.round(i.p * 100)) + '%';
-  return ['SF' + (i.sf || '–') + loss, 'M' + (i.maia || '–') + p];
+  return [i.gain !== undefined ? 'SF ' + gained(i) : 'SF' + (i.sf || '–') + loss, 'M' + (i.maia || '–') + p];
 }
 
 function ends(uci: string): [number, number] {
