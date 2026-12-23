@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { look } from '../src/mobile/engine';
 import { judge, likely, threats, win } from '../src/mobile/judge';
 import { encode, legalMoves, moveIndex, outcomeOf, passed, policyOf } from '../src/mobile/maia';
 
@@ -90,9 +91,54 @@ describe('the threats on the phone', () => {
     }
   });
 
+  it('are not what only parries a tactic of the other side', () => {
+    const cp = (n: number) => ({ cp: n, mate: null });
+    expect(found(cp(-900), [line('e2e4', 20), line('d2d4', 0)], cp(-20))).toEqual([]);
+    const win = [line('e2e4', 500), line('d2d4', 0)];
+    expect(found(cp(-900), win, cp(-20)).map(t => t[0])).toEqual(['e2e4']);
+    expect(found(cp(-900), win, cp(-880)).map(t => t[0])).toEqual(['e2e4', 'd2d4']);
+  });
+
   it('are looked for after a pass, which is not possible in check', () => {
     expect(passed(START)!.split(' ')[1]).toBe('b');
     expect(passed('rnbqkbnr/1pp1pppp/p7/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 3')!.split(' ').slice(1, 4)).toEqual(['b', 'KQkq', '-']);
     expect(passed('rnbqkbnr/1pp1pppp/p7/1B1pP3/8/8/PPPP1PPP/RNBQK1NR b KQkq - 1 3')).toBeUndefined();
+  });
+});
+
+describe('the analysis on the phone', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('goes on, threats and all, when Maia-3 fails', async () => {
+    let fen = '';
+    let lines = 1;
+    class Stockfish {
+      onmessage = (_: { data: string }) => {};
+      postMessage(text: string) {
+        if (text.startsWith('setoption')) lines = +text.split(' ').pop()!;
+        if (text.startsWith('position')) fen = text.slice('position fen '.length);
+        if (!text.startsWith('go')) return;
+        // a pass lets the other side win a lot with its best move only
+        const theirs = fen.split(' ')[1] === 'b';
+        const moves = legalMoves(fen).slice(0, lines);
+        queueMicrotask(() => {
+          moves.forEach((m, i) =>
+            this.onmessage({ data: `info depth 11 multipv ${i + 1} score cp ${theirs && !i ? 500 : 0} nodes 1 pv ${m.standard}` }),
+          );
+          this.onmessage({ data: 'bestmove ' + moves[0].standard });
+        });
+      }
+      terminate() {}
+    }
+    const run = vi.fn().mockRejectedValue(new Error('out of memory'));
+    vi.stubGlobal('Worker', Stockfish);
+    vi.stubGlobal('document', { baseURI: 'http://card/' });
+    vi.stubGlobal('window', { ort: { env: { wasm: {} }, Tensor: class {}, InferenceSession: { create: async () => ({ run }) } } });
+    const seen = { live: vi.fn(), replies: vi.fn(), threats: vi.fn(), status: vi.fn() };
+    await look({ fens: [START], ratings: { white: 1500, black: 1500 }, theirs: false, threats: true }, seen);
+    expect(run).toHaveBeenCalledTimes(2);
+    expect(seen.status).toHaveBeenCalledWith('Stockfish or Maia-3 stopped: out of memory');
+    expect(seen.threats.mock.calls[0][0]).toHaveLength(1);
+    expect(seen.live).toHaveBeenCalled();
   });
 });

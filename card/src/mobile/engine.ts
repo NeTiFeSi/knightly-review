@@ -231,7 +231,12 @@ export async function look(p: Position, to: Listener): Promise<void> {
       const first = found.slice();
       if (!current()) return;
       const ask = { fens: [other], ratings: p.ratings, theirs: !p.theirs };
-      const theirs = maia ? (await (await maia).ask(ask)).policy : [];
+      let theirs: Policy = [];
+      try {
+        if (maia) theirs = (await (await maia).ask(ask)).policy;
+      } catch (e) {
+        fail(e); // Stockfish's threats and the analysis go on without it
+      }
       const expected = new Set(likely(theirs));
       const missing = moves.filter(m => expected.has(m.uci) && !found.some(l => l.uci === m.standard)).map(m => m.standard);
       if (missing.length && current()) found.push(...(await quick(missing.length, missing, other, THREAT_MS)));

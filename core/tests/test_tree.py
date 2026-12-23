@@ -467,6 +467,15 @@ class Threats(unittest.TestCase):
         evals = {"e2e4": Eval(cp=410), "d2d4": Eval(cp=400)}  # when all of them win a lot they are threats
         self.assertEqual(list(self.found(Eval(cp=0), evals, free=Eval(cp=400))), ["e2e4", "d2d4"])
 
+    def test_what_only_parries_a_tactic_is_no_threat(self):
+        lost, level = Eval(cp=-900), Eval(cp=0)  # the other side is about to win a queen, and any move saves it
+        self.assertEqual(self.found(lost, {"e2e4": Eval(cp=20), "d2d4": level}, free=Eval(cp=-20)), {})
+        evals = {"e2e4": Eval(cp=500), "d2d4": level}  # and this one wins something as well
+        self.assertEqual(list(self.found(lost, evals, free=Eval(cp=-20))), ["e2e4"])
+        self.assertEqual(list(self.found(lost, evals, free=Eval(cp=-880))), ["e2e4"])
+        evals = {"e2e4": level, "d2d4": Eval(cp=-880)}  # one that wins the queen back when others don't
+        self.assertEqual(list(self.found(lost, evals, free=Eval(cp=-880))), ["e2e4"])
+
     def test_a_queen_is_a_threat_in_a_decided_game_too(self):
         for scale in (1, 2):  # the phone's Stockfish gives about twice the desktop's
             lost, free = Eval(cp=-1450 * scale), Eval(cp=-1400 * scale)

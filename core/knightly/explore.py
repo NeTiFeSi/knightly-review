@@ -149,7 +149,8 @@ def replies(
 
 THREAT_GAIN = 5.0  # what a threat wins beyond a free move, in expected score: as much as a ?! loses
 THREAT_LINES = 5  # searched for threats: what the last of them wins is what any free move does,
-FREE_MOVE = 6.0  # up to this much; more, and they are all threats
+FREE_MOVE = 6.0  # up to this much; more, and they are all threats,
+LEVEL = 50.0  # but for what only brings a side back to this: any move does that by parrying a tactic of the other side
 DECIDED = 700  # centipawns from which the expected score hardly moves: there a threat
 DECIDED_GAIN = 0.25  # wins this share of them, as Stockfish versions score such positions very differently
 THREAT_SECONDS = 2.0  # for each of the searches, which can take long in a decided position
@@ -185,13 +186,14 @@ def _is_threat(after: Eval, now: Eval, first: Sequence[Eval], side: chess.Color)
     if mate is not None and (had is None or mate <= had - 2):  # a free move alone makes a mate one shorter
         return True
     enough = len(first) == THREAT_LINES
-    worth = min(FREE_MOVE, max(0.0, first[-1].win(side) - now.win(side))) if enough else 0.0
-    if after.win(side) - now.win(side) - worth >= THREAT_GAIN:
+    before = now.win(side)
+    free = max(0.0, first[-1].win(side) - before) if enough else 0.0
+    if after.win(side) - before - min(free, max(FREE_MOVE, LEVEL - before)) >= THREAT_GAIN:
         return True
     if not enough or mate is not None:
         return False
-    before = max(_cp(now, side), _cp(first[2], side))
-    return abs(before) >= DECIDED and _cp(after, side) - before >= DECIDED_GAIN * abs(before)
+    cp = max(_cp(now, side), _cp(first[2], side))
+    return abs(cp) >= DECIDED and _cp(after, side) - cp >= DECIDED_GAIN * abs(cp)
 
 
 def threats(

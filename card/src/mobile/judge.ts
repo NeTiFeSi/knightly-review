@@ -82,6 +82,7 @@ export function likely(policy: Policy): string[] {
 export const THREAT_LINES = 5;
 const THREAT_GAIN = 5;
 const FREE_MOVE = 6;
+const LEVEL = 50;
 const DECIDED = 700;
 const DECIDED_GAIN = 0.25;
 const GOOD = [1, 3, 7];
@@ -94,11 +95,12 @@ function isThreat(after: Score, now: Score, first: Score[], white: boolean): boo
   const had = mateFor(now, white);
   if (mate !== null && (had === null || mate <= had - 2)) return true; // a free move alone makes a mate one shorter
   const enough = first.length === THREAT_LINES;
-  const free = enough ? win(first[THREAT_LINES - 1], white) - win(now, white) : 0;
-  if (win(after, white) - win(now, white) - Math.min(FREE_MOVE, Math.max(0, free)) >= THREAT_GAIN) return true;
+  const before = win(now, white);
+  const free = enough ? Math.max(0, win(first[THREAT_LINES - 1], white) - before) : 0;
+  if (win(after, white) - before - Math.min(free, Math.max(FREE_MOVE, LEVEL - before)) >= THREAT_GAIN) return true;
   if (!enough || mate !== null) return false;
-  const before = Math.max(centipawns(now, white), centipawns(first[2], white));
-  return Math.abs(before) >= DECIDED && centipawns(after, white) - before >= DECIDED_GAIN * Math.abs(before);
+  const cp = Math.max(centipawns(now, white), centipawns(first[2], white));
+  return Math.abs(cp) >= DECIDED && centipawns(after, white) - cp >= DECIDED_GAIN * Math.abs(cp);
 }
 
 /** The moves of `lines` that win something over `now`, the position as it is, beyond what any free move does, and that
