@@ -3,7 +3,7 @@
 import unittest
 
 from knightly import comments, nags, pgnfiles, priority
-from knightly.priority import LAST, Mistake
+from knightly.priority import LAST, Card, Mistake
 
 
 def said(expected, found_at=None):
@@ -32,6 +32,16 @@ class OfGame(unittest.TestCase):
         self.assertEqual(self.worth(loss=40), self.worth(loss=90))
         self.assertEqual(self.worth(loss=0), self.worth(loss=1))  # a longer mate loses nothing
 
+    def test_older_files_without_the_number(self):
+        def worth(comment, mark):
+            pgn = f"1. f3 {mark} {{ {comment} }} *"
+            return priority.of_game(pgnfiles.read_mainline(pgn), [1])[0].worth
+
+        self.assertEqual(worth("Loses 12% (54% → 42%).", "$2"), worth("[%kr loss=12]", "$2"))
+        marks = [worth("", mark) for mark in ("$6", "$2", "$4")]
+        self.assertEqual(marks, sorted(marks))
+        self.assertGreater(marks[0], worth("[%kr loss=1]", "$6"))
+
     def test_what_is_within_reach_is_worth_more(self):
         order = [self.worth(said(*x)) for x in ((False,), (True, 1800), (True, 2300), (True, None))]
         self.assertEqual(order, sorted(order, reverse=True))
@@ -45,24 +55,42 @@ class OfGame(unittest.TestCase):
 
 
 class Positions(unittest.TestCase):
+    def at(self, *cards):
+        """`cards`: what it is, its worth, and maybe `learned`, `suspended` or `lost` (not in the game any more)."""
+        return priority.positions(
+            Card(
+                i,
+                None if "lost" in state else Mistake(1, what, worth),
+                new="learned" not in state,
+                suspended="suspended" in state,
+            )
+            for i, (what, worth, *state) in enumerate(cards)
+        )
+
     def test_the_most_worth_first(self):
-        found = priority.positions([(1, Mistake(1, "a", 65.0), True), (2, Mistake(1, "b", 66.0), True)])
-        self.assertLess(found[2], found[1])
+        found = self.at(("a", 65.0), ("b", 66.0))
+        self.assertLess(found[1], found[0])
 
     def test_of_the_same_mistake_the_most_recent_comes_early_and_the_others_last(self):
-        found = priority.positions([(i, Mistake(1, "a", 60.0 + i), True) for i in (1, 2, 3)])
-        self.assertEqual((found[1], found[2]), (LAST, LAST))
-        alone = priority.positions([(3, Mistake(1, "a", 63.0), True)])
-        self.assertLess(found[3], alone[3])  # made three times
+        found = self.at(("a", 61.0), ("a", 63.0), ("a", 62.0))
+        self.assertEqual((found[0], found[2]), (LAST, LAST))
+        self.assertLess(found[1], self.at(("a", 63.0))[0])  # made three times
 
     def test_what_is_being_learned_comes_last(self):
-        cards = [(1, Mistake(1, "a", 60.0), False), (2, Mistake(1, "a", 65.0), True)]
-        self.assertEqual(priority.positions(cards), {2: LAST})
+        self.assertEqual(self.at(("a", 60.0, "learned"), ("a", 65.0)), {1: LAST})
+
+    def test_a_suspended_card_leaves_its_place_to_the_next(self):
+        found = self.at(("a", 61.0), ("a", 63.0, "suspended"))
+        self.assertEqual(found[1], LAST)
+        self.assertLess(found[0], LAST)
+        self.assertEqual(self.at(("a", 63.0, "suspended")), {0: LAST})
+
+    def test_a_card_whose_mistake_is_gone_comes_last(self):
+        self.assertEqual(self.at(("a", 61.0, "lost")), {0: LAST})
 
     def test_positions_stay_in_what_anki_takes(self):
         for worth in (0.0, 500.0):
-            (at,) = priority.positions([(1, Mistake(1, "a", worth), True)]).values()
-            self.assertTrue(1 <= at < LAST)
+            self.assertTrue(1 <= self.at(("a", worth))[0] < LAST)
 
 
 if __name__ == "__main__":

@@ -156,7 +156,7 @@ class Updater:
         box: list[kc.Synced] = []
 
         def op(col):
-            box.append(kc.sync(col, folder, names, deck, order=bool(cfg.get("order_new_cards", True))))
+            box.append(kc.sync(col, folder, names, deck))
             mobile.sync_media(col, settings.MOBILE_DIR)
             return box[0].changes
 
@@ -169,12 +169,15 @@ class Updater:
         def ok(_changes) -> None:
             cards = box[0].cards
             if box[0].reordered:
+                above = (
+                    "\n\nStudy this deck itself for that: the deck above it has its own order." if "::" in deck else ""
+                )
                 showInfo(
-                    f"The new cards of the deck “{deck}” now come in the order of what teaches most: mistakes that cost "
-                    "you much, that players at your rating can avoid, that you repeat, and that are recent. You get at "
-                    "most one new card of each game a day.\n\nThe deck has an options preset of its own for this. "
-                    "Reviews and your other decks are as before. You can turn it off in Tools → Knightly Review → "
-                    "Settings.",
+                    f"New cards of the deck “{deck}” now come with the most useful mistakes first: those that cost you "
+                    "much, that players at your rating can avoid, that you repeat, and that are recent. You get at most "
+                    "one new card per game a day.\n\nThis deck now has its own options in Anki, a copy of the ones it "
+                    "had. Change its new cards per day there as you like. Reviews and your other decks are as before."
+                    f"{above}\n\nYou can turn this off in Tools → Knightly Review → Settings.",
                     title="Knightly Review",
                 )
             elif cards:

@@ -15,6 +15,7 @@ from pathlib import Path
 
 from anki.collection import AddNoteRequest, Collection, OpChanges
 from anki.consts import MODEL_CLOZE
+from anki.notes import Note
 
 from . import order as new_cards
 from .vendor.knightly import pgnfiles, priority
@@ -116,24 +117,40 @@ def _contents(path: Path, names: tuple[str, ...]) -> Contents:
     return out
 
 
+# The same for the notes whose file is on another computer: (when it was changed, your names), and its mistakes.
+_noted: dict[int, tuple[tuple, list[priority.Mistake]]] = {}
+
+
+def _of_note(note: Note, names: tuple[str, ...]) -> list[priority.Mistake]:
+    stamp = (note.mod, names)
+    found = _noted.get(note.id)
+    if found and found[0] == stamp:
+        return found[1]
+    try:
+        worth = mistakes(pgn_text(note["PGN"]), names)[2]
+    except ValueError:  # it can be edited in Anki
+        log.warning("could not read the game of note %s", note.id)
+        worth = []
+    _noted[note.id] = (stamp, worth)
+    return worth
+
+
 @dataclass
 class Synced:
     changes: OpChanges
     cards: int = 0
     updated: int = 0
     removed: int = 0  # cards whose mistake turned out to hold
-    reordered: bool = False  # whether a deck that had cards got our order of new cards
+    reordered: bool = False  # whether a deck that had cards got our order of new cards, unasked
 
 
-def sync(
-    col: Collection, folder: Path, names: Iterable[str], deck: str, card_dir: Path = CARD_DIR, order: bool = True
-) -> Synced:
+def sync(col: Collection, folder: Path, names: Iterable[str], deck: str, card_dir: Path = CARD_DIR) -> Synced:
     """Bring the notes in line with the files of `folder`, as one undo step. A file without a note gets one (if it
     has a mistake of yours); a note whose file changed gets the file's text. The cards of mistakes that the file says
     turned out to hold go (a removal was undone, or made on another computer), and the note with its last one. A mark
     that is missing for another reason takes no card, which would lose its history: the files of another computer may
-    be annotated differently, or the player's names be set otherwise. `order`: whether the deck's new cards come in the
-    order of what they teach."""
+    be annotated differently, or the player's names be set otherwise. The deck's new cards come in the
+    order of what they teach, if wanted (`order.wanted`)."""
     files = pgnfiles.existing(folder)
     nt = ensure_installed(col, card_dir)
     notes = {}
@@ -170,12 +187,9 @@ def sync(
             changed.append(note)
             out.updated += 1
     did = col.decks.id(deck) if added else None
-    # The deck's options can't be undone in one step with the rest, so they come before it.
-    off = None
-    if order:
-        out.reordered = new_cards.set_up(col, deck) and bool(notes)
-    else:
-        off = new_cards.turn_off(col)
+    had = new_cards.has_cards(col, nt["id"], deck)
+    unasked, left = new_cards.prepare(col, deck)
+    out.reordered = unasked and had
     step = col.add_custom_undo_entry("Knightly Review: annotated games")
     if added:  # in one step: Anki forgets the undo entry to merge into after 30 of them
         col.add_notes([AddNoteRequest(note, did) for note in added])
@@ -183,17 +197,13 @@ def sync(
         col.update_notes(changed)
     if gone:
         out.removed = col.remove_cards_and_orphaned_notes(gone).count
-    if order:
-
-        def of_note(nid: int) -> list[priority.Mistake]:
-            note = col.get_note(nid)
-            if note["Key"] not in worth:  # the file is on another computer
-                worth[note["Key"]] = mistakes(pgn_text(note["PGN"]), names)[2]
-            return worth[note["Key"]]
-
-        new_cards.by_worth(col, nt["id"], deck, of_note)
-    elif off:
-        new_cards.by_age(col, nt["id"], off)
+    if left:
+        new_cards.by_age(col, nt["id"], left)
+    if new_cards.wanted(col):
+        by_key = {note.id: worth[note["Key"]] for note in [*notes.values(), *added] if note["Key"] in worth}
+        new_cards.by_worth(
+            col, nt["id"], deck, lambda nid: by_key[nid] if nid in by_key else _of_note(col.get_note(nid), names)
+        )
     out.changes = col.merge_undo_entries(step)
     return out
 

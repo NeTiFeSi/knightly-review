@@ -12,17 +12,16 @@ import re
 from collections.abc import Iterable
 from dataclasses import dataclass
 
-import chess
-
-from . import comments, moveinfo, pgnfiles
+from . import comments, moveinfo, nags, pgnfiles
 
 HALF_LIFE = 60  # days
 MOST = 40.0  # win chance lost: beyond this a mistake teaches no more
 REACH = 400  # rating points above yours at which you can still learn a move
+USUAL = {nags.DUBIOUS: 7.0, nags.MISTAKE: 14.0, nags.BLUNDER: 35.0}  # lost, where the file doesn't say
 UNEXPECTED, NEAR, FAR, ENGINE, UNKNOWN = 1.0, 0.8, 0.5, 0.25, 0.8
 TIMES = 5  # a mistake made more often counts no more
 
-LAST = 900_000  # the position of a mistake you have a card for already; Anki shows the lowest first
+LAST = 900_000  # the position of what can wait; Anki shows the lowest first
 SCALE = 4000  # positions for a mistake worth e times as much
 BEGIN = datetime.date(2010, 1, 1)
 
@@ -32,6 +31,23 @@ class Mistake:
     ply: int  # 1 is White's first move
     what: str  # the position and the move: the same mistake in another game has the same
     worth: float  # the logarithm of what it is worth, made once
+
+
+@dataclass(frozen=True)
+class Card:
+    id: int
+    mistake: Mistake | None  # None: its game doesn't have it any more
+    new: bool
+    suspended: bool = False
+
+
+def _lost(comment: str, marks: set[int]) -> float:
+    """Files annotated by early versions don't give the number, only the words, or just the mark."""
+    info = moveinfo.read(comment)
+    if "loss" in info:
+        return info["loss"]
+    said = re.search(r"\bLoses (\d+)%", comment)
+    return float(said[1]) if said else USUAL.get(nags.of(marks), 1.0)
 
 
 def _within_reach(comment: str) -> float:
@@ -63,27 +79,28 @@ def of_game(game: pgnfiles.Mainline, plies: Iterable[int]) -> list[Mistake]:
     for i, move in enumerate(game.moves):
         ply = board.ply() + 1
         if ply in wanted:
-            lost = moveinfo.read(game.comments[i]).get("loss", 0.0)
+            lost = _lost(game.comments[i], game.nags[i])
             worth = math.log(min(MOST, max(1.0, lost)) * _within_reach(game.comments[i]))
-            out.append(Mistake(ply, f"{board.epd()} {chess.Move.uci(move)}", worth + age))
+            out.append(Mistake(ply, f"{board.epd()} {move.uci()}", worth + age))
         board.push(move)
     return out
 
 
-def positions(cards: Iterable[tuple[int, Mistake, bool]]) -> dict[int, int]:
-    """The position of each new card. `cards`: the id, the mistake, and whether the card is still new. Of the same
-    mistake made in several games one card comes early, the most recent; the others come last, and all of them when
-    one is learned already."""
-    same: dict[str, list[tuple[int, Mistake, bool]]] = {}
-    for card in cards:
-        same.setdefault(card[1].what, []).append(card)
+def positions(cards: Iterable[Card]) -> dict[int, int]:
+    """The position of each new card. Of the same mistake made in several games one card comes early, the most recent
+    that is not suspended; the others come last, and all of them when one is learned already."""
+    same: dict[str, list[Card]] = {}
     out = {}
+    for card in cards:
+        if card.mistake:
+            same.setdefault(card.mistake.what, []).append(card)
+        if card.new:
+            out[card.id] = LAST
     for group in same.values():
-        new = sorted((c for c in group if c[2]), key=lambda c: (-c[1].worth, c[0]))
-        for i, (cid, mistake, _) in enumerate(new):
-            if i or len(new) < len(group):
-                out[cid] = LAST
-            else:
-                worth = mistake.worth + math.log(min(TIMES, len(group)))
-                out[cid] = min(LAST - 1, max(1, round(LAST - SCALE * worth)))
+        waiting = [c for c in group if not c.suspended]
+        if any(not c.new for c in group) or not waiting:
+            continue
+        first = max(waiting, key=lambda c: (c.mistake.worth, -c.id))
+        worth = first.mistake.worth + math.log(min(TIMES, len(group)))
+        out[first.id] = min(LAST - 1, max(1, round(LAST - SCALE * worth)))
     return out

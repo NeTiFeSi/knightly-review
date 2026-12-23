@@ -211,8 +211,10 @@ class OrderTest(Base):
         self.game("old", "2026.01.01", "1. f3 $4 { [%kr loss=30] } e5 2. g4 $6 { [%kr loss=6] } Qh4#")
         self.game("new", "2026.12.01", "1. a3 $6 { [%kr loss=6] } e5 2. h4 $4 { [%kr loss=30] } d5")
 
-    def sync(self, names=("me",), **kw):
-        return self.kc.sync(self.col, self.folder, names, "Games", self.card_dir, **kw)
+    def sync(self, names=("me",), deck="Games", order=None):
+        if order is not None:
+            self.kc.new_cards.choose(self.col, order)
+        return self.kc.sync(self.col, self.folder, names, deck, self.card_dir)
 
     def queue(self):
         """The game and the ply of each card, in the order Anki shows them today."""
@@ -261,11 +263,26 @@ class OrderTest(Base):
 
     def test_a_deck_that_had_cards_is_told_once(self):
         self.games()
-        self.assertFalse(self.sync(order=False).reordered)
+        with mock.patch.object(self.kc.new_cards, "wanted", return_value=False):  # an earlier version
+            self.assertFalse(self.sync().reordered)
         self.assertEqual(self.queue()[0][1], 1)  # Anki's order: by the move's number
         self.assertTrue(self.sync().reordered)
         self.assertFalse(self.sync().reordered)
         self.assertEqual(self.queue()[0], ("new", 3))
+
+    def test_who_turns_it_on_is_not_told(self):
+        self.games()
+        self.sync(order=False)
+        self.assertFalse(self.sync(order=True).reordered)
+        self.assertEqual(self.queue()[0], ("new", 3))
+
+    def test_one_preset_however_often_the_deck_changes(self):
+        self.games()
+        for i, deck in enumerate(("Games", "Other", "Games", "Third")):
+            self.game(f"g{i}", "2026.12.02", "1. g4 $4 { [%kr loss=20] } e5")
+            self.assertFalse(self.sync(deck=deck).reordered)
+        names = [c["name"] for c in self.col.decks.all_config()]
+        self.assertEqual(names.count("Knightly Review"), 1)
 
     def test_a_new_user_is_told_nothing(self):
         self.games()
@@ -275,11 +292,11 @@ class OrderTest(Base):
         self.games()
         self.sync(order=False)
         before, places = self.preset()["id"], self.all_new()
-        self.sync()
+        self.sync(order=True)
         ours = self.preset()["id"]
         self.sync(order=False)
         self.assertEqual((self.preset()["id"], self.all_new()), (before, places))
-        self.sync()
+        self.sync(order=True)
         self.assertEqual((self.preset()["id"], self.queue()[0]), (ours, ("new", 3)))
 
     def test_cards_moved_to_another_deck_or_learned_are_left_alone(self):
@@ -291,7 +308,7 @@ class OrderTest(Base):
         card.type, card.queue, card.due, card.ivl = 2, 2, 5, 10
         self.col.update_card(card)
         due = self.col.get_card(moved).due
-        self.sync()
+        self.sync(order=True)
         self.assertEqual((self.col.get_card(moved).due, self.col.get_card(learned).due), (due, 5))
 
     def test_games_of_another_computer_are_ordered_by_the_note(self):
@@ -299,9 +316,69 @@ class OrderTest(Base):
         self.sync(order=False)
         for f in self.folder.glob("*.pgn"):
             f.unlink()
-        self.kc._read.clear()
-        self.sync()
+        self.sync(order=True)
         self.assertEqual(self.queue(), [("new", 3), ("old", 1)])
+        with mock.patch.object(self.kc, "mistakes", side_effect=AssertionError("read again")):
+            self.sync()
+
+    def test_a_note_that_can_not_be_read_stops_nothing(self):
+        self.games()
+        self.sync()
+        note = self.col.get_note(self.col.find_notes("Key:lichess-old")[0])
+        note["PGN"] = note["PGN"].replace("[Result", '[FEN "bad"]<br>[Result')
+        self.col.update_note(note)
+        next(self.folder.glob("old*")).unlink()
+        self.game("more", "2026.12.02", "1. g4 $4 { [%kr loss=39] } e5")
+        self.assertEqual(self.sync().cards, 1)
+        self.assertEqual(self.all_new()[0], ("more", 1))
+        self.assertEqual({k for k, _ in self.all_new()[-2:]}, {"old"})
+
+    def test_another_deck_in_the_settings(self):
+        self.games()
+        self.sync(order=False)
+        before, places = self.preset()["id"], self.all_new()
+        self.sync(order=True)
+        ours = self.preset()["id"]
+        self.game("more", "2026.12.02", "1. g4 $4 { [%kr loss=20] } e5")
+        self.sync(deck="Other")
+        self.assertEqual((self.preset()["id"], self.preset("Other")["id"]), (before, ours))
+        self.assertEqual([x for x in self.all_new() if x[0] != "more"], places)
+        self.sync(deck="Other", order=False)
+        self.assertEqual(self.preset("Other")["id"], before)
+
+    def test_a_preset_that_was_deleted_is_made_again(self):
+        self.games()
+        self.sync()
+        self.sync(order=False)
+        self.col.decks.remove_config(self.col.get_config("knightlyOrder")["preset"])
+        self.sync(order=True)
+        self.assertTrue(self.preset()["new"]["bury"])
+        self.assertEqual(self.queue()[0], ("new", 3))
+
+    def test_undo_does_not_take_the_preset(self):
+        self.games()
+        self.sync(order=False)
+        self.sync(order=True)
+        while self.col.undo_status().undo:
+            self.col.undo()
+        self.assertTrue(self.preset()["new"]["bury"])
+        self.sync()
+        self.assertEqual(self.queue()[0], ("new", 3))
+
+    def test_a_learned_card_in_a_filtered_deck_still_counts(self):
+        for i in range(2):
+            self.game(f"g{i}", f"2026.12.0{i + 1}", "1. f3 $2 { [%kr loss=12] } e5")
+        self.sync()
+        card = self.col.get_card(self.col.find_cards("Key:lichess-g0")[0])
+        card.type, card.queue, card.due, card.ivl = 2, 2, 0, 10
+        self.col.update_card(card)
+        filtered = self.col.sched.get_or_create_filtered_deck(0)
+        filtered.config.search_terms[0].search = "is:review"
+        self.col.sched.add_or_update_filtered_deck(filtered)
+        self.assertTrue(self.col.get_card(card.id).odid)
+        self.sync()
+        other = self.col.get_card(self.col.find_cards("Key:lichess-g1")[0])
+        self.assertEqual(other.due, 900_000)
 
     def test_nothing_is_written_when_nothing_changed(self):
         self.games()

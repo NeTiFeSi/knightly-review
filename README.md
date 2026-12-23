@@ -29,7 +29,7 @@ Stockfish and Maia-3 analyse any position you look at, on desktop and on AnkiDro
 
 You make more mistakes than you can learn, so new cards come in order of what they teach: mistakes that cost you much, that players at your rating can avoid, that you repeat, and that are recent. A mistake you made in several games comes once, early. You get at most one new card of each game a day.
 
-For this the deck gets an options preset of its own, named *Knightly Review*, where you can change the rest as you like. Reviews keep the order you chose in Anki. *What teaches most first* in the settings turns it off.
+For this the deck gets an options preset of its own, named *Knightly Review*, where you can change the rest as you like. Reviews keep the order you chose in Anki. Study the deck itself: when you study a deck above it, Anki uses that one's order. *Most useful mistakes first* in the settings turns it off.
 
 ### Play from here
 

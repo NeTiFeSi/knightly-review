@@ -39,7 +39,7 @@ from aqt.qt import (
 )
 from aqt.utils import showWarning, tooltip
 
-from . import settings
+from . import order, settings
 from .runner import updater
 from .statistics import open_statistics
 from .vendor.knightly.engine import discover as kd
@@ -391,11 +391,12 @@ class SettingsDialog(QDialog):
         f.addRow("Annotated games go to:", row)
         self.deck = QLineEdit(self.cfg.get("deck", "Knightly Review"))
         f.addRow("Deck:", self.deck)
-        self.order = QCheckBox("What teaches most first, one of each game a day")
-        self.order.setChecked(bool(self.cfg.get("order_new_cards", True)))
+        self.order = QCheckBox("Most useful mistakes first, at most one per game a day")
+        self.order.setChecked(mw.col is None or order.wanted(mw.col))
         self.order.setToolTip(
             "First the mistakes that cost you much, that players at your rating can avoid, that you repeat, and that are "
-            "recent.\nThe deck gets an options preset of its own. Reviews and other decks stay as they are."
+            "recent.\nThe deck gets an options preset of its own. Reviews and other decks stay as they are.\n"
+            "Study the deck itself: a deck above it has its own order."
         )
         f.addRow("New cards:", self.order)
 
@@ -605,12 +606,13 @@ class SettingsDialog(QDialog):
                 "time_classes": classes,
                 "rated_only": self.rated_only.isChecked(),
                 "deck": self.deck.text().strip() or "Knightly Review",
-                "order_new_cards": self.order.isChecked(),
                 "update_on_startup": self.on_start.isChecked(),
                 "update_every_hours": self.every.value(),
                 "setup_done": True,
             }
         )
+        if mw.col is not None:
+            order.choose(mw.col, self.order.isChecked())
         updater.schedule()
         updater.sync()
         self.accept()
