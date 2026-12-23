@@ -174,6 +174,8 @@ export class CardView {
   private readonly played = new Map<string, Set<string>>();
   private live?: { depth: number; moves: LiveMove[]; wdl: number | null; deepening: number };
   private busy = false;
+  /** An error is shown. It goes when something is asked again. */
+  private failed = false;
   private readonly key: string;
 
   private constructor(
@@ -329,7 +331,7 @@ export class CardView {
 
   /** The position shown, played out against Maia-3 in place of the back until the player comes back. */
   private startPlay(): void {
-    if (this.playing) return;
+    if (this.playing || this.busy) return; // the answer to a move being added would be missed
     this.flushNote();
     window.clearTimeout(this.autoTimer);
     if (window.KnightlyDesktop) send({ op: 'pause' });
@@ -530,9 +532,15 @@ export class CardView {
   private addMove(move: string): void {
     if (this.busy) return this.go(this.current);
     this.flushNote();
-    this.busy = true;
+    this.setBusy(true);
     this.say('', 'Asking Stockfish…');
     send({ op: 'add', action: 'move', move, path: pathTo(this.current) });
+  }
+
+  /** While a move is being added no comment is written: its text would be split between the two positions. */
+  private setBusy(on: boolean): void {
+    this.busy = on;
+    if (this.note) this.note.readOnly = on;
   }
 
   /** A position without a single move known gets Stockfish's and Maia-3's, once the player stays on it. */
@@ -558,8 +566,9 @@ export class CardView {
     }
     if (this.side !== 'back' || this.playing) return;
     if (msg.type === 'error') {
-      this.busy = false;
+      this.setBusy(false);
       this.showBoard(); // not go(), which would ask again for what just failed, without end
+      this.failed = true;
       return this.say('bad', msg.error);
     }
     if (msg.type === 'database') {
@@ -583,7 +592,7 @@ export class CardView {
       if (this.saveButton) this.saveButton.hidden = !msg.dirty;
       this.writeList();
       if (msg.path) {
-        this.busy = false;
+        this.setBusy(false);
         this.describe();
         this.go(find(msg.path));
       }
@@ -711,7 +720,8 @@ export class CardView {
     this.flushNote();
     const old = this.current && this.links.get(this.current);
     if (old) old.classList.remove('kr-active');
-    const moved = !this.current || pathTo(this.current).join(' ') !== pathTo(node).join(' ') || !this.live;
+    const elsewhere = !this.current || pathTo(this.current).join(' ') !== pathTo(node).join(' ');
+    const moved = elsewhere || !this.live;
     this.current = node;
     this.showBoard();
     const link = this.links.get(node);
@@ -722,6 +732,8 @@ export class CardView {
       if (r.top < box.top || r.bottom > box.bottom) this.moves.scrollTop += r.top - box.top - box.height / 3;
     }
     if (moved) {
+      if (this.failed) this.describe();
+      this.failed = false;
       this.live = undefined;
       this.replies = [];
       this.showDatabase();
@@ -730,7 +742,8 @@ export class CardView {
     }
     this.fillIn();
     this.showClocks(node);
-    if (this.note && document.activeElement !== this.note) this.note.value = node.comment;
+    // Not over what is being written about the same position.
+    if (this.note && (elsewhere || document.activeElement !== this.note)) this.note.value = node.comment;
     this.paint();
   }
 

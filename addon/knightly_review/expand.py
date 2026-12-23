@@ -131,11 +131,8 @@ class Live:
             return generation == self._generation and not self._closed and not self._interrupted
 
     def _run(self) -> None:
-        cache = None
+        maia = cache = None
         try:
-            maia = walk.open_maia(self.opts)
-            settings.USER_FILES.mkdir(exist_ok=True)
-            cache = SqliteCache(settings.CACHE_PATH)
             while True:
                 with self._cond:
                     while (self._target is None or self._held) and not self._closed:
@@ -145,21 +142,36 @@ class Live:
                     target, self._target = self._target, None
                     self._interrupted = False
                 generation, board, positions = target
-                with (
-                    contextlib.suppress(http.Cancelled),
-                    shared.use(self.opts, self._interrupt, lambda g=generation: self._current(g)) as engine,
-                ):
-                    self._analyse(engine, maia, cache, generation, board, positions)
+                try:
+                    if maia is None:
+                        maia = walk.open_maia(self.opts)
+                    if cache is None:
+                        settings.USER_FILES.mkdir(exist_ok=True)
+                        cache = SqliteCache(settings.CACHE_PATH)
+                    with (
+                        contextlib.suppress(http.Cancelled),
+                        shared.use(self.opts, self._interrupt, lambda g=generation: self._current(g)) as engine,
+                    ):
+                        self._analyse(engine, maia, cache, generation, board, positions)
+                except Exception as e:  # not tried again until the next `look`
+                    log.exception("the live analysis failed")
+                    self._failed(generation, f"Stockfish or Maia-3 stopped: {e}")
+                    continue
                 with self._cond:
                     if self._interrupted and generation == self._generation:
                         self._target = target
-        except Exception as e:
-            log.exception("the live analysis failed")
-            message = f"Stockfish or Maia-3 stopped: {e}"
-            mw.taskman.run_on_main(lambda: _send({"type": "error", "error": message}))
         finally:
             if cache is not None:
                 cache.close()
+
+    def _failed(self, generation: int, message: str) -> None:
+        def on_main() -> None:
+            with self._cond:
+                wanted = generation == self._generation and not self._closed
+            if wanted:
+                _send({"type": "error", "error": message})
+
+        mw.taskman.run_on_main(on_main)
 
     def _cached(self, cache: Any, board: Any) -> tuple[int, dict] | None:
         found = cache.get("live:" + board.epd())
@@ -683,11 +695,14 @@ def _handle(request: dict[str, Any]) -> None:
     if mw.reviewer.state != "answer":
         return
     opts = settings.options()
-    if not (opts.stockfish_path and opts.maia_model):
+    ready = opts.stockfish_path and opts.maia_model
+    if not ready and request["op"] not in ("comment", "save"):  # these need no engine
         return _refuse(request, "Set up Stockfish and Maia-3 in Tools → Knightly Review → Settings.")
     if _session is None or _session.nid != card.nid:
         _leave()
         _session = Session(card.note(), opts, mine=card.ord % 2 == 0)  # the cloze number is the mistake's ply
+    elif ready:  # they may have been set up, or corrected, since the card was opened; its engines share these options
+        _session.opts.stockfish_path, _session.opts.maia_model = opts.stockfish_path, opts.maia_model
     op, path = request["op"], request.get("path", [])
     if op == "open":
         _session.open(path)
