@@ -394,7 +394,9 @@ class Session:
         self.held = explore.Held(self.game, opts.depth)
         self.told = False  # that the card on screen is about to go
         self.busy = False
+        self.adding = ""  # the action being worked on, while busy
         self.waiting: list[tuple[list[str], str, str]] = []
+        self.written: list[tuple[list[str], str]] = []  # comments made while busy
         self.path: list[str] = []
         self.generation = -1
         self.grower = shared.per_search(opts, threading.Event())
@@ -443,25 +445,34 @@ class Session:
     def add(self, path: list[str], action: str, move: str) -> None:
         if self.busy:
             self.waiting.append((path, action, move))
+            if action == "move" and self.adding == "auto":  # can take a minute, and the player is waiting
+                self.adding = ""
+                self.grower.stop()
+                self.grower = shared.per_search(self.opts, threading.Event())
             return
-        copy = _read(str(self.game))
-        self.busy = True
+        copy, grower = _read(str(self.game)), self.grower
+        self.busy, self.adding = True, action
         self.live.hold(True)  # what it finds meanwhile would not be shown
 
         def work() -> list[str]:
-            return explore.expand(copy, self.source, path, action, move, self.opts, self.grower, self.grower.cancel)
+            return explore.expand(copy, self.source, path, action, move, self.opts, grower, grower.cancel)
 
         def done(future: Any) -> None:
             self.busy = False
             self.live.hold(False)
             if _session is not self:
                 return
+            written, self.written = self.written, []
             try:
                 shown = future.result()
+            except http.Cancelled:  # for a move of the player's, which goes first
+                self.waiting.append((path, action, move))
             except Exception as e:
                 log.exception("expanding %s failed", self.key)
                 _send({"type": "error", "error": f"Could not expand: {e}"})
             else:
+                for at, text in written:
+                    explore.set_comment(copy, at, text)
                 # What is added by itself is not worth asking about: it comes back the next time.
                 if action != "auto" and str(copy) != str(self.game):
                     self.dirty = True
@@ -470,19 +481,14 @@ class Session:
                 if action == "move":  # the rest arrives behind the player's back and moves nothing
                     reply["path"] = shown
                 _send(reply)
-            while self.waiting and not self.busy:
-                path_, action_, move_ = self.waiting.pop(0)
-                if action_ == "comment":
-                    self.comment(path_, move_)
-                else:
-                    self.add(path_, action_, move_)
+            if self.waiting:
+                self.add(*self.waiting.pop(0))
 
         mw.taskman.run_in_background(work, done, uses_collection=False)
 
     def comment(self, path: list[str], text: str) -> None:
-        if self.busy:  # the game is about to be replaced by the one being worked on
-            self.waiting.append((path, "comment", text))
-            return
+        if self.busy:  # the game is about to be replaced by the one being worked on, which gets it too
+            self.written.append((path, text))
         explore.set_comment(self.game, path, text)
         self.dirty = True
         _send({"type": "game", "pgn": str(self.game), "dirty": True})

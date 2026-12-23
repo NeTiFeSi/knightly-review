@@ -291,6 +291,11 @@ export class CardView {
         const path = pathTo(this.current);
         this.noteTimer = window.setTimeout(() => this.sendNote(path), 300);
       });
+      // Text written while a move is being added would be split between the two positions. Not `readOnly`: the keys
+      // would then be Anki's shortcuts, and grade the card.
+      this.note.addEventListener('beforeinput', e => {
+        if (this.busy) e.preventDefault();
+      });
       this.note.addEventListener('blur', () => this.flushNote());
       // Keys typed here are text, not the reviewer's shortcuts.
       for (const t of ['keydown', 'keypress', 'keyup']) this.note.addEventListener(t, e => e.stopPropagation());
@@ -532,15 +537,9 @@ export class CardView {
   private addMove(move: string): void {
     if (this.busy) return this.go(this.current);
     this.flushNote();
-    this.setBusy(true);
+    this.busy = true;
     this.say('', 'Asking Stockfish…');
     send({ op: 'add', action: 'move', move, path: pathTo(this.current) });
-  }
-
-  /** While a move is being added no comment is written: its text would be split between the two positions. */
-  private setBusy(on: boolean): void {
-    this.busy = on;
-    if (this.note) this.note.readOnly = on;
   }
 
   /** A position without a single move known gets Stockfish's and Maia-3's, once the player stays on it. */
@@ -566,7 +565,7 @@ export class CardView {
     }
     if (this.side !== 'back' || this.playing) return;
     if (msg.type === 'error') {
-      this.setBusy(false);
+      this.busy = false;
       this.showBoard(); // not go(), which would ask again for what just failed, without end
       this.failed = true;
       return this.say('bad', msg.error);
@@ -592,7 +591,7 @@ export class CardView {
       if (this.saveButton) this.saveButton.hidden = !msg.dirty;
       this.writeList();
       if (msg.path) {
-        this.setBusy(false);
+        this.busy = false;
         this.describe();
         this.go(find(msg.path));
       }

@@ -23,6 +23,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - The back of a card no longer asks for the analysis over and over when Stockfish or Maia-3 is not set up or fails to start (#173).
 - The comment box follows the board when a move is added while the cursor is in it, so a comment is not written to the wrong move. Until the move is there, the box takes no text and *Play from here* does not start (#175).
 - Comments written while Stockfish or Maia-3 is not set up are kept, and can be saved (#176).
+- A comment written while the card looks for moves by itself, which can take a minute, is no longer lost on leaving the card or missing after *Save analysis*. A move you add meanwhile no longer waits for it.
 - After Stockfish stops, or once its path is corrected, the analysis on the back starts again when you go to another position, without leaving the card (#177).
 - An error on the back goes away when you go to another position (#178).
 

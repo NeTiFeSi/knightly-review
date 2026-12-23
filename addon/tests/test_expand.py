@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import concurrent.futures
 import json
 import pathlib
 import sys
@@ -199,6 +200,7 @@ class HoldsTest(unittest.TestCase):
         session.game = expand._read(GAME)
 
         session.dirty, session.told = False, False
+        session.adding, session.waiting, session.written, session.source = "", [], [], "lichess"
         session.held = expand.explore.Held(session.game, 12)
         for name in ("grower", "live", "judge"):
             setattr(session, name, mock.Mock())
@@ -225,6 +227,47 @@ class HoldsTest(unittest.TestCase):
             self.addCleanup(session.judge.close)
             self.ask(nothing, op="save")
         self.assertIn("Too slow", self.file.read_text())
+
+    def test_adding_by_itself_loses_no_comment_and_gives_way_to_a_move(self):
+        jobs, session, done = [], self.session, []
+        self.mw.taskman.run_in_background = lambda work, done, **_: jobs.append((work, done))
+        session.grower.cancel = threading.Event()
+        session.grower.stop.side_effect = session.grower.cancel.set
+
+        def expand(_game, _source, path, action, move, _opts, _grower, cancel):
+            if cancel.is_set():
+                raise self.expand.http.Cancelled()
+            done.append((action, move))
+            return [*path, move]
+
+        def finish():
+            work, then = jobs.pop(0)
+            future = concurrent.futures.Future()
+            try:
+                future.set_result(work())
+            except self.expand.http.Cancelled as e:
+                future.set_exception(e)
+            then(future)
+
+        with (
+            mock.patch.object(self.expand, "_session", session),
+            mock.patch.object(self.expand.explore, "expand", expand),
+            mock.patch.object(self.expand, "_send") as send,
+        ):
+            session.add(["f2f3"], "auto", "")
+            session.comment(["f2f3"], "Too slow")
+            self.assertTrue(session.dirty)
+            self.assertIn("Too slow", str(session.game))  # leaving or saving now would keep it
+            session.add([], "move", "d2d4")
+            finish()  # cut short
+            session.comment(["e2e4"], "Better")
+            finish()
+            finish()
+            self.assertEqual(jobs, [])
+        self.assertEqual(done, [("move", "d2d4"), ("auto", "")])
+        for text in ("Too slow", "Better"):
+            self.assertIn(text, str(session.game))
+        self.assertNotIn("error", [c.args[0]["type"] for c in send.call_args_list])
 
     def test_engines_set_up_later_are_used_on_the_same_card(self):
         opts = self.session.opts
