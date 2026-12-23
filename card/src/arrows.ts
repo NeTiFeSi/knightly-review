@@ -59,8 +59,10 @@ export function arrowsAt(
   }
   const merge = (m: LiveMove, searched: boolean) => {
     const known = all.get(m.uci) || { nag: 0, info: {}, good: false, marked: false };
-    known.info = { ...known.info, ...m.info };
-    if (theirs || !known.marked) {
+    const filed = !theirs && known.marked;
+    // The quick search behind `replies` is no deeper than the file's: its numbers would contradict the file's mark.
+    known.info = filed && !searched ? { ...m.info, ...known.info } : { ...known.info, ...m.info };
+    if (!filed) {
       known.nag = m.nag;
       if (searched) known.good = kindOf(m.nag) === 'good';
     }

@@ -107,6 +107,18 @@ describe('the arrows', () => {
     expect(shown(false, false)).toEqual(['d1h5', 'a2a3']);
   });
 
+  it('keep the file’s numbers with its mark on your turn, until the live search has its own', () => {
+    const move = (uci: string, nag: number, info: object) => ({ uci, nag, san: '', cp: 0, mate: null, info });
+    const node = parseGame('1. e4 $2 { [%kr loss=12 maia=1] } ( 1. d4 $1 { [%kr loss=0.5 sf=2] } ) *')!.root;
+    const played = node.children[0];
+    const quick = [move('d2d4', 6, { loss: 6, p: 0.4 }), move('e2e4', 6, { loss: 7, p: 0.3 })];
+    const at = (live: typeof quick, uci: string) =>
+      arrowsAt(node, played, new Set(), live, quick).find(a => a.uci === uci)!;
+    expect(at([], 'd2d4')).toMatchObject({ nag: 1, info: { loss: 0.5, sf: 2, p: 0.4 } });
+    expect(at([], 'e2e4')).toMatchObject({ nag: 2, info: { loss: 12, maia: 1, p: 0.3 } });
+    expect(at([move('d2d4', 1, { loss: 0.2, sf: 1 })], 'd2d4').info).toMatchObject({ loss: 0.2, sf: 1 });
+  });
+
   it('keep the file’s verdict on your turn, and take the search’s for a move it does not mark', () => {
     const move = (uci: string, nag: number) => ({ uci, nag, san: '', cp: 0, mate: null, info: {} });
     const drawn = arrowsAt(before, mistake, new Set(), [move('g1f3', 6), move('h2h4', 1)], [move('h2h4', 6)]);

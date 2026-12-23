@@ -302,7 +302,7 @@ export class CardView {
         this.shown[who] = !this.shown[who];
         saveArrows(this.shown);
         show();
-        this.paint();
+        this.paintArrows();
       });
       b.title = name;
       const show = () => {
@@ -736,8 +736,7 @@ export class CardView {
     this.say(`grade-${ease}`, 'You played ' + san + '.' + tail + grade);
   }
 
-  /** Arrows, bars and depth for the current position, from the file and from the live search. */
-  private paint(): void {
+  private paintArrows(): void {
     const node = this.current;
     const played = new Set(this.played.get(pathTo(node).join(' ')) || []);
     const before = this.mistake.parent!;
@@ -746,8 +745,14 @@ export class CardView {
     const live = this.live ? this.live.moves : [];
     draw(this.layer!, arrowsAt(node, this.mistake, played, live, this.replies, this.shown), before.turn);
     hover(this.layer!, this.pointer);
+  }
+
+  /** Arrows, bars and depth for the current position, from the file and from the live search. */
+  private paint(): void {
+    this.paintArrows();
+    const node = this.current;
+    const best = this.live?.moves[0];
     let ev: Evaluation | undefined = node.eval;
-    const best = live[0];
     if (best && best.mate !== null) ev = { mate: best.mate } as Evaluation;
     else if (best && best.cp !== null) ev = { pawns: best.cp / 100 } as Evaluation;
     this.fillBar(this.sfBar!, ev ? whiteShare(ev) : undefined, ev ? formatEval(ev) : '');
