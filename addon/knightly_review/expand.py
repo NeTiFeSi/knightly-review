@@ -57,6 +57,24 @@ def _send(data: dict[str, Any]) -> None:
         mw.reviewer.web.eval(f"window.KnightlyGame && window.KnightlyGame.message({json.dumps(data)})")
 
 
+class _Maia:
+    """Maia-3, opened when first asked for, and again after a failure or when another model is set."""
+
+    def __init__(self, opts: Any):
+        self.opts = opts
+        self._maia: Any = None
+        self._model = ""
+
+    def get(self) -> Any:
+        if self._maia is None or self._model != self.opts.maia_model:
+            self._maia, self._model = None, self.opts.maia_model
+            self._maia = walk.open_maia(self.opts)
+        return self._maia
+
+    def drop(self) -> None:
+        self._maia = None
+
+
 class Live:
     """One thread with its own Maia-3, on the shared Stockfish. It analyses the position asked for last; once that is deep enough
     or a forced mate, it deepens the game's other positions, and then comes back to it without a limit. What it finds
@@ -131,7 +149,7 @@ class Live:
             return generation == self._generation and not self._closed and not self._interrupted
 
     def _run(self) -> None:
-        maia = cache = None
+        maia, cache = _Maia(self.opts), None
         try:
             while True:
                 with self._cond:
@@ -143,8 +161,7 @@ class Live:
                     self._interrupted = False
                 generation, board, positions = target
                 try:
-                    if maia is None:
-                        maia = walk.open_maia(self.opts)
+                    model = maia.get()
                     if cache is None:
                         settings.USER_FILES.mkdir(exist_ok=True)
                         cache = SqliteCache(settings.CACHE_PATH)
@@ -152,9 +169,10 @@ class Live:
                         contextlib.suppress(http.Cancelled),
                         shared.use(self.opts, self._interrupt, lambda g=generation: self._current(g)) as engine,
                     ):
-                        self._analyse(engine, maia, cache, generation, board, positions)
+                        self._analyse(engine, model, cache, generation, board, positions)
                 except Exception as e:  # not tried again until the next `look`
                     log.exception("the live analysis failed")
+                    maia.drop()
                     self._failed(generation, f"Stockfish or Maia-3 stopped: {e}")
                     continue
                 with self._cond:
@@ -321,7 +339,7 @@ class Judge:
 
     def __init__(self, opts: Any):
         self.opts = opts
-        self.maia: Any = None
+        self.maia = _Maia(opts)
         self._closed = threading.Event()
         self._worker = ThreadPoolExecutor(max_workers=1, thread_name_prefix="knightly-play")
 
@@ -330,14 +348,14 @@ class Judge:
             if self._closed.is_set():
                 return
             try:
-                if self.maia is None:
-                    self.maia = walk.open_maia(self.opts)
+                maia = self.maia.get()
                 with shared.use(self.opts, wanted=lambda: not self._closed.is_set()) as engine:
-                    found = explore.assess(board, engine, self.maia, ratings)
+                    found = explore.assess(board, engine, maia, ratings)
             except http.Cancelled:
                 return
             except Exception as e:
                 log.exception("a move could not be judged")
+                self.maia.drop()
                 found = {"error": str(e) or type(e).__name__}
             done(found)
 
@@ -347,7 +365,7 @@ class Judge:
         self._closed.set()
 
         def work() -> None:
-            self.maia = None
+            self.maia.drop()
 
         self._worker.submit(work)
         self._worker.shutdown(wait=False)
@@ -463,13 +481,14 @@ class Session:
             if _session is not self:
                 return
             written, self.written = self.written, []
+            here = self.path
             try:
                 shown = future.result()
             except http.Cancelled:  # for a move of the player's, which goes first
                 self.waiting.append((path, action, move))
             except Exception as e:
                 log.exception("expanding %s failed", self.key)
-                _send({"type": "error", "error": f"Could not expand: {e}"})
+                _send({"type": "error", "error": f"Could not expand: {e}", "action": action})
             else:
                 for at, text in written:
                     explore.set_comment(copy, at, text)
@@ -479,17 +498,26 @@ class Session:
                 self.game = copy
                 reply = {"type": "game", "pgn": str(self.game), "dirty": self.dirty}
                 if action == "move":  # the rest arrives behind the player's back and moves nothing
-                    reply["path"] = shown
+                    reply["path"] = here = shown
                 _send(reply)
-            if self.waiting:
-                self.add(*self.waiting.pop(0))
+            self._next(here)
 
         mw.taskman.run_in_background(work, done, uses_collection=False)
 
+    def _next(self, here: list[str]) -> None:
+        """Go on with what waits: the player's moves first, and what the card adds by itself last, only for the position
+        it is `here` at. The card asks for the others again when it comes to them."""
+        self.waiting.sort(key=lambda w: {"move": 0, "auto": 2}.get(w[1], 1))
+        while self.waiting:
+            path, action, move = self.waiting.pop(0)
+            if action != "auto" or path == here:
+                return self.add(path, action, move)
+            _send({"type": "skipped", "path": path})
+
     def comment(self, path: list[str], text: str) -> None:
+        explore.set_comment(self.game, path, text)
         if self.busy:  # the game is about to be replaced by the one being worked on, which gets it too
             self.written.append((path, text))
-        explore.set_comment(self.game, path, text)
         self.dirty = True
         _send({"type": "game", "pgn": str(self.game), "dirty": True})
 
@@ -686,7 +714,7 @@ def _refuse(request: dict[str, Any], error: str) -> None:
     if request.get("op") == "assess":
         _send({"type": "assessed", "id": request["id"], "error": error})
     else:
-        _send({"type": "error", "error": error})
+        _send({"type": "error", "error": error, "action": request.get("action")})
 
 
 def _handle(request: dict[str, Any]) -> None:

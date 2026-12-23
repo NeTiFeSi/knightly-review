@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import concurrent.futures
+import contextlib
 import json
 import pathlib
 import sys
@@ -107,6 +108,18 @@ class ExpandTest(unittest.TestCase):
                 self.assertFalse(tried.acquire(timeout=0.1))  # not by itself
                 self.assertEqual(len(sent), errors)
         self.assertIn("engine process died", sent[0]["error"])
+
+    def test_maia_is_opened_again_after_a_failure_or_with_another_model(self):
+        self.opts.maia_model = "a"
+        with mock.patch.object(self.expand.walk, "open_maia", side_effect=lambda _: object()):
+            maia = self.expand._Maia(self.opts)
+            first = maia.get()
+            self.assertIs(maia.get(), first)
+            self.opts.maia_model = "b"
+            second = maia.get()
+            self.assertIsNot(second, first)
+            maia.drop()
+            self.assertIsNot(maia.get(), second)
 
     def test_a_dead_engine_does_not_stop_who_asks_for_the_next(self):
         live = self.live(lambda *_: None)
@@ -228,16 +241,21 @@ class HoldsTest(unittest.TestCase):
             self.ask(nothing, op="save")
         self.assertIn("Too slow", self.file.read_text())
 
-    def test_adding_by_itself_loses_no_comment_and_gives_way_to_a_move(self):
-        jobs, session, done = [], self.session, []
-        self.mw.taskman.run_in_background = lambda work, done, **_: jobs.append((work, done))
-        session.grower.cancel = threading.Event()
-        session.grower.stop.side_effect = session.grower.cancel.set
+    @contextlib.contextmanager
+    def adding(self, fails=()):
+        """Adds run when told to. Gives `finish`, what was done and what was sent."""
+        jobs, done, sent = [], [], []
+        self.mw.taskman.run_in_background = lambda work, then, **_: jobs.append((work, then))
+        self.session.grower.cancel = threading.Event()
+        self.session.grower.stop.side_effect = self.session.grower.cancel.set
+        self.session.path = ["f2f3"]
 
         def expand(_game, _source, path, action, move, _opts, _grower, cancel):
             if cancel.is_set():
                 raise self.expand.http.Cancelled()
-            done.append((action, move))
+            if action in fails:
+                raise RuntimeError("engine process died")
+            done.append((action, path))
             return [*path, move]
 
         def finish():
@@ -245,29 +263,63 @@ class HoldsTest(unittest.TestCase):
             future = concurrent.futures.Future()
             try:
                 future.set_result(work())
-            except self.expand.http.Cancelled as e:
+            except (self.expand.http.Cancelled, RuntimeError) as e:
                 future.set_exception(e)
             then(future)
+            return bool(jobs)
 
         with (
-            mock.patch.object(self.expand, "_session", session),
+            mock.patch.object(self.expand, "_session", self.session),
             mock.patch.object(self.expand.explore, "expand", expand),
-            mock.patch.object(self.expand, "_send") as send,
+            mock.patch.object(self.expand, "_send", sent.append),
         ):
+            yield finish, done, sent
+
+    def test_adding_by_itself_loses_no_comment_and_gives_way_to_a_move(self):
+        session = self.session
+        with self.adding() as (finish, done, sent):
             session.add(["f2f3"], "auto", "")
             session.comment(["f2f3"], "Too slow")
             self.assertTrue(session.dirty)
             self.assertIn("Too slow", str(session.game))  # leaving or saving now would keep it
-            session.add([], "move", "d2d4")
-            finish()  # cut short
+            session.add(["f2f3"], "move", "d7d5")
+            self.assertTrue(finish())  # cut short
             session.comment(["e2e4"], "Better")
-            finish()
-            finish()
-            self.assertEqual(jobs, [])
-        self.assertEqual(done, [("move", "d2d4"), ("auto", "")])
+            self.assertFalse(finish())  # the card is at the move now: nothing more is added at the old position
+        self.assertEqual(done, [("move", ["f2f3"])])
+        self.assertIn({"type": "skipped", "path": ["f2f3"]}, sent)
         for text in ("Too slow", "Better"):
             self.assertIn(text, str(session.game))
-        self.assertNotIn("error", [c.args[0]["type"] for c in send.call_args_list])
+        self.assertNotIn("error", [m["type"] for m in sent])
+
+    def test_a_move_goes_before_what_waits_to_be_added_by_itself(self):
+        with self.adding() as (finish, done, _):
+            self.session.add([], "explain", "f2f3")
+            self.session.add(["f2f3"], "auto", "")
+            self.session.add([], "move", "f2f3")
+            while finish():
+                pass
+        self.assertEqual(done, [("explain", []), ("move", []), ("auto", ["f2f3"])])
+
+    def test_a_failed_add_says_which_and_the_next_goes_on(self):
+        with self.adding(fails=("explain",)) as (finish, done, sent), self.assertLogs(self.expand.log, "ERROR"):
+            self.session.add([], "explain", "f2f3")
+            with self.assertRaises(KeyError):
+                self.session.comment(["a2a3"], "Not in the game")
+            self.session.add([], "move", "d2d4")
+            while finish():
+                pass
+        self.assertEqual([m["action"] for m in sent if m["type"] == "error"], ["explain"])
+        self.assertEqual(done, [("move", [])])
+
+    def test_a_refused_comment_does_not_break_the_add_in_progress(self):
+        with self.adding() as (finish, done, sent):
+            self.session.add([], "move", "d2d4")
+            with self.assertRaises(KeyError):
+                self.session.comment(["a2a3"], "Not in the game")
+            finish()
+        self.assertEqual(done, [("move", [])])
+        self.assertEqual(sent[-1]["path"], ["d2d4"])
 
     def test_engines_set_up_later_are_used_on_the_same_card(self):
         opts = self.session.opts

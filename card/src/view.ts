@@ -40,7 +40,8 @@ export type Message =
   | { type: 'replies'; path: string[]; moves: LiveMove[] }
   | { type: 'database'; path: string[]; data: Database }
   | ({ type: 'assessed'; id: number; error?: string } & Assessment)
-  | { type: 'error'; error: string };
+  | { type: 'skipped'; path: string[] }
+  | { type: 'error'; error: string; action?: string | null };
 
 /** The player's games that reached a position. Results are the player's. */
 interface Database {
@@ -286,14 +287,17 @@ export class CardView {
       this.note = h('textarea', 'kr-note-edit') as HTMLTextAreaElement;
       this.note.placeholder = 'Comment on this position…';
       this.note.rows = 3;
+      let kept = '';
       this.note.addEventListener('input', () => {
+        if (this.busy) return void (this.note!.value = kept);
         window.clearTimeout(this.noteTimer);
         const path = pathTo(this.current);
         this.noteTimer = window.setTimeout(() => this.sendNote(path), 300);
       });
       // Text written while a move is being added would be split between the two positions. Not `readOnly`: the keys
-      // would then be Anki's shortcuts, and grade the card.
+      // would then be Anki's shortcuts, and grade the card. Composed text can't be cancelled, and is taken out again.
       this.note.addEventListener('beforeinput', e => {
+        kept = this.note!.value;
         if (this.busy) e.preventDefault();
       });
       this.note.addEventListener('blur', () => this.flushNote());
@@ -563,12 +567,13 @@ export class CardView {
       if (msg.error) return waiting?.fail(new Error(msg.error));
       return waiting?.ok(msg);
     }
+    if (msg.type === 'skipped') return void this.filled.delete(msg.path.join(' '));
     if (this.side !== 'back' || this.playing) return;
     if (msg.type === 'error') {
-      this.busy = false;
+      if (msg.action === 'move') this.busy = false; // other failures don't end the wait for a move
       this.showBoard(); // not go(), which would ask again for what just failed, without end
       this.failed = true;
-      return this.say('bad', msg.error);
+      return this.say('bad', msg.error + (this.busy ? ' Your move is still being added…' : ''));
     }
     if (msg.type === 'database') {
       if (msg.path.join(' ') === pathTo(this.current).join(' ')) this.showDatabase(msg.data);
