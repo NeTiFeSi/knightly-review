@@ -84,6 +84,16 @@ def convert(rating: float, source: str, target: str, time_class: str = "") -> fl
     return _interp(pivot, _PIVOT, _TABLE[target][pool(target, time_class)])
 
 
+def near(rating: float, source: str, target: str, time_class: str = "") -> float:
+    """`convert`, but outside the table the difference to its end stays as it is. The end rows' slope can be steep:
+    Lichess classical 900 would be Chess.com rapid −741."""
+    if source not in SITES or source == target:
+        return convert(rating, source, target, time_class)
+    column = _TABLE[source][pool(source, time_class)]
+    inside = min(max(rating, column[0]), column[-1])
+    return convert(inside, source, target, time_class) + rating - inside
+
+
 def home_site(games: Iterable[Game]) -> str:
     """The site most of these games (yours) come from: the scale your ratings are in. Lichess on a tie or when
     none comes from either."""

@@ -4,7 +4,7 @@ from unittest import mock
 
 import chess
 import chess.pgn
-from knightly import summary
+from knightly import moveinfo, summary
 from knightly.model import Game
 
 MOVES = ["e2e4", "e7e5", "d1h5", "b8c6", "f1c4", "g8f6", "h5f7"]
@@ -81,6 +81,13 @@ class Summary(unittest.TestCase):
         low, high = summary.elo_range(list(self.pg.mainline()) * 2, Maia(), 1500)
         self.assertLessEqual(low, 1100)
         self.assertGreaterEqual(high, 2300)
+
+    def test_the_ratings_played_like_are_read_back(self):
+        with mock.patch.object(summary, "elo_range", side_effect=[(1200, 1800), (1400, 2200)]):
+            summary.add(self.pg, self.now, summary.History([]), Maia(), {True: 1400, False: 1540})
+        words = moveinfo.words(self.pg.end().comment)
+        self.assertEqual(summary.played_like(words), {"you": (1200, 1800), "opponent": (1400, 2200)})
+        self.assertEqual(summary.played_like("I think you like 1200–1800 games."), {})
 
     def test_suspicion(self):
         pg = chess.pgn.Game()

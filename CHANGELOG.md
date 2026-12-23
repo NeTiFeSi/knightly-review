@@ -10,6 +10,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - *Play from here* has a *Take back* button on your turn: it takes back your last move and Maia-3's reply, as many times as you like, down to the starting position, and gives the clocks back. It is there too when the game has ended, unless you resigned (#166).
 - *SF arrows* and *Maia arrows* on the back show the moves Stockfish finds good, those Maia-3 expects from players of that rating, or both. Maia-3's have a purple outline; a filled arrow with the outline is a move of both. The choice is remembered. Maia-3's moves are now there on your turn too, and Stockfish's on the opponent's (#159).
 - *Threats* on the back also shows what the side that is not to move would win by a move now: 5 % win chance or more beyond what any free move is worth, a mate, or a quarter of the advantage once the game is decided. It follows the *SF arrows* and *Maia arrows* buttons, is off at first, and is remembered (#160).
+- The statistics show the rating you and your opponents play like, by Maia-3, beside the real ratings, for each time class (bullet, blitz, rapid…) and by month, on the scale of the site most of your games come from, and how many errors were unexpected at the player's rating, by the rule of the card's comment. Games annotated before count too (#161).
 
 ### Changed
 

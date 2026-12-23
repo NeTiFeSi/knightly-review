@@ -18,6 +18,13 @@ class ConvertTest(unittest.TestCase):
         self.assertEqual(ratings.convert(920, CC, LI, "bullet"), 1375)
         self.assertEqual(ratings.convert(1690, LI, CC, "classical"), 1255)  # Lichess classical; Chess.com rapid
 
+    def test_near_keeps_the_difference_outside_the_table(self):
+        self.assertEqual(ratings.near(1690, LI, CC, "classical"), 1255)
+        self.assertLess(ratings.convert(900, LI, CC, "classical"), 0)
+        self.assertEqual(ratings.near(900, LI, CC, "classical"), 815 - (1505 - 900))
+        self.assertEqual(ratings.near(2500, LI, CC, "classical"), 2430 + (2500 - 2465))
+        self.assertEqual(ratings.near(900, LI, LI, "classical"), 900)
+
     def test_the_gap_shrinks_as_the_rating_grows(self):
         gaps = [ratings.convert(r, CC, LI, "blitz") - r for r in (500, 1000, 1500, 2000)]
         self.assertEqual(gaps, sorted(gaps, reverse=True))
