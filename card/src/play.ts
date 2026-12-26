@@ -7,7 +7,9 @@ import type { Color, Move } from 'chessops/types';
 import { Board } from './board';
 import { formatEval, whiteShare, Evaluation } from './eval';
 import { choose, Match, Ply, pauses, thinkingTime } from './match';
-import { AnnotatedGame, formatClock, MoveNode } from './moves';
+import { effects } from './kept';
+import { PlayerLine } from './material';
+import { AnnotatedGame, MoveNode } from './moves';
 import { playSound, soundOf } from './sound';
 import { cancelZoom } from './zoom';
 import type { Assessment } from './mobile/engine';
@@ -39,7 +41,7 @@ function h(tag: string, cls: string, text?: string): HTMLElement {
 export class PlayView {
   private readonly match: Match;
   private readonly board: Board;
-  private readonly clocks = { top: h('div', 'kr-clock'), bottom: h('div', 'kr-clock') };
+  private readonly players: { top: PlayerLine; bottom: PlayerLine };
   private readonly fill = h('div', 'kr-evalbar-fill');
   private readonly evalText = h('div', 'kr-evalbar-text');
   private readonly maiaFill = h('div', 'kr-evalbar-fill');
@@ -67,12 +69,13 @@ export class PlayView {
   constructor(
     root: HTMLElement,
     load: () => Promise<Engine>,
-    game: AnnotatedGame,
+    private readonly game: AnnotatedGame,
     from: MoveNode,
     mine: Color,
     private readonly onClose: () => void,
   ) {
     this.match = new Match(game, from, mine);
+    this.players = { top: new PlayerLine(mine === 'white' ? 'black' : 'white'), bottom: new PlayerLine(mine) };
     const elo = (tag: string) => parseInt(game.headers.get(tag) || '', 10) || 1500;
     this.ratings = { white: elo('WhiteElo'), black: elo('BlackElo') };
     const row = h('div', 'kr-board-row');
@@ -87,7 +90,7 @@ export class PlayView {
     const wrap = h('div', 'kr-board-wrap');
     const el = wrap.appendChild(h('div', 'kr-board'));
     row.append(wrap);
-    root.append(this.clocks.top, row, this.clocks.bottom, this.status, this.tools, this.list);
+    root.append(this.players.top.el, row, this.players.bottom.el, this.status, this.tools, this.list);
     cancelZoom(wrap, root);
     this.board = new Board(el, mine, from.fen, m => void this.mine(m));
     this.showEval(from.eval);
@@ -249,14 +252,12 @@ export class PlayView {
     const theirs: Color = this.match.mine === 'white' ? 'black' : 'white';
     const running = this.since !== undefined && !this.paused ? (Date.now() - this.since) / 1000 : 0;
     for (const [el, color] of [
-      [this.clocks.top, theirs],
-      [this.clocks.bottom, this.match.mine],
+      [this.players.top, theirs],
+      [this.players.bottom, this.match.mine],
     ] as const) {
-      el.hidden = !left;
-      if (!left) continue;
       const mine = color === this.match.mine;
-      el.textContent = (mine ? 'You' : 'Maia-3') + '  ' + formatClock(Math.max(0, left[color] - (color === turn ? running : 0)));
-      el.classList.toggle('kr-clock-turn', color === turn && this.since !== undefined);
+      const seconds = !left ? undefined : Math.max(0, left[color] - (color === turn ? running : 0));
+      el.show(mine ? 'You' : 'Maia-3', seconds, color === turn && this.since !== undefined);
     }
     // Only the player can flag: Maia-3 never thinks longer than a share of what it has.
     if (left && turn === this.match.mine && running > 0 && left[turn] <= running) {
@@ -267,6 +268,10 @@ export class PlayView {
 
   private draw(): void {
     this.board.show(this.match.node, { movable: !this.paused && !!this.engine && this.match.node.turn === this.match.mine });
+    for (const line of [this.players.top, this.players.bottom]) {
+      line.material(effects().captured ? this.match.node.fen : undefined, this.game.root.fen);
+      line.el.hidden = !effects().captured && !this.match.left;
+    }
     this.list.textContent = '';
     this.match.plies.forEach((p, i) => {
       const n = this.match.firstPly + i;

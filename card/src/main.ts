@@ -13,7 +13,9 @@ function injectStyles(): void {
   if (document.getElementById('kr-style')) return;
   const style = document.createElement('style');
   style.id = 'kr-style';
-  style.textContent = [baseCss, boardCss, piecesCss, css].join('\n');
+  // The pieces are also drawn outside the board, beside the players' names.
+  const pieces = piecesCss.replace(/\.cg-wrap piece/g, 'piece');
+  style.textContent = [baseCss, boardCss, pieces, css].join('\n');
   (document.head || document.documentElement).appendChild(style);
 }
 

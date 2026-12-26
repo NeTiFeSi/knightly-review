@@ -42,8 +42,8 @@ describe('the sound of a move', () => {
 
 describe('the choice of effects', () => {
   it('is on until changed', () => {
-    expect(readEffects(undefined)).toEqual({ sound: true, volume: 50, messages: true });
-    expect(readEffects('sound=0 volume=30 messages=0')).toEqual({ sound: false, volume: 30, messages: false });
-    expect(readEffects('volume=900')).toEqual({ sound: true, volume: 100, messages: true });
+    expect(readEffects(undefined)).toEqual({ sound: true, volume: 50, messages: true, captured: true });
+    expect(readEffects('sound=0 volume=30 messages=0')).toEqual({ sound: false, volume: 30, messages: false, captured: true });
+    expect(readEffects('volume=900 captured=0')).toEqual({ sound: true, volume: 100, messages: true, captured: false });
   });
 });

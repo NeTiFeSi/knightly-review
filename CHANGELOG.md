@@ -15,6 +15,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - The cards have sounds: moves, captures, castling and checks, a right and a wrong answer, and the end of a game in *Play from here*. They are made by the card itself, so nothing is added to your media. The speaker button on the front and the back turns them off and on, and *⚙* beside it sets the volume (#165).
 - A card opens with the opponent's last move being played, and *Replay* on the front shows the last three moves of the game that led to the position (#165).
 - A good move found at the first try, without the hint, gets a message over the board: "Played like a 2200!" when Maia-3 expects it most only from a rating above yours, on the scale of the site and time control the game was played at, and "Played like a machine!" for Stockfish's best move when Maia-3 gives it under 10 % at every rating up to 2600. *⚙* turns the messages off. Any other gets how much more accurate it is than the move you played, such as "+42% accuracy". On AnkiDroid, games annotated before get only the last one (#165).
+- The pieces each player has captured, and who is ahead in material, such as "+3", are beside the names above and below the board. They follow the position shown, also in *Play from here*. The names are now there in games without clocks too. *⚙* turns the captured pieces off (#168).
 
 ### Changed
 

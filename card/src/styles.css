@@ -319,9 +319,20 @@
 .kr-play-moves { display: flex; flex-wrap: wrap; gap: 2px 8px; line-height: 1.6; }
 .kr-play-moves .kr-num { color: var(--kr-muted); }
 .kr-clock {
-  font-size: 13px; font-variant-numeric: tabular-nums; white-space: pre; color: var(--kr-muted); padding: 2px 0;
-  text-align: right;
+  display: flex; align-items: center; gap: 8px; min-height: 20px; padding: 2px 0; font-size: 13px; color: var(--kr-muted);
 }
+/* Beside the evaluation bars, the line begins where the board does. */
+.kr-with-bars > .kr-clock, .kr-play > .kr-clock { padding-left: 56px; }
+.kr-clock-name { flex: 0 1 auto; min-width: 3em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kr-clock-time { margin-left: auto; font-variant-numeric: tabular-nums; }
+.kr-taken { display: inline-flex; flex: 0 0 auto; align-items: center; }
+.kr-taken[hidden] { display: none; }
+.kr-taken-group { display: inline-flex; margin-right: 3px; }
+.kr-taken piece { width: 16px; height: 16px; background-size: cover; }
+.kr-taken piece + piece { margin-left: -9px; }
+/* The black pieces need an edge on a dark page. */
+:is(.nightMode, .night_mode, .night-mode) .kr-taken piece.black { filter: drop-shadow(0 0 0.6px #ffffff) drop-shadow(0 0 0.6px #ffffff); }
+.kr-ahead { font-size: 12px; font-weight: 600; }
 .kr-clock[hidden] { display: none; }
 .kr-clock-turn { color: var(--kr-fg); font-weight: 600; }
 .kr-summary {
