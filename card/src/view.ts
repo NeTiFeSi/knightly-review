@@ -14,6 +14,7 @@ import { Board } from './board';
 import { formatEval, whiteShare, Evaluation } from './eval';
 import { effects, keep, kept, send, setEffects } from './kept';
 import { label, writeMoves } from './movelist';
+import { PlayerLine } from './material';
 import { Engine, PlayView } from './play';
 import type { Assessment } from './mobile/engine';
 import { playSound, soundOf } from './sound';
@@ -24,7 +25,6 @@ import {
   check,
   clocksAt,
   easeOf,
-  formatClock,
   fresh,
   gain,
   Progress,
@@ -207,7 +207,9 @@ export class CardView {
   private slipped = false;
   /** The path of a move being added, whose sound was heard when it was made. */
   private heard?: string;
-  private clocks!: Record<'top' | 'bottom', HTMLElement>;
+  private players!: Record<'top' | 'bottom', PlayerLine>;
+  /** The position whose captured pieces are shown. */
+  private counted?: MoveNode;
   private current!: MoveNode;
   private status!: HTMLElement;
   private moves?: HTMLElement;
@@ -270,8 +272,9 @@ export class CardView {
 
     const main = h('div', 'kr-main');
     const col = h('div', 'kr-board-col');
-    this.clocks = { top: h('div', 'kr-clock'), bottom: h('div', 'kr-clock') };
-    col.appendChild(this.clocks.top);
+    this.players = { top: new PlayerLine(before.turn === 'white' ? 'black' : 'white'), bottom: new PlayerLine(before.turn) };
+    if (this.side === 'back') col.classList.add('kr-with-bars');
+    col.appendChild(this.players.top.el);
     const row = h('div', 'kr-board-row');
     if (this.side === 'back') {
       const flip = before.turn === 'black';
@@ -284,7 +287,7 @@ export class CardView {
     wrap.appendChild(el);
     row.appendChild(wrap);
     col.appendChild(row);
-    col.appendChild(this.clocks.bottom);
+    col.appendChild(this.players.bottom.el);
     const controls = h('div', 'kr-controls');
     col.appendChild(controls);
     this.status = h('div', 'kr-status');
@@ -562,7 +565,7 @@ export class CardView {
       panel.hidden = !panel.hidden;
       b.setAttribute('aria-expanded', String(!panel.hidden));
     });
-    b.title = 'Volume and messages';
+    b.title = 'Volume, messages and captured pieces';
     b.setAttribute('aria-label', b.title);
     b.setAttribute('aria-expanded', 'false');
     const input = (type: string, text: string) => {
@@ -590,6 +593,12 @@ export class CardView {
     const messages = input('checkbox', 'Messages');
     messages.checked = effects().messages;
     messages.addEventListener('change', () => setEffects({ messages: messages.checked }));
+    const captured = input('checkbox', 'Captured pieces');
+    captured.checked = effects().captured;
+    captured.addEventListener('change', () => {
+      setEffects({ captured: captured.checked });
+      if (this.counted) this.showCaptured(this.counted);
+    });
     controls.after(panel);
   }
 
@@ -782,13 +791,25 @@ export class CardView {
     const mine = this.mistake.parent!.turn;
     const theirs = mine === 'white' ? 'black' : 'white';
     for (const [el, color] of [
-      [this.clocks.top, theirs],
-      [this.clocks.bottom, mine],
+      [this.players.top, theirs],
+      [this.players.bottom, mine],
     ] as const) {
-      el.hidden = !left;
-      if (!left) continue;
-      el.textContent = (this.game.headers.get(color === 'white' ? 'White' : 'Black') || '?') + '  ' + formatClock(left[color]);
-      el.classList.toggle('kr-clock-turn', node.turn === color);
+      const name = this.game.headers.get(color === 'white' ? 'White' : 'Black') || '?';
+      el.show(name, left?.[color], node.turn === color);
+    }
+    this.showCaptured(node);
+  }
+
+  /** Without a clock and without the captured pieces, the line would say nothing that the title does not. */
+  private showCaptured(node: MoveNode): void {
+    this.counted = node;
+    const on = effects().captured;
+    const fens: string[] = [];
+    for (let n: MoveNode | undefined = node; n; n = n.parent) fens.unshift(n.fen);
+    const timed = !!clocksAt(this.game, node);
+    for (const line of [this.players.top, this.players.bottom]) {
+      line.material(on ? fens : undefined);
+      line.el.hidden = !on && !timed;
     }
   }
 
@@ -816,6 +837,7 @@ export class CardView {
       const last = i === line.length - 1;
       if (i) playSound(soundOf(line[i].san!));
       this.board.show(line[i], { movable: last, shapes: last ? this.marks : [] });
+      this.showCaptured(line[i]);
       if (!last) this.replayTimer = window.setTimeout(() => step(i + 1), i ? REPLAY_STEP : REPLAY_WAIT);
     };
     step(0);

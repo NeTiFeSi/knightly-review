@@ -32,6 +32,8 @@ export interface Effects {
   volume: number;
   /** Whether a good answer can get a message over the board. */
   messages: boolean;
+  /** Whether the captured pieces are shown beside the players' names. */
+  captured: boolean;
 }
 
 export function readEffects(saved: string | undefined): Effects {
@@ -40,6 +42,7 @@ export function readEffects(saved: string | undefined): Effects {
     sound: !/\bsound=0/.test(saved || ''),
     volume: volume ? Math.min(100, +volume[1]) : 50,
     messages: !/\bmessages=0/.test(saved || ''),
+    captured: !/\bcaptured=0/.test(saved || ''),
   };
 }
 
@@ -52,8 +55,8 @@ export function effects(): Effects {
 
 export function setEffects(change: Partial<Effects>): void {
   chosen = { ...effects(), ...change };
-  const { sound, volume, messages } = chosen;
-  const text = 'sound=' + +sound + ' volume=' + volume + ' messages=' + +messages;
+  const { sound, volume, messages, captured } = chosen;
+  const text = 'sound=' + +sound + ' volume=' + volume + ' messages=' + +messages + ' captured=' + +captured;
   if (window.KnightlyDesktop) send({ op: 'effects', chosen: text });
   else keep(EFFECTS_KEY, text);
 }
