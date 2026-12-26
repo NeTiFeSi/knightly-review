@@ -20,6 +20,7 @@ from . import http, pgnfiles, rescale, sources, summary
 from .engine.discover import popen_kwargs
 from .engine.maia import OnnxMaia
 from .engine.search import Searcher
+from .history import History
 from .model import Game
 from .options import Options
 from .ratings import of_game
@@ -121,7 +122,7 @@ def annotate_one(
     maia: Any,
     cancel: threading.Event,
     resume: threading.Event | None = None,
-    history: summary.History | None = None,
+    history: History | None = None,
 ) -> Any:
     pg = pgnfiles.of_game(game)
     ratings = pgnfiles.maia_ratings(game)
@@ -130,7 +131,7 @@ def annotate_one(
     tree.annotate(pg, mine=game.user_is_white)
     pgnfiles.note_end(pg)
     try:
-        summary.add(pg, game, history or summary.History([]), maia, ratings, summary.account_status)
+        summary.add(pg, game, history or History([]), maia, ratings, summary.account_status)
     except Exception:  # the annotation is worth keeping without them
         log.exception("summing up %s failed", game.key)
     return pg
@@ -191,7 +192,7 @@ def run(
     if not opts.maia_model:
         raise RuntimeError("Maia-3 is not set up")
     maia = open_maia(opts)
-    history = summary.History(games, folder)
+    history = History(games, folder)
     for i, game in enumerate(todo, start=1):
         if cancel.is_set():
             raise http.Cancelled()

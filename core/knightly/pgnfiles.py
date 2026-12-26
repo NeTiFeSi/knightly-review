@@ -10,6 +10,7 @@ import logging
 import os
 import re
 import time
+from collections.abc import Iterator
 from pathlib import Path
 
 import chess
@@ -116,6 +117,19 @@ def read_mainline(text: str) -> Mainline | None:
     return chess.pgn.read_game(io.StringIO(text), Visitor=Mainline)
 
 
+def read(path: Path) -> chess.pgn.Game | None:
+    return chess.pgn.read_game(io.StringIO(path.read_text(encoding="utf-8-sig")))
+
+
+def nodes(game: chess.pgn.Game) -> Iterator[chess.pgn.GameNode]:
+    """`game` and every move of it and its variations, each line to its end before the next one."""
+    left: list[chess.pgn.GameNode] = [game]
+    while left:
+        node = left.pop()
+        yield node
+        left.extend(reversed(node.variations))
+
+
 def played(game: chess.pgn.Game) -> list[chess.pgn.ChildNode]:
     """The moves of the game itself, without those added after its last one (see `moveinfo.played`)."""
     line = list(game.mainline())
@@ -195,7 +209,17 @@ def write(folder: Path, game: Game, annotated: chess.pgn.Game) -> Path | None:
         return None
     folder.mkdir(parents=True, exist_ok=True)
     path = folder / name(game)
-    tmp = path.with_suffix(".pgn.tmp")
-    tmp.write_text(str(annotated) + "\n", encoding="utf-8")
-    os.replace(tmp, path)
+    replace(path, str(annotated) + "\n")
     return path
+
+
+def replace(path: Path, text: str) -> None:
+    """Write the file in one step: it is never there in part."""
+    tmp = path.with_suffix(".pgn.tmp")
+    try:
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(tmp, path)
+    except OSError:
+        with contextlib.suppress(OSError):
+            tmp.unlink(missing_ok=True)
+        raise

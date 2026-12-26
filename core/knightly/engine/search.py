@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import threading
+from collections.abc import Iterable
 from dataclasses import dataclass
 from typing import Any
 
@@ -30,6 +31,11 @@ class Position:
     only: bool  # a single ! move, and every other legal move loses 10 or more
 
 
+def evals(infos: Iterable[Any]) -> dict[chess.Move, Eval]:
+    """The first move of each line of a search, with its evaluation, in the order of `infos`."""
+    return {i["pv"][0]: Eval.of(i["score"]) for i in infos if i.get("pv") and "score" in i}
+
+
 class Searcher:
     def __init__(
         self,
@@ -52,7 +58,7 @@ class Searcher:
             raise Cancelled()
         limit = chess.engine.Limit(depth=self.depth, time=SECONDS)
         infos = self.engine.analyse(board, limit, multipv=n, root_moves=root)
-        out = {i["pv"][0]: Eval.of(i["score"]) for i in infos if i.get("pv") and "score" in i}
+        out = evals(infos)
         if not out:
             raise EngineError(f"Stockfish gave no line for {board.fen()}")
         return out

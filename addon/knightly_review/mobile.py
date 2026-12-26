@@ -55,18 +55,13 @@ def download(folder: Path, maia_model: str = "", say: Callable[[str], None] = la
         target = folder / name
         if target.is_file():
             continue
-        tmp = target.with_name(name + ".tmp")
         if url == maia.MODEL_URL and maia_model and Path(maia_model).is_file() and _sha256(Path(maia_model)) == wanted:
+            tmp = target.with_name(name + ".tmp")
             shutil.copyfile(maia_model, tmp)
+            os.replace(tmp, target)
         else:
             say(f"Downloading {name}…")
-            r = http.get(session, url, timeout=120)
-            r.raise_for_status()
-            tmp.write_bytes(r.content)
-        if _sha256(tmp) != wanted:
-            tmp.unlink()
-            raise RuntimeError(f"checksum mismatch downloading {name}; try again")
-        os.replace(tmp, target)
+            http.download(session, url, target, sha256=wanted)
 
 
 def sync_media(col: Any, folder: Path, card_dir: Path = kc.CARD_DIR) -> None:

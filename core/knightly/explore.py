@@ -12,10 +12,10 @@ import chess.engine
 import chess.pgn
 
 from . import comments, moveinfo, nags, pgnfiles, ratings, reach, walk
-from .engine.search import Searcher
+from .engine import search
 from .options import Options
 from .sources import pgn
-from .tree import Annotator
+from .tree import REPLY_MASS, Annotator
 from .winpct import Eval
 
 LIVE_LINES = 2  # the live search starts with this many lines, and takes one more while its last line
@@ -104,10 +104,7 @@ def positions(game: chess.pgn.Game, floor: int) -> list[tuple[chess.Board, int, 
     """Every position of `game` with a move to make, once: its board, the depth its moves' evaluations say it was
     searched to (`floor` for one that doesn't say, 0 without any), and whether it is a forced mate."""
     out: dict[str, tuple[chess.Board, int, bool]] = {}
-    nodes: list[chess.pgn.GameNode] = [game]
-    while nodes:
-        node = nodes.pop()
-        nodes.extend(reversed(node.variations))
+    for node in pgnfiles.nodes(game):
         board = node.board()
         epd = board.epd()
         if epd in out or board.is_game_over():
@@ -119,7 +116,6 @@ def positions(game: chess.pgn.Game, floor: int) -> list[tuple[chess.Board, int, 
     return list(out.values())
 
 
-REPLY_MASS = 0.80
 REPLIES = 6
 REPLY_DEPTH = 14  # of the one search of every move that judges the opponent's likely replies
 
@@ -244,12 +240,7 @@ def time_class(headers: chess.pgn.Headers, source: str) -> str:
     control = headers.get("TimeControl", "")
     if source in ratings.SITES and control in ("", "?"):
         return "correspondence"
-    found = pgn.time_class(control)
-    # Rapid starts at 8 minutes on Lichess, and at 10 on Chess.com.
-    base, increment = pgn.time_control(control)
-    if source == ratings.CHESSCOM and found in ("rapid", "classical"):  # it has no classical
-        return "blitz" if base + 40 * increment < 600 else "rapid"
-    return found
+    return pgn.time_class(control, chesscom=source == ratings.CHESSCOM)
 
 
 def _scaled(headers: chess.pgn.Headers, source: str) -> tuple[dict[chess.Color, int], reach.Scale]:
@@ -435,7 +426,7 @@ def expand(
             stack.callback(engine.close)
         maia = walk.open_maia(opts)
         stack.callback(maia.close)
-        searcher = Searcher(engine, opts.depth, cancel)
+        searcher = search.Searcher(engine, opts.depth, cancel)
         return grow(
             game, path, action, move, Annotator(searcher, maia, *_scaled(game.headers, source), _own(game.headers))
         )
@@ -450,7 +441,7 @@ def assess(board: chess.Board, engine: Any, maia: Any, ratings: dict[chess.Color
     me = board.turn
     policy = maia.policy(board, ratings[me], ratings[not me])
     infos = engine.analyse(board, chess.engine.Limit(depth=PLAY_DEPTH), multipv=board.legal_moves.count())
-    evals = {i["pv"][0]: Eval.of(i["score"]) for i in infos if i.get("pv") and "score" in i}
+    evals = search.evals(infos)
     return {
         "moves": judge(board, evals, policy),
         "policy": [[board.uci(m, chess960=True), p] for m, p in policy],

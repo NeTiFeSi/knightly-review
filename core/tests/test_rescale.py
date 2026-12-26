@@ -8,7 +8,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-from knightly import http, rescale, summary
+from knightly import http, likeness, rescale
 
 HEAD = """[Event "Rated rapid game"]
 [Site "https://www.chess.com/game/live/1"]
@@ -53,8 +53,8 @@ class Text(unittest.TestCase):
 
     def test_the_ratings_played_like(self):
         self.assertIn("(Maia-3, Chess.com ratings): you like 700\u20131500, opponent like 1000\u20132000.", self.new)
-        self.assertEqual(summary.played_like(self.new), summary.played_like(OLD))
-        self.assertEqual(summary.played_like(OLD), {"you": (1200, 1800), "opponent": (1400, 2200)})
+        self.assertEqual(likeness.played_like(self.new), likeness.played_like(OLD))
+        self.assertEqual(likeness.played_like(OLD), {"you": (1200, 1800), "opponent": (1400, 2200)})
 
     def test_nothing_else_changes(self):
         def rest(text):
@@ -112,7 +112,7 @@ class Folder(unittest.TestCase):
                 raise PermissionError("in use")
             replace(tmp, path)
 
-        with mock.patch.object(rescale.os, "replace", busy), self.assertLogs("knightly.rescale", "ERROR"):
+        with mock.patch.object(rescale.pgnfiles.os, "replace", busy), self.assertLogs("knightly.rescale", "ERROR"):
             self.assertEqual(self.convert(), (["b"], False))
         self.assertEqual(len(os.listdir(self.dir)), 3)
         self.assertEqual(self.convert(), (["a"], True))

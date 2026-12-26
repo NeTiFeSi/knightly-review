@@ -13,7 +13,7 @@ like, by month. `standing` says what stands out.
   that kind though one could be played, the share where it was played at all and where it was played as a ?!, ? or ??.
 - `unexpected`: of the ?!, ? and ??, the share where Maia-3 finds a good move at least as likely at the mover's rating,
   as the comment on the card says.
-- `like`: the rating whose players' moves these resemble, by Maia-3: the games' estimates (see `summary.elo_range`)
+- `like`: the rating whose players' moves these resemble, by Maia-3: the games' estimates (see `likeness.elo_range`)
   pooled, the narrower counting more. `rating`: the mean real rating in the same games. Both on the scale of `scale`,
   the site most of the games come from, and by its time classes.
 - by the clocks: `think:0` to `think:3`, the middlegame's moves by the time spent on them (`THINK`); `trouble`, the share
@@ -25,15 +25,12 @@ from __future__ import annotations
 
 import contextlib
 import hashlib
-import io
 import json
 import logging
 import math
 import re
-import sqlite3
 import statistics
 import threading
-import zlib
 from collections import Counter
 from collections.abc import Callable, Sequence
 from dataclasses import astuple, dataclass
@@ -43,8 +40,10 @@ from typing import Any
 import chess
 import chess.pgn
 
-from . import moveinfo, nags, openings, pgnfiles, ratings, standing, summary
+from . import likeness, measure, moveinfo, nags, openings, pgnfiles, ratings, standing
+from .model import points
 from .sources import pgn
+from .statstore import Saved
 
 log = logging.getLogger(__name__)
 
@@ -117,7 +116,7 @@ class _Bucket:
         if self.games:
             out["accuracy"] = [round(statistics.fmean(self.games)), len(self.games)]
         elif self.losses:
-            out["accuracy"] = [summary.accuracy(self.losses), len(self.losses)]
+            out["accuracy"] = [measure.accuracy(self.losses), len(self.losses)]
         if self.losses:
             out["lost"] = round(sum(self.losses) / games, 1)
         for name, (hits, total) in self.shares.items():
@@ -143,11 +142,7 @@ def _pool(headers: chess.pgn.Headers) -> tuple[str, str]:
     if named and named[1].lower() in CLASSES:
         return site, named[1].lower()
     control = headers.get("TimeControl", "")
-    kind = pgn.time_class(control).lower()
-    if site == ratings.CHESSCOM and kind in ("rapid", "classical"):  # its rapid starts later and has no end
-        start, increment = pgn.time_control(control)
-        kind = "blitz" if start + 40 * increment < 600 else "rapid"
-    return site, kind
+    return site, pgn.time_class(control, chesscom=site == ratings.CHESSCOM).lower()
 
 
 @dataclass(frozen=True)
@@ -167,7 +162,7 @@ class _Like:
     def width(self, scale: str) -> float:
         low, high, _ = self.on(scale)
         wide = max(NARROWEST, self.high - self.low)
-        cut = self.low <= summary.ELO_GRID[0] or self.high >= summary.ELO_GRID[-1]
+        cut = self.low <= likeness.ELO_GRID[0] or self.high >= likeness.ELO_GRID[-1]
         return max(NARROWEST, high - low) * (max(1.0, CUT_OFF / wide) if cut else 1.0)
 
 
@@ -267,7 +262,7 @@ class _Class:
         high, low = 0.0, 100.0  # White's best and worst expected score
         losses: dict[tuple[str, str], list[float]] = {}
         for node in moves:
-            white = summary._white_win(node)
+            white = measure.white_win(node)
             if white is not None:
                 high, low = max(high, white), min(low, white)
             moved = self._move(node, board, mine, book, control)
@@ -277,22 +272,22 @@ class _Class:
                 for key in ("all", phase):
                     losses.setdefault((side, key), []).append(loss)
         for (side, key), lost in losses.items():
-            self._at(side, key).games.append(summary.accuracy(lost))
+            self._at(side, key).games.append(measure.accuracy(lost))
         for key in {k for _, k in losses} - {"all"}:
             yours, theirs = (sum(losses.get((side, key), ())) for side in SIDES)
             old, more = self.apart.get(key, [0, 0, 0, 0]), yours - theirs
             self.apart[key] = [a + b for a, b in zip(old, (1, more, more**2, theirs), strict=True)]
-        points = {"1-0": 1.0, "0-1": 0.0, "1/2-1/2": 0.5}.get(game.headers.get("Result", "*"))
-        if points is None:
+        result = game.headers.get("Result", "*")
+        yours = points(result, mine)
+        if yours is None:
             return
-        yours = points if mine else 1 - points
         outcome = {1.0: 0, 0.5: 1, 0.0: 2}[yours]
         color_name = chess.COLOR_NAMES[mine]
         self.results[color_name][outcome] += 1
         family = opening.split(":")[0] if opening else "Other"
         self.openings[color_name].setdefault(family, [0, 0, 0])[outcome] += 1
         for color in chess.COLORS:
-            score = points if color else 1 - points
+            score = points(result, color)
             if (high if color else 100 - low) >= WINNING:
                 self._at(SIDES[color != mine], "all").count("conversion", score == 1)
                 self.thrown += color == mine and score == 0
@@ -310,7 +305,7 @@ class _Class:
         if "loss" not in info:
             return None
         side = SIDES[board.turn != mine]
-        phase = summary._phase(node, book, board)
+        phase = measure.phase(node, book, board)
         keys = _keys(board, node.move, phase)
         marks = node.nags
         clean = not marks & nags.BAD
@@ -349,10 +344,10 @@ class _Class:
                 results["only"] = hit
                 if found.rare:
                     results["brilliant"] = hit
-        for measure, won in results.items():
+        for what, won in results.items():
             missed = not won and found.good
             for key in _keys(board, found.good[0], phase) if missed else keys:
-                self._at(side, key).count(measure, won)
+                self._at(side, key).count(what, won)
         if found.good:
             self._choices(side, board, node.move, found.good, clean)
         return moved
@@ -414,7 +409,7 @@ class Stats:
         date = re.match(r"\d{4}\.(?:0[1-9]|1[0-2])", game.headers.get("Date", ""))
         ranges: dict[str, tuple[int, int]] = {}
         for node in pgnfiles.played(game):
-            ranges.update(summary.played_like(node.comment))
+            ranges.update(likeness.played_like(node.comment))
         like = {}
         for side, who, color in (("you", "you", mine), ("them", "opponent", not mine)):
             real = game.headers.get("WhiteElo" if color else "BlackElo", "")
@@ -468,140 +463,9 @@ def _version(names: set[str]) -> str:
     return digest.hexdigest()
 
 
-def _digest(files: dict[str, pgnfiles.Stamp]) -> str:
-    return hashlib.sha256(json.dumps([[key, *stamp[1:]] for key, stamp in files.items()]).encode()).hexdigest()
-
-
-def _pack(data: Any) -> bytes:
-    return zlib.compress(json.dumps(data, separators=(",", ":")).encode(), 1)
-
-
-def _unpack(data: bytes) -> Any:
-    return json.loads(zlib.decompress(data))
-
-
-class Saved:
-    """The statistics of each game, kept in an SQLite file so that only the PGN files that changed are read again. All of
-    it can be worked out anew: when the file cannot be used, it is done without."""
-
-    BATCH = 50  # games written at once
-    SCHEMA = (
-        "CREATE TABLE IF NOT EXISTS version (version TEXT)",
-        "CREATE TABLE IF NOT EXISTS games (key TEXT PRIMARY KEY, mtime INTEGER, size INTEGER, data BLOB)",
-        "CREATE TABLE IF NOT EXISTS result (files TEXT, data BLOB)",
-    )
-
-    def __init__(self, path: Path, version: str):
-        self._path, self._version = path, version
-        self._new: list[tuple[str, int, int, bytes]] = []
-        self._db: sqlite3.Connection | None = None
-        try:
-            self._open()
-        except sqlite3.Error as e:
-            self._failed(e)
-
-    def _open(self) -> None:
-        self._db = sqlite3.connect(self._path, timeout=10)
-        with self._db as db:
-            for table in self.SCHEMA:
-                db.execute(table)
-            if db.execute("SELECT version FROM version").fetchall() != [(self._version,)]:
-                for table in ("version", "games", "result"):
-                    db.execute(f"DELETE FROM {table}")
-                db.execute("INSERT INTO version VALUES (?)", (self._version,))
-
-    def _failed(self, why: sqlite3.Error) -> None:
-        """Goes on with a new file when this one is damaged, and without any when it is locked or cannot be written."""
-        log.warning("the saved statistics cannot be used: %s", why)
-        self.close()
-        if isinstance(why, sqlite3.OperationalError):
-            return
-        try:
-            for path in (self._path, self._path.with_name(self._path.name + "-journal")):
-                path.unlink(missing_ok=True)
-            self._open()
-        except (OSError, sqlite3.Error) as e:
-            log.warning("they cannot be made again: %s", e)
-            self.close()
-
-    def close(self) -> None:
-        if self._db is not None:
-            self._db.close()
-            self._db = None
-
-    def known(self, files: dict[str, pgnfiles.Stamp]) -> set[str]:
-        """Those of `files` that did not change. What was kept of files that are gone is dropped."""
-        if self._db is None:
-            return set()
-        try:
-            kept = {key: stamp for key, *stamp in self._db.execute("SELECT key, mtime, size FROM games")}
-            with self._db as db:
-                db.executemany("DELETE FROM games WHERE key = ?", [(key,) for key in kept.keys() - files.keys()])
-        except sqlite3.Error as e:
-            self._failed(e)
-            return set()
-        return {key for key, stamp in files.items() if kept.get(key) == list(stamp[1:])}
-
-    def get(self, key: str) -> tuple[bool, Stats | None]:
-        """Whether there is something of the game, and what (None: it is nobody's of the accounts)."""
-        if self._db is None:
-            return False, None
-        try:
-            row = self._db.execute("SELECT data FROM games WHERE key = ?", (key,)).fetchone()
-        except sqlite3.Error as e:
-            self._failed(e)
-            return False, None
-        if row is None:
-            return False, None
-        try:
-            one = _unpack(row[0])
-            return True, one and Stats.from_json(one)
-        except (zlib.error, ValueError, KeyError, TypeError):  # only this one is read again
-            log.warning("the saved statistics of %s are damaged", key)
-            return False, None
-
-    def add(self, key: str, stamp: pgnfiles.Stamp, one: Stats | None) -> None:
-        self._new.append((key, *stamp[1:], _pack(one and one.to_json())))
-        if len(self._new) >= self.BATCH:
-            self.write()
-
-    def write(self) -> None:
-        new, self._new = self._new, []
-        if self._db is None or not new:
-            return
-        try:
-            with self._db as db:
-                db.executemany("INSERT OR REPLACE INTO games VALUES (?, ?, ?, ?)", new)
-        except sqlite3.Error as e:
-            self._failed(e)
-
-    def result(self, files: dict[str, pgnfiles.Stamp]) -> dict[str, Any] | None:
-        """The statistics of all of `files`, when none was added, changed or removed since."""
-        if self._db is None:
-            return None
-        try:
-            row = self._db.execute("SELECT data FROM result WHERE files = ?", (_digest(files),)).fetchone()
-            return _unpack(row[0]) if row else None
-        except sqlite3.Error as e:
-            self._failed(e)
-        except (zlib.error, ValueError, TypeError):
-            log.warning("the saved result is damaged")
-        return None
-
-    def keep(self, files: dict[str, pgnfiles.Stamp], result: dict[str, Any]) -> None:
-        if self._db is None:
-            return
-        try:
-            with self._db as db:
-                db.execute("DELETE FROM result")
-                db.execute("INSERT INTO result VALUES (?, ?)", (_digest(files), _pack(result)))
-        except sqlite3.Error as e:
-            self._failed(e)
-
-
 def _of_file(path: Path, names: set[str]) -> Stats | None:
     """The statistics of the game in `path`, None when it is not one of `names`'."""
-    game = chess.pgn.read_game(io.StringIO(path.read_text(encoding="utf-8-sig")))
+    game = pgnfiles.read(path)
     if game is None:
         return None
     white, black = (game.headers.get(side, "").lower() in names for side in ("White", "Black"))
@@ -625,7 +489,7 @@ def of_folder(
     files = pgnfiles.stamps(folder)
     if saved is None:
         return _read(files, lower, None, progress, cancel)
-    with contextlib.closing(Saved(saved, _version(lower))) as store:
+    with contextlib.closing(Saved(saved, _version(lower), Stats.from_json)) as store:
         result = store.result(files)
         return result if result is not None else _read(files, lower, store, progress, cancel)
 
@@ -656,7 +520,7 @@ def _read(
                 unread = True
                 continue
             if store:
-                store.add(key, stamp, one)
+                store.add(key, stamp, one and one.to_json())
         if one is not None:
             stats.merge(one)
     if store:

@@ -24,6 +24,7 @@ MISS = 5.0  # win chance that a good move not found costs, about; only to put wh
 SHOWN = 4  # of each kind
 
 UP = {"errors": -1, "trouble": -1}  # what is better: more, for the others
+HASTE = {"think:0": "fast", "trouble": "hurried"}  # the moves of a key, by what stands out in them
 TACTICS = ("brilliant", "only", "punish", "conversion")
 
 Share = Sequence[float]  # [percent, so many, out of]
@@ -100,9 +101,10 @@ def stands_out(group: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
             item["lost"] = [you[key]["lost"], them[key]["lost"]]
         out[said].append((abs(cost), item))
 
-    def missed(key: str, measure: str) -> float:
+    def missed(key: str, measure: str, worth: float = MISS) -> float:
+        """The cost of what you did less often than the others, each time `worth`."""
         a, b = you[key][measure], them[key][measure]
-        return (b[1] / b[2] - a[1] / a[2]) * a[2] / games * MISS
+        return (b[1] / b[2] - a[1] / a[2]) * a[2] / games * worth
 
     for key, measures in found.items():
         kind = key.split(":")[0]
@@ -110,24 +112,16 @@ def stands_out(group: dict[str, Any]) -> dict[str, list[dict[str, Any]]]:
             add(measures.get("lost"), you[key]["lost"] - them[key]["lost"], "phase", key, "errors")
         elif kind == "piece" and measures.get("good"):  # that the others are the same says little
             add(measures["good"], missed(key, "good"), "piece", key, "good")
-        elif key == "think:0" and measures.get("errors"):
+        elif key in HASTE and measures.get("errors"):  # as if they had made as many such moves as you
             each = you[key]["lost"] - them[key]["lost"] * you[key]["errors"][2] / them[key]["errors"][2]
-            add(measures["errors"], each, "fast", key, "errors")
-        elif key == "trouble" and measures.get("errors"):
-            each = you[key]["lost"] - them[key]["lost"] * you[key]["errors"][2] / them[key]["errors"][2]
-            add(measures["errors"], each, "hurried", key, "errors")
+            add(measures["errors"], each, HASTE[key], key, "errors")
         elif key == "all":
             for measure in TACTICS:
-                if measure == "conversion" and measure in measures:
-                    a, b = you[key][measure], them[key][measure]
-                    cost = 100 * (b[1] / b[2] - a[1] / a[2]) * a[2] / games
-                    add(measures[measure], cost, measure, key, measure)
-                elif measure in measures:
-                    add(measures[measure], missed(key, measure), measure, key, measure)
+                if measure in measures:
+                    worth = 100 if measure == "conversion" else MISS
+                    add(measures[measure], missed(key, measure, worth), measure, key, measure)
             if measures.get("trouble"):
-                a, b = you[key]["trouble"], them[key]["trouble"]
-                cost = MISS * (a[1] / a[2] - b[1] / b[2]) * a[2] / games
-                add(measures["trouble"], cost, "trouble", key, "trouble")
+                add(measures["trouble"], -missed(key, "trouble"), "trouble", key, "trouble")
     for color, played in group["openings"].items():
         usual = group["results"][color]
         for name, wdl in played.items():
