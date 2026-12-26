@@ -20,7 +20,7 @@ from urllib.parse import quote
 import chess
 import chess.pgn
 
-from . import http, moveinfo, nags, openings, pgnfiles
+from . import http, moveinfo, nags, openings, pgnfiles, ratings
 from .model import Game
 from .winpct import Eval
 
@@ -35,7 +35,10 @@ AHEAD = 65.0  # expected score from which a side has the advantage
 ELO_GRID = range(800, 2601, 200)
 ELO_MIN_MOVES = 10
 LIKE = "Played (Maia-3, Lichess ratings):"
+_SITES = {ratings.CHESSCOM: "Chess.com"}  # any other game reads on Lichess's scale
 _LIKE_ONE = re.compile(r"(you|opponent) like (\d+)–(\d+)")
+_RAW = re.compile(r"\s*\[%like([^\]]*)\]")
+_RAW_ONE = re.compile(r"(you|opponent)=(\d+)-(\d+)")
 _LIKE = re.compile(re.escape(LIKE) + r"(?:,? (?:you|opponent) like \d+–\d+)+")
 SUSPECT_MIN_MOVES = 20
 SUSPECT_PROBABILITY = 0.10
@@ -313,13 +316,13 @@ def elo_range(nodes: Sequence[chess.pgn.ChildNode], maia: Any, opponent: int) ->
         logs.append(total)
     top = max(logs)
     weights = [math.exp(x - top) for x in logs]
-    ratings = list(ELO_GRID)
+    grid = list(ELO_GRID)
     # spread between the grid's points, to read the quantiles off it
-    fine = list(range(ratings[0], ratings[-1] + 1, 50))
+    fine = list(range(grid[0], grid[-1] + 1, 50))
     dense = []
     for r in fine:
-        i = min(len(ratings) - 2, (r - ratings[0]) // 200)
-        t = (r - ratings[i]) / 200
+        i = min(len(grid) - 2, (r - grid[0]) // 200)
+        t = (r - grid[i]) / 200
         dense.append(weights[i] * (1 - t) + weights[i + 1] * t)
     whole, acc, low, high = sum(dense), 0.0, fine[0], fine[-1]
     found_low = False
@@ -333,9 +336,32 @@ def elo_range(nodes: Sequence[chess.pgn.ChildNode], maia: Any, opponent: int) ->
     return round(low / 100) * 100, round(high / 100) * 100
 
 
+def say_like(comment: str, ranges: dict[str, tuple[int, int]], source: str, time_class: str) -> tuple[str, str]:
+    """The sentence that gives the `ranges` of `elo_range` on the scale of the game's site, and the last move's `comment`
+    with what `played_like` needs: on Lichess's scale the sentence itself, else a command with the ranges as they were."""
+
+    def here(rating: int) -> int:
+        there = ratings.near(rating, ratings.LICHESS, source, time_class)
+        return max(1, round(there / 100)) * 100
+
+    site = _SITES.get(source)
+    if site is None:
+        return f"{LIKE} {_ranges(ranges)}.", comment
+    raw = " ".join(f"{who}={low}-{high}" for who, (low, high) in ranges.items())
+    said = _ranges({who: (here(low), here(high)) for who, (low, high) in ranges.items()})
+    return f"{LIKE.replace('Lichess', site)} {said}.", f"{_RAW.sub('', comment)} [%like {raw}]".strip()
+
+
+def _ranges(ranges: dict[str, tuple[int, int]]) -> str:
+    return ", ".join(f"{who} like {low}–{high}" for who, (low, high) in ranges.items())
+
+
 def played_like(comment: str) -> dict[str, tuple[int, int]]:
     """The ranges of `elo_range` that the comment of a game's last move gives, of "you" and "opponent"."""
-    said = _LIKE.search(comment)
+    raw = _RAW.search(comment)
+    if raw:
+        return {who: (int(low), int(high)) for who, low, high in _RAW_ONE.findall(raw[1])}
+    said = _LIKE.search(moveinfo.words(comment))
     return {who: (int(low), int(high)) for who, low, high in _LIKE_ONE.findall(said[0])} if said else {}
 
 
@@ -365,7 +391,7 @@ def suspicion(nodes: Sequence[chess.pgn.ChildNode], spent: dict[int, float]) -> 
     return text
 
 
-def after(pg: chess.pgn.Game, game: Game, history: History, maia: Any, ratings: dict[chess.Color, int]) -> list[str]:
+def after(pg: chess.pgn.Game, game: Game, history: History, maia: Any, elos: dict[chess.Color, int]) -> list[str]:
     nodes = list(pg.mainline())
     me = game.user_is_white
     who = {me: "You", not me: "Opponent"}
@@ -469,13 +495,15 @@ def after(pg: chess.pgn.Game, game: Game, history: History, maia: Any, ratings: 
             )
             out.append(f"Your longest think: {_clock(spent[longest.ply()])} on {_move_name(longest)}.{verdict}")
 
-    ranges = []
+    ranges = {}
     for color in (me, not me):
-        found = elo_range([n for n in side[color] if n.ply() > book], maia, ratings[not color])
+        found = elo_range([n for n in side[color] if n.ply() > book], maia, elos[not color])
         if found:
-            ranges.append(f"{who[color].lower()} like {found[0]}–{found[1]}")
+            ranges[who[color].lower()] = found
     if ranges:
-        out.append(f"{LIKE} {', '.join(ranges)}.")
+        last = pg.end()
+        said, last.comment = say_like(last.comment, ranges, game.source, game.time_class)
+        out.append(said)
 
     for color in (me, not me):
         text = suspicion([n for n in side[color] if n.ply() > book], spent)
@@ -532,7 +560,7 @@ def add(
     game: Game,
     history: History,
     maia: Any,
-    ratings: dict[chess.Color, int],
+    elos: dict[chess.Color, int],
     account: Callable[[Game], str] = lambda g: "",
 ) -> None:
     """Put the two comments on the annotated `pg`."""
@@ -543,7 +571,7 @@ def add(
     if first:
         book = book_plies(pg)
         _append(nodes[book - 1] if book else pg, BEFORE, first)
-    last = after(pg, game, history, maia, ratings)
+    last = after(pg, game, history, maia, elos)
     status = account(game)
     if status:
         last.append(status)

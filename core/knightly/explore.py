@@ -223,14 +223,12 @@ def threats(
     return out
 
 
-def game_ratings(headers: chess.pgn.Headers, source: str, time_class: str = "") -> dict[chess.Color, int]:
-    def one(tag: str, other: str) -> int:
-        for value in (headers.get(tag, ""), headers.get(other, "")):
-            if value.isdigit() and int(value) > 0:
-                return round(ratings.convert(int(value), source, ratings.LICHESS, time_class))
-        return pgnfiles.DEFAULT_RATING
+def _own(headers: chess.pgn.Headers) -> dict[chess.Color, int]:
+    return pgnfiles.own_ratings(headers.get("WhiteElo", ""), headers.get("BlackElo", ""))
 
-    return {chess.WHITE: one("WhiteElo", "BlackElo"), chess.BLACK: one("BlackElo", "WhiteElo")}
+
+def game_ratings(headers: chess.pgn.Headers, source: str, time_class: str = "") -> dict[chess.Color, int]:
+    return pgnfiles.on_maias_scale(_own(headers), source, time_class)
 
 
 def find(game: chess.pgn.Game, path: Sequence[str]) -> chess.pgn.GameNode:
@@ -249,8 +247,8 @@ def time_class(headers: chess.pgn.Headers, source: str) -> str:
     found = pgn.time_class(control)
     # Rapid starts at 8 minutes on Lichess, and at 10 on Chess.com.
     base, increment = pgn.time_control(control)
-    if source == ratings.CHESSCOM and found == "rapid" and base + 40 * increment < 600:
-        return "blitz"
+    if source == ratings.CHESSCOM and found in ("rapid", "classical"):  # it has no classical
+        return "blitz" if base + 40 * increment < 600 else "rapid"
     return found
 
 
@@ -438,7 +436,9 @@ def expand(
         maia = walk.open_maia(opts)
         stack.callback(maia.close)
         searcher = Searcher(engine, opts.depth, cancel)
-        return grow(game, path, action, move, Annotator(searcher, maia, *_scaled(game.headers, source)))
+        return grow(
+            game, path, action, move, Annotator(searcher, maia, *_scaled(game.headers, source), _own(game.headers))
+        )
 
 
 PLAY_DEPTH = 12  # of the search of every move that marks the moves of a game being played

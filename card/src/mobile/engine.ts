@@ -1,5 +1,6 @@
 // Stockfish and Maia-3 in the card itself: the analysis on Anki clients that have no add-on (AnkiDroid), and "play from
 // here" on all of them. Both run from files in the collection's media. Nothing here can change the note.
+import type { Ratings } from '../ratings';
 import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
 import type { LiveMove, Threat } from '../arrows';
@@ -39,7 +40,8 @@ export interface Assessment {
 interface Position {
   /** FENs up to the position, oldest first, the position itself last. */
   fens: string[];
-  ratings: { white: number; black: number };
+  /** On Lichess's scale (ratings.ts). */
+  ratings: Ratings;
   /** Whether it is the opponent's turn: then the likely moves are ranked among all. */
   theirs: boolean;
   /** Whether to look for the threats of the side that is not to move. */

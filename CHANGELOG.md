@@ -24,11 +24,13 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - The statistics window opens at once and shows how far it is with reading your games. The first time takes about half as long as before; afterwards only new and changed games are read (#188).
 - Accuracy in the statistics is the average of your games' accuracies, as the sites show it, not of all moves together (#162).
 - *Play from here* pauses only when your move loses 20 % win chance or more against the best move, not at every ?, ?? or ?!. A slower mate or a forced mate given up while still clearly winning no longer stops the game; the move keeps its mark in the list (#166).
-- The ratings in the comments are on the scale of the site and time control the game was played at, no longer on Lichess's. Games annotated before keep their comments (#165).
+- The ratings in the comments are on the scale of the site and time control the game was played at, no longer on Lichess's. The ratings you and your opponent played like, in the summary of a game, are too. The comments of games annotated before are converted once, at the next update (#165, #189).
 - The comment of a mistake gives the best move's win % once: "Loses 12% (54% → 42%). Best was Nf3." Games annotated before keep their comments (#157).
 
 ### Fixed
 
+- On phones, Maia-3 takes the players' Chess.com ratings for what they are on Lichess's scale, as on the desktop. It plays and predicts stronger moves in those games (#189).
+- In Chess.com games of 25 minutes or more, the deeper search and *Play from here* no longer take the players' ratings too high for Maia-3 (#189).
 - The statistics page fits a narrow window (#187).
 - On AnkiDroid, turning on *Stockfish + Maia-3* started both engines twice, and turning it off left one Stockfish running, which drained the battery.
 - AnkiDroid remembers whether *Stockfish + Maia-3* was on from one review to the next.

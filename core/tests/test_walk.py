@@ -50,6 +50,18 @@ class Walk(unittest.TestCase):
         self.assertEqual(self.seen, ["new", "mid", "old"])
         self.assertEqual(len(res.written), 3)
 
+    def test_old_comments_are_put_on_the_scale_of_the_site_once(self):
+        with mock.patch.object(walk.rescale, "folder", return_value=[Path("a"), Path("b")]) as rescaled:
+            told = []
+            for _ in range(2):
+                walk.run(self.opts, self.cache, on_file=told.append)
+            self.assertEqual(rescaled.call_count, 1)
+            self.assertEqual(told[0], Path("b"))
+            self.assertEqual(len(told), 4)
+            self.opts.pgn_dir = str(self.dir.parent / "other")
+            walk.run(self.opts, self.cache)
+            self.assertEqual(rescaled.call_count, 2)
+
     def test_resumes(self):
         walk.run(self.opts, self.cache, limit=1)
         walk.run(self.opts, self.cache)
