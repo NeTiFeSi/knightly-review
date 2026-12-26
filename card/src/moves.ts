@@ -25,6 +25,8 @@ export interface MoveNode {
   info: MoveInfo;
   parent?: MoveNode;
   children: MoveNode[];
+  /** Whether it was played in the game. */
+  played?: boolean;
 }
 
 /** The `[%kr …]` numbers of a move; `wdl` is Maia-3's expected score for White in the position after it. */
@@ -53,12 +55,19 @@ export function parseInfo(text: string): MoveInfo {
   return out;
 }
 
+/** How the summary on a game's last move begins (core/knightly/summary.py). */
+const AFTER = 'After the game:';
+
 export interface AnnotatedGame {
   headers: Map<string, string>;
   root: MoveNode;
+  /** The ply of the last move that was played. The main line goes on after it when moves were added there. */
+  last: number;
 }
 
-export function parseGame(pgn: string): AnnotatedGame | undefined {
+/** `last`: the ply of the game's last move, when known. Otherwise it is the move with the game's closing summary, or the
+ * end of the main line in a file without one. */
+export function parseGame(pgn: string, last?: number): AnnotatedGame | undefined {
   const g = parsePgn(pgn)[0];
   if (!g) return undefined;
   const start = startingPosition(g.headers);
@@ -75,7 +84,12 @@ export function parseGame(pgn: string): AnnotatedGame | undefined {
     children: [],
   };
   build(g.moves, root, pos);
-  return root.children.length ? { headers: g.headers, root } : undefined;
+  if (!root.children.length) return undefined;
+  const line: MoveNode[] = [];
+  for (let n = root.children[0]; n; n = n.children[0]) line.push(n);
+  const end = last ?? (line.find(n => n.comment.includes(AFTER)) || line[line.length - 1]).ply;
+  for (const n of line) if (n.ply <= end) n.played = true;
+  return { headers: g.headers, root, last: end };
 }
 
 function build(src: Node<PgnNodeData>, parent: MoveNode, pos: Chess): void {
@@ -111,6 +125,11 @@ export function mistakeAt(game: AnnotatedGame, ply: number): MoveNode | undefine
   let n: MoveNode | undefined = game.root;
   while (n && n.ply < ply) n = n.children[0];
   return n && n.ply === ply && n.parent ? n : undefined;
+}
+
+/** The move played in the game from the position after `node`; undefined in a variation and at the end of the game. */
+export function gameMove(node: MoveNode): MoveNode | undefined {
+  return node.children.find(c => c.played);
 }
 
 /** The NAGs of the ! family: !, !!, !? and □. */
@@ -170,7 +189,7 @@ export function formatClock(seconds: number): string {
   return Math.floor(s / 60) + ':' + two(s % 60);
 }
 
-const SUMMARY = /(Before the game|After the game):/;
+const SUMMARY = new RegExp(`(Before the game|${AFTER.slice(0, -1)}):`);
 
 /** A comment's own words, and the game summaries in it, each as a title and its lines. */
 export function splitSummaries(comment: string): { text: string; summaries: { title: string; items: string[] }[] } {

@@ -88,10 +88,39 @@ describe('the arrows', () => {
     const replies = [move('g8f6', 4, { loss: 40 }), move('d7d6', 0, { loss: 3 })];
     const drawn = arrowsAt(node, mistake, new Set(), [move('b8c6', 1), move('d7d6', 1, { loss: 1 })], replies);
     expect(drawn).toEqual([
-      { uci: 'b8c6', nag: 1, info: {}, maia: false, onlyMaia: false },
-      { uci: 'g8f6', nag: 4, info: { loss: 40 }, maia: true, onlyMaia: true },
-      { uci: 'd7d6', nag: 1, info: { loss: 1 }, maia: true, onlyMaia: false },
+      { uci: 'b8c6', nag: 1, info: {}, maia: false, game: true },
+      { uci: 'g8f6', nag: 4, info: { loss: 40 }, maia: true },
+      { uci: 'd7d6', nag: 1, info: { loss: 1 }, maia: true },
     ]);
+  });
+
+  it('of the moves played in the game are known as such, and no others', () => {
+    const gameArrows = (node: typeof before) =>
+      arrowsAt(node, mistake, new Set(node.children.map(c => c.uci!)), []).filter(a => a.game).map(a => a.uci);
+    expect(gameArrows(before)).toEqual(['d1h5']); // the mistake
+    expect(gameArrows(game.root)).toEqual(['e2e4']);
+    expect(gameArrows(mistake)).toEqual(['b8c6']);
+    const variation = before.children[1];
+    expect(variation.children[0].uci).toBe('b8c6');
+    expect(gameArrows(variation)).toEqual([]);
+    expect(gameArrows(mistake.children[0])).toEqual([]); // the end of the game
+  });
+
+  it('of moves added after the game are not the game\u2019s', () => {
+    const dashed = (g: NonNullable<ReturnType<typeof parseGame>>, ply: number) => {
+      let at = g.root;
+      while (at.ply < ply) at = at.children[0];
+      const own = new Set(at.children.map(c => c.uci!));
+      expect(own.size).toBe(1);
+      return arrowsAt(at, g.root.children[0], own, []).some(a => a.game);
+    };
+    // Saved in the file: the game ended where its summary is.
+    const saved = parseGame('1. e4 e5 2. Qh5 { Loses 12%. After the game: Loss by resignation, 2 moves (0-1). } Nc6 3. Bc4 *')!;
+    expect([0, 1, 2, 3, 4].map(ply => dashed(saved, ply))).toEqual([true, true, true, false, false]);
+    // Added during the review: it ended where it did when the card was opened.
+    const opened = parseGame('1. e4 e5 *')!;
+    expect(opened.last).toBe(2);
+    expect(dashed(parseGame('1. e4 e5 2. Nf3 *', opened.last)!, 2)).toBe(false);
   });
 
   it('are those of the engines that are switched on, the mistake and what was played', () => {
@@ -99,11 +128,11 @@ describe('the arrows', () => {
     const replies = [move('g1f3', 1, { p: 0.5 }), move('h2h4', 6, { p: 0.3 })];
     const shown = (sf: boolean, maia: boolean) =>
       arrowsAt(before, mistake, new Set(['a2a3']), [], replies, { sf, maia }).map(
-        a => a.uci + (a.maia ? ' maia' : '') + (a.onlyMaia ? ' only' : ''),
+        a => a.uci + (a.maia ? ' maia' : ''),
       );
     expect(shown(true, false)).toEqual(['d1h5', 'g1f3', 'b1c3', 'd2d4', 'f1c4', 'a2a3']);
-    expect(shown(false, true)).toEqual(['d1h5', 'g1f3 maia only', 'a2a3', 'h2h4 maia only']);
-    expect(shown(true, true)).toEqual(['d1h5', 'g1f3 maia', 'b1c3', 'd2d4', 'f1c4', 'a2a3', 'h2h4 maia only']);
+    expect(shown(false, true)).toEqual(['d1h5', 'g1f3 maia', 'a2a3', 'h2h4 maia']);
+    expect(shown(true, true)).toEqual(['d1h5', 'g1f3 maia', 'b1c3', 'd2d4', 'f1c4', 'a2a3', 'h2h4 maia']);
     expect(shown(false, false)).toEqual(['d1h5', 'a2a3']);
   });
 
@@ -123,7 +152,7 @@ describe('the arrows', () => {
     const move = (uci: string, nag: number) => ({ uci, nag, san: '', cp: 0, mate: null, info: {} });
     const drawn = arrowsAt(before, mistake, new Set(), [move('g1f3', 6), move('h2h4', 1)], [move('h2h4', 6)]);
     expect(drawn.find(a => a.uci === 'g1f3')!.nag).toBe(1);
-    expect(drawn.find(a => a.uci === 'h2h4')).toMatchObject({ nag: 1, maia: true, onlyMaia: false });
+    expect(drawn.find(a => a.uci === 'h2h4')).toMatchObject({ nag: 1, maia: true });
     // a2a3 is in the file, but without a mark
     expect(arrowsAt(before, mistake, new Set(['a2a3']), [move('a2a3', 1)]).find(a => a.uci === 'a2a3')!.nag).toBe(1);
   });
@@ -134,12 +163,13 @@ describe('the arrows', () => {
     });
     const all = [threat('f3e5', 7, true), threat('d2d4', 2, true), threat('c4f7', 1, false)];
     const shown = (sf: boolean, maia: boolean, threats = true) =>
-      threatArrows(all, { sf, maia, threats }).map(a => a.uci + (a.maia ? ' maia' : '') + (a.onlyMaia ? ' only' : ''));
-    expect(shown(true, true)).toEqual(['f3e5 maia', 'd2d4 maia only', 'c4f7']);
+      threatArrows(all, { sf, maia, threats }).map(a => a.uci + (a.maia ? ' maia' : ''));
+    expect(shown(true, true)).toEqual(['f3e5 maia', 'd2d4 maia', 'c4f7']);
     expect(shown(true, false)).toEqual(['f3e5', 'c4f7']);
-    expect(shown(false, true)).toEqual(['f3e5 maia only', 'd2d4 maia only']);
+    expect(shown(false, true)).toEqual(['f3e5 maia', 'd2d4 maia']);
     expect(shown(false, false)).toEqual([]);
     expect(shown(true, true, false)).toEqual([]);
+    expect(threatArrows(all, { sf: true, maia: true, threats: true }).every(a => a.threat)).toBe(true);
     const label = (change: object) =>
       labelLines(threatArrows([{ ...all[0], ...change }], { sf: true, maia: true, threats: true })[0])[0];
     expect(label({})).toBe('SF +17%');
@@ -151,14 +181,21 @@ describe('the arrows', () => {
     expect([1, 3, 7, 2, 4, 6, 0].map(kindOf)).toEqual(['good', 'good', 'good', 'bad', 'bad', 'bad', 'neutral']);
   });
 
-  it('are wider for a worse mistake and for a better move', () => {
-    expect(widthOf('bad', 25)).toBeGreaterThan(widthOf('bad', 6));
-    expect(widthOf('good', 0)).toBeGreaterThan(widthOf('good', 2));
+  it('are wider for a move that more players make, nearly in proportion', () => {
+    expect(widthOf(0.46) / widthOf(0.23)).toBeGreaterThan(1.6);
+    expect(widthOf(0.1)).toBeGreaterThan(1.5 * widthOf(0.01));
+    expect(widthOf(0)).toBeGreaterThanOrEqual(0.05); // still visible
+    expect(widthOf(1)).toBeLessThan(0.35); // leaves the pieces visible
+  });
+
+  it('are neither thin nor wide when it is not known who makes the move', () => {
+    expect(widthOf(undefined)).toBeGreaterThan(widthOf(0.01));
+    expect(widthOf(undefined)).toBeLessThan(widthOf(0.4));
   });
 
   it('carry both engines\u2019 numbers', () => {
     const info = parseInfo('words [%eval 0.3] [%kr loss=1.3 sf=2 maia=1 p=0.42 wdl=0.55]');
-    expect(labelLines({ uci: 'e2e4', nag: 1, info, maia: false, onlyMaia: false })).toEqual(['SF2 −1.3%', 'M1 42%']);
+    expect(labelLines({ uci: 'e2e4', nag: 1, info, maia: false })).toEqual(['SF2 −1.3%', 'M1 42%']);
   });
 });
 

@@ -61,7 +61,11 @@ export function judge(lines: Line[], legal: number, white: boolean, policy: Poli
       nag,
       cp: l.cp,
       mate: l.mate,
-      info: { sf: i + 1, loss: Math.round(loss(best, l, white) * 10) / 10, maia: rank + 1, p: Math.round(p * 1000) / 1000 },
+      info: {
+        ...{ sf: i + 1, loss: Math.round(loss(best, l, white) * 10) / 10 },
+        // Without Maia-3 its numbers are not known, which is not the same as 0.
+        ...(policy.length ? { maia: rank + 1, p: Math.round(p * 1000) / 1000 } : {}),
+      },
     };
   });
 }
