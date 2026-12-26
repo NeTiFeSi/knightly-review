@@ -1,7 +1,7 @@
 """What the card shows on a move's arrow, kept in the move's comment as `[%kr sf=2 loss=3.4 maia=1 p=0.42 wdl=0.55]`:
 Stockfish's rank and the expected score lost, Maia-3's rank and probability, and Maia-3's expected score for White in
 the position after the move. A ! move beside a mistake of yours also has `from`, the rating from which Maia-3 expects it
-(see reach.py). Every part is optional."""
+(see reach.py), and such a mistake `gap`, how many Lichess points above yours a good move is expected. Every part is optional."""
 
 from __future__ import annotations
 

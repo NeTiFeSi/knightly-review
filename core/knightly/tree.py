@@ -114,7 +114,9 @@ class Annotator:
         # The mark the move already has: another search could put it on the other side of a threshold.
         nag = next((n for n in node.nags if n in nags.BAD), 0)
         if nag:
-            text = self._error(board, node.move, nag, pos.good)
+            text, gap = self._error(board, node.move, nag, pos.good)
+            if gap is not None:
+                info["gap"] = gap
         elif node.move not in pos.good and nags.INTERESTING not in node.nags:
             text = comments.of_playable(board.san(pos.best_move))
         else:
@@ -122,7 +124,10 @@ class Annotator:
         said = " ".join(t for t in (moveinfo.words(node.comment), text) if t)
         node.comment = moveinfo.put(moveinfo.with_text(node.comment, said), {**info, "why": 1})
 
-    def _error(self, board: chess.Board, move: chess.Move, nag: int, good: Sequence[chess.Move]) -> str:
+    def _error(
+        self, board: chess.Board, move: chess.Move, nag: int, good: Sequence[chess.Move]
+    ) -> tuple[str, int | None]:
+        """The comment, and how far above the player's rating a good move is expected, on Maia-3's scale."""
         mine, theirs = self.ratings[board.turn], self.ratings[not board.turn]
 
         def compare(policy: list[tuple[chess.Move, float]]) -> tuple[float, chess.Move, float]:
@@ -132,14 +137,16 @@ class Annotator:
 
         played, likeliest, best = compare(self._policy(board))
         expected = played > best
-        found_at = None
+        found_at = gap = None
         if expected:
             for rating in reach.above(mine):
                 there, _, found = compare(self.maia.policy(board, rating, theirs))
                 if found >= there:
                     found_at = reach.shown(rating, mine, self.scale)
+                    gap = reach.shown(rating, mine, float) - mine
                     break
-        return comments.of_error(nag, self.said[board.turn], played, board.san(likeliest), best, expected, found_at)
+        said = comments.of_error(nag, self.said[board.turn], played, board.san(likeliest), best, expected, found_at)
+        return said, gap
 
     def _mark_all(self, moves: list[tuple[chess.pgn.ChildNode, float | None]]) -> list[int]:
         return self._each(lambda job: self._mark(*job), moves)

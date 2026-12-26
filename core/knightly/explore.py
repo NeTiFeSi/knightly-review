@@ -363,7 +363,7 @@ def refresh(
         if not of_game or (old in nags.BAD) == (new in nags.BAD):
             child.nags = nags.replaced(child.nags, new)
         _score(child, evals[child.move].pov(), depth)
-        kept = {k: v for k, v in moveinfo.read(child.comment).items() if k in ("wdl", "why", "from")}
+        kept = {k: v for k, v in moveinfo.read(child.comment).items() if k in ("wdl", "why", "from", "gap")}
         child.comment = moveinfo.put(child.comment, {**found["info"], **kept})
 
 

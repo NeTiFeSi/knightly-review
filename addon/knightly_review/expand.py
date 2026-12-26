@@ -779,6 +779,30 @@ def _forget_grade(_card: Any) -> None:
     _grade = None
 
 
+_keys_there = False  # whether a control of the card that wants the space bar has the focus
+
+
+def _forget_keys(_card: Any) -> None:
+    global _keys_there
+    _keys_there = False
+
+
+def _on_shortcuts(state: str, shortcuts: list[tuple[Any, Callable]]) -> None:
+    """The space bar works a control of the card that has the focus, instead of answering the card."""
+
+    def shared(original: Callable) -> Callable:
+        def pressed() -> None:
+            if _keys_there and _ours(mw.reviewer.card):
+                mw.reviewer.web.eval("document.activeElement.click()")
+            else:
+                original()
+
+        return pressed
+
+    if state == "review":
+        shortcuts[:] = [(key, shared(do) if key == " " else do) for key, do in shortcuts]
+
+
 def _shows_threats() -> bool:
     return "threats" in str((mw.pm.profile or {}).get(ARROWS, "")).split()
 
@@ -820,7 +844,7 @@ def _find_from(card: Any, path: list[str], move: str) -> None:
 
 
 def _handle(request: dict[str, Any]) -> None:
-    global _session, _grade
+    global _session, _grade, _keys_there
     card = mw.reviewer.card
     if not _ours(card):
         return
@@ -832,6 +856,9 @@ def _handle(request: dict[str, Any]) -> None:
         mw.pm.profile[ARROWS] = str(request.get("shown", ""))
         if _session is not None and _session.nid == card.nid:
             _session.show_threats(_shows_threats())
+        return
+    if request["op"] == "keys":
+        _keys_there = bool(request.get("here"))
         return
     if request["op"] == "effects":
         mw.pm.profile[EFFECTS] = str(request.get("chosen", ""))
@@ -912,6 +939,9 @@ def setup() -> None:
     gui_hooks.reviewer_did_show_question.append(_on_question)
     gui_hooks.reviewer_will_end.append(_quit)
     gui_hooks.reviewer_did_show_question.append(_forget_grade)
+    gui_hooks.reviewer_did_show_question.append(_forget_keys)
+    gui_hooks.reviewer_did_show_answer.append(_forget_keys)
+    gui_hooks.state_shortcuts_will_change.append(_on_shortcuts)
     original = Reviewer._defaultEase
     Reviewer._defaultEase = lambda self: _default_ease(self, original)
     gui_hooks.profile_will_close.append(_quit)

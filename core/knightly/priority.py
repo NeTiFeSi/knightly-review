@@ -16,7 +16,7 @@ from . import comments, moveinfo, nags, pgnfiles
 
 HALF_LIFE = 60  # days
 MOST = 40.0  # win chance lost: beyond this a mistake teaches no more
-REACH = 400  # rating points above yours at which you can still learn a move
+REACH = 400  # Lichess rating points above yours at which you can still learn a move
 USUAL = {nags.DUBIOUS: 7.0, nags.MISTAKE: 14.0, nags.BLUNDER: 35.0}  # lost, where the file doesn't say
 UNEXPECTED, NEAR, FAR, ENGINE, UNKNOWN = 1.0, 0.8, 0.5, 0.25, 0.8
 TIMES = 5  # a mistake made more often counts no more
@@ -59,7 +59,9 @@ def _within_reach(comment: str) -> float:
         return UNEXPECTED
     if found_at is None:
         return ENGINE
-    return NEAR if found_at <= rating + REACH else FAR
+    # Without the gap, the file is from when the comments gave Lichess ratings.
+    gap = moveinfo.read(comment).get("gap", found_at - rating)
+    return NEAR if gap <= REACH else FAR
 
 
 def _days(date: str) -> int:

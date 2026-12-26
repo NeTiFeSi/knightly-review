@@ -198,6 +198,13 @@ export class CardView {
   private awaiting = true;
   /** The right move on the board, while what Maia-3 says of it may still come. */
   private shownMove?: MoveNode;
+  /** The moves the add-on has been asked about and has not answered yet. */
+  private readonly asking = new Set<string>();
+  private floating?: HTMLElement;
+  /** Whether a wrong move was tried, before or after a right one. */
+  private slipped = false;
+  /** The path of a move being added, whose sound was heard when it was made. */
+  private heard?: string;
   private clocks!: Record<'top' | 'bottom', HTMLElement>;
   private current!: MoveNode;
   private status!: HTMLElement;
@@ -558,6 +565,10 @@ export class CardView {
       el.type = type;
       // The arrow keys and the space bar are the control's here, not the reviewer's.
       for (const t of ['keydown', 'keypress', 'keyup']) el.addEventListener(t, e => e.stopPropagation());
+      // Anki's own shortcut for the space bar comes before the page: the add-on hands the key over while this has it.
+      for (const t of ['focus', 'blur']) el.addEventListener(t, () => window.KnightlyDesktop && send({ op: 'keys', here: t === 'focus' }));
+      // After the mouse, the keys are the reviewer's again.
+      el.addEventListener('pointerup', () => window.setTimeout(() => el.blur()));
       return el;
     };
     const volume = input('range', 'Volume');
@@ -670,6 +681,9 @@ export class CardView {
     this.flushNote();
     this.busy = true;
     this.say('', 'Asking Stockfish…');
+    const pos = Chess.fromSetup(parseFen(this.current.fen).unwrap()).unwrap();
+    playSound(soundOf(makeSanAndPlay(pos, parseUci(move)!)));
+    this.heard = [...pathTo(this.current), move].join(' ');
     send({ op: 'add', action: 'move', move, path: pathTo(this.current) });
   }
 
@@ -698,13 +712,17 @@ export class CardView {
       const node = this.mistake.parent!.children.find(c => c.uci === msg.move);
       if (!node) return;
       node.info.from = msg.from;
-      if (this.side === 'front' && !this.awaiting && this.shownMove === node) this.float(this.praiseOf(node));
+      this.asking.delete(msg.move);
+      if (this.side === 'front' && this.shownMove === node) this.float(this.praiseOf(node));
       return;
     }
     if (msg.type === 'skipped') return void this.filled.delete(msg.path.join(' '));
     if (this.side !== 'back' || this.playing) return;
     if (msg.type === 'error') {
-      if (msg.action === 'move') this.busy = false; // other failures don't end the wait for a move
+      if (msg.action === 'move') {
+        this.busy = false; // other failures don't end the wait for a move
+        this.heard = undefined;
+      }
       this.showBoard(); // not go(), which would ask again for what just failed, without end
       this.failed = true;
       return this.say('bad', msg.error + (this.busy ? ' Your move is still being added…' : ''));
@@ -774,6 +792,7 @@ export class CardView {
     this.showClocks(before);
     this.marks = [];
     this.shownMove = undefined;
+    this.floating?.remove();
     this.replay(replay);
     this.awaiting = true;
     if (this.replayButton) this.replayButton.disabled = false;
@@ -799,7 +818,8 @@ export class CardView {
   /** A few words that rise over the board and go. They take no clicks. */
   private float(text: string): void {
     if (!text || !effects().messages) return;
-    const el = this.wrap.appendChild(h('div', 'kr-float', text));
+    this.floating?.remove();
+    const el = this.floating = this.wrap.appendChild(h('div', 'kr-float', text));
     el.setAttribute('role', 'status');
     window.setTimeout(() => el.remove(), MESSAGE_TIME);
   }
@@ -839,10 +859,11 @@ export class CardView {
       this.say('good', label(hit!) + ' is right.');
       playSound(soundOf(hit!.san!));
       playSound('right', 0.12);
-      if (!this.hintSeen && !this.progress.wrong) this.commend(hit!);
+      if (!this.hintSeen && !this.slipped) this.commend(hit!);
     } else {
       this.board.show(before, { movable: false });
       playSound('wrong');
+      this.slipped = true;
       this.say('bad', verdict === 'played' ? 'That is the move you played in the game.' : 'Not one of the ! moves.');
     }
   }
@@ -857,8 +878,11 @@ export class CardView {
     if (!effects().messages) return;
     this.shownMove = node;
     // Annotated before it was kept who finds the move: on desktop Maia-3 can still be asked, and always answers.
-    if (node.info.from === undefined && window.KnightlyDesktop)
+    if (node.info.from === undefined && window.KnightlyDesktop) {
+      if (this.asking.has(node.uci!)) return;
+      this.asking.add(node.uci!);
       return send({ op: 'from', move: node.uci, path: pathTo(node.parent!) });
+    }
     this.float(this.praiseOf(node));
   }
 
@@ -918,7 +942,10 @@ export class CardView {
     if (old) old.classList.remove('kr-active');
     const elsewhere = !this.current || pathTo(this.current).join(' ') !== pathTo(node).join(' ');
     const moved = elsewhere || !this.live;
-    if (this.current && node.parent === this.current) playSound(soundOf(node.san!));
+    if (this.current && node.parent === this.current) {
+      if (this.heard !== pathTo(node).join(' ')) playSound(soundOf(node.san!));
+      this.heard = undefined;
+    }
     this.current = node;
     this.showBoard();
     const link = this.links.get(node);

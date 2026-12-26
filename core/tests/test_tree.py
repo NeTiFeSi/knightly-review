@@ -600,6 +600,7 @@ class Explain(unittest.TestCase):
         out = moveinfo.words(game.variations[0].comment)
         self.assertIn("expected from a player rated 1020 ", out)
         self.assertIn("only expected from about 1400.", out)
+        self.assertEqual(moveinfo.read(game.variations[0].comment)["gap"], 400)
 
     def test_expected_at_every_rating(self):
         out = self.comment(lambda r: {"f3": 0.4, "e4": 0.2})

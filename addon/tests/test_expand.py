@@ -189,6 +189,21 @@ class ExpandTest(unittest.TestCase):
             html = self.expand._on_card_html("", None, "reviewQuestion")
             self.assertIn('window.KnightlyEffects = "sound=0 volume=50\\u003c/script>";', html)
 
+    def test_the_space_bar_is_the_focused_controls(self):
+        answer, other = mock.Mock(), mock.Mock()
+        shortcuts = [(" ", answer), ("e", other)]
+        self.expand._on_shortcuts("review", shortcuts)
+        mw = mock.Mock()
+        with mock.patch.object(self.expand, "mw", mw), mock.patch.object(self.expand, "_ours", return_value=True):
+            self.expand._handle({"op": "keys", "here": True})
+            shortcuts[0][1]()
+            answer.assert_not_called()
+            mw.reviewer.web.eval.assert_called_once()
+            self.expand._forget_keys(None)  # another card, or its other side
+            shortcuts[0][1]()
+            answer.assert_called_once()
+        self.assertIs(shortcuts[1][1], other)
+
     def test_the_front_is_told_who_finds_a_move(self):
         from knightly_review.vendor import chess
 
