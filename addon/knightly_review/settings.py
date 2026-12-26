@@ -12,6 +12,7 @@ from .vendor.knightly.options import Options
 ADDON_DIR = Path(__file__).resolve().parent
 USER_FILES = ADDON_DIR / "user_files"
 CACHE_PATH = USER_FILES / "cache.sqlite"
+STATISTICS_PATH = USER_FILES / "statistics.sqlite"  # can be deleted: it is made again
 ENGINES_DIR = USER_FILES / "engines"
 MAIA_DIR = USER_FILES / "maia"
 MOBILE_DIR = USER_FILES / "mobile"

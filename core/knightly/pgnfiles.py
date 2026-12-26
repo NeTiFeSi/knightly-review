@@ -3,6 +3,7 @@ written again, so what you change in it stays changed."""
 
 from __future__ import annotations
 
+import contextlib
 import io
 import logging
 import os
@@ -125,6 +126,19 @@ def note_end(game: chess.pgn.Game) -> None:
     line = played(game)
     if line:
         line[-1].comment = moveinfo.put_end(line[-1].comment)
+
+
+Stamp = tuple[Path, int, int]  # a file, with its modification time and size
+
+
+def stamps(folder: Path) -> dict[str, Stamp]:
+    """The files of the annotated games in `folder`, by the game's key, as they are now."""
+    out = {}
+    for key, path in existing(folder).items():
+        with contextlib.suppress(OSError):  # deleted just now
+            stat = path.stat()
+            out[key] = (path, stat.st_mtime_ns, stat.st_size)
+    return out
 
 
 def date(ts: int) -> str:
