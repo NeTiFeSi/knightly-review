@@ -6,6 +6,8 @@ Knightly Review is licensed under the GNU Affero General Public License v3 or la
 
 The board encoding and move list in `core/knightly/engine/maia.py` follow [maia3](https://github.com/CSSLab/maia3) `maia3/dataset.py` and `maia3/utils.py` (Copyright (C) the Maia-3 authors, AGPL-3.0), rewritten with numpy.
 
+The table of Lichess and Chess.com ratings in `core/knightly/ratings.json` has the values of ChessGoals' [Rating Comparisons](https://chessgoals.com/rating-comparison) (July 2026).
+
 Maia-3 is described in: Daniel Monroe, George Eilender, Philip Chalmers, Zhenwei Tang and Ashton Anderson, "Chessformer: A Unified Architecture for Chess Modeling", ICLR 2026.
 
 ## Bundled into the add-on

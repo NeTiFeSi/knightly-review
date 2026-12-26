@@ -1,5 +1,6 @@
 """One annotated PGN file per game, in one folder. The files are the source of truth: a file that exists is never
-written again, so what you change in it stays changed."""
+annotated again, so what you change in it stays changed. The card's analysis can be saved to it, and `rescale.py` puts
+the ratings of old comments on another scale, once."""
 
 from __future__ import annotations
 
