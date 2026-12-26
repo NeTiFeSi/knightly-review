@@ -22,6 +22,7 @@ from .engine.maia import OnnxMaia
 from .engine.search import Searcher
 from .model import Game
 from .options import Options
+from .ratings import of_game
 from .sources import chesscom, lichess, pgn
 from .tree import Annotator
 
@@ -124,7 +125,8 @@ def annotate_one(
 ) -> Any:
     pg = pgnfiles.of_game(game)
     ratings = pgnfiles.maia_ratings(game)
-    Annotator(Searcher(engine, opts.depth, cancel, resume), maia, ratings).annotate(pg, mine=game.user_is_white)
+    tree = Annotator(Searcher(engine, opts.depth, cancel, resume), maia, ratings, lambda r: of_game(r, game))
+    tree.annotate(pg, mine=game.user_is_white)
     try:
         summary.add(pg, game, history or summary.History([]), maia, ratings, summary.account_status)
     except Exception:  # the annotation is worth keeping without them

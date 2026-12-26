@@ -2,6 +2,7 @@
 // same position with the answer drawn on it, beside the annotated game; on desktop, Stockfish and Maia-3 follow along.
 import { Chess } from 'chessops/chess';
 import { parseFen } from 'chessops/fen';
+import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
 import { makeSan } from 'chessops/san';
 import { makeFen } from 'chessops/fen';
@@ -11,9 +12,11 @@ import { makeUci, parseUci } from 'chessops/util';
 import { arrowsAt, draw, hover, kindOf, LiveMove, newLayer, Shown, Threat, threatArrows } from './arrows';
 import { Board } from './board';
 import { formatEval, whiteShare, Evaluation } from './eval';
+import { effects, keep, kept, send, setEffects } from './kept';
 import { label, writeMoves } from './movelist';
 import { Engine, PlayView } from './play';
 import type { Assessment } from './mobile/engine';
+import { playSound, soundOf } from './sound';
 import { cancelZoom } from './zoom';
 import {
   AnnotatedGame,
@@ -23,11 +26,13 @@ import {
   easeOf,
   formatClock,
   fresh,
+  gain,
   Progress,
   tried,
   mistakeAt,
   MoveNode,
   parseGame,
+  praise,
   Verdict,
 } from './moves';
 
@@ -41,6 +46,7 @@ export type Message =
   | { type: 'threats'; path: string[]; moves: Threat[] }
   | { type: 'database'; path: string[]; data: Database }
   | ({ type: 'assessed'; id: number; error?: string } & Assessment)
+  | { type: 'from'; move: string; from: number }
   | { type: 'skipped'; path: string[] }
   | { type: 'error'; error: string; action?: string | null };
 
@@ -57,6 +63,8 @@ declare global {
     KnightlyDesktop?: boolean;
     /** Whose arrows are shown, as the add-on remembers it: 'sf', 'maia', both or neither. */
     KnightlyArrows?: string;
+    /** The volume and whether messages are shown, as the add-on remembers it (kept.ts). */
+    KnightlyEffects?: string;
     pycmd?: (message: string) => void;
     /** `_kr_mobile.js`, once loaded: Stockfish and Maia-3 in the card, for clients without the add-on. */
     KnightlyMobile?: typeof import('./mobile/engine');
@@ -66,26 +74,18 @@ declare global {
 const MOBILE_SCRIPT = '_kr_mobile.js';
 const ANALYSE_KEY = 'kr-analyse';
 const ARROWS_KEY = 'kr-arrows';
-
-/** What `keep` kept on this device. AnkiDroid serves each review from another port, which has a storage of its own but
- * the same cookies. */
-function kept(key: string): string | undefined {
-  try {
-    const found = document.cookie.split('; ').find(c => c.startsWith(key + '='));
-    return found ? decodeURIComponent(found.slice(key.length + 1)) : (localStorage.getItem(key) ?? undefined);
-  } catch (_) {
-    return undefined; // no storage
-  }
-}
-
-function keep(key: string, value: string): void {
-  try {
-    document.cookie = key + '=' + encodeURIComponent(value) + '; max-age=31536000; path=/; SameSite=Lax';
-    localStorage.setItem(key, value);
-  } catch (_) {
-    /* no storage */
-  }
-}
+/** Milliseconds the board stands before the moves that led to the position are shown, and between two of them. */
+const REPLAY_WAIT = 300;
+const REPLAY_STEP = 700;
+/** The half-moves *Replay* goes back. */
+const REPLAY_PLIES = 6;
+const MESSAGE_TIME = 2600;
+// Drawn, as not every device has the characters.
+const SPEAKER =
+  '<svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" ' +
+  'stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path fill="currentColor" d="M4 9v6h4l5 4V5L8 9z"/>';
+const SPEAKER_ON = '<path d="M16.5 9a4 4 0 0 1 0 6M19 6.5a8 8 0 0 1 0 11"/>';
+const SPEAKER_OFF = '<path d="M17 9.5l5 5M22 9.5l-5 5"/>';
 
 /** Whose arrows are shown. On desktop the add-on keeps it. */
 function savedArrows(): Shown {
@@ -177,13 +177,14 @@ interface Bar {
   text: HTMLElement;
 }
 
-function send(message: object): void {
-  window.pycmd?.('knightly:' + JSON.stringify(message));
-}
-
 export class CardView {
   private board!: Board;
   private helpButton?: HTMLButtonElement;
+  private replayButton?: HTMLButtonElement;
+  private replayTimer?: number;
+  private wrap!: HTMLElement;
+  /** The hint's mark on the board. */
+  private marks: DrawShape[] = [];
   private analyseButton?: HTMLButtonElement;
   /** Stockfish and Maia-3 running in the card. Whatever they find stays on screen: the note is never changed. */
   private analysing = false;
@@ -195,6 +196,8 @@ export class CardView {
   private progress = fresh();
   private hintSeen = false;
   private awaiting = true;
+  /** The right move on the board, while what Maia-3 says of it may still come. */
+  private shownMove?: MoveNode;
   private clocks!: Record<'top' | 'bottom', HTMLElement>;
   private current!: MoveNode;
   private status!: HTMLElement;
@@ -280,12 +283,21 @@ export class CardView {
     main.appendChild(col);
     this.root.appendChild(main);
     cancelZoom(wrap, this.root);
-    this.board = new Board(el, before.turn, before.fen, m => (this.side === 'front' ? this.answer(m) : this.play(m)));
+    this.wrap = wrap;
+    // The front opens with the opponent's last move.
+    const still = !before.parent || window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const first = this.side === 'back' || still ? before : before.parent!;
+    this.board = new Board(el, before.turn, first.fen, m => (this.side === 'front' ? this.answer(m) : this.play(m)));
 
     if (this.side === 'front') {
       remember(this.key, undefined);
       this.helpButton = this.button(controls, 'Hint', () => (this.awaiting ? this.hint() : this.ask()));
-      this.ask();
+      if (before.parent) {
+        this.replayButton = this.button(controls, 'Replay', () => this.replay(REPLAY_PLIES));
+        this.replayButton.title = 'The last moves of the game before this position';
+      }
+      this.effectsButtons(controls);
+      this.ask(still ? 0 : 1);
       return;
     }
     this.layer = newLayer();
@@ -324,6 +336,7 @@ export class CardView {
       };
       show();
     }
+    this.effectsButtons(controls);
     const legend = h('div', 'kr-legend');
     for (const [kind, text] of [
       ['good', 'good'],
@@ -514,6 +527,55 @@ export class CardView {
     this.go(node);
   }
 
+  /** A button that turns the sounds on and off, and one that opens the choice of volume and messages. */
+  private effectsButtons(controls: HTMLElement): void {
+    const sound = this.button(controls, '', () => {
+      setEffects({ sound: !effects().sound });
+      show();
+      playSound('move');
+    });
+    const show = () => {
+      const on = effects().sound;
+      sound.innerHTML = SPEAKER + (on ? SPEAKER_ON : SPEAKER_OFF) + '</svg>';
+      sound.title = on ? 'Turn the sounds off' : 'Turn the sounds on';
+      sound.setAttribute('aria-label', 'Sounds');
+      sound.setAttribute('aria-pressed', String(on));
+    };
+    show();
+    sound.classList.add('kr-sound');
+    const panel = h('div', 'kr-effects');
+    panel.hidden = true;
+    const b = this.button(controls, '⚙\uFE0E', () => {
+      panel.hidden = !panel.hidden;
+      b.setAttribute('aria-expanded', String(!panel.hidden));
+    });
+    b.title = 'Volume and messages';
+    b.setAttribute('aria-label', b.title);
+    b.setAttribute('aria-expanded', 'false');
+    const input = (type: string, text: string) => {
+      const label = panel.appendChild(h('label', 'kr-effect', text));
+      const el = label.appendChild(document.createElement('input'));
+      el.type = type;
+      // The arrow keys and the space bar are the control's here, not the reviewer's.
+      for (const t of ['keydown', 'keypress', 'keyup']) el.addEventListener(t, e => e.stopPropagation());
+      return el;
+    };
+    const volume = input('range', 'Volume');
+    volume.min = '10';
+    volume.max = '100';
+    volume.step = '10';
+    volume.value = String(effects().volume);
+    volume.addEventListener('change', () => {
+      setEffects({ volume: +volume.value, sound: true });
+      show();
+      playSound('move');
+    });
+    const messages = input('checkbox', 'Messages');
+    messages.checked = effects().messages;
+    messages.addEventListener('change', () => setEffects({ messages: messages.checked }));
+    controls.after(panel);
+  }
+
   private bar(row: HTMLElement, name: string, flip: boolean): Bar {
     const col = h('div', 'kr-bar-col');
     const el = h('div', 'kr-evalbar' + (flip ? ' kr-flip' : ''));
@@ -632,6 +694,13 @@ export class CardView {
       if (msg.error) return waiting?.fail(new Error(msg.error));
       return waiting?.ok(msg);
     }
+    if (msg.type === 'from') {
+      const node = this.mistake.parent!.children.find(c => c.uci === msg.move);
+      if (!node) return;
+      node.info.from = msg.from;
+      if (this.side === 'front' && !this.awaiting && this.shownMove === node) this.float(this.praiseOf(node));
+      return;
+    }
     if (msg.type === 'skipped') return void this.filled.delete(msg.path.join(' '));
     if (this.side !== 'back' || this.playing) return;
     if (msg.type === 'error') {
@@ -699,14 +768,40 @@ export class CardView {
     }
   }
 
-  private ask(): void {
+  /** `replay`: how many of the moves that led to the position are shown first. */
+  private ask(replay = 0): void {
     const before = this.mistake.parent!;
     this.showClocks(before);
-    this.board.show(before, { movable: true });
+    this.marks = [];
+    this.shownMove = undefined;
+    this.replay(replay);
     this.awaiting = true;
+    if (this.replayButton) this.replayButton.disabled = false;
     this.helpButton!.textContent = 'Hint';
     this.helpButton!.disabled = false;
     this.say('', (before.turn === 'white' ? 'White' : 'Black') + ' to move. Find a better move than in the game.');
+  }
+
+  /** Shows the last `plies` moves before the position, then takes the player's move. */
+  private replay(plies: number): void {
+    window.clearTimeout(this.replayTimer);
+    const line = [this.mistake.parent!];
+    while (line.length <= plies && line[0].parent) line.unshift(line[0].parent);
+    const step = (i: number) => {
+      const last = i === line.length - 1;
+      if (i) playSound(soundOf(line[i].san!));
+      this.board.show(line[i], { movable: last, shapes: last ? this.marks : [] });
+      if (!last) this.replayTimer = window.setTimeout(() => step(i + 1), i ? REPLAY_STEP : REPLAY_WAIT);
+    };
+    step(0);
+  }
+
+  /** A few words that rise over the board and go. They take no clicks. */
+  private float(text: string): void {
+    if (!text || !effects().messages) return;
+    const el = this.wrap.appendChild(h('div', 'kr-float', text));
+    el.setAttribute('role', 'status');
+    window.setTimeout(() => el.remove(), MESSAGE_TIME);
   }
 
   /** Marks the piece of the best move not found yet. */
@@ -720,7 +815,8 @@ export class CardView {
     this.hintSeen = true;
     if (!this.progress.found.length) this.progress = { ...this.progress, hinted: true };
     const orig = best.uci!.slice(0, 2) as Key;
-    this.board.show(before, { movable: true, shapes: [{ orig, brush: 'green' }] });
+    this.marks = [{ orig, brush: 'green' }];
+    this.replay(0);
     this.helpButton!.disabled = true;
     this.say('', 'Hint: look at the piece on ' + orig + '.');
   }
@@ -733,6 +829,7 @@ export class CardView {
     remember(this.key, { uci: first.uci, verdict: first.verdict, progress: this.progress });
     if (window.KnightlyDesktop) send({ op: 'grade', ease: easeOf(this.progress) });
     this.awaiting = false;
+    if (this.replayButton) this.replayButton.disabled = true;
     this.helpButton!.textContent = 'Try again';
     this.helpButton!.disabled = false;
     const hit = before.children.find(c => c.uci === makeUci(move));
@@ -740,10 +837,29 @@ export class CardView {
       this.board.show(hit!, { movable: false });
       this.showClocks(hit!);
       this.say('good', label(hit!) + ' is right.');
+      playSound(soundOf(hit!.san!));
+      playSound('right', 0.12);
+      if (!this.hintSeen && !this.progress.wrong) this.commend(hit!);
     } else {
       this.board.show(before, { movable: false });
+      playSound('wrong');
       this.say('bad', verdict === 'played' ? 'That is the move you played in the game.' : 'Not one of the ! moves.');
     }
+  }
+
+  /** Who else would find the move, if that is worth saying; how much better than the game's it is otherwise. */
+  private praiseOf(node: MoveNode): string {
+    return praise(node.info) || gain(this.mistake.info, node.info);
+  }
+
+  /** The message for a move found without help. */
+  private commend(node: MoveNode): void {
+    if (!effects().messages) return;
+    this.shownMove = node;
+    // Annotated before it was kept who finds the move: on desktop Maia-3 can still be asked, and always answers.
+    if (node.info.from === undefined && window.KnightlyDesktop)
+      return send({ op: 'from', move: node.uci, path: pathTo(node.parent!) });
+    this.float(this.praiseOf(node));
   }
 
   /** The back's first words: how the front went, and the answers. */
@@ -802,6 +918,7 @@ export class CardView {
     if (old) old.classList.remove('kr-active');
     const elsewhere = !this.current || pathTo(this.current).join(' ') !== pathTo(node).join(' ');
     const moved = elsewhere || !this.live;
+    if (this.current && node.parent === this.current) playSound(soundOf(node.san!));
     this.current = node;
     this.showBoard();
     const link = this.links.get(node);
@@ -838,6 +955,7 @@ export class CardView {
 
   destroy(): void {
     window.clearTimeout(this.autoTimer);
+    window.clearTimeout(this.replayTimer);
     this.gone = true;
     this.playing?.destroy();
     if (this.analysing) window.KnightlyMobile?.stop();

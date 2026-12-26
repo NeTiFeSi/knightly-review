@@ -11,9 +11,10 @@ import chess
 import chess.engine
 import chess.pgn
 
-from . import comments, moveinfo, nags, pgnfiles, ratings, walk
+from . import comments, moveinfo, nags, pgnfiles, ratings, reach, walk
 from .engine.search import Searcher
 from .options import Options
+from .sources import pgn
 from .tree import Annotator
 from .winpct import Eval
 
@@ -222,11 +223,11 @@ def threats(
     return out
 
 
-def game_ratings(headers: chess.pgn.Headers, source: str) -> dict[chess.Color, int]:
+def game_ratings(headers: chess.pgn.Headers, source: str, time_class: str = "") -> dict[chess.Color, int]:
     def one(tag: str, other: str) -> int:
         for value in (headers.get(tag, ""), headers.get(other, "")):
             if value.isdigit() and int(value) > 0:
-                return round(ratings.convert(int(value), source, ratings.LICHESS))
+                return round(ratings.convert(int(value), source, ratings.LICHESS, time_class))
         return pgnfiles.DEFAULT_RATING
 
     return {chess.WHITE: one("WhiteElo", "BlackElo"), chess.BLACK: one("BlackElo", "WhiteElo")}
@@ -237,6 +238,35 @@ def find(game: chess.pgn.Game, path: Sequence[str]) -> chess.pgn.GameNode:
     for uci in path:
         node = node.variation(node.board().parse_uci(uci))  # the card writes castling as king takes rook
     return node
+
+
+def time_class(headers: chess.pgn.Headers, source: str) -> str:
+    """The time class of an annotated game, whose file has only the time control, and not even that for a game
+    downloaded from a site that was played over days."""
+    control = headers.get("TimeControl", "")
+    if source in ratings.SITES and control in ("", "?"):
+        return "correspondence"
+    found = pgn.time_class(control)
+    # Rapid starts at 8 minutes on Lichess, and at 10 on Chess.com.
+    base, increment = pgn.time_control(control)
+    if source == ratings.CHESSCOM and found == "rapid" and base + 40 * increment < 600:
+        return "blitz"
+    return found
+
+
+def _scaled(headers: chess.pgn.Headers, source: str) -> tuple[dict[chess.Color, int], reach.Scale]:
+    """The players' ratings on Maia-3's scale, and how one of that scale reads where the game was played."""
+    played = time_class(headers, source)
+    return game_ratings(headers, source, played), lambda r: ratings.convert(r, ratings.LICHESS, source, played)
+
+
+def found_from(game: chess.pgn.Game, source: str, path: Sequence[str], move: str, maia: Any) -> int:
+    """`reach.found_from` for one move of a game annotated before it was kept with the move."""
+    board = find(game, path).board()
+    elos, scale = _scaled(game.headers, source)
+    mine, theirs = elos[board.turn], elos[not board.turn]
+    wanted = board.parse_uci(move)
+    return reach.found_from(lambda r: maia.policy(board, r, theirs), [wanted], mine, scale)[wanted]
 
 
 def set_comment(game: chess.pgn.Game, path: Sequence[str], text: str) -> None:
@@ -333,7 +363,7 @@ def refresh(
         if not of_game or (old in nags.BAD) == (new in nags.BAD):
             child.nags = nags.replaced(child.nags, new)
         _score(child, evals[child.move].pov(), depth)
-        kept = {k: v for k, v in moveinfo.read(child.comment).items() if k in ("wdl", "why")}
+        kept = {k: v for k, v in moveinfo.read(child.comment).items() if k in ("wdl", "why", "from")}
         child.comment = moveinfo.put(child.comment, {**found["info"], **kept})
 
 
@@ -400,7 +430,7 @@ def expand(
         maia = walk.open_maia(opts)
         stack.callback(maia.close)
         searcher = Searcher(engine, opts.depth, cancel)
-        return grow(game, path, action, move, Annotator(searcher, maia, game_ratings(game.headers, source)))
+        return grow(game, path, action, move, Annotator(searcher, maia, *_scaled(game.headers, source)))
 
 
 PLAY_DEPTH = 12  # of the search of every move that marks the moves of a game being played

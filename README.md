@@ -12,6 +12,14 @@ The front is the position before your mistake. Play a move: it is checked agains
 
 ![The front of a card](docs/media/front.png)
 
+The card opens with the opponent's last move, and *Replay* shows the last three moves of the game before the position. Moves and answers have sounds, which the speaker button on both sides of the card turns off and on. A good move found at the first try, without the hint, gets a message:
+
+- *Played like a 2200!*: 2200 is the lowest rating, above yours, at which Maia-3 finds the move the likeliest. It is on the scale of the site and time control the game was played at.
+- *Played like a machine!*: Stockfish's best move, which Maia-3 gives under 10 % at every rating up to 2600.
+- *+42% accuracy*: for the other moves, how much more accurate the move is than the one you played in the game, by Lichess's accuracy of a move.
+
+*⚙* sets the volume and turns the messages off.
+
 The back is the whole annotated game, opened at the mistake, with Stockfish's and Maia-3's evaluation bars, arrows on the good moves and on the one you played, and a suggested grade in the colour of Anki's button for it:
 
 | You | Suggested |

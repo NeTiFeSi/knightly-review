@@ -588,6 +588,19 @@ class Explain(unittest.TestCase):
         self.assertIn("blunder is expected from a player rated 1500 (Maia-3: 40% for it, 20% for e4).", out)
         self.assertIn("only expected from about 1900.", out)
 
+    def test_on_the_scale_of_the_game(self):
+        def policy(board, rating, _):
+            names = {"f3": 0.4, "e4": 0.2} if rating < 1900 else {"f3": 0.1, "e4": 0.6}
+            return Maia(lambda b: names if b.fen() == chess.STARTING_FEN else {}).policy(board, rating, _)
+
+        game = chess.pgn.read_game(io.StringIO("1. f3 *"))
+        searcher = Searcher(Engine(BLUNDER, -400), 1)
+        maia = mock.Mock(policy=policy, outcome=None)
+        Annotator(searcher, maia, {True: 1500, False: 1400}, lambda r: r - 480).annotate(game, mine=chess.WHITE)
+        out = moveinfo.words(game.variations[0].comment)
+        self.assertIn("expected from a player rated 1020 ", out)
+        self.assertIn("only expected from about 1400.", out)
+
     def test_expected_at_every_rating(self):
         out = self.comment(lambda r: {"f3": 0.4, "e4": 0.2})
         self.assertIn("only expected from a chess engine.", out)
