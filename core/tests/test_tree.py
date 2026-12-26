@@ -219,7 +219,7 @@ class Grow(unittest.TestCase):
     def test_the_end_of_the_game_is_noted_once_moves_follow_it(self):
         game = chess.pgn.read_game(io.StringIO("1. e4 e5 *"))
         explore.grow(game, ["e2e4"], "move", "c7c5", self.tree())
-        self.assertNotIn("[%end]", str(game))
+        self.assertIn("[%end]", game.end().comment)
         explore.grow(game, ["e2e4", "e7e5"], "move", "g1f3", self.tree())
         explore.grow(game, ["e2e4", "e7e5", "g1f3"], "move", "b8c6", self.tree())
         again = chess.pgn.read_game(io.StringIO(str(game)))
@@ -228,6 +228,13 @@ class Grow(unittest.TestCase):
         self.assertEqual([n.san() for n in pgnfiles.played(again)], ["e4", "e5"])
         self.assertEqual([explore.in_game(n) for n in (again, *again.mainline())], [True, True, False, False, False])
         self.assertFalse(explore.in_game(again.variations[0].variations[1]))
+
+    def test_the_end_is_still_known_without_the_summary(self):
+        text = "1. e4 e5 { After the game: Win by resignation, 2 moves (1-0). } 2. Nf3 *"
+        game = chess.pgn.read_game(io.StringIO(text))
+        explore.set_comment(game, ["e2e4", "e7e5"], "mine")
+        self.assertNotIn("After", str(game))
+        self.assertEqual(len(pgnfiles.played(game)), 2)
 
     def test_castling_as_the_card_writes_it(self):
         game = chess.pgn.read_game(io.StringIO("1. e4 e5 2. Nf3 Nc6 3. Bc4 Bc5 *"))

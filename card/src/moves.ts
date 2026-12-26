@@ -55,9 +55,6 @@ export function parseInfo(text: string): MoveInfo {
   return out;
 }
 
-/** How the summary on a game's last move begins (core/knightly/summary.py). */
-const AFTER = 'After the game:';
-
 export interface AnnotatedGame {
   headers: Map<string, string>;
   root: MoveNode;
@@ -68,12 +65,11 @@ export interface AnnotatedGame {
 /** How many moves of a main line were played, from the comments of all of them: those added after the game's last move
  * follow it in the file (`moveinfo.played` in core/knightly, which has the reasons). */
 export function playedOf(comments: string[]): number {
-  for (const mark of ['[%end]', AFTER]) {
-    const at = comments.map(c => c.includes(mark)).lastIndexOf(true);
+  for (const tells of [/\[%end\]/, /After\s+the\s+game:\s+(Win|Loss|Draw|Unfinished)\b[^•]*?,\s+\d+\s+moves\s+\(/]) {
+    const at = comments.map(c => tells.test(c)).lastIndexOf(true);
     if (at >= 0) return at + 1;
   }
-  const clocked = comments.filter(c => c.includes('[%clk')).length;
-  return clocked && comments.slice(0, clocked).every(c => c.includes('[%clk')) ? clocked : comments.length;
+  return comments.length;
 }
 
 /** `last`: the ply of the game's last move, when known. */
@@ -201,7 +197,7 @@ export function formatClock(seconds: number): string {
   return Math.floor(s / 60) + ':' + two(s % 60);
 }
 
-const SUMMARY = new RegExp(`(Before the game|${AFTER.slice(0, -1)}):`);
+const SUMMARY = /(Before the game|After the game):/;
 
 /** A comment's own words, and the game summaries in it, each as a title and its lines. */
 export function splitSummaries(comment: string): { text: string; summaries: { title: string; items: string[] }[] } {

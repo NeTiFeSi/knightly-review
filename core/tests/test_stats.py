@@ -53,7 +53,7 @@ class Sides(unittest.TestCase):
 
 class AfterTheEnd(unittest.TestCase):
     def test_moves_added_there_do_not_count(self):
-        ends = Sides.PGN.replace(" *", " { After the game: Win (1-0). } *").replace("} {", "")
+        ends = Sides.PGN.replace(" *", " { After the game: Win by resignation, 2 moves (1-0). } *").replace("} {", "")
         more = ends.replace(" *", " 3. Ba6 $4 { [%eval -9] [%kr loss=60] } 3... bxa6 { [%kr loss=0] } *")
         self.assertIn("Ba6", more)
         self.assertEqual(of(more), of(ends))

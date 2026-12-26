@@ -64,6 +64,7 @@ class Mainline(chess.pgn.BaseVisitor):
         self.nags: list[set[int]] = []  # of each move
         self.comments: list[str] = []  # of each move
         self.held: set[int] = set()  # indexes of the mistakes that turned out to hold
+        self.added = 0  # how many moves were added after the last one
         self._depth = 0  # variations we are inside of
 
     def begin_headers(self) -> chess.pgn.Headers:
@@ -103,6 +104,7 @@ class Mainline(chess.pgn.BaseVisitor):
 
     def result(self) -> Mainline:
         n = moveinfo.played(self.comments)
+        self.added = len(self.moves) - n
         del self.moves[n:], self.nags[n:], self.comments[n:]
         self.held = {i for i in self.held if i < n}
         return self
@@ -116,6 +118,13 @@ def played(game: chess.pgn.Game) -> list[chess.pgn.ChildNode]:
     """The moves of the game itself, without those added after its last one (see `moveinfo.played`)."""
     line = list(game.mainline())
     return line[: moveinfo.played([n.comment for n in line])]
+
+
+def note_end(game: chess.pgn.Game) -> None:
+    """Note on the game's last move that it is, for `moveinfo.played`."""
+    line = played(game)
+    if line:
+        line[-1].comment = moveinfo.put_end(line[-1].comment)
 
 
 def date(ts: int) -> str:

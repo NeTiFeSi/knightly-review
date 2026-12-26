@@ -130,7 +130,7 @@ class Account(unittest.TestCase):
 
 class EarlierAccuracy(unittest.TestCase):
     def test_moves_added_after_the_end_do_not_count(self):
-        own = "1. e4 { [%kr loss=0] } e5 { After the game: Win (1-0). [%kr loss=0] }"
+        own = "1. e4 { [%kr loss=0] } e5 { After the game: Win by resignation, 2 moves (1-0). [%kr loss=0] }"
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / "game.pgn"
             path.write_text(own + " 2. Ba6 $4 { [%kr loss=60] } *")

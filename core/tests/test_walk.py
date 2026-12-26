@@ -92,5 +92,16 @@ class OpenEngine(unittest.TestCase):
         engine.close.assert_called_once()
 
 
+class EndNote(unittest.TestCase):
+    def test_a_new_file_says_where_the_game_ended(self):
+        with (
+            mock.patch.object(walk, "Annotator"),
+            mock.patch.object(walk.summary, "add", side_effect=ValueError),
+            self.assertLogs("knightly.walk", "ERROR"),
+        ):
+            pg = walk.annotate_one(game(), Options(), None, None, threading.Event())
+        self.assertEqual(["[%end]" in n.comment for n in pg.mainline()], [False, True])
+
+
 if __name__ == "__main__":
     unittest.main()
