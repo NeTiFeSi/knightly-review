@@ -14,13 +14,11 @@ from typing import Protocol
 import chess
 import chess.pgn
 
-from . import comments, moveinfo, nags
+from . import comments, moveinfo, nags, reach
 from .engine.search import Searcher
 from .winpct import of_game_over
 
 REPLY_MASS = 0.80
-TOP_RATING = 2600  # as far up as Maia-3 is asked who would find the move
-RATING_STEP = 100
 
 
 class Policy(Protocol):
@@ -28,15 +26,23 @@ class Policy(Protocol):
 
 
 class Annotator:
-    def __init__(self, searchers: Searcher | Sequence[Searcher], maia: Policy, ratings: dict[chess.Color, int]):
-        """With several searchers (each with its own engine), that many moves and lines are worked on at once."""
+    def __init__(
+        self,
+        searchers: Searcher | Sequence[Searcher],
+        maia: Policy,
+        ratings: dict[chess.Color, int],
+        scale: reach.Scale = float,
+    ):
+        """With several searchers (each with its own engine), that many moves and lines are worked on at once. `scale`:
+        how a rating of Maia-3's scale, which `ratings` are on, reads where the game was played."""
         found = [searchers] if isinstance(searchers, Searcher) else list(searchers)
         self._free: queue.SimpleQueue[Searcher] = queue.SimpleQueue()
         for s in found:
             self._free.put(s)
         self._workers = len(found)
         self._local = threading.local()
-        self.maia, self.ratings = maia, ratings
+        self.maia, self.ratings, self.scale = maia, ratings, scale
+        self.said = {color: round(scale(r)) for color, r in ratings.items()}  # the ratings the comments give
         self._policies: dict[tuple, list[tuple[chess.Move, float]]] = {}
 
     @property
@@ -80,6 +86,17 @@ class Annotator:
                     reply, p = self._policy(board)[0]
                     replies.append((alt.add_variation(reply), p))
         self._mark_all([*((n, None) for n in alts), *replies])
+        self._each(self._reach, [n.parent for n in mistakes if n.parent.turn() == mine])
+
+    def _reach(self, node: chess.pgn.GameNode) -> None:
+        """On the ! moves at `node`, the rating from which Maia-3 expects them."""
+        board = node.board()
+        mine, theirs = self.ratings[board.turn], self.ratings[not board.turn]
+        good = [m for m in self.search.position(board).good if node.has_variation(m)]
+        found = reach.found_from(lambda r: self.maia.policy(board, r, theirs), good, mine, self.scale)
+        for move, rating in found.items():
+            child = node.variation(move)
+            child.comment = moveinfo.put(child.comment, {**moveinfo.read(child.comment), "from": rating})
 
     def explain(self, moves: list[chess.pgn.ChildNode]) -> None:
         """On each of the annotated `moves` that is a mistake or merely playable, a comment saying so: for a mistake,
@@ -97,7 +114,9 @@ class Annotator:
         # The mark the move already has: another search could put it on the other side of a threshold.
         nag = next((n for n in node.nags if n in nags.BAD), 0)
         if nag:
-            text = self._error(board, node.move, nag, pos.good)
+            text, gap = self._error(board, node.move, nag, pos.good)
+            if gap is not None:
+                info["gap"] = gap
         elif node.move not in pos.good and nags.INTERESTING not in node.nags:
             text = comments.of_playable(board.san(pos.best_move))
         else:
@@ -105,7 +124,10 @@ class Annotator:
         said = " ".join(t for t in (moveinfo.words(node.comment), text) if t)
         node.comment = moveinfo.put(moveinfo.with_text(node.comment, said), {**info, "why": 1})
 
-    def _error(self, board: chess.Board, move: chess.Move, nag: int, good: Sequence[chess.Move]) -> str:
+    def _error(
+        self, board: chess.Board, move: chess.Move, nag: int, good: Sequence[chess.Move]
+    ) -> tuple[str, int | None]:
+        """The comment, and how far above the player's rating a good move is expected, on Maia-3's scale."""
         mine, theirs = self.ratings[board.turn], self.ratings[not board.turn]
 
         def compare(policy: list[tuple[chess.Move, float]]) -> tuple[float, chess.Move, float]:
@@ -115,14 +137,16 @@ class Annotator:
 
         played, likeliest, best = compare(self._policy(board))
         expected = played > best
-        found_at = None
+        found_at = gap = None
         if expected:
-            for rating in range(mine + RATING_STEP, TOP_RATING + 1, RATING_STEP):
+            for rating in reach.above(mine):
                 there, _, found = compare(self.maia.policy(board, rating, theirs))
                 if found >= there:
-                    found_at = round(rating / RATING_STEP) * RATING_STEP
+                    found_at = reach.shown(rating, mine, self.scale)
+                    gap = reach.shown(rating, mine, float) - mine
                     break
-        return comments.of_error(nag, mine, played, board.san(likeliest), best, expected, found_at)
+        said = comments.of_error(nag, self.said[board.turn], played, board.san(likeliest), best, expected, found_at)
+        return said, gap
 
     def _mark_all(self, moves: list[tuple[chess.pgn.ChildNode, float | None]]) -> list[int]:
         return self._each(lambda job: self._mark(*job), moves)
@@ -213,13 +237,13 @@ class Annotator:
             nag,
             probability=probability,
             trap=trap,
-            rating=self.ratings[mover],
-            opponent_rating=self.ratings[not mover],
+            rating=self.said[mover],
+            opponent_rating=self.said[not mover],
         )
         if reply is not None:
             if nag == nags.BRILLIANT:  # its own sentence is how often the move is played
                 text = "The only move."
-            text = " ".join(t for t in (comments.of_reply(reply, self.ratings[mover]), text) if t)
+            text = " ".join(t for t in (comments.of_reply(reply, self.said[mover]), text) if t)
         clock = node.clock()
         node.comment = text
         node.set_eval(shown.pov(), self.search.depth)

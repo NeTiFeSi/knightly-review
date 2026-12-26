@@ -34,7 +34,7 @@ from .engine import shared
 from .vendor import chess as v_chess
 from .vendor.chess import engine as v_engine
 from .vendor.chess import pgn as v_pgn
-from .vendor.knightly import database, explore, http, moveinfo, nags, pgnfiles, walk
+from .vendor.knightly import database, explore, http, moveinfo, nags, pgnfiles, reach, walk
 from .vendor.knightly.cache import SqliteCache
 from .vendor.knightly.winpct import Eval
 
@@ -42,6 +42,7 @@ log = logging.getLogger(__name__)
 
 PREFIX = "knightly:"
 ARROWS = "knightlyArrows"  # in Anki's profile: whose arrows the back shows
+EFFECTS = "knightlyEffects"  # the same for the volume of the sounds, and whether messages are shown
 PUSH_EVERY = 0.4  # seconds between two updates of the card
 
 
@@ -778,6 +779,30 @@ def _forget_grade(_card: Any) -> None:
     _grade = None
 
 
+_keys_there = False  # whether a control of the card that wants the space bar has the focus
+
+
+def _forget_keys(_card: Any) -> None:
+    global _keys_there
+    _keys_there = False
+
+
+def _on_shortcuts(state: str, shortcuts: list[tuple[Any, Callable]]) -> None:
+    """The space bar works a control of the card that has the focus, instead of answering the card."""
+
+    def shared(original: Callable) -> Callable:
+        def pressed() -> None:
+            if _keys_there and _ours(mw.reviewer.card):
+                mw.reviewer.web.eval("document.activeElement.click()")
+            else:
+                original()
+
+        return pressed
+
+    if state == "review":
+        shortcuts[:] = [(key, shared(do) if key == " " else do) for key, do in shortcuts]
+
+
 def _shows_threats() -> bool:
     return "threats" in str((mw.pm.profile or {}).get(ARROWS, "")).split()
 
@@ -790,8 +815,36 @@ def _refuse(request: dict[str, Any], error: str) -> None:
         _send({"type": "error", "error": error, "action": request.get("action")})
 
 
+def _find_from(card: Any, path: list[str], move: str) -> None:
+    """Tell the front from which rating Maia-3 expects `move`, for a game annotated before that was kept. The front
+    waits for an answer, so it gets one without Maia-3 too."""
+    opts = settings.options()
+    if not opts.maia_model:
+        return _send({"type": "from", "move": move, "from": reach.NOTHING})
+    note = card.note()
+    source, text = note["Key"].split("-", 1)[0], _field_text(note["PGN"])
+
+    def work() -> int:
+        maia = walk.open_maia(opts)
+        try:
+            return explore.found_from(_read(text), source, path, move, maia)
+        finally:
+            maia.close()
+
+    def done(future: Any) -> None:
+        try:
+            rating = future.result()
+        except Exception:
+            log.exception("Maia-3 could not say who finds %s", move)
+            rating = reach.NOTHING
+        if mw.reviewer.card is not None and mw.reviewer.card.id == card.id:
+            _send({"type": "from", "move": move, "from": rating})
+
+    mw.taskman.run_in_background(work, done, uses_collection=False)
+
+
 def _handle(request: dict[str, Any]) -> None:
-    global _session, _grade
+    global _session, _grade, _keys_there
     card = mw.reviewer.card
     if not _ours(card):
         return
@@ -804,6 +857,14 @@ def _handle(request: dict[str, Any]) -> None:
         if _session is not None and _session.nid == card.nid:
             _session.show_threats(_shows_threats())
         return
+    if request["op"] == "keys":
+        _keys_there = bool(request.get("here"))
+        return
+    if request["op"] == "effects":
+        mw.pm.profile[EFFECTS] = str(request.get("chosen", ""))
+        return
+    if request["op"] == "from":
+        return _find_from(card, request["path"], request["move"])
     if mw.reviewer.state != "answer":
         return
     opts = settings.options()
@@ -845,9 +906,12 @@ def _on_message(handled: tuple[bool, Any], message: str, context: Any) -> tuple[
 
 def _on_card_html(text: str, card: Any, kind: str) -> str:
     if kind.startswith("review") and _ours(card):
-        shown = (mw.pm.profile or {}).get(ARROWS)
-        arrows = "" if shown is None else f" window.KnightlyArrows = {json.dumps(shown)};".replace("<", "\\u003c")
-        return f"<script>window.KnightlyDesktop = true;{arrows}</script>" + text
+        kept = ""
+        for key, name in ((ARROWS, "KnightlyArrows"), (EFFECTS, "KnightlyEffects")):
+            value = (mw.pm.profile or {}).get(key)
+            if value is not None:
+                kept += f" window.{name} = {json.dumps(value)};".replace("<", "\\u003c")
+        return f"<script>window.KnightlyDesktop = true;{kept}</script>" + text
     return text
 
 
@@ -875,6 +939,9 @@ def setup() -> None:
     gui_hooks.reviewer_did_show_question.append(_on_question)
     gui_hooks.reviewer_will_end.append(_quit)
     gui_hooks.reviewer_did_show_question.append(_forget_grade)
+    gui_hooks.reviewer_did_show_question.append(_forget_keys)
+    gui_hooks.reviewer_did_show_answer.append(_forget_keys)
+    gui_hooks.state_shortcuts_will_change.append(_on_shortcuts)
     original = Reviewer._defaultEase
     Reviewer._defaultEase = lambda self: _default_ease(self, original)
     gui_hooks.profile_will_close.append(_quit)

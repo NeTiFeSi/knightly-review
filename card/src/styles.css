@@ -130,6 +130,29 @@
 .kr-back-to-puzzle { color: var(--kr-active); font-weight: 600; }
 .kr-giveup { margin-left: auto; color: var(--kr-muted); }
 
+/* Sounds and messages */
+.kr-sound { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; }
+.kr-sound[aria-pressed='false'] { color: var(--kr-muted); }
+.kr-effects {
+  display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 8px 0 0 22px; padding: 8px 10px; font-size: 14px;
+  border: 1px solid var(--kr-border); border-radius: 6px; background: var(--kr-panel);
+}
+.kr-effects[hidden] { display: none; }
+.kr-effect { display: inline-flex; align-items: center; gap: 8px; }
+.kr-float {
+  position: absolute; left: 50%; top: 42%; z-index: 15; pointer-events: none; max-width: 90%; box-sizing: border-box;
+  padding: 8px 16px; border-radius: 999px; background: rgba(20, 24, 30, 0.88); color: #ffd54a; font-size: 18px;
+  font-weight: 700; text-align: center; transform: translate(-50%, -50%); animation: kr-rise 2.6s ease-out both;
+}
+@keyframes kr-rise {
+  0% { opacity: 0; transform: translate(-50%, 20%) scale(0.8); }
+  12% { opacity: 1; transform: translate(-50%, -50%) scale(1.05); }
+  20% { transform: translate(-50%, -50%); }
+  70% { opacity: 1; transform: translate(-50%, -80%); }
+  100% { opacity: 0; transform: translate(-50%, -160%); }
+}
+@media (prefers-reduced-motion: reduce) { .kr-float { animation: none; } }
+
 /* Status banner */
 .kr-status {
   margin: 8px 0 0 22px; padding: 8px 10px; border-radius: 6px; border: 1px solid var(--kr-border);
@@ -157,7 +180,7 @@
 .kr-badge-nag { margin-left: 4px; font-weight: 600; }
 .kr-badge-eval { margin-left: 6px; font-size: 12px; font-variant-numeric: tabular-nums; color: var(--kr-muted); }
 @media (max-width: 640px) {
-  .kr-controls, .kr-status { margin-left: 0; }
+  .kr-controls, .kr-status, .kr-effects { margin-left: 0; }
 }
 
 /* Move list: the game in two columns, comments and variations in blocks between the rows */

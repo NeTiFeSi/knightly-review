@@ -8,6 +8,7 @@ import { Board } from './board';
 import { formatEval, whiteShare, Evaluation } from './eval';
 import { choose, Match, Ply, pauses, thinkingTime } from './match';
 import { AnnotatedGame, formatClock, MoveNode } from './moves';
+import { playSound, soundOf } from './sound';
 import { cancelZoom } from './zoom';
 import type { Assessment } from './mobile/engine';
 import type { LiveMove } from './arrows';
@@ -184,6 +185,7 @@ export class PlayView {
       if (at !== this.turn) return;
       this.showBest(a);
       const ply = this.match.push(choose(a.policy, Math.random()), think);
+      playSound(soundOf(ply.san));
       this.mark(ply, a);
       void this.next();
     } catch (e) {
@@ -197,6 +199,7 @@ export class PlayView {
     const ply = this.match.push(move, this.since ? (Date.now() - this.since) / 1000 : 0);
     this.since = undefined;
     this.paused = true;
+    playSound(soundOf(ply.san));
     this.draw();
     this.say('', 'Stockfish is looking at your move…');
     let a: Assessment;
@@ -211,6 +214,7 @@ export class PlayView {
     if (!pauses(found?.info.loss)) return void this.next();
     this.draw();
     if (!this.match.over()) void this.ask(); // for Maia-3's bar, and ready if the player goes on
+    playSound('wrong');
     this.say('bad', ply.san + (SYMBOLS[ply.nag]?.[0] ?? '') + ' is a big mistake. The game is paused.');
     this.button('Take back', () => this.takeBack()).classList.add('kr-save');
     this.button('Continue', () => {
@@ -304,6 +308,7 @@ export class PlayView {
     this.stopClock();
     this.paused = true;
     this.draw();
+    playSound('end', 0.15);
     this.say('', text);
     if (this.match.canTakeBack) this.button('Take back', () => this.takeBack());
     this.button('Back to the card', () => this.close());

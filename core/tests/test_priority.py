@@ -47,6 +47,12 @@ class OfGame(unittest.TestCase):
         self.assertEqual(order, sorted(order, reverse=True))
         self.assertEqual(len(set(order)), 4)
 
+    def test_the_reach_is_measured_on_lichess(self):
+        # 600 points on the game's scale can be 375 on Lichess's.
+        near, far = self.worth(said(True, 1800)), self.worth(said(True, 2300))
+        self.assertEqual(self.worth(said(True, 2100) + " [%kr gap=375 loss=20]"), near)
+        self.assertEqual(self.worth(said(True, 1800) + " [%kr gap=500 loss=20]"), far)
+
     def test_a_recent_game_is_worth_more(self):
         half = self.worth(loss=20, date="2026.10.02") - self.worth(loss=10, date="2026.12.01")
         self.assertAlmostEqual(half, 0)  # 60 days are worth twice the loss

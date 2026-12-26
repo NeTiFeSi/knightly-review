@@ -38,6 +38,9 @@ export interface MoveInfo {
   mate?: number;
   maia?: number;
   p?: number;
+  /** The rating above the player's from which Maia-3 expects the move most; 0: at none, and it is rare at all of them;
+   * -1: neither (core/knightly/reach.py). */
+  from?: number;
   wdl?: number;
   /** 1: the move has its expected / unexpected / playable comment. */
   why?: number;
@@ -116,6 +119,25 @@ const GOOD = [1, 3, 5, 7];
 /** The answers to the card: the variations beside the mistake that carry a ! mark. */
 export function answers(mistake: MoveNode): MoveNode[] {
   return mistake.parent!.children.filter(c => c !== mistake && c.nags.some(n => GOOD.indexOf(n) >= 0));
+}
+
+/** The message for a good move, by who would find it; empty when that is nothing special. */
+export function praise(info: MoveInfo): string {
+  if (info.from === undefined || info.from < 0) return '';
+  if (!info.from) return info.sf === 1 ? 'Played like a machine!' : '';
+  // "an 800", "an 1100", "an 1800"
+  return 'Played like ' + (/^(8|11..$|18..$)/.test(String(info.from)) ? 'an ' : 'a ') + info.from + '!';
+}
+
+/** Lichess's accuracy of a move, in percent, from the win% it lost (core/knightly/summary.py). */
+const accuracy = (loss: number) => Math.min(100, Math.max(1, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669));
+
+/** The message for how much more accurate `move` is than the one played in the game; empty when it is not, or when the
+ * file doesn't say what they lose. */
+export function gain(played: MoveInfo, move: MoveInfo): string {
+  if (played.loss === undefined || move.loss === undefined) return '';
+  const more = Math.round(accuracy(move.loss) - accuracy(played.loss));
+  return more > 0 ? '+' + more + '% accuracy' : '';
 }
 
 export type Verdict = 'right' | 'played' | 'wrong';
