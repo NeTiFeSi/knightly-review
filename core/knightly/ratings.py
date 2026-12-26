@@ -14,8 +14,7 @@ Between rows the values are interpolated; outside the table (Chess.com blitz 500
 from __future__ import annotations
 
 import json
-from collections import Counter
-from collections.abc import Iterable, Sequence
+from collections.abc import Sequence
 from pathlib import Path
 
 from .model import Game
@@ -73,24 +72,6 @@ def near(rating: float, source: str, target: str, time_class: str = "") -> float
     return convert(inside, source, target, time_class) + rating - inside
 
 
-def home_site(games: Iterable[Game]) -> str:
-    """The site most of these games (yours) come from: the scale your ratings are in. Lichess on a tie or when
-    none comes from either."""
-    n = Counter(g.source for g in games if g.source in SITES)
-    return CHESSCOM if n[CHESSCOM] > n[LICHESS] else LICHESS
-
-
-def main_time_class(games: Iterable[Game]) -> str:
-    """The time class most of these games were played at ("" when none says)."""
-    n = Counter(g.time_class for g in games if g.time_class)
-    return n.most_common(1)[0][0] if n else ""
-
-
 def of_game(lichess_rating: float, game: Game) -> float:
     """A Lichess-scale rating (a Maia-3 estimate) as it reads where `game` was played, at its time control."""
     return convert(lichess_rating, LICHESS, game.source, game.time_class)
-
-
-def site_of(setting: str, games: Iterable[Game]) -> str:
-    """A site setting (LICHESS, CHESSCOM, or "" for automatic) resolved against your games (`home_site`)."""
-    return setting if setting in SITES else home_site(games)

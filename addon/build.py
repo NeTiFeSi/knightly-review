@@ -7,7 +7,7 @@
 Bundles:
 - knightly_review/vendor/: the core (../core/knightly) and the pinned packages in vendor.txt,
   with their imports made relative (see vendoring.py);
-- knightly_review/card/: the card UI build (../card/dist: _knightly.js and templates).
+- knightly_review/card/: the card UI build (../card/dist: _knightly_game.js, _kr_mobile.js and templates).
   Run `npm run build` in card/ first.
 """
 
