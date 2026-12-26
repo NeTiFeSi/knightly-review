@@ -492,58 +492,73 @@ class Saved:
     )
 
     def __init__(self, path: Path, version: str):
+        self._path, self._version = path, version
         self._new: list[tuple[str, int, int, bytes]] = []
         self._db: sqlite3.Connection | None = None
         try:
-            self._open(path, version)
-        except sqlite3.OperationalError as e:  # locked, or the folder cannot be written
+            self._open()
+        except sqlite3.Error as e:
             self._failed(e)
-        except sqlite3.DatabaseError as e:  # damaged
-            self._failed(e)
-            with contextlib.suppress(OSError):
-                path.unlink()
-                try:
-                    self._open(path, version)
-                except sqlite3.Error as again:
-                    self._failed(again)
 
-    def _open(self, path: Path, version: str) -> None:
-        self._db = sqlite3.connect(path, timeout=10)
+    def _open(self) -> None:
+        self._db = sqlite3.connect(self._path, timeout=10)
         with self._db as db:
             for table in self.SCHEMA:
                 db.execute(table)
-            if db.execute("SELECT version FROM version").fetchall() != [(version,)]:
+            if db.execute("SELECT version FROM version").fetchall() != [(self._version,)]:
                 for table in ("version", "games", "result"):
                     db.execute(f"DELETE FROM {table}")
-                db.execute("INSERT INTO version VALUES (?)", (version,))
+                db.execute("INSERT INTO version VALUES (?)", (self._version,))
 
-    def _failed(self, why: Exception) -> None:
+    def _failed(self, why: sqlite3.Error) -> None:
+        """Goes on with a new file when this one is damaged, and without any when it is locked or cannot be written."""
         log.warning("the saved statistics cannot be used: %s", why)
         self.close()
+        if isinstance(why, sqlite3.OperationalError):
+            return
+        try:
+            for path in (self._path, self._path.with_name(self._path.name + "-journal")):
+                path.unlink(missing_ok=True)
+            self._open()
+        except (OSError, sqlite3.Error) as e:
+            log.warning("they cannot be made again: %s", e)
+            self.close()
 
     def close(self) -> None:
         if self._db is not None:
             self._db.close()
             self._db = None
 
-    def load(self, files: dict[str, pgnfiles.Stamp]) -> dict[str, Stats | None]:
+    def known(self, files: dict[str, pgnfiles.Stamp]) -> set[str]:
         """Those of `files` that did not change. What was kept of files that are gone is dropped."""
-        out: dict[str, Stats | None] = {}
         if self._db is None:
-            return out
+            return set()
         try:
-            gone = []
-            for key, mtime, size, data in self._db.execute("SELECT key, mtime, size, data FROM games"):
-                if key not in files:
-                    gone.append((key,))
-                elif files[key][1:] == (mtime, size):
-                    one = _unpack(data)
-                    out[key] = one and Stats.from_json(one)
+            kept = {key: stamp for key, *stamp in self._db.execute("SELECT key, mtime, size FROM games")}
             with self._db as db:
-                db.executemany("DELETE FROM games WHERE key = ?", gone)
-        except (sqlite3.Error, zlib.error, ValueError, KeyError, TypeError) as e:
+                db.executemany("DELETE FROM games WHERE key = ?", [(key,) for key in kept.keys() - files.keys()])
+        except sqlite3.Error as e:
             self._failed(e)
-        return out
+            return set()
+        return {key for key, stamp in files.items() if kept.get(key) == list(stamp[1:])}
+
+    def get(self, key: str) -> tuple[bool, Stats | None]:
+        """Whether there is something of the game, and what (None: it is nobody's of the accounts)."""
+        if self._db is None:
+            return False, None
+        try:
+            row = self._db.execute("SELECT data FROM games WHERE key = ?", (key,)).fetchone()
+        except sqlite3.Error as e:
+            self._failed(e)
+            return False, None
+        if row is None:
+            return False, None
+        try:
+            one = _unpack(row[0])
+            return True, one and Stats.from_json(one)
+        except (zlib.error, ValueError, KeyError, TypeError):  # only this one is read again
+            log.warning("the saved statistics of %s are damaged", key)
+            return False, None
 
     def add(self, key: str, stamp: pgnfiles.Stamp, one: Stats | None) -> None:
         self._new.append((key, *stamp[1:], _pack(one and one.to_json())))
@@ -567,9 +582,11 @@ class Saved:
         try:
             row = self._db.execute("SELECT data FROM result WHERE files = ?", (_digest(files),)).fetchone()
             return _unpack(row[0]) if row else None
-        except (sqlite3.Error, zlib.error, ValueError) as e:
+        except sqlite3.Error as e:
             self._failed(e)
-            return None
+        except (zlib.error, ValueError, TypeError):
+            log.warning("the saved result is damaged")
+        return None
 
     def keep(self, files: dict[str, pgnfiles.Stamp], result: dict[str, Any]) -> None:
         if self._db is None:
@@ -620,31 +637,32 @@ def _read(
     progress: Callable[[int, int], None],
     cancel: threading.Event | None,
 ) -> dict[str, Any] | None:
-    found = store.load(files) if store else {}
-    todo = [key for key in files if key not in found]
-    unread = False
-    for i, key in enumerate(todo):
+    known = store.known(files) if store else set()
+    stats = Stats()
+    read, total, unread = 0, len(files) - len(known), False
+    for key, stamp in files.items():
         if cancel is not None and cancel.is_set():
             break
-        progress(i, len(todo))
-        path = files[key][0]
-        try:
-            found[key] = _of_file(path, names)
-        except (OSError, ValueError):
-            log.exception("could not read %s", path)
-            unread = True
-            continue
-        if store:
-            store.add(key, files[key], found[key])
+        # Each game is added to the sum at once: all of them together take much memory.
+        saved, one = store.get(key) if store and key in known else (False, None)
+        if not saved:
+            total += key in known  # it was damaged
+            progress(read, total)
+            read += 1
+            try:
+                one = _of_file(stamp[0], names)
+            except (OSError, ValueError):
+                log.exception("could not read %s", stamp[0])
+                unread = True
+                continue
+            if store:
+                store.add(key, stamp, one)
+        if one is not None:
+            stats.merge(one)
     if store:
         store.write()
     if cancel is not None and cancel.is_set():
         return None
-    stats = Stats()
-    for key in files:  # always in this order, whatever was read now
-        one = found.get(key)
-        if one is not None:
-            stats.merge(one)
     result = stats.result()
     if store and not unread:
         store.keep(files, result)

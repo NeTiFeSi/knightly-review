@@ -1,10 +1,13 @@
 """Statistics over annotated games."""
 
+import contextlib
 import io
 import json
+import sqlite3
 import tempfile
 import threading
 import unittest
+import weakref
 from pathlib import Path
 from unittest import mock
 
@@ -425,6 +428,52 @@ class SavedStatistics(unittest.TestCase):
         with self.assertLogs("knightly.stats", "WARNING"):
             self.same(self.read()[0])
         self.assertEqual(self.read()[1], 0)
+
+    def change(self, *statements):
+        with contextlib.closing(sqlite3.connect(self.saved)) as db:
+            for statement in statements:
+                db.execute(statement)
+            db.commit()
+
+    def test_what_is_damaged_of_one_game_is_read_again(self):
+        self.read()
+        self.change("UPDATE games SET data = x'00' WHERE key = 'pgn-1'", "UPDATE result SET data = x'00'")
+        with self.assertLogs("knightly.stats", "WARNING"):
+            out, read = self.read()
+        self.assertEqual(read, 1)
+        self.same(out)
+        self.change("DELETE FROM result")
+        self.assertEqual(self.read()[1], 0)
+
+    def test_damage_found_only_while_reading(self):
+        for i in range(3, 40):  # over several pages
+            self.file(i).write_text(self.ONE + self.MOVES)
+        self.read()
+        self.change("DELETE FROM result")
+        data = bytearray(self.saved.read_bytes())
+        for page in range(5 * 4096, len(data), 4096):
+            data[page : page + 100] = b"\xff" * 100
+        self.saved.write_bytes(data)
+        with self.assertLogs("knightly.stats", "WARNING"):
+            self.same(self.read()[0])
+        self.change("DELETE FROM result")
+        self.same(self.read()[0])
+        self.change("DELETE FROM result")
+        self.assertEqual(self.read()[1], 0)
+
+    def test_the_games_are_not_all_held_at_once(self):
+        alive, most = weakref.WeakSet(), []
+
+        def one(path, names):
+            out = of_file(path, names)
+            alive.add(out)
+            most.append(len(alive))
+            return out
+
+        of_file = stats._of_file
+        with mock.patch.object(stats, "_of_file", side_effect=one):
+            stats.of_folder(self.folder, ["me"], self.saved)
+        self.assertLessEqual(max(most), 2)
 
     def test_without_a_place_to_save(self):
         self.saved = self.dir / "missing" / "statistics.sqlite"
