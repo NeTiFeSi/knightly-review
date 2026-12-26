@@ -241,6 +241,13 @@ class HoldsTest(unittest.TestCase):
         self.mw.reviewer.nextCard.assert_not_called()
         self.assertEqual(self.cards(), [3])
 
+    def test_the_mark_goes_from_the_file_when_the_note_was_deleted(self):
+        self.hold(3, on_screen=3)
+        self.col.remove_notes([self.note.id])
+        self.mw.reviewer.card = None
+        self.session.clear()
+        self.assertIn("2. g4 $1", self.file.read_text())  # or the next sync would make the card again
+
     def test_closing_the_reviewer_removes_the_card_without_another(self):
         self.hold(3, on_screen=3)
         with (

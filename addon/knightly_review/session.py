@@ -46,7 +46,7 @@ class Session:
         self.nid, self.key = note.id, note["Key"]
         self.source = self.key.split("-", 1)[0]
         self.file = pgnfiles.existing(Path(opts.pgn_dir).expanduser()).get(self.key)
-        self.game = self._saved(note)
+        self.game = self._saved()
         self.closed = False
         self.dirty = False
         self.held = explore.Held(self.game, opts.depth)
@@ -79,9 +79,9 @@ class Session:
 
         mw.taskman.run_on_main(on_main)
 
-    def _saved(self, note: Any) -> Any:
+    def _saved(self) -> Any:
         """The game as its file, or the note without one, has it now."""
-        return parse(self.file.read_text(encoding="utf-8-sig") if self.file else kc.pgn_text(note["PGN"]))
+        return parse(self.file.read_text(encoding="utf-8-sig") if self.file else kc.pgn_text(self.note()["PGN"]))
 
     def open(self, path: list[str]) -> None:
         self.path = path
@@ -278,7 +278,7 @@ class Session:
     def _retire(self, held: dict[int, tuple[int, int]]) -> kc.Retired:
         """The saved game is otherwise left as it is, and only the cards of marks it has go, or the next sync would
         bring them back."""
-        saved = self._saved(self.note())
+        saved = self._saved()
         at = {n.ply(): n for n in saved.mainline()}
         plies = []
         for move in self.game.mainline():
