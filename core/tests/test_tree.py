@@ -201,6 +201,13 @@ class OnDemand(unittest.TestCase):
         self.assertIn("Played by 45%", self.node.variations[0].comment)
 
 
+class OwnRatings(unittest.TestCase):
+    def test_the_comments_give_them_as_they_are(self):
+        ratings = {True: 1585, False: 1500}
+        tree = Annotator(Searcher(Engine(), 1), Maia(top(2)), ratings, lambda r: r - 372, {True: 1212})
+        self.assertEqual(tree.said, {True: 1212, False: 1128})
+
+
 class Grow(unittest.TestCase):
     def tree(self):
         return Annotator(Searcher(Engine(), 1), Maia(top(2)), {True: 1500, False: 1500})

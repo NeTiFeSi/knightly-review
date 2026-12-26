@@ -16,7 +16,7 @@ from typing import Any
 
 import chess.engine
 
-from . import http, pgnfiles, sources, summary
+from . import http, pgnfiles, rescale, sources, summary
 from .engine.discover import popen_kwargs
 from .engine.maia import OnnxMaia
 from .engine.search import Searcher
@@ -125,7 +125,8 @@ def annotate_one(
 ) -> Any:
     pg = pgnfiles.of_game(game)
     ratings = pgnfiles.maia_ratings(game)
-    tree = Annotator(Searcher(engine, opts.depth, cancel, resume), maia, ratings, lambda r: of_game(r, game))
+    own = pgnfiles.own_ratings(game.white_elo, game.black_elo)
+    tree = Annotator(Searcher(engine, opts.depth, cancel, resume), maia, ratings, lambda r: of_game(r, game), own)
     tree.annotate(pg, mine=game.user_is_white)
     pgnfiles.note_end(pg)
     try:
@@ -150,6 +151,9 @@ def open_maia(opts: Options):
     return OnnxMaia(opts.maia_model, str(Path(opts.maia_model).parent / "lib"))
 
 
+RESCALED = "comment_ratings_rescaled"  # the folder whose files `rescale.folder` went through
+
+
 def run(
     opts: Options,
     cache,
@@ -167,8 +171,14 @@ def run(
     `cancel` is set."""
     cancel = cancel or threading.Event()
     res = Result()
-    fetch(opts, cache, res, cancel, message, force)
     folder = Path(opts.pgn_dir).expanduser()
+    if cache.get(RESCALED) != str(folder):
+        changed, finished = rescale.folder(folder, cancel, resume, message)
+        if finished:
+            cache.set(RESCALED, str(folder))
+        if changed:
+            on_file(changed[-1])  # one word for all of them
+    fetch(opts, cache, res, cancel, message, force)
     done = pgnfiles.existing(folder)
     games = my_games(opts, cache)
     todo = [g for g in games if pgnfiles.key(g) not in done]

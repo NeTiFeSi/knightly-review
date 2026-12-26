@@ -35,6 +35,7 @@ import {
   praise,
   Verdict,
 } from './moves';
+import { maiaRatings } from './ratings';
 
 export type Side = 'front' | 'back';
 
@@ -483,11 +484,10 @@ export class CardView {
         if (this.gone || !this.analysing || this.current !== node) return;
         const fens: string[] = [];
         for (let n: MoveNode | undefined = node; n && fens.length < 8; n = n.parent) fens.unshift(n.fen);
-        const elo = (tag: string) => parseInt(this.game.headers.get(tag) || '', 10) || 1500;
         void engine.look(
           {
             fens,
-            ratings: { white: elo('WhiteElo'), black: elo('BlackElo') },
+            ratings: maiaRatings(this.game.headers),
             theirs: node.turn !== this.mistake.parent!.turn,
             threats: this.shown.threats,
           },

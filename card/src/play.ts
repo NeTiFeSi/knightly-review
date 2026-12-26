@@ -14,6 +14,7 @@ import { playSound, soundOf } from './sound';
 import { cancelZoom } from './zoom';
 import type { Assessment } from './mobile/engine';
 import type { LiveMove } from './arrows';
+import { maiaRatings, Ratings } from './ratings';
 
 const SYMBOLS: Record<number, [string, string]> = {
   1: ['!', 'good'],
@@ -27,7 +28,7 @@ const SYMBOLS: Record<number, [string, string]> = {
 
 /** Stockfish and Maia-3, wherever they run. `moves`: the UCIs played since the game was started here. */
 export type Engine = {
-  assess: (fens: string[], ratings: { white: number; black: number }, moves: string[]) => Promise<Assessment>;
+  assess: (fens: string[], ratings: Ratings, moves: string[]) => Promise<Assessment>;
   stop(): void;
 };
 
@@ -49,7 +50,7 @@ export class PlayView {
   private readonly status = h('div', 'kr-status');
   private readonly tools = h('div', 'kr-tools');
   private readonly list = h('div', 'kr-play-moves');
-  private readonly ratings: { white: number; black: number };
+  private readonly ratings: Ratings;
   private readonly timer: number;
   private engine?: Engine;
   /** The judgement of the current position, asked for as soon as the position is reached. */
@@ -76,8 +77,7 @@ export class PlayView {
   ) {
     this.match = new Match(game, from, mine);
     this.players = { top: new PlayerLine(mine === 'white' ? 'black' : 'white'), bottom: new PlayerLine(mine) };
-    const elo = (tag: string) => parseInt(game.headers.get(tag) || '', 10) || 1500;
-    this.ratings = { white: elo('WhiteElo'), black: elo('BlackElo') };
+    this.ratings = maiaRatings(game.headers);
     const row = h('div', 'kr-board-row');
     const bar = (name: string, cls: string, fill: HTMLElement, text: HTMLElement) => {
       const col = row.appendChild(h('div', 'kr-bar-col'));

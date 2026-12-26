@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import queue
 import threading
-from collections.abc import Callable, Sequence
+from collections.abc import Callable, Mapping, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from typing import Protocol
 
@@ -32,9 +32,11 @@ class Annotator:
         maia: Policy,
         ratings: dict[chess.Color, int],
         scale: reach.Scale = float,
+        own: Mapping[chess.Color, int] | None = None,
     ):
         """With several searchers (each with its own engine), that many moves and lines are worked on at once. `scale`:
-        how a rating of Maia-3's scale, which `ratings` are on, reads where the game was played."""
+        how a rating of Maia-3's scale, which `ratings` are on, reads where the game was played. `own`: the players'
+        ratings there, when known: converted there and back they can be a point off."""
         found = [searchers] if isinstance(searchers, Searcher) else list(searchers)
         self._free: queue.SimpleQueue[Searcher] = queue.SimpleQueue()
         for s in found:
@@ -42,7 +44,7 @@ class Annotator:
         self._workers = len(found)
         self._local = threading.local()
         self.maia, self.ratings, self.scale = maia, ratings, scale
-        self.said = {color: round(scale(r)) for color, r in ratings.items()}  # the ratings the comments give
+        self.said = {color: round(scale(r)) for color, r in ratings.items()} | dict(own or {})  # what the comments give
         self._policies: dict[tuple, list[tuple[chess.Move, float]]] = {}
 
     @property

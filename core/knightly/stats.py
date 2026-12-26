@@ -414,7 +414,7 @@ class Stats:
         date = re.match(r"\d{4}\.(?:0[1-9]|1[0-2])", game.headers.get("Date", ""))
         ranges: dict[str, tuple[int, int]] = {}
         for node in pgnfiles.played(game):
-            ranges.update(summary.played_like(moveinfo.words(node.comment)))
+            ranges.update(summary.played_like(node.comment))
         like = {}
         for side, who, color in (("you", "you", mine), ("them", "opponent", not mine)):
             real = game.headers.get("WhiteElo" if color else "BlackElo", "")
@@ -463,7 +463,7 @@ def _version(names: set[str]) -> str:
     """What the numbers of a game depend on besides its file: this program, whatever part of it, and whose games."""
     here = Path(__file__).parent
     digest = hashlib.sha256(json.dumps(sorted(names)).encode())
-    for path in sorted([*here.rglob("*.py"), *here.glob("*.tsv")]):
+    for path in sorted([*here.rglob("*.py"), *here.glob("*.tsv"), *here.glob("*.json")]):
         digest.update(path.read_bytes())
     return digest.hexdigest()
 

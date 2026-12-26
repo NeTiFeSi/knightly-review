@@ -5,7 +5,7 @@ from __future__ import annotations
 import unittest
 
 from helpers import game_from
-from knightly import ratings
+from knightly import explore, ratings
 
 CC, LI = ratings.CHESSCOM, ratings.LICHESS
 
@@ -58,6 +58,24 @@ class ConvertTest(unittest.TestCase):
         self.assertEqual(ratings.site_of("", games), CC)
         self.assertEqual(ratings.site_of(LI, games), LI)
         self.assertAlmostEqual(ratings.of_game(1615, games[0]), 1255)
+
+
+class Card(unittest.TestCase):
+    def test_as_the_card_converts_them(self):
+        """The same numbers as in card/test/ratings.test.ts."""
+        for white, black, control, found in (
+            ("1212", "1133", "1800+0", (1585, 1527)),
+            ("1212", "1133", "300+3", (1563, 1513)),
+            ("1212", "1133", "60+0", (1600, 1541)),
+            ("300", "2900", "600+0", (889, 3367)),
+            ("1212", "1133", "480+0", (1563, 1513)),
+            ("1212", "1133", "", (1585, 1527)),
+            ("1212", "?", "1800+0", (1585, 1585)),
+            ("", "?", "1800+0", (1500, 1500)),
+        ):
+            headers = {"WhiteElo": white, "BlackElo": black, "TimeControl": control}
+            played = explore.time_class(headers, CC)
+            self.assertEqual(tuple(explore.game_ratings(headers, CC, played).values()), found, control)
 
 
 if __name__ == "__main__":

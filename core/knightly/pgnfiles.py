@@ -169,19 +169,23 @@ def of_game(game: Game) -> chess.pgn.Game:
     return pg
 
 
+def own_ratings(white: str, black: str) -> dict[chess.Color, int]:
+    """Each player's rating where the game was played, the other player's when only that is known. Empty without any."""
+    known = [int(r) if r.isdigit() else 0 for r in (white, black)]
+    if not any(known):
+        return {}
+    return {chess.WHITE: known[0] or known[1], chess.BLACK: known[1] or known[0]}
+
+
+def on_maias_scale(own: dict[chess.Color, int], source: str, time_class: str) -> dict[chess.Color, int]:
+    """The ratings of `own_ratings` on Lichess's scale, which is the one Maia-3 learned."""
+    if not own:
+        return dict.fromkeys(chess.COLORS, DEFAULT_RATING)
+    return {color: round(ratings.convert(r, source, ratings.LICHESS, time_class)) for color, r in own.items()}
+
+
 def maia_ratings(game: Game) -> dict[chess.Color, int]:
-    """Each player's rating on Lichess's scale, which is the one Maia-3 learned."""
-
-    def one(text: str, other: str) -> int:
-        for value in (text, other):
-            if value.isdigit() and int(value) > 0:
-                return round(ratings.convert(int(value), game.source, ratings.LICHESS, game.time_class))
-        return DEFAULT_RATING
-
-    return {
-        chess.WHITE: one(game.white_elo, game.black_elo),
-        chess.BLACK: one(game.black_elo, game.white_elo),
-    }
+    return on_maias_scale(own_ratings(game.white_elo, game.black_elo), game.source, game.time_class)
 
 
 def write(folder: Path, game: Game, annotated: chess.pgn.Game) -> Path | None:

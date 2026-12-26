@@ -1,3 +1,4 @@
+import dataclasses
 import io
 import tempfile
 import unittest
@@ -90,6 +91,14 @@ class Summary(unittest.TestCase):
         words = moveinfo.words(self.pg.end().comment)
         self.assertEqual(summary.played_like(words), {"you": (1200, 1800), "opponent": (1400, 2200)})
         self.assertEqual(summary.played_like("I think you like 1200–1800 games."), {})
+
+    def test_the_ratings_played_like_on_the_scale_of_the_site(self):
+        now = dataclasses.replace(self.now, source="chesscom", time_class="rapid")
+        with mock.patch.object(summary, "elo_range", side_effect=[(1200, 1800), (1400, 2200)]):
+            summary.add(self.pg, now, summary.History([]), Maia(), {True: 1400, False: 1540})
+        comment = self.pg.end().comment
+        self.assertIn("(Maia-3, Chess.com ratings): you like 700–1500, opponent like 1000–2000.", comment)
+        self.assertEqual(summary.played_like(comment), {"you": (1200, 1800), "opponent": (1400, 2200)})
 
     def test_suspicion(self):
         pg = chess.pgn.Game()
