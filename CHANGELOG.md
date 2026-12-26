@@ -24,7 +24,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - The statistics window opens at once and shows how far it is with reading your games. The first time takes about half as long as before; afterwards only new and changed games are read (#188).
 - Accuracy in the statistics is the average of your games' accuracies, as the sites show it, not of all moves together (#162).
 - *Play from here* pauses only when your move loses 20 % win chance or more against the best move, not at every ?, ?? or ?!. A slower mate or a forced mate given up while still clearly winning no longer stops the game; the move keeps its mark in the list (#166).
-- The ratings in the comments are on the scale of the site and time control the game was played at, no longer on Lichess's. The ratings you and your opponent played like, in the summary of a game, are too. The comments of games annotated before are converted once, at the next update (#165, #189).
+- The ratings in the comments are on the scale of the site and time control the game was played at, no longer on Lichess's. The ratings you and your opponent played like, in the summary of a game, are too. The comments of games annotated before are converted once, at the next update; a file with something else in it, such as a second game, is left as it is (#165, #189).
 - The comment of a mistake gives the best move's win % once: "Loses 12% (54% → 42%). Best was Nf3." Games annotated before keep their comments (#157).
 
 ### Fixed

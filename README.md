@@ -33,7 +33,7 @@ The back is the whole annotated game, opened at the mistake, with Stockfish's an
 
 ![The back of a card](docs/media/back.png)
 
-Stockfish and Maia-3 analyse any position you look at, on desktop and on AnkiDroid. *SF arrows* and *Maia arrows* choose whose moves are drawn: those Stockfish finds good, and those Maia-3 expects from players of that rating, with a purple outline. The colour of an arrow says how good the move is, its width how many players of that rating make it: a thin green arrow is hard to find, a wide red one a tempting mistake. The move played in the game is dashed. *Threats* adds what the side that is not to move would win by a move now, with striped arrows. On desktop you can also write comments and save moves to the game. If other games of yours reached the position, the card shows what you played there and how it went.
+Stockfish and Maia-3 analyse any position you look at, on desktop and on AnkiDroid. *SF arrows* and *Maia arrows* choose whose moves are drawn: those Stockfish finds good, and those Maia-3 expects from players of that rating, with a purple outline. The colour of an arrow says how good the move is, its width how many players of that rating make it: a thin green arrow is hard to find, a wide red one a tempting mistake. The move played in the game is dashed. *Threats* adds what the side that is not to move would win by a move now, with striped arrows. On desktop you can also write comments and save moves to the game, and when the deeper analysis finds that your move was no mistake after all, its card is removed and the game's file loses the mark. If other games of yours reached the position, the card shows what you played there and how it went.
 
 ### The mistakes that teach most come first
 
@@ -58,13 +58,17 @@ Play the position out against Maia-3 at your opponent's rating, on the game's cl
 - **Clock:** errors by the time you spent on the move, and in time trouble.
 - **More:** your rating by month, results by opening, and how you play each piece and square.
 
+The first time, it reads all your games, which takes a while with thousands of them. After that it reads only the new and changed ones; after an update of the add-on it reads all of them once more.
+
 ![Statistics: what stands out, phases, tactics and clock (example numbers)](docs/media/statistics.png)
 
 ![Statistics: rating by month, openings and pieces (example numbers)](docs/media/statistics-more.png)
 
 ### One annotated PGN per game
 
-Newest games first, in `~/Knightly Review`. They open in En Croissant, Scid, ChessBase or anything else that reads PGN. A file that exists is never annotated again, so you can edit it, and the cards follow.
+Newest games first, in `~/Knightly Review`. They open in En Croissant, Scid, ChessBase or anything else that reads PGN. A file that exists is never annotated again, so you can edit it, and the cards follow. Moves you add after the end of a game do not count as moves of the game.
+
+Version 0.4 gave the ratings in the comments of Chess.com games on Lichess's scale. The first update with a newer version puts them on Chess.com's. Files with something else in them, such as a second game, are left as they are.
 
 ## How a game is annotated
 
@@ -82,7 +86,7 @@ Scores are Stockfish's evaluation turned into expected score with [Lichess's win
 
 A "good move" on the cards and in the statistics is one of the `!` moves (`!`, `□` or `!!`).
 
-Every `?!`, `?` and `??` gets all the `!` moves as variations. Stockfish's best one is followed by the reply a player at your opponent's rating is most likely to make. On your mistakes, a comment says whether Maia-3 expects that mistake at your rating and, if so, from which rating it expects a good move instead. Two more comments tell the game as a whole: one after the opening about how you came into it (rest, streak, rating, the opening), one on the last move about how it went (accuracy, mistakes, clock use). They are sentences filled in from the numbers.
+Every `?!`, `?` and `??` gets all the `!` moves as variations. Stockfish's best one is followed by the reply a player at your opponent's rating is most likely to make. On your mistakes, a comment says whether Maia-3 expects that mistake at your rating and, if so, from which rating it expects a good move instead. The ratings in the comments are on the scale of the site and time control the game was played at. Two more comments tell the game as a whole: one after the opening about how you came into it (rest, streak, rating, the opening), one on the last move about how it went (accuracy, mistakes, clock use). They are sentences filled in from the numbers.
 
 ## Install
 
