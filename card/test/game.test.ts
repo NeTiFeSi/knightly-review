@@ -88,10 +88,22 @@ describe('the arrows', () => {
     const replies = [move('g8f6', 4, { loss: 40 }), move('d7d6', 0, { loss: 3 })];
     const drawn = arrowsAt(node, mistake, new Set(), [move('b8c6', 1), move('d7d6', 1, { loss: 1 })], replies);
     expect(drawn).toEqual([
-      { uci: 'b8c6', nag: 1, info: {}, maia: false },
+      { uci: 'b8c6', nag: 1, info: {}, maia: false, game: true },
       { uci: 'g8f6', nag: 4, info: { loss: 40 }, maia: true },
       { uci: 'd7d6', nag: 1, info: { loss: 1 }, maia: true },
     ]);
+  });
+
+  it('of the moves played in the game are known as such, and no others', () => {
+    const gameArrows = (node: typeof before) =>
+      arrowsAt(node, mistake, new Set(node.children.map(c => c.uci!)), []).filter(a => a.game).map(a => a.uci);
+    expect(gameArrows(before)).toEqual(['d1h5']); // the mistake
+    expect(gameArrows(game.root)).toEqual(['e2e4']);
+    expect(gameArrows(mistake)).toEqual(['b8c6']);
+    const variation = before.children[1];
+    expect(variation.children[0].uci).toBe('b8c6');
+    expect(gameArrows(variation)).toEqual([]);
+    expect(gameArrows(mistake.children[0])).toEqual([]); // the end of the game
   });
 
   it('are those of the engines that are switched on, the mistake and what was played', () => {

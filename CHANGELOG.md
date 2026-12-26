@@ -18,7 +18,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- The width of an arrow follows how likely Maia-3 finds the move at the rating of the player to move. Their colour is still Stockfish's verdict: a thin green arrow is a good move that is hard to find, a wide red one a tempting mistake (#167).
+- The width of an arrow follows how likely Maia-3 finds the move at the rating of the player to move. Their colour is still Stockfish's verdict: a thin green arrow is a good move that is hard to find, a wide red one a tempting mistake. The move played in the game is dashed, in every position of the game (#167).
 - The statistics page says how well you play. *What stands out* lists what you do well, what is on par and what costs you the most, against your opponents. Only differences that matter and are unlikely to be chance count. Everything is for one time class at a time, in the terms chess players use: accuracy, brilliant moves, only moves, converting winning positions. Openings, pieces and squares are folded under *More*. Rows that repeated others or misled, such as the time per error, are gone (#162).
 - Accuracy in the statistics is the average of your games' accuracies, as the sites show it, not of all moves together (#162).
 - *Play from here* pauses only when your move loses 20 % win chance or more against the best move, not at every ?, ?? or ?!. A slower mate or a forced mate given up while still clearly winning no longer stops the game; the move keeps its mark in the list (#166).

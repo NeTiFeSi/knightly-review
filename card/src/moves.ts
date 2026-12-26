@@ -113,6 +113,12 @@ export function mistakeAt(game: AnnotatedGame, ply: number): MoveNode | undefine
   return n && n.ply === ply && n.parent ? n : undefined;
 }
 
+/** The move played in the game from the position after `node`; undefined in a variation and at the end of the game. */
+export function gameMove(node: MoveNode): MoveNode | undefined {
+  for (let n = node; n.parent; n = n.parent) if (n.parent.children[0] !== n) return undefined;
+  return node.children[0];
+}
+
 /** The NAGs of the ! family: !, !!, !? and □. */
 const GOOD = [1, 3, 5, 7];
 

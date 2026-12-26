@@ -283,6 +283,7 @@
 .kr-swatch-neutral { background: var(--kr-arrow-neutral); }
 .kr-swatch-bad { background: var(--kr-arrow-bad); }
 .kr-swatch-threat { background: repeating-linear-gradient(135deg, var(--kr-arrow-good) 0 3px, #ffffff 3px 5px); }
+.kr-swatch-game { border-color: transparent; background: repeating-linear-gradient(90deg, var(--kr-muted) 0 5px, transparent 5px 7px); }
 .kr-swatch-maia { border: 2px solid var(--kr-maia); background: #ffffff; }
 .kr-bar-col { display: flex; flex-direction: column; flex: 0 0 22px; align-items: center; gap: 2px; }
 .kr-bar-col .kr-evalbar { flex: 1 1 auto; width: 18px; }

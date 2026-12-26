@@ -2,7 +2,7 @@
 // likely, with the numbers of both on it. Maia-3's moves have an outline.
 import { parseSquare } from 'chessops/util';
 import type { Color } from 'chessops/types';
-import type { MoveInfo, MoveNode } from './moves';
+import { gameMove, MoveInfo, MoveNode } from './moves';
 
 export type Kind = 'good' | 'bad' | 'neutral';
 
@@ -12,6 +12,8 @@ export interface Arrow {
   info: MoveInfo;
   /** Whether Maia-3 expects it. */
   maia: boolean;
+  /** Whether it was played in the game: its arrow is dashed. */
+  game?: boolean;
   /** Whether it is a threat, whose arrow is striped. */
   threat?: boolean;
 }
@@ -79,11 +81,12 @@ export function arrowsAt(
   for (const m of replies) merge(m, false);
   for (const m of live) merge(m, true); // the deeper search: it has the last word on a move both know
   for (const uci of played) if (!all.has(uci)) all.set(uci, { nag: 0, info: {}, good: false, marked: false });
+  const game = gameMove(node)?.uci;
   const out: Arrow[] = [];
   for (const [uci, { nag, info, good }] of all) {
     const maia = shown.maia && (replies.length ? expected.has(uci) : info.maia === 1 || (info.p || 0) >= 0.1);
     const always = played.has(uci) || (node === mistake.parent && uci === mistake.uci);
-    if (always || maia || (shown.sf && good)) out.push({ uci, nag, info, maia });
+    if (always || maia || (shown.sf && good)) out.push({ uci, nag, info, maia, ...(uci === game ? { game: true } : {}) });
   }
   return out;
 }
@@ -204,6 +207,19 @@ export function draw(layer: SVGElement, arrows: Arrow[], orientation: Color): vo
       return svg('polygon', { class: 'kr-arrow ' + cls, 'data-uci': a.uci, points });
     };
     const arrow = svg('g', { class: 'kr-arrow-group' });
+    if (a.game) {
+      // Dashes from the head back to the start, so that the head is always whole.
+      const id = 'kr-dashes-' + a.uci;
+      const head = w * 1.9;
+      const [bx, by] = [x2 - ux * head, y2 - uy * head];
+      const mask = svg('mask', { id, maskUnits: 'userSpaceOnUse', x: -1, y: -1, width: 10, height: 10 });
+      const line = (to: [number, number], attrs: Record<string, string | number>) =>
+        mask.appendChild(svg('line', { x1: bx, y1: by, x2: to[0], y2: to[1], stroke: '#ffffff', ...attrs }));
+      line([x1, y1], { 'stroke-width': 1, 'stroke-dasharray': '0 0.09 0.17 0' });
+      line([x2 + ux * 0.2, y2 + uy * 0.2], { 'stroke-width': 2 });
+      layer.appendChild(mask);
+      arrow.setAttribute('mask', `url(#${id})`);
+    }
     arrow.appendChild(shape('kr-arrow-reach', Math.max(w, REACH)));
     if (a.maia) arrow.appendChild(shape('kr-arrow-maia', w, 0.03));
     const body = shape('kr-arrow-' + kind, w);

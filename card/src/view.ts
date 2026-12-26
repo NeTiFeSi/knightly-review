@@ -353,6 +353,7 @@ export class CardView {
       ['neutral', 'playable'],
       ['bad', 'mistake'],
       ['maia', 'expected by Maia-3'],
+      ['game', 'played in the game'],
       ['threat', 'threat'],
     ]) {
       const item = h('span', 'kr-legend-item');
