@@ -13,24 +13,27 @@ const WORTH: [Role, number][] = [
 ];
 
 export interface Material {
-  /** The pieces taken from the other side, by type. */
+  /** The pieces captured from the other side, by type, each as it stood when it was taken. */
   taken: [Role, number][];
-  /** By how many points the side is ahead; 0 when it is not. */
+  /** By how many points the side is ahead on the board; 0 when it is not. */
   ahead: number;
 }
 
-/** What `color` has captured at `fen`: what the other side had at `start` and no longer has. As on the chess sites, a
- * promoted pawn counts as gone, and the lead is that of the pieces on the board. */
-export function materialOf(fen: string, start: string, color: Color): Material {
-  const now = parseFen(fen).unwrap().board;
-  const first = parseFen(start).unwrap().board;
+/** What `color` has captured on the way to the last of `fens`, the positions of the line that led to it, oldest first.
+ * What the board lacks does not tell: a promotion takes a pawn away, and can put back a queen that was captured. */
+export function materialOf(fens: string[], color: Color): Material {
+  const boards = fens.map(fen => parseFen(fen).unwrap().board);
   const other = color === 'white' ? 'black' : 'white';
+  const count = (at: number, side: Color, role: Role) => boards[at].pieces(side, role).size();
+  const now = boards.length - 1;
   const taken: [Role, number][] = [];
   let lead = 0;
+  // The other side has fewer men only after a capture; a promotion of its own leaves the number as it was.
+  const captures = boards.flatMap((b, i) => (i && b[other].size() < boards[i - 1][other].size() ? [i] : []));
   for (const [role, worth] of WORTH) {
-    const gone = first.pieces(other, role).size() - now.pieces(other, role).size();
-    if (gone > 0) taken.push([role, gone]);
-    lead += worth * (now.pieces(color, role).size() - now.pieces(other, role).size());
+    const gone = captures.reduce((sum, i) => sum + count(i - 1, other, role) - count(i, other, role), 0);
+    if (gone) taken.push([role, gone]);
+    lead += worth * (count(now, color, role) - count(now, other, role));
   }
   return { taken, ahead: Math.max(0, lead) };
 }
@@ -60,10 +63,10 @@ export class PlayerLine {
     this.el.classList.toggle('kr-clock-turn', turn);
   }
 
-  /** The captured pieces at `fen` in a game that began at `start`; none when `fen` is undefined. */
-  material(fen: string | undefined, start: string): void {
+  /** The pieces captured on the way to the last of `fens` (see `materialOf`); nothing is shown without them. */
+  material(fens: string[] | undefined): void {
     this.taken.textContent = '';
-    const { taken, ahead } = fen === undefined ? { taken: [], ahead: 0 } : materialOf(fen, start, this.color);
+    const { taken, ahead } = fens ? materialOf(fens, this.color) : { taken: [], ahead: 0 };
     this.taken.hidden = !taken.length && !ahead;
     for (const [role, count] of taken) {
       const group = this.taken.appendChild(span('kr-taken-group'));

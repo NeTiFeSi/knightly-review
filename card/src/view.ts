@@ -804,9 +804,11 @@ export class CardView {
   private showCaptured(node: MoveNode): void {
     this.counted = node;
     const on = effects().captured;
+    const fens: string[] = [];
+    for (let n: MoveNode | undefined = node; n; n = n.parent) fens.unshift(n.fen);
     const timed = !!clocksAt(this.game, node);
     for (const line of [this.players.top, this.players.bottom]) {
-      line.material(on ? node.fen : undefined, this.game.root.fen);
+      line.material(on ? fens : undefined);
       line.el.hidden = !on && !timed;
     }
   }

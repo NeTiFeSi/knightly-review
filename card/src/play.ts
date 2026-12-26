@@ -69,7 +69,7 @@ export class PlayView {
   constructor(
     root: HTMLElement,
     load: () => Promise<Engine>,
-    private readonly game: AnnotatedGame,
+    game: AnnotatedGame,
     from: MoveNode,
     mine: Color,
     private readonly onClose: () => void,
@@ -269,7 +269,7 @@ export class PlayView {
   private draw(): void {
     this.board.show(this.match.node, { movable: !this.paused && !!this.engine && this.match.node.turn === this.match.mine });
     for (const line of [this.players.top, this.players.bottom]) {
-      line.material(effects().captured ? this.match.node.fen : undefined, this.game.root.fen);
+      line.material(effects().captured ? this.match.fens() : undefined);
       line.el.hidden = !effects().captured && !this.match.left;
     }
     this.list.textContent = '';

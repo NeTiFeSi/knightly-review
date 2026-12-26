@@ -20,7 +20,7 @@ The card opens with the opponent's last move, and *Replay* shows the last three 
 
 *⚙* sets the volume and turns the messages off.
 
-Beside the players' names are the pieces each has captured and who is ahead in material, for the position on the board. *⚙* turns them off, for those who would rather count themselves.
+Beside the players' names are the pieces each has captured up to the position on the board, and who is ahead in material. *⚙* turns them off, for those who would rather count themselves.
 
 The back is the whole annotated game, opened at the mistake, with Stockfish's and Maia-3's evaluation bars, arrows on the good moves and on the one you played, and a suggested grade in the colour of Anki's button for it:
 
