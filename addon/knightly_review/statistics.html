@@ -269,8 +269,8 @@
 
   const FEW = 10; // games in a month: with fewer, the estimate says nothing
   const trend = (parent, sides) => {
-    const months = [...new Set(['you', 'them'].flatMap(s => Object.keys(sides[s])))].filter(k => k !== 'all' &&
-      ['you', 'them'].some(s => sides[s][k] && sides[s][k].like[1] >= FEW)).sort();
+    const months = [...new Set(SIDES.flatMap(s => Object.keys(sides[s])))].filter(k => k !== 'all' &&
+      SIDES.some(s => sides[s][k] && sides[s][k].like[1] >= FEW)).sort();
     if (months.length < 2) return;
     const NAMES = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
     const index = k => +k.slice(0, 4) * 12 + +k.slice(5) - 1;
@@ -422,7 +422,7 @@
           const sq = el('div', 'sq', undefined, g);
           el('i', '', name, sq);
           const a = get('you', key, m), c = get('them', key, m);
-          const say = v => v ? (kind === 'share' ? v[0] + '% (' + v[1] + '/' + v[2] + ')' : v[0] + (kind === 'time' ? ' s' : '') + ' (' + v[1] + ' moves)') : '–';
+          const say = v => v ? (kind === 'share' ? v[0] + '% (' + v[1] + '/' + v[2] + ')' : v[0] + ' (' + v[1] + ' moves)') : '–';
           sq.title = name + '\nYou: ' + say(a) + '\nOpponents: ' + say(c);
           if (who === 'diff') {
             if (!a || !c) continue;
@@ -436,7 +436,7 @@
             el('span', '', String(v[0]), sq);
             el('small', '', kind === 'share' ? v[1] + '/' + v[2] : String(v[1]), sq);
             const n = kind === 'share' ? v[2] : v[1];
-            const hue = better > 0 ? v[0] * 1.2 : better < 0 ? (100 - v[0]) * 1.2 : 210;
+            const hue = better > 0 ? v[0] * 1.2 : (100 - v[0]) * 1.2;
             sq.style.backgroundColor = 'hsla(' + hue + ', 65%, 45%, ' + (n < 5 ? .25 : .6) + ')';
           }
         }

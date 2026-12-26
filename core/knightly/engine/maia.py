@@ -100,7 +100,6 @@ class OnnxMaia:
         opts.intra_op_num_threads = max(1, threads)
         opts.inter_op_num_threads = 1
         self.session = ort.InferenceSession(model, opts, providers=["CPUExecutionProvider"])
-        self.name = "onnx:" + Path(model).name
 
     def policy(self, board: chess.Board, self_elo: int, oppo_elo: int) -> list[tuple[chess.Move, float]]:
         """The probability of each legal move of `board` for a player rated `self_elo` facing one rated `oppo_elo`,

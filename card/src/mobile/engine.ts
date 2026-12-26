@@ -1,8 +1,6 @@
 // Stockfish and Maia-3 in the card itself: the analysis on Anki clients that have no add-on (AnkiDroid), and "play from
 // here" on all of them. Both run from files in the collection's media. Nothing here can change the note.
 import type { Ratings } from '../ratings';
-import { Chess } from 'chessops/chess';
-import { parseFen } from 'chessops/fen';
 import type { LiveMove, Threat } from '../arrows';
 import { judge, likely, Line, Policy, THREAT_LINES, threats } from './judge';
 import { encode, legalMoves, outcomeOf, passed, policyOf } from './maia';
@@ -318,8 +316,4 @@ function needsMore(lines: Line[], white: boolean): boolean {
 export function stop(): void {
   generation++;
   stockfish?.stop();
-}
-
-export function isLegal(fen: string): boolean {
-  return Chess.fromSetup(parseFen(fen).unwrap()).isOk;
 }

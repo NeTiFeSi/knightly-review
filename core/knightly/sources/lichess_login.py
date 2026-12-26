@@ -31,10 +31,9 @@ class LoginError(Exception):
 
 
 class LoginFlow:
-    def __init__(self, scopes: tuple[str, ...] = ()):
+    def __init__(self) -> None:
         self.verifier = secrets.token_urlsafe(64)
         self.state = secrets.token_urlsafe(16)
-        self.scopes = scopes
         self._done = threading.Event()
         self._code: str | None = None
         self._error: str | None = None
@@ -88,7 +87,7 @@ class LoginFlow:
                     "redirect_uri": self.redirect_uri,
                     "code_challenge_method": "S256",
                     "code_challenge": challenge,
-                    "scope": " ".join(self.scopes),
+                    "scope": "",
                     "state": self.state,
                 }
             )

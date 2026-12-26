@@ -1,4 +1,4 @@
-"""Lichess and Chess.com ratings, one read on the other (ratings.py), and the Elo skip rule on either scale."""
+"""Lichess and Chess.com ratings, one read on the other (ratings.py)."""
 
 from __future__ import annotations
 
@@ -46,18 +46,9 @@ class ConvertTest(unittest.TestCase):
         self.assertEqual(ratings.pool(CC, "correspondence"), "rapid")
         self.assertEqual(ratings.pool(LI, ""), "blitz")
 
-    def test_home_site_and_time_class(self):
-        games = [
-            game_from(["e2e4"], white=True, id=str(i), source=s, time_class=t)
-            for i, (s, t) in enumerate([(CC, "rapid"), (CC, "rapid"), (LI, "blitz"), ("pgn", "")])
-        ]
-        self.assertEqual(ratings.home_site(games), CC)
-        self.assertEqual(ratings.home_site(games[2:]), LI)
-        self.assertEqual(ratings.home_site([]), LI)
-        self.assertEqual(ratings.main_time_class(games), "rapid")
-        self.assertEqual(ratings.site_of("", games), CC)
-        self.assertEqual(ratings.site_of(LI, games), LI)
-        self.assertAlmostEqual(ratings.of_game(1615, games[0]), 1255)
+    def test_of_a_game(self):
+        game = game_from(["e2e4"], white=True, source=CC, time_class="rapid")
+        self.assertAlmostEqual(ratings.of_game(1615, game), 1255)
 
 
 class Card(unittest.TestCase):

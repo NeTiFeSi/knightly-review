@@ -1,7 +1,7 @@
 """Persistent cache for downloaded games, HTTP validators and small state.
 
 SQLite in WAL mode: one file, no server, safe to use from several threads (one connection per thread) and several
-processes at once (the add-on and the command line). `Cache` is the interface.
+processes at once (the add-on and the command line).
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ import threading
 import time
 from collections.abc import Iterable
 from pathlib import Path
-from typing import Any, Protocol
+from typing import Any
 
 from .model import Game
 
@@ -54,16 +54,6 @@ def _index_players(c: sqlite3.Connection, source: str, gid: str, white: str, bla
                 "INSERT OR IGNORE INTO game_players (source, id, name, white) VALUES (?,?,?,?)",
                 (source, gid, name.lower(), is_white),
             )
-
-
-class Cache(Protocol):
-    def put_games(self, games: Iterable[Game], user: str = "") -> int: ...
-    def games(self, source: str, user: str, since_ts: int = 0) -> list[Game]: ...
-    def games_from(self, source: str, since_ts: int = 0) -> list[Game]: ...
-    def get_http(self, url: str) -> tuple[str | None, str | None]: ...
-    def put_http(self, url: str, etag: str | None, last_modified: str | None) -> None: ...
-    def get(self, key: str, default: Any = None) -> Any: ...
-    def set(self, key: str, value: Any) -> None: ...
 
 
 class SqliteCache:

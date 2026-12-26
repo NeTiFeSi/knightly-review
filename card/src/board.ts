@@ -1,4 +1,4 @@
-// Thin chessground wrapper: positions from KNodes, legal dests, promotion picker.
+// Thin chessground wrapper: a position, its legal moves, promotion picker.
 import { Chessground } from 'chessground';
 import type { Api } from 'chessground/api';
 import type { DrawShape } from 'chessground/draw';

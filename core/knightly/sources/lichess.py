@@ -127,7 +127,6 @@ def fetch(
     history_days: int = 90,
     time_classes: list[str] | None = None,
     rated_only: bool = False,
-    max_games: int | None = None,
     cancel: threading.Event | None = None,
     progress: Callable[[str], None] | None = None,
     session=None,
@@ -162,8 +161,6 @@ def fetch(
         "ongoing": "true",
         "sort": "dateAsc",
     }
-    if max_games:
-        params["max"] = max_games
     perfs = filters[0] or []
     if perfs:
         params["perfType"] = ",".join(perfs)
