@@ -23,14 +23,20 @@ like, by month. `standing` says what stands out.
 
 from __future__ import annotations
 
+import contextlib
+import hashlib
 import io
+import json
 import logging
 import math
 import re
+import sqlite3
 import statistics
+import threading
+import zlib
 from collections import Counter
-from collections.abc import Iterable, Iterator, Sequence
-from dataclasses import dataclass
+from collections.abc import Callable, Sequence
+from dataclasses import astuple, dataclass
 from pathlib import Path
 from typing import Any
 
@@ -44,7 +50,7 @@ log = logging.getLogger(__name__)
 
 SIDES = ("you", "them")
 GOOD_MARKS = frozenset({nags.GOOD, nags.BRILLIANT, nags.ONLY, nags.INTERESTING})
-KINDS = ("piece:", "from:", "to:")
+FROM, TO = ([f"{end}:{name}" for name in chess.SQUARE_NAMES] for end in ("from", "to"))
 WINNING = 80.0
 TROUBLE = 0.10  # of the starting clock
 # seconds that part the moves by the time spent on them: what is fast depends on the time control
@@ -70,14 +76,12 @@ def piece(board: chess.Board, move: chess.Move) -> str:
     return PIECES[kind]
 
 
+def _kinds(board: chess.Board, move: chess.Move) -> tuple[str, ...]:
+    return f"piece:{piece(board, move)}", FROM[move.from_square], TO[move.to_square]
+
+
 def _keys(board: chess.Board, move: chess.Move, phase: str) -> tuple[str, ...]:
-    return (
-        "all",
-        f"phase:{phase}",
-        f"piece:{piece(board, move)}",
-        f"from:{chess.square_name(move.from_square)}",
-        f"to:{chess.square_name(move.to_square)}",
-    )
+    return "all", f"phase:{phase}", *_kinds(board, move)
 
 
 class _Bucket:
@@ -98,6 +102,15 @@ class _Bucket:
             share = self.shares.setdefault(name, [0, 0])
             share[0] += hits
             share[1] += total
+
+    def to_json(self) -> list[Any]:
+        return [self.losses, self.shares, self.games]
+
+    @classmethod
+    def from_json(cls, data: list[Any]) -> _Bucket:
+        out = cls()
+        out.losses, out.shares, out.games = data
+        return out
 
     def result(self, games: int) -> dict[str, Any]:
         out: dict[str, Any] = {}
@@ -208,6 +221,26 @@ class _Class:
     def _at(self, side: str, key: str) -> _Bucket:
         return self.buckets[side].setdefault(key, _Bucket())
 
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "games": self.games,
+            "played": {s: [(month, astuple(like)) for month, like in v] for s, v in self.played.items()},
+            "openings": self.openings,
+            "results": self.results,
+            "thrown": self.thrown,
+            "apart": self.apart,
+            "buckets": {s: {k: b.to_json() for k, b in found.items()} for s, found in self.buckets.items()},
+        }
+
+    @classmethod
+    def from_json(cls, kind: str, data: dict[str, Any]) -> _Class:
+        out = cls(kind)
+        out.games, out.thrown, out.apart = data["games"], data["thrown"], data["apart"]
+        out.openings, out.results = data["openings"], data["results"]
+        out.played = {s: [(month, _Like(*like)) for month, like in v] for s, v in data["played"].items()}
+        out.buckets = {s: {k: _Bucket.from_json(b) for k, b in found.items()} for s, found in data["buckets"].items()}
+        return out
+
     def merge(self, other: _Class) -> None:
         self.games += other.games
         self.thrown += other.thrown
@@ -228,7 +261,8 @@ class _Class:
         for side, one in like.items():
             self.played[side].append(one)
         moves = pgnfiles.played(game)
-        book = summary.book_plies(game)
+        board = game.board()  # goes along: asking a node for its position replays the game up to it
+        book, opening = openings.find(board, [n.move for n in moves])
         control = _control(game)
         high, low = 0.0, 100.0  # White's best and worst expected score
         losses: dict[tuple[str, str], list[float]] = {}
@@ -236,7 +270,8 @@ class _Class:
             white = summary._white_win(node)
             if white is not None:
                 high, low = max(high, white), min(low, white)
-            moved = self._move(node, mine, book, control)
+            moved = self._move(node, board, mine, book, control)
+            board.push(node.move)
             if moved:
                 side, phase, loss = moved
                 for key in ("all", phase):
@@ -254,8 +289,7 @@ class _Class:
         outcome = {1.0: 0, 0.5: 1, 0.0: 2}[yours]
         color_name = chess.COLOR_NAMES[mine]
         self.results[color_name][outcome] += 1
-        name = openings.find(game.board(), [n.move for n in moves])[1]
-        family = name.split(":")[0] if name else "Other"
+        family = opening.split(":")[0] if opening else "Other"
         self.openings[color_name].setdefault(family, [0, 0, 0])[outcome] += 1
         for color in chess.COLORS:
             score = points if color else 1 - points
@@ -264,15 +298,19 @@ class _Class:
                 self.thrown += color == mine and score == 0
 
     def _move(
-        self, node: chess.pgn.ChildNode, mine: chess.Color, book: int, control: tuple[float, float] | None
+        self,
+        node: chess.pgn.ChildNode,
+        board: chess.Board,
+        mine: chess.Color,
+        book: int,
+        control: tuple[float, float] | None,
     ) -> tuple[str, str, float] | None:
-        """The side, the phase's key and the loss of the move, when it is annotated."""
+        """The side, the phase's key and the loss of the move, when it is annotated. `board`: where it was played."""
         info = moveinfo.read(node.comment)
         if "loss" not in info:
             return None
-        board = node.parent.board()
         side = SIDES[board.turn != mine]
-        phase = summary._phase(node, book)
+        phase = summary._phase(node, book, board)
         keys = _keys(board, node.move, phase)
         marks = node.nags
         clean = not marks & nags.BAD
@@ -316,21 +354,21 @@ class _Class:
             for key in _keys(board, found.good[0], phase) if missed else keys:
                 self._at(side, key).count(measure, won)
         if found.good:
-            self._choices(side, board, node.move, found.good, phase, clean)
+            self._choices(side, board, node.move, found.good, clean)
         return moved
 
     def _choices(
-        self, side: str, board: chess.Board, move: chess.Move, good: Sequence[chess.Move], phase: str, clean: bool
+        self, side: str, board: chess.Board, move: chess.Move, good: Sequence[chess.Move], clean: bool
     ) -> None:
-        def kinds(m: chess.Move) -> set[str]:
-            return {k for k in _keys(board, m, phase) if k.startswith(KINDS)}
+        def kinds(m: chess.Move) -> tuple[str, ...]:
+            return _kinds(board, m)
 
         had = [kinds(m) for m in good]
         offered = set().union(*had)
         played = kinds(move)
         for key in offered:
             family = key.split(":", 1)[0] + ":"
-            if any(not k.startswith(family) or k != key for h in had for k in h if k.startswith(family)):
+            if any(k != key and k.startswith(family) for h in had for k in h):
                 self._at(side, key).count("chosen", move in good and key in played)
         legal = set().union(*(kinds(m) for m in board.legal_moves))
         for key in legal - offered:
@@ -384,6 +422,27 @@ class Stats:
                 like[side] = (date[0] if date else "", _Like(*ranges[who], int(real), site, kind))
         self._classes.setdefault(kind, _Class(kind)).add(game, mine, like)
 
+    def merge(self, other: Stats) -> None:
+        self.games += other.games
+        self._sites.update(other._sites)
+        for kind, one in other._classes.items():
+            self._classes.setdefault(kind, _Class(kind)).merge(one)
+
+    def to_json(self) -> dict[str, Any]:
+        return {
+            "games": self.games,
+            "sites": self._sites,
+            "classes": {kind: one.to_json() for kind, one in self._classes.items()},
+        }
+
+    @classmethod
+    def from_json(cls, data: dict[str, Any]) -> Stats:
+        out = cls()
+        out.games = data["games"]
+        out._sites = Counter(data["sites"])
+        out._classes = {kind: _Class.from_json(kind, one) for kind, one in data["classes"].items()}
+        return out
+
     def result(self) -> dict[str, Any]:
         """`{"games": n, "scale": the site of the ratings, "classes": {time class: …}}`, the class with the most games
         first. A class has `games`, `results` {colour: [won, drawn, lost]}, `thrown` (lost after winning), `openings`
@@ -400,24 +459,193 @@ class Stats:
         return {"games": self.games, "scale": scale, "classes": {g: groups[g].result(scale) for g in most}}
 
 
-def _games(paths: Iterable[Path]) -> Iterator[chess.pgn.Game]:
-    for path in paths:
+def _version(names: set[str]) -> str:
+    """What the numbers of a game depend on besides its file: this program, whatever part of it, and whose games."""
+    here = Path(__file__).parent
+    digest = hashlib.sha256(json.dumps(sorted(names)).encode())
+    for path in sorted([*here.rglob("*.py"), *here.glob("*.tsv")]):
+        digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+def _digest(files: dict[str, pgnfiles.Stamp]) -> str:
+    return hashlib.sha256(json.dumps([[key, *stamp[1:]] for key, stamp in files.items()]).encode()).hexdigest()
+
+
+def _pack(data: Any) -> bytes:
+    return zlib.compress(json.dumps(data, separators=(",", ":")).encode(), 1)
+
+
+def _unpack(data: bytes) -> Any:
+    return json.loads(zlib.decompress(data))
+
+
+class Saved:
+    """The statistics of each game, kept in an SQLite file so that only the PGN files that changed are read again. All of
+    it can be worked out anew: when the file cannot be used, it is done without."""
+
+    BATCH = 50  # games written at once
+    SCHEMA = (
+        "CREATE TABLE IF NOT EXISTS version (version TEXT)",
+        "CREATE TABLE IF NOT EXISTS games (key TEXT PRIMARY KEY, mtime INTEGER, size INTEGER, data BLOB)",
+        "CREATE TABLE IF NOT EXISTS result (files TEXT, data BLOB)",
+    )
+
+    def __init__(self, path: Path, version: str):
+        self._new: list[tuple[str, int, int, bytes]] = []
+        self._db: sqlite3.Connection | None = None
         try:
-            game = chess.pgn.read_game(io.StringIO(path.read_text(encoding="utf-8-sig")))
-        except (OSError, UnicodeDecodeError, ValueError):
-            log.exception("could not read %s", path)
-            continue
-        if game is not None:
-            yield game
+            self._open(path, version)
+        except sqlite3.OperationalError as e:  # locked, or the folder cannot be written
+            self._failed(e)
+        except sqlite3.DatabaseError as e:  # damaged
+            self._failed(e)
+            with contextlib.suppress(OSError):
+                path.unlink()
+                try:
+                    self._open(path, version)
+                except sqlite3.Error as again:
+                    self._failed(again)
+
+    def _open(self, path: Path, version: str) -> None:
+        self._db = sqlite3.connect(path, timeout=10)
+        with self._db as db:
+            for table in self.SCHEMA:
+                db.execute(table)
+            if db.execute("SELECT version FROM version").fetchall() != [(version,)]:
+                for table in ("version", "games", "result"):
+                    db.execute(f"DELETE FROM {table}")
+                db.execute("INSERT INTO version VALUES (?)", (version,))
+
+    def _failed(self, why: Exception) -> None:
+        log.warning("the saved statistics cannot be used: %s", why)
+        self.close()
+
+    def close(self) -> None:
+        if self._db is not None:
+            self._db.close()
+            self._db = None
+
+    def load(self, files: dict[str, pgnfiles.Stamp]) -> dict[str, Stats | None]:
+        """Those of `files` that did not change. What was kept of files that are gone is dropped."""
+        out: dict[str, Stats | None] = {}
+        if self._db is None:
+            return out
+        try:
+            gone = []
+            for key, mtime, size, data in self._db.execute("SELECT key, mtime, size, data FROM games"):
+                if key not in files:
+                    gone.append((key,))
+                elif files[key][1:] == (mtime, size):
+                    one = _unpack(data)
+                    out[key] = one and Stats.from_json(one)
+            with self._db as db:
+                db.executemany("DELETE FROM games WHERE key = ?", gone)
+        except (sqlite3.Error, zlib.error, ValueError, KeyError, TypeError) as e:
+            self._failed(e)
+        return out
+
+    def add(self, key: str, stamp: pgnfiles.Stamp, one: Stats | None) -> None:
+        self._new.append((key, *stamp[1:], _pack(one and one.to_json())))
+        if len(self._new) >= self.BATCH:
+            self.write()
+
+    def write(self) -> None:
+        new, self._new = self._new, []
+        if self._db is None or not new:
+            return
+        try:
+            with self._db as db:
+                db.executemany("INSERT OR REPLACE INTO games VALUES (?, ?, ?, ?)", new)
+        except sqlite3.Error as e:
+            self._failed(e)
+
+    def result(self, files: dict[str, pgnfiles.Stamp]) -> dict[str, Any] | None:
+        """The statistics of all of `files`, when none was added, changed or removed since."""
+        if self._db is None:
+            return None
+        try:
+            row = self._db.execute("SELECT data FROM result WHERE files = ?", (_digest(files),)).fetchone()
+            return _unpack(row[0]) if row else None
+        except (sqlite3.Error, zlib.error, ValueError) as e:
+            self._failed(e)
+            return None
+
+    def keep(self, files: dict[str, pgnfiles.Stamp], result: dict[str, Any]) -> None:
+        if self._db is None:
+            return
+        try:
+            with self._db as db:
+                db.execute("DELETE FROM result")
+                db.execute("INSERT INTO result VALUES (?, ?)", (_digest(files), _pack(result)))
+        except sqlite3.Error as e:
+            self._failed(e)
 
 
-def of_folder(folder: Path, names: Sequence[str]) -> dict[str, Any]:
-    """The statistics of the annotated games in `folder` that one of `names` played."""
+def _of_file(path: Path, names: set[str]) -> Stats | None:
+    """The statistics of the game in `path`, None when it is not one of `names`'."""
+    game = chess.pgn.read_game(io.StringIO(path.read_text(encoding="utf-8-sig")))
+    if game is None:
+        return None
+    white, black = (game.headers.get(side, "").lower() in names for side in ("White", "Black"))
+    if white == black:
+        return None
+    out = Stats()
+    out.add(game, chess.WHITE if white else chess.BLACK)
+    return out
+
+
+def of_folder(
+    folder: Path,
+    names: Sequence[str],
+    saved: Path | None = None,
+    progress: Callable[[int, int], None] = lambda done, total: None,
+    cancel: threading.Event | None = None,
+) -> dict[str, Any] | None:
+    """The statistics of the annotated games in `folder` that one of `names` played. `saved`: a file to keep those of
+    each game in. `progress` hears how many of the files to read were read. None when `cancel` was set meanwhile."""
     lower = {n.lower() for n in names}
+    files = pgnfiles.stamps(folder)
+    if saved is None:
+        return _read(files, lower, None, progress, cancel)
+    with contextlib.closing(Saved(saved, _version(lower))) as store:
+        result = store.result(files)
+        return result if result is not None else _read(files, lower, store, progress, cancel)
+
+
+def _read(
+    files: dict[str, pgnfiles.Stamp],
+    names: set[str],
+    store: Saved | None,
+    progress: Callable[[int, int], None],
+    cancel: threading.Event | None,
+) -> dict[str, Any] | None:
+    found = store.load(files) if store else {}
+    todo = [key for key in files if key not in found]
+    unread = False
+    for i, key in enumerate(todo):
+        if cancel is not None and cancel.is_set():
+            break
+        progress(i, len(todo))
+        path = files[key][0]
+        try:
+            found[key] = _of_file(path, names)
+        except (OSError, ValueError):
+            log.exception("could not read %s", path)
+            unread = True
+            continue
+        if store:
+            store.add(key, files[key], found[key])
+    if store:
+        store.write()
+    if cancel is not None and cancel.is_set():
+        return None
     stats = Stats()
-    for game in _games(pgnfiles.existing(folder).values()):
-        white = game.headers.get("White", "").lower() in lower
-        black = game.headers.get("Black", "").lower() in lower
-        if white != black:
-            stats.add(game, chess.WHITE if white else chess.BLACK)
-    return stats.result()
+    for key in files:  # always in this order, whatever was read now
+        one = found.get(key)
+        if one is not None:
+            stats.merge(one)
+    result = stats.result()
+    if store and not unread:
+        store.keep(files, result)
+    return result

@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import contextlib
 import logging
 from collections.abc import Iterable, KeysView
 from dataclasses import dataclass
@@ -21,9 +20,6 @@ PLIES = 120  # of each game that are indexed
 LISTED = 8  # games named in an answer, newest first
 
 
-FileStamp = tuple[Path, int, int]  # with its modification time and size
-
-
 @dataclass(frozen=True)
 class Entry:
     white: str
@@ -40,7 +36,7 @@ def _score(result: str, white: bool) -> float | None:
 class Index:
     def __init__(self) -> None:
         self.games: list[Entry | None] = []  # None: removed
-        self.files: dict[str, FileStamp] = {}  # the PGN files read into it, as they were then
+        self.files: dict[str, pgnfiles.Stamp] = {}  # the PGN files read into it, as they were then
         self._numbers: dict[str, int] = {}  # by the game's key
         self._at: dict[int, list[tuple[int, chess.Move | None]]] = {}  # by the hash of the EPD, to save memory
 
@@ -106,14 +102,9 @@ def build(opts: Options, cache_path: Path | None) -> Index:
     return index
 
 
-def files(opts: Options) -> dict[str, FileStamp]:
+def files(opts: Options) -> dict[str, pgnfiles.Stamp]:
     """The PGN files of your annotated games, by the game's key."""
-    out = {}
-    for key, path in pgnfiles.existing(Path(opts.pgn_dir).expanduser()).items():
-        with contextlib.suppress(OSError):  # deleted just now
-            stat = path.stat()
-            out[key] = (path, stat.st_mtime_ns, stat.st_size)
-    return out
+    return pgnfiles.stamps(Path(opts.pgn_dir).expanduser())
 
 
 def update(index: Index, opts: Options, cache_path: Path | None) -> None:

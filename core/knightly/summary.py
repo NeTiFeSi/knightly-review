@@ -280,10 +280,11 @@ def _move_name(node: chess.pgn.ChildNode) -> str:
     return f"{(ply + 1) // 2}{'.' if ply % 2 else '...'} {node.san()}{nag}"
 
 
-def _phase(node: chess.pgn.ChildNode, book: int) -> str:
+def _phase(node: chess.pgn.ChildNode, book: int, board: chess.Board | None = None) -> str:
+    """`board`: the position the move was played in, when it is known: finding it replays the game."""
     if node.ply() <= max(book, 16):
         return "opening"
-    board = node.parent.board()
+    board = board or node.parent.board()
     pieces = chess.popcount(board.occupied & ~board.pawns & ~board.kings)
     return "endgame" if pieces <= 6 else "middlegame"
 

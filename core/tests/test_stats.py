@@ -1,7 +1,9 @@
 """Statistics over annotated games."""
 
 import io
+import json
 import tempfile
+import threading
 import unittest
 from pathlib import Path
 from unittest import mock
@@ -361,6 +363,99 @@ class Folder(unittest.TestCase):
                 Path(d, pgnfiles.name(game_)).write_text(head + "1. e4 { [%kr loss=0] } (1. d4) *\n")
             r = stats.of_folder(Path(d), ["me"])
         self.assertEqual(r["games"], 1)
+
+
+class SavedStatistics(unittest.TestCase):
+    ONE = '[White "Me"]\n[Black "other"]\n[Site "https://lichess.org/a"]\n[TimeControl "300+3"]\n[Result "1-0"]\n\n'
+    MOVES = "1. e4 { [%kr loss=0] } e5 { [%kr loss=1.25] } 2. Nf3 $2 { [%kr loss=15.1] } Nc6 { [%kr loss=0.1] } 1-0\n"
+
+    def setUp(self):
+        self.dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.folder = self.dir / "games"
+        self.folder.mkdir()
+        self.saved = self.dir / "statistics.sqlite"
+        for i in range(3):
+            self.file(i).write_text(self.ONE + self.MOVES)
+
+    def file(self, i):
+        return self.folder / f"game [pgn-{i}].pgn"
+
+    def read(self, names=("me",), **kw):
+        """The statistics, and how many files were read for them."""
+        with mock.patch.object(stats, "_of_file", side_effect=stats._of_file) as read:
+            out = stats.of_folder(self.folder, names, self.saved, **kw)
+        return out, read.call_count
+
+    def same(self, out, names=("me",)):
+        fresh = stats.of_folder(self.folder, names)
+        self.assertEqual(json.loads(json.dumps(out)), json.loads(json.dumps(fresh)))
+
+    def test_only_the_files_that_changed_are_read_again(self):
+        first, read = self.read()
+        self.assertEqual(read, 3)
+        self.same(first)
+        again, read = self.read()
+        self.assertEqual(read, 0)
+        self.same(again)
+        self.file(1).write_text(self.ONE + self.MOVES.replace("$2", "$4 { more }"))
+        self.file(3).write_text(self.ONE + self.MOVES)
+        changed, read = self.read()
+        self.assertEqual((read, changed["games"]), (2, 4))
+        self.same(changed)
+        self.file(0).unlink()
+        fewer, read = self.read()
+        self.assertEqual((read, fewer["games"]), (0, 3))
+        self.same(fewer)
+
+    def test_a_game_of_nobody_known_is_not_read_again(self):
+        self.assertEqual(self.read(["who"])[1], 3)
+        self.file(3).write_text(self.ONE + self.MOVES)
+        self.assertEqual(self.read(["who"])[1], 1)
+
+    def test_all_are_read_for_other_accounts_and_by_another_version(self):
+        self.read()
+        out, read = self.read(["other"])
+        self.assertEqual(read, 3)
+        self.same(out, ["other"])
+        with mock.patch.object(stats, "_version", return_value="new"):
+            self.assertEqual(self.read(["other"])[1], 3)
+
+    def test_a_damaged_file_is_made_again(self):
+        self.saved.write_bytes(b"not a database" * 100)
+        with self.assertLogs("knightly.stats", "WARNING"):
+            self.same(self.read()[0])
+        self.assertEqual(self.read()[1], 0)
+
+    def test_without_a_place_to_save(self):
+        self.saved = self.dir / "missing" / "statistics.sqlite"
+        with self.assertLogs("knightly.stats", "WARNING"):
+            self.same(self.read()[0])
+
+    def test_a_file_that_cannot_be_read_is_tried_again(self):
+        self.file(1).write_bytes(b"\xff\xfe\x00")
+        for _ in range(2):
+            with self.assertLogs("knightly.stats", "ERROR"):
+                out = self.read()[0]
+            self.assertEqual(out["games"], 2)
+
+    def test_what_was_read_before_it_was_cancelled_is_kept(self):
+        cancel, seen = threading.Event(), []
+
+        def progress(done, total):
+            seen.append((done, total))
+            if done == 1:
+                cancel.set()
+
+        self.assertIsNone(self.read(progress=progress, cancel=cancel)[0])
+        self.assertEqual(seen, [(0, 3), (1, 3)])
+        self.assertEqual(self.read()[1], 1)
+
+    def test_a_game_as_it_was_before_it_was_saved(self):
+        one = stats.Stats()
+        one.add(Like().game(), chess.WHITE)
+        self.assertTrue(only(one)["ratings"]["you"])
+        back = stats.Stats.from_json(json.loads(json.dumps(one.to_json())))
+        self.assertEqual(back.result(), one.result())
 
 
 if __name__ == "__main__":
