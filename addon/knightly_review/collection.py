@@ -94,7 +94,8 @@ def pgn_field(text: str) -> str:
 
 
 def pgn_text(field: str) -> str:
-    return html.unescape(re.sub(r"<br\s*/?>", "\n", field))
+    """The PGN in a note's field. Tags other than line breaks come from editing it by hand."""
+    return html.unescape(re.sub(r"<[^>]*>", "", re.sub(r"<br\s*/?>", "\n", field)))
 
 
 # What each file gave the last time it was read: (mtime, size, your names), and what `_contents` returns. A sync

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import logging
 import threading
+from collections.abc import Callable
 from typing import ClassVar
 
 from aqt import mw
@@ -68,6 +69,45 @@ def _bg(work, done, fail=None) -> None:
     threading.Thread(target=run, daemon=True).start()
 
 
+def _button(label: str, do: Callable[[], object]) -> QPushButton:
+    button = QPushButton(label)
+    button.clicked.connect(lambda: do())
+    return button
+
+
+def _row(*widgets: QWidget | None, wide: QWidget | None = None) -> QHBoxLayout:
+    """Side by side. None: the free space; `wide`: the one of them that takes it instead."""
+    row = QHBoxLayout()
+    for widget in widgets:
+        if widget is None:
+            row.addStretch()
+        else:
+            row.addWidget(widget, int(widget is wide))
+    return row
+
+
+def _number(low: int, high: int, value: int, *, suffix: str = "", lowest: str = "") -> QSpinBox:
+    """`lowest`: what to show for `low`."""
+    box = QSpinBox()
+    box.setRange(low, high)
+    box.setSuffix(suffix)
+    box.setSpecialValueText(lowest)
+    box.setValue(value)
+    return box
+
+
+def _check(label: str, on: bool) -> QCheckBox:
+    box = QCheckBox(label)
+    box.setChecked(on)
+    return box
+
+
+def _wrapped(text: str = "") -> QLabel:
+    label = QLabel(text)
+    label.setWordWrap(True)
+    return label
+
+
 # ---------------------------------------------------------------- engine dialog
 
 
@@ -80,26 +120,15 @@ class EngineDialog(QDialog):
         self.path = current
         self.cancel = threading.Event()
         lay = QVBoxLayout(self)
-        intro = QLabel("Knightly Review analyses your games with Stockfish on this computer.")
-        intro.setWordWrap(True)
-        lay.addWidget(intro)
+        lay.addWidget(_wrapped("Knightly Review analyses your games with Stockfish on this computer."))
 
         self.found = QComboBox()
-        self.status = QLabel("Looking…")
-        self.status.setWordWrap(True)
+        self.status = _wrapped("Looking…")
         found_box = QGroupBox("Stockfish found on this computer")
         fl = QVBoxLayout(found_box)
         fl.addWidget(self.found)
         fl.addWidget(self.status)
-        row = QHBoxLayout()
-        recheck = QPushButton("Check again")
-        recheck.clicked.connect(self.scan)
-        browse = QPushButton("Choose a file…")
-        browse.clicked.connect(self.browse)
-        row.addWidget(recheck)
-        row.addWidget(browse)
-        row.addStretch()
-        fl.addLayout(row)
+        fl.addLayout(_row(_button("Check again", self.scan), _button("Choose a file…", self.browse), None))
         lay.addWidget(found_box)
         get_box = QGroupBox("Don't have it? Get Stockfish")
         gl = QVBoxLayout(get_box)
@@ -107,33 +136,24 @@ class EngineDialog(QDialog):
         if self.options:
             opt = self.options[0]
             gl.addWidget(QLabel(f"Install it yourself with {opt.manager}, then press “Check again”:"))
-            cmd_row = QHBoxLayout()
             cmd = QLineEdit(opt.command)
             cmd.setReadOnly(True)
-            copy = QPushButton("Copy")
-            copy.clicked.connect(lambda: (QApplication.clipboard().setText(opt.command), tooltip("Copied")))
-            cmd_row.addWidget(cmd)
-            cmd_row.addWidget(copy)
+            copy = _button("Copy", lambda: (QApplication.clipboard().setText(opt.command), tooltip("Copied")))
+            cmd_row = _row(cmd, copy)
             if opt.argv:
-                run = QPushButton("Run it for me")
-                run.clicked.connect(lambda: self.run_option(opt, run))
+                run = _button("Run it for me", lambda: self.run_option(opt, run))
                 cmd_row.addWidget(run)
             gl.addLayout(cmd_row)
             gl.addWidget(QLabel("Or:"))
-        self.dl = QPushButton("Download Stockfish for me (official build, about 100 MB)")
-        self.dl.clicked.connect(self.download)
+        self.dl = _button("Download Stockfish for me (official build, about 100 MB)", self.download)
         gl.addWidget(self.dl)
         self.bar = QProgressBar()
         self.bar.hide()
         gl.addWidget(self.bar)
-        where = QLabel(f"Downloads go to {settings.ENGINES_DIR} and need no admin rights.")
-        where.setWordWrap(True)
+        where = _wrapped(f"Downloads go to {settings.ENGINES_DIR} and need no admin rights.")
         where.setStyleSheet("color: gray")
         gl.addWidget(where)
         lay.addWidget(get_box)
-        self._buttons(lay)
-
-    def _buttons(self, lay: QVBoxLayout) -> None:
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)
         bb.accepted.connect(self.accept)
         bb.rejected.connect(self.reject)
@@ -259,32 +279,21 @@ class AccountsTable(QWidget):
         )
         self.table.setMinimumHeight(110)
         lay.addWidget(self.table)
-        row = QHBoxLayout()
-        add = QPushButton("Add")
-        add.clicked.connect(lambda: self.add_row())
-        remove = QPushButton("Remove")
-        remove.clicked.connect(self.remove_selected)
-        row.addWidget(add)
-        row.addWidget(remove)
-        row.addStretch()
-        lay.addLayout(row)
+        lay.addLayout(_row(_button("Add", self.add_row), _button("Remove", self.remove_selected), None))
         for a in accounts:
             self.add_row(a.get("source", "lichess"), a.get("name", ""))
         if not accounts:
             self.add_row("lichess")
             self.add_row("chesscom")
 
-    def _combo(self, items, value: str) -> QComboBox:
-        c = QComboBox()
-        for data, label in items:
-            c.addItem(label, data)
-        c.setCurrentIndex(max(0, c.findData(value)))
-        return c
-
     def add_row(self, source: str = "lichess", name: str = "") -> None:
         r = self.table.rowCount()
         self.table.insertRow(r)
-        self.table.setCellWidget(r, 0, self._combo(self.SOURCES, source))
+        site = QComboBox()
+        for data, label in self.SOURCES:
+            site.addItem(label, data)
+        site.setCurrentIndex(max(0, site.findData(source)))
+        self.table.setCellWidget(r, 0, site)
         self.table.setItem(r, 1, QTableWidgetItem(name))
 
     def remove_selected(self) -> None:
@@ -297,12 +306,7 @@ class AccountsTable(QWidget):
             item = self.table.item(r, 1)
             name = item.text().strip() if item else ""
             if name:
-                out.append(
-                    {
-                        "source": self.table.cellWidget(r, 0).currentData(),
-                        "name": name,
-                    }
-                )
+                out.append({"source": self.table.cellWidget(r, 0).currentData(), "name": name})
         return out
 
     def add_if_missing(self, source: str, name: str) -> None:
@@ -330,9 +334,7 @@ class PathList(QWidget):
         lay.addWidget(self.list, 1)
         col = QVBoxLayout()
         for label, fn in (("Add file…", self.add_file), ("Add folder…", self.add_folder), ("Remove", self.remove)):
-            b = QPushButton(label)
-            b.clicked.connect(fn)
-            col.addWidget(b)
+            col.addWidget(_button(label, fn))
         col.addStretch()
         lay.addLayout(col)
 
@@ -368,31 +370,22 @@ class SettingsDialog(QDialog):
         scroll.setWidget(inner)
         outer.addWidget(scroll, 1)
 
-        self.accounts = AccountsTable(self.cfg.get("accounts", []))
+        self.accounts = AccountsTable(self.cfg["accounts"])
         f.addRow(self.accounts)
-        self.login_btn = QPushButton()
-        self.login_status = QLabel()
-        self.login_status.setWordWrap(True)
-        self.login_btn.clicked.connect(self.toggle_login)
-        row = QHBoxLayout()
-        row.addWidget(self.login_status, 1)
-        row.addWidget(self.login_btn)
-        f.addRow("Lichess login:", row)
-        self.pgn = PathList(self.cfg.get("pgn_paths", []))
+        self.login_status = _wrapped()
+        self.login_btn = _button("", self.toggle_login)
+        f.addRow("Lichess login:", _row(self.login_status, self.login_btn, wide=self.login_status))
+        self.pgn = PathList(self.cfg["pgn_paths"])
         f.addRow("PGN files with your games:", self.pgn)
 
-        self.pgn_dir = QLineEdit(self.cfg.get("pgn_dir", ""))
+        self.pgn_dir = QLineEdit(self.cfg["pgn_dir"])
         self.pgn_dir.setPlaceholderText(DEFAULT_PGN_DIR)
-        choose = QPushButton("Choose…")
-        choose.clicked.connect(self.pick_pgn_dir)
-        row = QHBoxLayout()
-        row.addWidget(self.pgn_dir, 1)
-        row.addWidget(choose)
-        f.addRow("Annotated games go to:", row)
-        self.deck = QLineEdit(self.cfg.get("deck", "Knightly Review"))
+        choose = _button("Choose…", self.pick_pgn_dir)
+        f.addRow("Annotated games go to:", _row(self.pgn_dir, choose, wide=self.pgn_dir))
+        self.deck = QLineEdit(self.cfg["deck"])
         f.addRow("Deck:", self.deck)
-        self.order = QCheckBox("Most useful mistakes first, at most one per game a day")
-        self.order.setChecked(mw.col is None or order.wanted(mw.col))
+        ordered = mw.col is None or order.wanted(mw.col)
+        self.order = _check("Most useful mistakes first, at most one per game a day", ordered)
         self.order.setToolTip(
             "First the mistakes that cost you much, that players at your rating can avoid, that you repeat, and that are "
             "recent.\nThe deck gets an options preset of its own. Reviews and other decks stay as they are.\n"
@@ -400,37 +393,23 @@ class SettingsDialog(QDialog):
         )
         f.addRow("New cards:", self.order)
 
-        self.days = QSpinBox()
-        self.days.setRange(0, 36500)
-        self.days.setSuffix(" days")
-        self.days.setSpecialValueText("all time")
-        self.days.setValue(max(0, int(self.cfg.get("history_days", 0))))
+        self.days = _number(0, 36500, int(self.cfg["history_days"]), suffix=" days", lowest="all time")
         f.addRow("Look back:", self.days)
-        chosen = set(self.cfg.get("time_classes") or [])
+        chosen = set(self.cfg["time_classes"] or [])
         self.time_classes: dict[str, QCheckBox] = {}
         grid = QGridLayout()
         for i, (tc, label) in enumerate(TIME_CLASSES):
-            box = QCheckBox(label)
-            box.setChecked(not chosen or tc in chosen)
-            self.time_classes[tc] = box
-            grid.addWidget(box, i // 3, i % 3)
+            self.time_classes[tc] = _check(label, not chosen or tc in chosen)
+            grid.addWidget(self.time_classes[tc], i // 3, i % 3)
         f.addRow("Time controls:", grid)
-        self.rated_only = QCheckBox("Rated games only")
-        self.rated_only.setChecked(bool(self.cfg.get("rated_only", False)))
+        self.rated_only = _check("Rated games only", bool(self.cfg["rated_only"]))
         f.addRow("", self.rated_only)
-        self.on_start = QCheckBox("When Anki starts")
-        self.on_start.setChecked(bool(self.cfg.get("update_on_startup", True)))
-        self.every = QSpinBox()
-        self.every.setRange(0, 168)
-        self.every.setSuffix(" h")
+        self.on_start = _check("When Anki starts", bool(self.cfg["update_on_startup"]))
+        hours = int(self.cfg["update_every_hours"])
+        self.every = _number(0, 168, hours, suffix=" h", lowest="and when you ask (Update now)")
         self.every.setPrefix("and every ")
-        self.every.setSpecialValueText("and when you ask (Update now)")
-        self.every.setValue(int(self.cfg.get("update_every_hours", 6)))
-        row = QHBoxLayout()
-        row.addWidget(self.on_start)
-        row.addWidget(self.every)
-        f.addRow("Fetch new games:", row)
-        self.contact = QLineEdit(self.cfg.get("contact_email", ""))
+        f.addRow("Fetch new games:", _row(self.on_start, self.every))
+        self.contact = QLineEdit(self.cfg["contact_email"])
         self.contact.setPlaceholderText("optional")
         self.contact.setToolTip(
             "Chess.com asks programs that use its API for a way to contact whoever runs them.\n"
@@ -438,38 +417,19 @@ class SettingsDialog(QDialog):
         )
         f.addRow("Email for Chess.com:", self.contact)
 
-        self.engine_path = self.cfg.get("stockfish_path", "")
-        self.engine = QLabel()
-        self.engine.setWordWrap(True)
-        change = QPushButton("Change…")
-        change.clicked.connect(self.pick_engine)
-        row = QHBoxLayout()
-        row.addWidget(self.engine, 1)
-        row.addWidget(change)
-        f.addRow("Stockfish:", row)
-        self.maia_model = str(self.cfg.get("maia_model", ""))
-        self.maia_status = QLabel()
-        self.maia_status.setWordWrap(True)
-        self.maia_dl = QPushButton("Download (66 MB)")
-        self.maia_dl.clicked.connect(self.download_maia)
-        row = QHBoxLayout()
-        row.addWidget(self.maia_status, 1)
-        row.addWidget(self.maia_dl)
-        f.addRow("Maia-3:", row)
-        self.depth = QSpinBox()
-        self.depth.setRange(6, 40)
-        self.depth.setValue(int(self.cfg.get("depth", 12)))
+        self.engine_path = self.cfg["stockfish_path"]
+        self.engine = _wrapped()
+        f.addRow("Stockfish:", _row(self.engine, _button("Change…", self.pick_engine), wide=self.engine))
+        self.maia_model = str(self.cfg["maia_model"])
+        self.maia_status = _wrapped()
+        self.maia_dl = _button("Download (66 MB)", self.download_maia)
+        f.addRow("Maia-3:", _row(self.maia_status, self.maia_dl, wide=self.maia_status))
+        self.depth = _number(6, 40, int(self.cfg["depth"]))
         f.addRow("Search depth:", self.depth)
-        self.threads = QSpinBox()
-        self.threads.setRange(0, 256)
-        self.threads.setSpecialValueText("all CPU cores but one")
-        self.threads.setValue(int(self.cfg.get("threads", 0)))
+        self.threads = _number(0, 256, int(self.cfg["threads"]), lowest="all CPU cores but one")
         f.addRow("Stockfish threads:", self.threads)
-        self.hash = QSpinBox()
-        self.hash.setRange(16, 65536)
+        self.hash = _number(16, 65536, int(self.cfg["hash_mb"]), suffix=" MB")
         self.hash.setSingleStep(64)
-        self.hash.setSuffix(" MB")
-        self.hash.setValue(int(self.cfg.get("hash_mb", 256)))
         f.addRow("Stockfish hash (RAM):", self.hash)
 
         bb = QDialogButtonBox(QDialogButtonBox.StandardButton.Save | QDialogButtonBox.StandardButton.Cancel)
@@ -635,8 +595,7 @@ class ProgressWindow(QDialog):
         super().__init__(parent)
         self.setWindowTitle("Knightly Review – progress")
         lay = QVBoxLayout(self)
-        self.label = QLabel()
-        self.label.setWordWrap(True)
+        self.label = _wrapped()
         lay.addWidget(self.label)
         self.bar = QProgressBar()
         self.bar.setRange(0, 0)
@@ -647,18 +606,9 @@ class ProgressWindow(QDialog):
         self.log.setFont(QFontDatabase.systemFont(QFontDatabase.SystemFont.FixedFont))
         lay.addWidget(self.log, 1)
         self._seq = 0
-        row = QHBoxLayout()
-        update = QPushButton("Update now")
-        update.clicked.connect(lambda: updater.start(manual=True))
-        self.cancel_btn = QPushButton("Cancel")
-        self.cancel_btn.clicked.connect(lambda: updater.stop())
-        hide = QPushButton("Hide (keeps running)")
-        hide.clicked.connect(self.hide)
-        row.addWidget(update)
-        row.addWidget(self.cancel_btn)
-        row.addStretch()
-        row.addWidget(hide)
-        lay.addLayout(row)
+        update = _button("Update now", lambda: updater.start(manual=True))
+        self.cancel_btn = _button("Cancel", updater.stop)
+        lay.addLayout(_row(update, self.cancel_btn, None, _button("Hide (keeps running)", self.hide)))
         self.resize(620, 420)
         self._timer = QTimer(self)
         self._timer.timeout.connect(self._poll)
