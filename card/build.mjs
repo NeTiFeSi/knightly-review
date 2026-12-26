@@ -1,7 +1,7 @@
 // Bundles the card into one Anki media file, dist/_knightly_game.js (the leading underscore keeps Anki's "Check
 // Media" from deleting it), with the note type's templates next to it.
 import * as esbuild from 'esbuild';
-import { copyFileSync, mkdirSync } from 'node:fs';
+import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 
 const watch = process.argv.includes('--watch');
 const options = {
@@ -19,7 +19,9 @@ const options = {
 };
 
 mkdirSync('dist', { recursive: true });
-for (const name of ['front.html', 'back.html', 'style.css']) copyFileSync('templates/' + name, 'dist/' + name);
+copyFileSync('templates/style.css', 'dist/style.css');
+const card = readFileSync('templates/card.html', 'utf8');
+for (const side of ['front', 'back']) writeFileSync(`dist/${side}.html`, card.replace('SIDE', side));
 // Stockfish and Maia-3 for clients without the add-on, loaded only when the player asks for them.
 const mobile = {
   ...options,

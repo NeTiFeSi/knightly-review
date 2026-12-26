@@ -1,7 +1,7 @@
 // Maia-3's input and output, as core/knightly/engine/maia.py has them.
-import { Chess } from 'chessops/chess';
 import { makeFen, parseFen } from 'chessops/fen';
 import { makeUci, parseSquare } from 'chessops/util';
+import { positionOf } from '../position';
 import type { Policy } from './judge';
 
 const HISTORY = 8;
@@ -40,7 +40,7 @@ export function moveIndex(uci: string, black: boolean): number {
 /** `fen` as if the side to move had passed, for the threats of the other side; undefined in check or without moves. */
 export function passed(fen: string): string | undefined {
   const setup = parseFen(fen).unwrap();
-  if (Chess.fromSetup(setup).unwrap().isCheck()) return undefined;
+  if (positionOf(fen).isCheck()) return undefined;
   setup.turn = setup.turn === 'white' ? 'black' : 'white';
   setup.epSquare = undefined;
   const other = makeFen(setup);
@@ -49,7 +49,7 @@ export function passed(fen: string): string | undefined {
 
 /** The legal moves of `fen`, each as the card writes it (castling: king takes rook) and in standard UCI. */
 export function legalMoves(fen: string): { uci: string; standard: string }[] {
-  const pos = Chess.fromSetup(parseFen(fen).unwrap()).unwrap();
+  const pos = positionOf(fen);
   const out: { uci: string; standard: string }[] = [];
   for (const [from, dests] of pos.allDests()) {
     const piece = pos.board.get(from)!;

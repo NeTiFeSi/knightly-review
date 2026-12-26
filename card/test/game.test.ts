@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { parseUci } from 'chessops/util';
-import { arrowsAt, kindOf, labelLines, threatArrows, widthOf } from '../src/arrows';
+import { arrowsAt, labelLines, threatArrows, widthOf } from '../src/arrows';
+import { kindOf } from '../src/nags';
 import { answers, check, easeOf, fresh, mistakeAt, parseGame, parseInfo, tried } from '../src/moves';
 
 const PGN = `[White "me"]

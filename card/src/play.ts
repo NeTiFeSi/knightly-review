@@ -5,26 +5,18 @@ import { makeUci } from 'chessops/util';
 import type { Key } from 'chessground/types';
 import type { Color, Move } from 'chessops/types';
 import { Board } from './board';
-import { formatEval, whiteShare, Evaluation } from './eval';
+import { button, h } from './dom';
+import { Evaluation, evaluationOf } from './eval';
+import { Bars, evalBars } from './evalbar';
 import { choose, Match, Ply, pauses, thinkingTime } from './match';
-import { effects } from './kept';
-import { PlayerLine } from './material';
+import { Players } from './material';
 import { AnnotatedGame, MoveNode } from './moves';
+import { markOf } from './nags';
 import { playSound, soundOf } from './sound';
 import { cancelZoom } from './zoom';
 import type { Assessment } from './mobile/engine';
 import type { LiveMove } from './arrows';
 import { maiaRatings, Ratings } from './ratings';
-
-const SYMBOLS: Record<number, [string, string]> = {
-  1: ['!', 'good'],
-  2: ['?', 'mistake'],
-  3: ['!!', 'brilliant'],
-  4: ['??', 'blunder'],
-  5: ['!?', 'interesting'],
-  6: ['?!', 'dubious'],
-  7: ['□', 'singular'],
-};
 
 /** Stockfish and Maia-3, wherever they run. `moves`: the UCIs played since the game was started here. */
 export type Engine = {
@@ -32,21 +24,11 @@ export type Engine = {
   stop(): void;
 };
 
-function h(tag: string, cls: string, text?: string): HTMLElement {
-  const el = document.createElement(tag);
-  if (cls) el.className = cls;
-  if (text !== undefined) el.textContent = text;
-  return el;
-}
-
 export class PlayView {
   private readonly match: Match;
   private readonly board: Board;
-  private readonly players: { top: PlayerLine; bottom: PlayerLine };
-  private readonly fill = h('div', 'kr-evalbar-fill');
-  private readonly evalText = h('div', 'kr-evalbar-text');
-  private readonly maiaFill = h('div', 'kr-evalbar-fill');
-  private readonly maiaText = h('div', 'kr-evalbar-text');
+  private readonly players: Players;
+  private readonly bars: Bars;
   private readonly status = h('div', 'kr-status');
   private readonly tools = h('div', 'kr-tools');
   private readonly list = h('div', 'kr-play-moves');
@@ -76,20 +58,13 @@ export class PlayView {
     private readonly onClose: () => void,
   ) {
     this.match = new Match(game, from, mine);
-    this.players = { top: new PlayerLine(mine === 'white' ? 'black' : 'white'), bottom: new PlayerLine(mine) };
+    this.players = new Players(mine);
+    this.bars = evalBars(mine === 'black');
     this.ratings = maiaRatings(game.headers);
     const row = h('div', 'kr-board-row');
-    const bar = (name: string, cls: string, fill: HTMLElement, text: HTMLElement) => {
-      const col = row.appendChild(h('div', 'kr-bar-col'));
-      const el = col.appendChild(h('div', 'kr-evalbar' + cls + (mine === 'black' ? ' kr-flip' : '')));
-      el.append(fill, text);
-      col.appendChild(h('div', 'kr-bar-name', name));
-    };
-    bar('SF', '', this.fill, this.evalText);
-    bar('Maia', ' kr-evalbar-maia', this.maiaFill, this.maiaText);
     const wrap = h('div', 'kr-board-wrap');
     const el = wrap.appendChild(h('div', 'kr-board'));
-    row.append(wrap);
+    row.append(this.bars.sf.el, this.bars.maia.el, wrap);
     root.append(this.players.top.el, row, this.players.bottom.el, this.status, this.tools, this.list);
     cancelZoom(wrap, root);
     this.board = new Board(el, mine, from.fen, m => void this.mine(m));
@@ -135,9 +110,7 @@ export class PlayView {
   }
 
   private showMaia(a: Assessment): void {
-    if (a.wdl === null) return;
-    this.maiaFill.style.height = a.wdl * 100 + '%';
-    this.maiaText.textContent = Math.round(a.wdl * 100) + '%';
+    if (a.wdl !== null) this.bars.maia.score(a.wdl);
   }
 
   /** Takes back the player's last move and what followed it, and goes on from there. */
@@ -218,7 +191,7 @@ export class PlayView {
     this.draw();
     if (!this.match.over()) void this.ask(); // for Maia-3's bar, and ready if the player goes on
     playSound('wrong');
-    this.say('bad', ply.san + (SYMBOLS[ply.nag]?.[0] ?? '') + ' is a big mistake. The game is paused.');
+    this.say('bad', ply.san + (markOf(ply.nag)?.[0] ?? '') + ' is a big mistake. The game is paused.');
     this.button('Take back', () => this.takeBack()).classList.add('kr-save');
     this.button('Continue', () => {
       this.deafUntil = Date.now() + 500; // a double click would land on "Back to the card", which comes in its place
@@ -231,34 +204,28 @@ export class PlayView {
     const found = a.moves.find(m => m.uci === makeUci(ply.move!));
     if (!found) return;
     ply.nag = found.nag;
-    ply.eval = evaluation(found);
+    ply.eval = evaluationOf(found);
     this.showEval(ply.eval);
     return found;
   }
 
   private showBest(a: Assessment): void {
-    if (a.moves.length) this.showEval(evaluation(a.moves[0]));
+    if (a.moves.length) this.showEval(evaluationOf(a.moves[0]));
   }
 
   private showEval(ev: Evaluation | undefined): void {
-    if (!ev) return;
-    this.fill.style.height = whiteShare(ev) * 100 + '%';
-    this.evalText.textContent = formatEval(ev);
+    if (ev) this.bars.sf.evaluation(ev);
   }
 
   private tick(): void {
     const left = this.match.left;
     const turn = this.match.node.turn;
-    const theirs: Color = this.match.mine === 'white' ? 'black' : 'white';
     const running = this.since !== undefined && !this.paused ? (Date.now() - this.since) / 1000 : 0;
-    for (const [el, color] of [
-      [this.players.top, theirs],
-      [this.players.bottom, this.match.mine],
-    ] as const) {
-      const mine = color === this.match.mine;
-      const seconds = !left ? undefined : Math.max(0, left[color] - (color === turn ? running : 0));
-      el.show(mine ? 'You' : 'Maia-3', seconds, color === turn && this.since !== undefined);
-    }
+    this.players.show(color => ({
+      name: color === this.match.mine ? 'You' : 'Maia-3',
+      seconds: left ? Math.max(0, left[color] - (color === turn ? running : 0)) : undefined,
+      turn: color === turn && this.since !== undefined,
+    }));
     // Only the player can flag: Maia-3 never thinks longer than a share of what it has.
     if (left && turn === this.match.mine && running > 0 && left[turn] <= running) {
       this.match.flagged = true;
@@ -268,15 +235,12 @@ export class PlayView {
 
   private draw(): void {
     this.board.show(this.match.node, { movable: !this.paused && !!this.engine && this.match.node.turn === this.match.mine });
-    for (const line of [this.players.top, this.players.bottom]) {
-      line.material(effects().captured ? this.match.fens() : undefined);
-      line.el.hidden = !effects().captured && !this.match.left;
-    }
+    this.players.captured(this.match.fens(), !!this.match.left);
     this.list.textContent = '';
     this.match.plies.forEach((p, i) => {
       const n = this.match.firstPly + i;
       if (n % 2 === 0 || i === 0) this.list.appendChild(h('span', 'kr-num', Math.floor(n / 2) + 1 + (n % 2 ? '…' : '.')));
-      const s = SYMBOLS[p.nag];
+      const s = markOf(p.nag);
       const el = this.list.appendChild(h('span', 'kr-move' + (s ? ' kr-nag-' + s[1] : ''), p.san));
       if (s) el.appendChild(h('span', 'kr-glyph', s[0]));
     });
@@ -330,12 +294,9 @@ export class PlayView {
   }
 
   private button(text: string, onClick: () => void): HTMLButtonElement {
-    const b = this.tools.appendChild(h('button', 'kr-btn', text)) as HTMLButtonElement;
-    b.type = 'button';
-    b.addEventListener('click', () => {
+    return button(this.tools, text, () => {
       if (Date.now() >= this.deafUntil) onClick();
     });
-    return b;
   }
 
   private close(): void {
@@ -351,8 +312,4 @@ export class PlayView {
     this.engine?.stop();
     this.board.destroy();
   }
-}
-
-function evaluation(m: { cp: number | null; mate: number | null }): Evaluation {
-  return m.mate !== null ? ({ mate: m.mate } as Evaluation) : ({ pawns: (m.cp || 0) / 100 } as Evaluation);
 }
