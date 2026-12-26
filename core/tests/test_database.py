@@ -45,6 +45,16 @@ class Explorer(unittest.TestCase):
         board.push_san("e4")
         self.assertEqual({m["san"] for m in self.index.at(board)["moves"]}, {"e5", "c5"})
 
+    def test_what_was_added_after_the_end_of_a_game(self):
+        text = '[White "me"]\n[Black "e"]\n[Result "1-0"]\n\n1. h4 h5 { [%end] } 2. h3 1-0\n'
+        (self.folder / "game [pgn-9].pgn").write_text(text)
+        index = database.build(self.opts, None)
+        board = chess.Board()
+        board.push_san("h4")
+        self.assertEqual(index.at(board)["games"], 1)
+        board.push_san("h5")
+        self.assertEqual(index.at(board)["moves"], [])
+
     def test_an_update_reads_only_the_files_that_changed(self):
         (self.folder / "new [pgn-9].pgn").write_text('[White "me"]\n[Black "e"]\n\n1. c4 *\n')
         with mock.patch.object(pgnfiles, "read_mainline", wraps=pgnfiles.read_mainline) as read:

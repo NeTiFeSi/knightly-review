@@ -642,7 +642,7 @@ class Session:
         mw.taskman.run_on_main(on_main)
 
     def _refresh(self, node: Any, evals: dict, judged: list, depth: int) -> None:
-        explore.refresh(node, evals, judged, node.is_mainline(), depth, floor=self.opts.depth, held=self.held)
+        explore.refresh(node, evals, judged, explore.in_game(node), depth, floor=self.opts.depth, held=self.held)
 
     def _tell(self) -> None:
         """Say once that the card on screen is about to go. Not before the player leaves it: a deeper search may

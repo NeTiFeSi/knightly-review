@@ -117,6 +117,10 @@ describe('the arrows', () => {
     // Saved in the file: the game ended where its summary is.
     const saved = parseGame('1. e4 e5 2. Qh5 { Loses 12%. After the game: Loss by resignation, 2 moves (0-1). } Nc6 3. Bc4 *')!;
     expect([0, 1, 2, 3, 4].map(ply => dashed(saved, ply))).toEqual([true, true, true, false, false]);
+    // Our note says it before the summary does, and the clocks in files without either.
+    expect(parseGame('1. e4 { [%end] } e5 { After the game: Win. } 2. Nf3 *')!.last).toBe(1);
+    expect(parseGame('1. e4 { [%clk 0:03:00] } e5 { [%clk 0:03:00] } 2. Nf3 *')!.last).toBe(2);
+    expect(parseGame('1. e4 { [%clk 0:03:00] } e5 2. Nf3 { [%clk 0:02:50] } Nc6 *')!.last).toBe(4);
     // Added during the review: it ended where it did when the card was opened.
     const opened = parseGame('1. e4 e5 *')!;
     expect(opened.last).toBe(2);

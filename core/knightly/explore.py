@@ -327,6 +327,12 @@ class Held:
         return {ply: (depth, nag) for ply, (depth, nag, enough) in self._found.items() if enough}
 
 
+def in_game(node: chess.pgn.GameNode) -> bool:
+    """Whether a move was played in the game from the position after `node`."""
+    line = pgnfiles.played(node.game())
+    return node.is_mainline() and bool(line) and node.ply() < line[-1].ply()
+
+
 def refresh(
     node: chess.pgn.GameNode,
     evals: dict[chess.Move, Eval],
@@ -398,6 +404,9 @@ def _plain(node: chess.pgn.ChildNode) -> bool:
 def grow(game: chess.pgn.Game, path: Sequence[str], action: str, move: str, tree: Annotator) -> list[str]:
     """Do `action` at the node that the UCI moves of `path` lead to. Returns the path of the node to show."""
     node = find(game, path)
+    line = pgnfiles.played(game)
+    if line and node is line[-1]:  # what is added here follows it in the file, as if it had been played
+        node.comment = moveinfo.put_end(node.comment)
     if action == "auto":  # a position nothing is known about: Stockfish's ! moves and Maia-3's likely moves
         tree.add_best(node)
         tree.add_replies(node)

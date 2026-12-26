@@ -54,7 +54,7 @@ def existing(folder: Path) -> dict[str, Path]:
 
 
 class Mainline(chess.pgn.BaseVisitor):
-    """A game's headers and mainline, read without building the tree of `chess.pgn.Game`. The tree is full of
+    """A game's headers and the moves played in it, read without building the tree of `chess.pgn.Game`. The tree is full of
     reference cycles, and Anki collects those only every quarter of an hour: thousands of games read that way fill
     the memory."""
 
@@ -102,11 +102,20 @@ class Mainline(chess.pgn.BaseVisitor):
         log.warning("a move of a PGN could not be read: %s", error)
 
     def result(self) -> Mainline:
+        n = moveinfo.played(self.comments)
+        del self.moves[n:], self.nags[n:], self.comments[n:]
+        self.held = {i for i in self.held if i < n}
         return self
 
 
 def read_mainline(text: str) -> Mainline | None:
     return chess.pgn.read_game(io.StringIO(text), Visitor=Mainline)
+
+
+def played(game: chess.pgn.Game) -> list[chess.pgn.ChildNode]:
+    """The moves of the game itself, without those added after its last one (see `moveinfo.played`)."""
+    line = list(game.mainline())
+    return line[: moveinfo.played([n.comment for n in line])]
 
 
 def date(ts: int) -> str:

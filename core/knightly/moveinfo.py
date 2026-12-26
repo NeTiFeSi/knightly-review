@@ -18,6 +18,8 @@ from .winpct import Eval, of_game_over
 _COMMAND = re.compile(r"\s*\[%kr[^\]]*\]")
 _COMMANDS = re.compile(r"\[%[^\]]*\]")
 _HELD = re.compile(r"\s*\[%held \d+\]")
+_END = "[%end]"
+AFTER = "After the game:"  # begins the summary on a game's last move (see summary.py)
 _BEST = re.compile(r"\[%best ([01]) (\d+) (-|[a-h1-8qrbn,]+)\]")
 
 
@@ -68,6 +70,24 @@ def put_held(comment: str, depth: int) -> str:
 
 def is_held(comment: str) -> bool:
     return _HELD.search(comment) is not None
+
+
+def put_end(comment: str) -> str:
+    """Note that the move was the game's last, before moves are added after it."""
+    return comment if _END in comment else f"{comment} {_END}".strip()
+
+
+def played(comments: Sequence[str]) -> int:
+    """How many moves of a main line were played, from the comments of all of them: moves added after a game's last one
+    follow it in the file. The last one has our note, or the game's summary. In a file from before those it is the last
+    with a clock, if all up to it have one; without clocks nothing tells, and all count as played. The card has the
+    same rule (`parseGame` in card/src/moves.ts)."""
+    for mark in (_END, AFTER):
+        found = [i for i, c in enumerate(comments, start=1) if mark in c]
+        if found:
+            return found[-1]
+    clocked = [i for i, c in enumerate(comments, start=1) if "[%clk" in c]
+    return len(clocked) if clocked and clocked[-1] == len(clocked) else len(comments)
 
 
 def of_move(

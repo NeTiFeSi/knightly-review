@@ -26,7 +26,7 @@ from .winpct import Eval
 
 log = logging.getLogger(__name__)
 
-BEFORE, AFTER, SEP = "Before the game:", "After the game:", " • "
+BEFORE, AFTER, SEP = "Before the game:", moveinfo.AFTER, " • "
 
 REPERTOIRE_PLIES = 40
 SESSION_GAP = 3600  # games closer together than this are one sitting
@@ -183,12 +183,12 @@ def _file_accuracy(path: Path, white: bool) -> int | None:
         return None
     if pg is None:
         return None
-    infos = [(n.parent.turn(), moveinfo.read(n.comment)) for n in pg.mainline()]
+    infos = [(n.parent.turn(), moveinfo.read(n.comment)) for n in pgnfiles.played(pg)]
     return accuracy([i["loss"] for side, i in infos if side == white and "loss" in i])
 
 
 def book_plies(pg: chess.pgn.Game) -> int:
-    return openings.find(pg.board(), pg.mainline_moves())[0]
+    return openings.find(pg.board(), [n.move for n in pgnfiles.played(pg)])[0]
 
 
 def before(pg: chess.pgn.Game, game: Game, history: History) -> list[str]:

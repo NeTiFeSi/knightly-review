@@ -65,8 +65,18 @@ export interface AnnotatedGame {
   last: number;
 }
 
-/** `last`: the ply of the game's last move, when known. Otherwise it is the move with the game's closing summary, or the
- * end of the main line in a file without one. */
+/** How many moves of a main line were played, from the comments of all of them: those added after the game's last move
+ * follow it in the file (`moveinfo.played` in core/knightly, which has the reasons). */
+export function playedOf(comments: string[]): number {
+  for (const mark of ['[%end]', AFTER]) {
+    const at = comments.map(c => c.includes(mark)).lastIndexOf(true);
+    if (at >= 0) return at + 1;
+  }
+  const clocked = comments.filter(c => c.includes('[%clk')).length;
+  return clocked && comments.slice(0, clocked).every(c => c.includes('[%clk')) ? clocked : comments.length;
+}
+
+/** `last`: the ply of the game's last move, when known. */
 export function parseGame(pgn: string, last?: number): AnnotatedGame | undefined {
   const g = parsePgn(pgn)[0];
   if (!g) return undefined;
@@ -87,7 +97,9 @@ export function parseGame(pgn: string, last?: number): AnnotatedGame | undefined
   if (!root.children.length) return undefined;
   const line: MoveNode[] = [];
   for (let n = root.children[0]; n; n = n.children[0]) line.push(n);
-  const end = last ?? (line.find(n => n.comment.includes(AFTER)) || line[line.length - 1]).ply;
+  const comments: string[] = [];
+  for (let n = g.moves.children[0]; n; n = n.children[0]) comments.push((n.data.comments || []).join(' '));
+  const end = last ?? root.ply + playedOf(comments.slice(0, line.length));
   for (const n of line) if (n.ply <= end) n.played = true;
   return { headers: g.headers, root, last: end };
 }

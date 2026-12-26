@@ -63,6 +63,14 @@ class SyncTest(Base):
         self.assertEqual(sorted(c.ord + 1 for c in note.cards()), [1, 3])
         self.assertIn("Loses 12%.", note["PGN"])
 
+    def test_a_blunder_added_after_the_end_gets_no_card(self):
+        own = '[White "Me"]\n[Black "Them"]\n[Result "1-0"]\n\n1. f3 $2 e5 2. g3 Nc6'
+        self.file.write_text(own + " { After the game: Win (1-0). } 3. g4 $4 1-0\n")
+        self.assertEqual(self.sync().cards, 1)
+        (note,) = self.notes()
+        self.assertEqual([c.ord + 1 for c in note.cards()], [1])
+        self.assertIn("g4", note["PGN"])  # still there to look at
+
     def test_the_other_side_has_no_mistakes(self):
         self.assertEqual(self.sync(("them",)).cards, 0)
         self.assertEqual(self.notes(), [])
