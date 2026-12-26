@@ -201,6 +201,8 @@ export class CardView {
   /** The moves the add-on has been asked about and has not answered yet. */
   private readonly asking = new Set<string>();
   private floating?: HTMLElement;
+  /** The legend's entry for the threats, there while they are shown. */
+  private threatKey?: HTMLElement;
   /** Whether a wrong move was tried, before or after a right one. */
   private slipped = false;
   /** The path of a move being added, whose sound was heard when it was made. */
@@ -308,7 +310,8 @@ export class CardView {
       return;
     }
     this.layer = newLayer();
-    wrap.appendChild(this.layer);
+    // Not in the wrap: the board in it is up to 8 pixels smaller, as chessground wants whole pixels for the squares.
+    wrap.querySelector('cg-container')!.appendChild(this.layer);
     wrap.addEventListener('pointermove', e => {
       this.pointer = { x: e.clientX, y: e.clientY };
       hover(this.layer!, this.pointer);
@@ -350,13 +353,15 @@ export class CardView {
       ['neutral', 'playable'],
       ['bad', 'mistake'],
       ['maia', 'expected by Maia-3'],
+      ['threat', 'threat'],
     ]) {
       const item = h('span', 'kr-legend-item');
       item.appendChild(h('i', 'kr-swatch kr-swatch-' + kind));
       item.appendChild(document.createTextNode(text));
       legend.appendChild(item);
+      if (kind === 'threat') this.threatKey = item;
     }
-    legend.appendChild(h('span', 'kr-legend-keys', 'SF rank −win% lost · M Maia rank, % of players'));
+    legend.appendChild(h('span', 'kr-legend-keys', 'wider: more players play it · SF rank −win% lost · M Maia rank, % of players'));
     col.appendChild(legend);
     const side = h('div', 'kr-side-col');
     this.moves = h('div', 'kr-moves');
@@ -910,6 +915,7 @@ export class CardView {
     const arrows = arrowsAt(node, this.mistake, played, live, this.replies, this.shown);
     draw(this.layer!, [...arrows, ...threatArrows(this.threats, this.shown)], before.turn);
     hover(this.layer!, this.pointer);
+    if (this.threatKey) this.threatKey.style.display = this.shown.threats ? '' : 'none';
   }
 
   /** Arrows, bars and depth for the current position, from the file and from the live search. */

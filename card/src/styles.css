@@ -255,11 +255,15 @@
 .kr-arrows { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 10; }
 .kr-arrow-group { opacity: 0.82; }
 .kr-arrow { stroke: rgba(0, 0, 0, 0.55); stroke-width: 0.018; stroke-linejoin: round; }
+.kr-arrow-reach { fill: none; stroke: none; }
 .kr-arrow-maia { fill: var(--kr-maia); stroke: #ffffff; }
-.kr-arrow-inside { fill: #ffffff; stroke: none; }
 .kr-arrow-good { fill: var(--kr-arrow-good); }
 .kr-arrow-neutral { fill: var(--kr-arrow-neutral); }
 .kr-arrow-bad { fill: var(--kr-arrow-bad); }
+.kr-stripe-gap { fill: #ffffff; fill-opacity: 0.75; }
+.kr-stripe-good { fill: var(--kr-arrow-good); }
+.kr-stripe-neutral { fill: var(--kr-arrow-neutral); }
+.kr-stripe-bad { fill: var(--kr-arrow-bad); }
 .kr-arrow-label { visibility: hidden; }
 .kr-arrow-label.kr-show { visibility: visible; }
 .kr-arrow-label rect { stroke: rgba(0, 0, 0, 0.6); stroke-width: 0.015; opacity: 0.93; }
@@ -278,6 +282,7 @@
 .kr-swatch-good { background: var(--kr-arrow-good); }
 .kr-swatch-neutral { background: var(--kr-arrow-neutral); }
 .kr-swatch-bad { background: var(--kr-arrow-bad); }
+.kr-swatch-threat { background: repeating-linear-gradient(135deg, var(--kr-arrow-good) 0 3px, #ffffff 3px 5px); }
 .kr-swatch-maia { border: 2px solid var(--kr-maia); background: #ffffff; }
 .kr-bar-col { display: flex; flex-direction: column; flex: 0 0 22px; align-items: center; gap: 2px; }
 .kr-bar-col .kr-evalbar { flex: 1 1 auto; width: 18px; }

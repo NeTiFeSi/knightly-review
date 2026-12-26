@@ -1,5 +1,5 @@
-// The arrows of the back: one per move worth showing, coloured by verdict, sized by how good or bad the move is, with
-// Stockfish's and Maia-3's numbers on it. Maia-3's moves have an outline, Stockfish's are filled.
+// The arrows of the back: one per move worth showing, coloured by Stockfish's verdict, as wide as Maia-3 finds the move
+// likely, with the numbers of both on it. Maia-3's moves have an outline.
 import { parseSquare } from 'chessops/util';
 import type { Color } from 'chessops/types';
 import type { MoveInfo, MoveNode } from './moves';
@@ -10,9 +10,10 @@ export interface Arrow {
   uci: string;
   nag: number;
   info: MoveInfo;
-  /** Whether it is there because Maia-3 expects it, and only for that. */
+  /** Whether Maia-3 expects it. */
   maia: boolean;
-  onlyMaia: boolean;
+  /** Whether it is a threat, whose arrow is striped. */
+  threat?: boolean;
 }
 
 /** Whose moves are shown. */
@@ -47,8 +48,8 @@ export function kindOf(nag: number): Kind {
 }
 
 /** The arrows at `node`: the moves Stockfish finds good and those Maia-3 expects (`replies`, or what the file knows until
- * those arrive), as `shown` says; and always the game's mistake and the moves played during this review. The colour and
- * the width are Stockfish's verdict. On your turn that is the file's for a move it marks, as the front was judged by it. */
+ * those arrive), as `shown` says; and always the game's mistake and the moves played during this review. The colour is
+ * Stockfish's verdict. On your turn that is the file's for a move it marks, as the front was judged by it. */
 export function arrowsAt(
   node: MoveNode,
   mistake: MoveNode,
@@ -82,32 +83,34 @@ export function arrowsAt(
   for (const [uci, { nag, info, good }] of all) {
     const maia = shown.maia && (replies.length ? expected.has(uci) : info.maia === 1 || (info.p || 0) >= 0.1);
     const always = played.has(uci) || (node === mistake.parent && uci === mistake.uci);
-    const filled = always || (shown.sf && good);
-    if (filled || maia) out.push({ uci, nag, info, maia, onlyMaia: !filled });
+    if (always || maia || (shown.sf && good)) out.push({ uci, nag, info, maia });
   }
   return out;
 }
 
-/** The arrows of the threats, from the engines whose arrows are shown. They need no look of their own: they start at the
- * pieces of the side that is not to move. */
+/** The arrows of the threats, from the engines whose arrows are shown. They are striped, as they often
+ * cross the arrows of the side to move in the same colour. */
 export function threatArrows(threats: Threat[], shown: Shown): Arrow[] {
   if (!shown.threats) return [];
   const out: Arrow[] = [];
   for (const { uci, nag, info, mate, expected } of threats) {
-    const filled = shown.sf && kindOf(nag) === 'good';
+    const good = shown.sf && kindOf(nag) === 'good';
     const maia = shown.maia && expected;
     const mates = mate ? { mate: Math.abs(mate) } : {};
-    if (filled || maia) out.push({ uci, nag, info: { ...info, ...mates }, maia, onlyMaia: !filled });
+    if (good || maia) out.push({ uci, nag, info: { ...info, ...mates }, maia, threat: true });
   }
   return out;
 }
 
-/** Stroke width, in squares. A mistake grows with what it loses, a good move with how little it loses. */
-export function widthOf(kind: Kind, loss: number | undefined): number {
-  if (kind === 'neutral' || loss === undefined) return 0.15;
-  if (kind === 'bad') return 0.15 + 0.13 * Math.min(loss, 30) / 30;
-  return 0.25 - 0.1 * Math.min(loss, 5) / 5;
+/** Stroke width, in squares: nearly in proportion to Maia-3's probability for the move at the mover's rating, so that a
+ * move twice as likely looks it, with a little for the rarest and a limit for the most likely. Without a probability (a
+ * move not judged yet, or a file without the numbers), one in between: that is not known to be rare. */
+export function widthOf(p: number | undefined): number {
+  return p === undefined ? 0.13 : Math.min(0.32, 0.05 + 0.43 * p);
 }
+
+/** The least width that shows the numbers when pointed at. */
+const REACH = 0.24;
 
 /** What a threat wins: a mate, win%, or pawns where the win% hardly moves any more. */
 function gained(i: MoveInfo): string {
@@ -140,6 +143,18 @@ function svg(tag: string, attrs: Record<string, string | number>): SVGElement {
   return el;
 }
 
+/** Stripes of the arrow's colour, at 45° to the arrow (`angle`, in degrees). */
+function stripes(id: string, kind: Kind, angle: number): SVGElement {
+  const size = 0.12;
+  const pattern = svg('pattern', {
+    ...{ id, patternUnits: 'userSpaceOnUse', width: size, height: size },
+    patternTransform: `rotate(${(angle + 45).toFixed(1)})`,
+  });
+  pattern.appendChild(svg('rect', { class: 'kr-stripe-gap', width: size, height: size }));
+  pattern.appendChild(svg('rect', { class: 'kr-stripe-' + kind, width: 0.07, height: size }));
+  return pattern;
+}
+
 export function draw(layer: SVGElement, arrows: Arrow[], orientation: Color): void {
   layer.textContent = '';
   const xy = (sq: number): [number, number] => {
@@ -156,7 +171,7 @@ export function draw(layer: SVGElement, arrows: Arrow[], orientation: Color): vo
   };
   const sorted = arrows
     .map(a => ({ a, kind: kindOf(a.nag) }))
-    .sort((x, y) => length(y.a) - length(x.a) || widthOf(y.kind, y.a.info.loss) - widthOf(x.kind, x.a.info.loss));
+    .sort((x, y) => length(y.a) - length(x.a) || widthOf(y.a.info.p) - widthOf(x.a.info.p));
   for (const { a, kind } of sorted) {
     const [from, to] = ends(a.uci);
     const [x1, y1] = xy(from);
@@ -164,7 +179,7 @@ export function draw(layer: SVGElement, arrows: Arrow[], orientation: Color): vo
     const len = Math.hypot(x2 - x1, y2 - y1);
     const ux = (x2 - x1) / len;
     const uy = (y2 - y1) / len;
-    const w = widthOf(kind, a.info.loss);
+    const w = widthOf(a.info.p);
     /** An arrow of that width, `grow` larger on every side. */
     const shape = (cls: string, width: number, grow = 0) => {
       const head = width * 1.9 + grow * 2.4;
@@ -189,9 +204,15 @@ export function draw(layer: SVGElement, arrows: Arrow[], orientation: Color): vo
       return svg('polygon', { class: 'kr-arrow ' + cls, 'data-uci': a.uci, points });
     };
     const arrow = svg('g', { class: 'kr-arrow-group' });
-    if (a.maia) arrow.appendChild(shape('kr-arrow-maia', w, 0.055));
-    if (a.onlyMaia) arrow.appendChild(shape('kr-arrow-inside', w));
-    arrow.appendChild(shape('kr-arrow-' + kind, a.onlyMaia ? w * 0.45 : w));
+    arrow.appendChild(shape('kr-arrow-reach', Math.max(w, REACH)));
+    if (a.maia) arrow.appendChild(shape('kr-arrow-maia', w, 0.03));
+    const body = shape('kr-arrow-' + kind, w);
+    if (a.threat) {
+      const id = 'kr-stripes-' + a.uci;
+      arrow.appendChild(stripes(id, kind, (Math.atan2(uy, ux) * 180) / Math.PI));
+      body.style.fill = `url(#${id})`;
+    }
+    arrow.appendChild(body);
     layer.appendChild(arrow);
     const [l1, l2] = labelLines(a);
     const bw = 0.14 + 0.092 * Math.max(l1.length, l2.length);
@@ -229,10 +250,11 @@ export function hover(layer: SVGElement, at: { x: number; y: number } | undefine
   let uci: string | null = null;
   if (at && m) {
     const point = new DOMPoint(at.x, at.y).matrixTransform(m.inverse());
-    // The last arrow drawn is the one on top.
-    layer.querySelectorAll<SVGPolygonElement>('.kr-arrow').forEach(p => {
-      if (p.isPointInFill(point)) uci = p.getAttribute('data-uci');
-    });
+    // The last arrow drawn is the one on top. One that is only near the point counts when none is under it.
+    for (const which of ['.kr-arrow-reach', '.kr-arrow:not(.kr-arrow-reach)'])
+      layer.querySelectorAll<SVGPolygonElement>(which).forEach(p => {
+        if (p.isPointInFill(point)) uci = p.getAttribute('data-uci');
+      });
   }
   layer.querySelectorAll('.kr-arrow-label').forEach(l => l.classList.toggle('kr-show', l.getAttribute('data-uci') === uci));
 }
