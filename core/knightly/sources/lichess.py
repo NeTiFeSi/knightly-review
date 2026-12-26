@@ -10,7 +10,8 @@ from __future__ import annotations
 import json
 import threading
 import time
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from urllib.parse import quote
 
 import chess
 
@@ -100,7 +101,7 @@ def _clocks_key(user: str) -> str:
 
 
 def _start_ms(history_days: int) -> int:
-    return 0 if history_days <= 0 else int((time.time() - history_days * 86400) * 1000)
+    return sources.since_ts(history_days) * 1000
 
 
 def _filters(time_classes: list[str] | None, rated_only: bool) -> tuple[list[str] | None, bool]:
@@ -185,7 +186,7 @@ def fetch(
         raise ValueError(f"Lichess user {user!r} not found")
     r.raise_for_status()
     batch: list[Game] = []
-    newest, seen, n = cursor, 0, 0
+    newest, n = cursor, 0
     ongoing_key = _ongoing_key(user)
     earlier = list(cache.get(ongoing_key) or [])  # still being played at an earlier fetch
     ongoing = set(earlier)
@@ -197,27 +198,26 @@ def fetch(
         batch.clear()
         return k
 
-    with r:
-        for line in r.iter_lines():
-            if cancel is not None and cancel.is_set():
-                break
-            if not line:
-                continue
-            d = json.loads(line)
-            newest = max(newest, int(d.get("createdAt", 0)) + 1)
-            seen += 1
-            if d.get("status") in ONGOING:
-                ongoing.add(d["id"])
-                continue
-            ongoing.discard(d.get("id"))
-            g = parse_game(d, user)
-            if g:
-                batch.append(g)
-            if seen % 100 == 0:
-                n += save()
-                if progress:
-                    day = time.strftime("%Y-%m-%d", time.gmtime(newest / 1000))
-                    progress(f"Lichess: {seen} games so far (up to {day})…")
+    def take(d: dict) -> bool:
+        """Whether the game is over: it is saved with the next batch."""
+        if d.get("status") in ONGOING:
+            ongoing.add(d["id"])
+            return False
+        ongoing.discard(d.get("id"))
+        g = parse_game(d, user)
+        if g:
+            batch.append(g)
+        return True
+
+    for seen, d in enumerate(_records(r), start=1):
+        if cancel is not None and cancel.is_set():
+            break
+        newest = max(newest, int(d.get("createdAt", 0)) + 1)
+        if take(d) and seen % 100 == 0:
+            n += save()
+            if progress:
+                day = time.strftime("%Y-%m-%d", time.gmtime(newest / 1000))
+                progress(f"Lichess: {seen} games so far (up to {day})…")
     n += save()
     if cancel is not None and cancel.is_set():
         return n
@@ -239,21 +239,32 @@ def fetch(
         )
         r.raise_for_status()
         listed = set()
-        with r:
-            for line in r.iter_lines():
-                if not line:
-                    continue
-                d = json.loads(line)
-                listed.add(d.get("id"))
-                if d.get("status") in ONGOING:
-                    continue
-                ongoing.discard(d.get("id"))
-                g = parse_game(d, user)
-                if g:
-                    batch.append(g)
+        for d in _records(r):
+            listed.add(d.get("id"))
+            take(d)
         ongoing.difference_update(set(ids) - listed)  # gone from Lichess: nothing to wait for
         n += save()
     return n
+
+
+def _records(r) -> Iterator[dict]:
+    """The games of an NDJSON answer, as they stream in."""
+    with r:
+        for line in r.iter_lines():
+            if line:
+                yield json.loads(line)
+
+
+def account_status(name: str, session) -> str:
+    """What became of a player's account."""
+    r = http.get(session, f"{API}/api/user/{quote(name)}", retries=0, timeout=10)
+    if r.status_code == 404:
+        return "no longer exists on Lichess"
+    r.raise_for_status()
+    d = r.json()
+    if d.get("tosViolation"):
+        return "is marked by Lichess for violating its terms of service"
+    return "is closed on Lichess" if d.get("disabled") else "is active on Lichess"
 
 
 def account(token: str, *, session=None) -> dict:

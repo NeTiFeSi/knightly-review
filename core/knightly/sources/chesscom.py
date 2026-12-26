@@ -12,6 +12,7 @@ import io
 import threading
 import time
 from collections.abc import Callable
+from urllib.parse import quote
 
 import chess.pgn
 
@@ -43,6 +44,7 @@ def parse_game(d: dict, user: str) -> Game | None:
     moves = [m.uci() for m in pgn.mainline_moves()]
     url = d.get("url", "")
     tc = d.get("time_class", "")
+    start, increment = time_control(d.get("time_control", ""))
     return Game(
         source="chesscom",
         id=url.rstrip("/").rsplit("/", 1)[-1] or d.get("uuid", ""),
@@ -59,11 +61,23 @@ def parse_game(d: dict, user: str) -> Game | None:
         black_elo=str(d.get("black", {}).get("rating", "")),
         event=f"{'Rated' if d.get('rated') else 'Casual'} {tc} game",
         clocks=clocks(pgn) if tc != "daily" else [],
-        clock_start=time_control(d.get("time_control", ""))[0],
-        clock_increment=time_control(d.get("time_control", ""))[1],
+        clock_start=start,
+        clock_increment=increment,
         start_ts=start_ts(pgn.headers),
         termination=pgn.headers.get("Termination", ""),
     )
+
+
+def account_status(name: str, session) -> str:
+    """What became of a player's account."""
+    r = http.get(session, f"{API}/player/{quote(name.lower())}", retries=0, timeout=10)
+    if r.status_code in (404, 410):
+        return "no longer exists on Chess.com"
+    r.raise_for_status()
+    status = str(r.json().get("status", ""))
+    if status == "closed:fair_play_violations":
+        return "was closed by Chess.com for fair play violations"
+    return "is closed on Chess.com" if status.startswith("closed") else "is active on Chess.com"
 
 
 def _month(url: str) -> tuple[int, int]:
@@ -94,20 +108,21 @@ def fetch(
     # Before the look-back was recorded, the oldest month was stored only in part: redo all once.
     done = set(cache.get(done_key, [])) if cache.get(_first_key(u)) is not None else set()
     listed = r.json().get("archives", [])
+
+    def again(months: list[str]) -> set[str]:
+        """These months are to be downloaded once more: without the validators, or the site would answer 304."""
+        cache.set(done_key, [])
+        for url in months:
+            cache.put_http(url, None, None)
+        return set()
+
     all_months = [a for a in listed if _month(a) >= first]
     if sources.filters_widened(cache, "chesscom", user, time_classes, rated_only, CLASSES):
-        # Games the old filters left out: every month again, without the validators (they'd answer 304). Also
-        # the months before the look-back, in case it grows later.
-        done = set()
-        cache.set(done_key, [])
-        for url in listed:
-            cache.put_http(url, None, None)
+        # Games the old filters left out. Also the months before the look-back, in case it grows later.
+        done = again(listed)
     if not cache.get(f"chesscom_clocks:{u}"):
         # Versions before 0.3 kept no clock times: the months of the look-back once more, for theirs.
-        done = set()
-        cache.set(done_key, [])
-        for url in all_months:
-            cache.put_http(url, None, None)
+        done = again(all_months)
         cache.set(f"chesscom_clocks:{u}", True)
     sources.mark_filters(cache, "chesscom", user, time_classes, rated_only, CLASSES)  # `done` resumes from here
     cur = time.gmtime(now or time.time())
@@ -151,10 +166,8 @@ def fetch(
 
 
 def _first_month(history_days: int, now: float | None = None) -> tuple[int, int]:
-    if history_days <= 0:
-        return (0, 0)  # all time
-    t = time.gmtime((now or time.time()) - history_days * 86400)
-    return (t.tm_year, t.tm_mon)
+    since = sources.since_ts(history_days, now)
+    return time.gmtime(since)[:2] if since else (0, 0)
 
 
 def _first_key(user: str) -> str:

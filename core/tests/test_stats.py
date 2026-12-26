@@ -14,7 +14,7 @@ from unittest import mock
 import chess
 import chess.pgn
 from helpers import SICILIAN, game_from
-from knightly import moveinfo, pgnfiles, ratings, stats, summary
+from knightly import likeness, measure, moveinfo, pgnfiles, ratings, stats
 from knightly.engine.search import Searcher
 from knightly.tree import Annotator
 from test_tree import BLUNDER, Engine, Maia, annotate
@@ -153,7 +153,7 @@ class Unexpected(unittest.TestCase):
 
 
 class Like(unittest.TestCase):
-    BOTH = summary.LIKE + " you like 1200–1800, opponent like 1400–2200."
+    BOTH = likeness.LIKE + " you like 1200–1800, opponent like 1400–2200."
     LICHESS, CHESSCOM = "https://lichess.org/abc", "https://www.chess.com/game/1"
 
     def game(self, text=BOTH, date="2026.11.30", site=LICHESS, tc="600+0", event="?"):
@@ -179,7 +179,7 @@ class Like(unittest.TestCase):
         self.assertEqual(list(self.result(self.game(date="????.??.??"))["ratings"]["rapid"]["you"]), ["all"])
 
     def test_the_narrower_range_counts_more(self):
-        wide, narrow = summary.LIKE + " you like 1000–2000.", summary.LIKE + " you like 1900–2100."
+        wide, narrow = likeness.LIKE + " you like 1000–2000.", likeness.LIKE + " you like 1900–2100."
         r = self.result(self.game(wide), self.game(narrow))["ratings"]["rapid"]
         like, games, margin = r["you"]["all"]["like"]
         self.assertGreater(like, 1950)
@@ -188,7 +188,7 @@ class Like(unittest.TestCase):
 
     def test_without_an_estimate_or_a_rating_there_is_none(self):
         self.assertEqual(self.groups(self.game("It ended.")), [])
-        r = self.result(self.game(summary.LIKE + " opponent like 1400–2200."))["ratings"]["rapid"]
+        r = self.result(self.game(likeness.LIKE + " opponent like 1400–2200."))["ratings"]["rapid"]
         self.assertEqual((r["you"], r["them"]["all"]["like"][1]), ({}, 1))
 
     def test_time_classes_apart_the_most_played_first(self):
@@ -217,7 +217,7 @@ class Like(unittest.TestCase):
         self.assertEqual(self.result(self.game(site="?"))["scale"], ratings.LICHESS)
 
     def test_below_the_conversion_table(self):
-        low = self.game(summary.LIKE + " you like 1000–1600.", tc="1800+0")
+        low = self.game(likeness.LIKE + " you like 1000–1600.", tc="1800+0")
         low.headers["WhiteElo"] = "900"
         r = self.result(low, self.game(site=self.CHESSCOM), self.game(site=self.CHESSCOM))
         self.assertEqual(r["scale"], ratings.CHESSCOM)
@@ -226,10 +226,10 @@ class Like(unittest.TestCase):
         self.assertGreater(rapid["like"][0], 600)
 
     def test_a_range_that_is_cut_off_does_not_count_more(self):
-        usual, cut = (summary.LIKE + f" you like {r}." for r in ("1000–1600", "800–1000"))
+        usual, cut = (likeness.LIKE + f" you like {r}." for r in ("1000–1600", "800–1000"))
         r = self.result(*[self.game(usual)] * 5, self.game(cut))["ratings"]["rapid"]["you"]["all"]
         self.assertEqual(r["like"][0], round((5 * 1300 + 900) / 6))
-        r = self.result(self.game(usual), self.game(summary.LIKE + " you like 2400–2600."))["ratings"]["rapid"]
+        r = self.result(self.game(usual), self.game(likeness.LIKE + " you like 2400–2600."))["ratings"]["rapid"]
         self.assertEqual(r["you"]["all"]["like"][0], 1900)
 
     def test_moves_saved_after_the_last_one(self):
@@ -258,7 +258,7 @@ class Accuracy(unittest.TestCase):
         for loss in (0, 0, 40):
             s.add(game(f"1. e4 {{ [%kr loss={loss}] }} *"), chess.WHITE)
         you = only(s)["you"]
-        mean = round((100 + 100 + summary.accuracy([40])) / 3)
+        mean = round((100 + 100 + measure.accuracy([40])) / 3)
         self.assertEqual((you["all"]["accuracy"], you["phase:opening"]["accuracy"]), ([mean, 3], [mean, 3]))
         self.assertEqual(you["all"]["lost"], round(40 / 3, 1))
 
@@ -294,7 +294,7 @@ class Clocks(unittest.TestCase):
             move, reply = (("Ra2", "Ra7"), ("Ra1", "Ra8"))[i % 2]
             clock = f"{int(left // 60):02}:{left % 60:04.1f}"
             moves.append(f"{i + 2}. {move} {{ [%kr loss=0] [%clk 0:{clock}] }} {reply}")
-        with mock.patch.object(summary, "_phase", return_value="middlegame"):
+        with mock.patch.object(measure, "phase", return_value="middlegame"):
             return of(f'[TimeControl "{control}"]\n\n{" ".join(moves)} *')
 
     def test_by_the_time_spent(self):
@@ -425,7 +425,7 @@ class SavedStatistics(unittest.TestCase):
 
     def test_a_damaged_file_is_made_again(self):
         self.saved.write_bytes(b"not a database" * 100)
-        with self.assertLogs("knightly.stats", "WARNING"):
+        with self.assertLogs("knightly.statstore", "WARNING"):
             self.same(self.read()[0])
         self.assertEqual(self.read()[1], 0)
 
@@ -438,7 +438,7 @@ class SavedStatistics(unittest.TestCase):
     def test_what_is_damaged_of_one_game_is_read_again(self):
         self.read()
         self.change("UPDATE games SET data = x'00' WHERE key = 'pgn-1'", "UPDATE result SET data = x'00'")
-        with self.assertLogs("knightly.stats", "WARNING"):
+        with self.assertLogs("knightly.statstore", "WARNING"):
             out, read = self.read()
         self.assertEqual(read, 1)
         self.same(out)
@@ -454,7 +454,7 @@ class SavedStatistics(unittest.TestCase):
         for page in range(5 * 4096, len(data), 4096):
             data[page : page + 100] = b"\xff" * 100
         self.saved.write_bytes(data)
-        with self.assertLogs("knightly.stats", "WARNING"):
+        with self.assertLogs("knightly.statstore", "WARNING"):
             self.same(self.read()[0])
         self.change("DELETE FROM result")
         self.same(self.read()[0])
@@ -477,7 +477,7 @@ class SavedStatistics(unittest.TestCase):
 
     def test_without_a_place_to_save(self):
         self.saved = self.dir / "missing" / "statistics.sqlite"
-        with self.assertLogs("knightly.stats", "WARNING"):
+        with self.assertLogs("knightly.statstore", "WARNING"):
             self.same(self.read()[0])
 
     def test_a_file_that_cannot_be_read_is_tried_again(self):

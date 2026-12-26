@@ -12,6 +12,7 @@ import chess
 
 from . import pgnfiles, walk
 from .cache import SqliteCache
+from .model import points
 from .options import Options
 
 log = logging.getLogger(__name__)
@@ -26,11 +27,6 @@ class Entry:
     black: str
     date: str
     score: float | None  # yours: 1, 0.5 or 0; None for a game without a result
-
-
-def _score(result: str, white: bool) -> float | None:
-    points = {"1-0": 1.0, "0-1": 0.0, "1/2-1/2": 0.5}.get(result)
-    return points if points is None or white else 1 - points
 
 
 class Index:
@@ -130,7 +126,7 @@ def update(index: Index, opts: Options, cache_path: Path | None) -> None:
         h = game.headers
         white, black = h.get("White", "?"), h.get("Black", "?")
         mine = white.lower() in names or black.lower() not in names
-        entry = Entry(white, black, h.get("Date", ""), _score(h.get("Result", "*"), mine))
+        entry = Entry(white, black, h.get("Date", ""), points(h.get("Result", "*"), mine))
         index.add(key, entry, start, game.moves)
         index.files[key] = stamp
     downloaded = {}
@@ -145,5 +141,5 @@ def update(index: Index, opts: Options, cache_path: Path | None) -> None:
     for key, g in downloaded.items():
         if key in index:
             continue
-        entry = Entry(g.white, g.black, pgnfiles.date(g.end_ts), _score(g.result, g.user_is_white))
+        entry = Entry(g.white, g.black, pgnfiles.date(g.end_ts), points(g.result, g.user_is_white))
         index.add(key, entry, chess.Board(), (chess.Move.from_uci(m) for m in g.moves))

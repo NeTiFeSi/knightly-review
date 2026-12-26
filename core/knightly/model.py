@@ -11,6 +11,12 @@ LOW_TIME_SECONDS = 30.0
 LOW_TIME_SHARE = 0.1
 
 
+def points(result: str, white: bool = True) -> float | None:
+    """What White, or Black, got for a PGN result: 1, 0.5 or 0. None for a game without a result."""
+    score = {"1-0": 1.0, "0-1": 0.0, "1/2-1/2": 0.5}.get(result)
+    return score if score is None or white else 1 - score
+
+
 @dataclass
 class Game:
     source: str  # "lichess" | "chesscom"
@@ -55,12 +61,9 @@ class Game:
         return left < limit
 
     def user_result(self) -> float:
-        """1 win, 0.5 draw, 0 loss, from the user's side."""
-        if self.result == "1/2-1/2":
-            return 0.5
-        if self.result in ("1-0", "0-1"):
-            return 1.0 if (self.result == "1-0") == self.user_is_white else 0.0
-        return 0.5
+        """1 win, 0.5 draw or no result, 0 loss, from the user's side."""
+        score = points(self.result, self.user_is_white)
+        return 0.5 if score is None else score
 
     def to_json(self) -> dict[str, Any]:
         return asdict(self)

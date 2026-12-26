@@ -58,7 +58,9 @@ class MobileTest(unittest.TestCase):
 
     def test_a_download_that_is_not_the_pinned_file_is_refused(self):
         (self.folder / "_krg_ort.js").unlink()
-        response = mock.Mock(content=b"something else")
+        response = mock.MagicMock(headers={})
+        response.__enter__.return_value = response
+        response.iter_content.return_value = [b"something else"]
         with mock.patch.object(self.m.http, "get", return_value=response), self.assertRaises(RuntimeError):
             self.m.download(self.folder)
         self.assertFalse((self.folder / "_krg_ort.js").exists())

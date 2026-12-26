@@ -69,8 +69,9 @@ def start_ts(h: chess.pgn.Headers) -> int:
     return _end_ts(h, 0) if _header(h, "UTCTime") else 0
 
 
-def time_class(tc: str) -> str:
-    """Lichess's names for a PGN TimeControl ("600+5"): by the estimated duration, base + 40 × increment."""
+def time_class(tc: str, chesscom: bool = False) -> str:
+    """The time class of a PGN TimeControl ("600+5"), by the estimated duration, base + 40 × increment: Lichess's, or
+    Chess.com's, where rapid starts later, at 10 minutes, and has no end."""
     tc = tc.strip()
     if not tc or tc == "?":
         return ""
@@ -85,9 +86,9 @@ def time_class(tc: str) -> str:
         return "ultraBullet"
     if secs < 180:
         return "bullet"
-    if secs < 480:
+    if secs < (600 if chesscom else 480):
         return "blitz"
-    if secs < 1500:
+    if secs < 1500 or chesscom:
         return "rapid"
     return "classical"
 
@@ -123,6 +124,7 @@ def parse_game(pg: chess.pgn.Game, fallback_ts: int = 0) -> Game | None:
     ident = "\n".join([*(h.get(k, "") for k in ("Event", "Site", "Date", "Round", "White", "Black")), *moves])
     site = _header(h, "Site")
     event = _header(h, "Event")
+    start, increment = time_control(h.get("TimeControl", ""))
     return Game(
         source=SOURCE,
         id=hashlib.sha1(ident.encode()).hexdigest()[:16],
@@ -139,8 +141,8 @@ def parse_game(pg: chess.pgn.Game, fallback_ts: int = 0) -> Game | None:
         black_elo=_header(h, "BlackElo"),
         event=event,
         clocks=clocks(pg),
-        clock_start=time_control(h.get("TimeControl", ""))[0],
-        clock_increment=time_control(h.get("TimeControl", ""))[1],
+        clock_start=start,
+        clock_increment=increment,
         start_ts=start_ts(h),
         termination=_header(h, "Termination"),
     )

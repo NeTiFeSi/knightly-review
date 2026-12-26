@@ -7,19 +7,17 @@ Lichess games, so ratings are on Lichess's scale.
 
 from __future__ import annotations
 
-import hashlib
-import io
 import math
 import platform
 import sys
 import threading
-import zipfile
 from collections.abc import Callable, Sequence
 from pathlib import Path
 
 import chess
 
 from .. import http
+from .archive import extract
 
 HISTORY = 8  # positions the model sees: the current one and the 7 before it
 
@@ -87,6 +85,13 @@ def history_of(board: chess.Board) -> list[chess.Board]:
 # ---------------------------------------------------------------- the backends
 
 
+def _softmax(z):
+    import numpy as np
+
+    p = np.exp(z - z.max())
+    return p / p.sum()
+
+
 class OnnxMaia:
     """The ONNX model with onnxruntime, in this process. `lib`: a folder holding onnxruntime and numpy (the
     downloaded wheels), tried before the ones installed."""
@@ -101,38 +106,32 @@ class OnnxMaia:
         opts.inter_op_num_threads = 1
         self.session = ort.InferenceSession(model, opts, providers=["CPUExecutionProvider"])
 
+    def _ask(self, head: str, board: chess.Board, self_elo: int, oppo_elo: int):
+        import numpy as np
+
+        feed = {
+            "tokens": encode(history_of(board))[None],
+            "self_elo": np.asarray([self_elo], dtype=np.int64),
+            "oppo_elo": np.asarray([oppo_elo], dtype=np.int64),
+        }
+        return self.session.run([head], feed)[0][0].astype(np.float64)
+
     def policy(self, board: chess.Board, self_elo: int, oppo_elo: int) -> list[tuple[chess.Move, float]]:
         """The probability of each legal move of `board` for a player rated `self_elo` facing one rated `oppo_elo`,
         most likely first. The model sees the last positions on the board's move stack."""
         import numpy as np
 
-        feed = {
-            "tokens": encode(history_of(board))[None],
-            "self_elo": np.asarray([self_elo], dtype=np.int64),
-            "oppo_elo": np.asarray([oppo_elo], dtype=np.int64),
-        }
-        logits = self.session.run(["logits_move"], feed)[0][0].astype(np.float64)
         moves = list(board.legal_moves)
         if not moves:
             return []
-        z = logits[[move_index(board, m.uci()) for m in moves]]
-        p = np.exp(z - z.max())
-        p /= p.sum()
+        logits = self._ask("logits_move", board, self_elo, oppo_elo)
+        p = _softmax(logits[[move_index(board, m.uci()) for m in moves]])
         return [(moves[i], float(p[i])) for i in np.argsort(-p, kind="stable")]
 
     def outcome(self, board: chess.Board, self_elo: int, oppo_elo: int) -> float:
         """White's expected score (0 to 1) at `board` in a game between players of these ratings, the side to move
         rated `self_elo`."""
-        import numpy as np
-
-        feed = {
-            "tokens": encode(history_of(board))[None],
-            "self_elo": np.asarray([self_elo], dtype=np.int64),
-            "oppo_elo": np.asarray([oppo_elo], dtype=np.int64),
-        }
-        z = self.session.run(["logits_value"], feed)[0][0].astype(np.float64)
-        p = np.exp(z - z.max())
-        _loss, draw, win = p / p.sum()
+        _loss, draw, win = _softmax(self._ask("logits_value", board, self_elo, oppo_elo))
         score = float(win + draw / 2)
         return score if board.turn == chess.WHITE else 1 - score
 
@@ -143,14 +142,14 @@ class OnnxMaia:
 def _wheel_tag() -> tuple[str, Callable[[str], bool]]:
     """This Python's wheel tag (cp313) and a test for a wheel file name built for this OS and machine."""
     tag = f"cp{sys.version_info.major}{sys.version_info.minor}"
-    machine = platform.machine().lower()
+    arm = platform.machine().lower() in ("arm64", "aarch64")
     if sys.platform == "win32":
-        arch = "win_arm64" if machine in ("arm64", "aarch64") else "win_amd64"
+        arch = "win_arm64" if arm else "win_amd64"
         return tag, lambda n: n.endswith(f"{arch}.whl")
     if sys.platform == "darwin":
-        arch = "arm64" if machine in ("arm64", "aarch64") else "x86_64"
+        arch = "arm64" if arm else "x86_64"
         return tag, lambda n: "macosx" in n and (arch in n or "universal2" in n)
-    arch = "aarch64" if machine in ("arm64", "aarch64") else "x86_64"
+    arch = "aarch64" if arm else "x86_64"
     return tag, lambda n: "manylinux" in n and n.endswith(f"{arch}.whl")
 
 
@@ -170,24 +169,6 @@ def pick_wheel(project: dict, tag: str, fits: Callable[[str], bool]) -> dict | N
     return None
 
 
-def _fetch(s, url: str, sha256: str, progress, cancel) -> bytes:
-    buf, h = io.BytesIO(), hashlib.sha256()
-    with http.get(s, url, stream=True, cancel=cancel, timeout=60) as resp:
-        resp.raise_for_status()
-        total, done = int(resp.headers.get("Content-Length", 0)), 0
-        for chunk in resp.iter_content(1 << 16):
-            if cancel is not None and cancel.is_set():
-                raise http.Cancelled()
-            buf.write(chunk)
-            h.update(chunk)
-            done += len(chunk)
-            if progress:
-                progress(done, total)
-    if h.hexdigest() != sha256:
-        raise RuntimeError(f"checksum mismatch downloading {url.rsplit('/', 1)[-1]}; try again")
-    return buf.getvalue()
-
-
 def download(
     dest: str,
     *,
@@ -204,30 +185,25 @@ def download(
     lib = root / "lib"
     lib.mkdir(parents=True, exist_ok=True)
     tag, fits = _wheel_tag()
+
+    def fetch(what: str, url: str, sha256: str, path: Path) -> None:
+        said = (lambda done, total: progress(what, done, total)) if progress else None
+        http.download(s, url, path, sha256=sha256, progress=said, cancel=cancel)
+
     for name in WHEELS:
         r = http.get(s, f"https://pypi.org/pypi/{name}/json", cancel=cancel)
         r.raise_for_status()
         wheel = pick_wheel(r.json(), tag, fits)
         if wheel is None:
             raise RuntimeError(f"no {name} build for Python {sys.version_info.major}.{sys.version_info.minor} here")
-        data = _fetch(s, wheel["url"], wheel["digests"]["sha256"], _named(progress, name), cancel)
-        _extract(data, lib)
+        archive = root / f"{name}.whl"
+        fetch(name, wheel["url"], wheel["digests"]["sha256"], archive)
+        extract(archive, lib)
+        archive.unlink()
     model = root / MODEL_NAME
-    model.write_bytes(_fetch(s, MODEL_URL, MODEL_SHA256, _named(progress, "Maia-3 model"), cancel))
+    fetch("Maia-3 model", MODEL_URL, MODEL_SHA256, model)
     probe(str(model))
     return str(model)
-
-
-def _named(progress, what: str):
-    return (lambda done, total: progress(what, done, total)) if progress else None
-
-
-def _extract(data: bytes, dest: Path) -> None:
-    with zipfile.ZipFile(io.BytesIO(data)) as z:
-        for name in z.namelist():
-            if name.startswith("/") or ".." in Path(name).parts:
-                raise RuntimeError(f"unsafe path in a downloaded wheel: {name}")
-        z.extractall(dest)
 
 
 def probe(model: str) -> None:

@@ -3,19 +3,17 @@ them on Chess.com's in the files that have them, as they are written now."""
 
 from __future__ import annotations
 
-import contextlib
 import io
 import logging
-import os
 import re
 import threading
-from collections.abc import Callable, Iterator
+from collections.abc import Callable
 from pathlib import Path
 
 import chess
 import chess.pgn
 
-from . import explore, http, moveinfo, pgnfiles, ratings, reach, summary
+from . import explore, http, likeness, moveinfo, pgnfiles, ratings, reach
 
 log = logging.getLogger(__name__)
 
@@ -23,18 +21,11 @@ _MOVER = re.compile(r"(\bplayers?\s+rated\s+|\bPlayed\s+by\s+(?:under\s+)?\d+%\s
 _OTHER = re.compile(r"(\bof\s+replies\s+at\s+)(\d+)(?=\s+are\s+mistakes)")
 _ABOUT = re.compile(r"(\bonly\s+expected\s+from\s+about\s+)(\d+)")
 # As it was written: a sentence the player changed is theirs.
-_LIKE = re.compile(r"\s+".join(map(re.escape, summary.LIKE.split())) + r"(?:,?\s+(?:you|opponent)\s+like\s+\d+–\d+)+\.")
+_LIKE = re.compile(
+    r"\s+".join(map(re.escape, likeness.LIKE.split())) + r"(?:,?\s+(?:you|opponent)\s+like\s+\d+–\d+)+\."
+)
 _ANY = re.compile("|".join(p.pattern for p in (_MOVER, _OTHER, _LIKE)))
 POOLS = ("rapid", "blitz", "bullet")
-
-
-def _nodes(game: chess.pgn.Game) -> Iterator[chess.pgn.ChildNode]:
-    left: list[chess.pgn.GameNode] = [game]
-    while left:
-        node = left.pop()
-        left += node.variations
-        if isinstance(node, chess.pgn.ChildNode):
-            yield node
 
 
 class _Scale:
@@ -84,7 +75,7 @@ class _Scale:
                 out = moveinfo.put(out, {**info, "gap": int(found[2]) - rated})
         like = _LIKE.search(out)
         if like:
-            said, kept = summary.say_like(out, summary.played_like(like[0]), self.source, self.played)
+            said, kept = likeness.say_like(out, likeness.played_like(like[0]), self.source, self.played)
             out = _LIKE.sub(lambda m: said, kept)
         return out
 
@@ -98,8 +89,8 @@ def text(pgn: str, source: str) -> str | None:
     if game is None or game.errors or str(game).split() != pgn.split():
         return None
     scale, changed = _Scale(game.headers, source), False
-    for node in _nodes(game):
-        if node.comment:
+    for node in pgnfiles.nodes(game):
+        if node.comment and node is not game:
             new = scale.comment(node.comment, not node.turn())
             changed |= new != node.comment
             node.comment = new
@@ -117,15 +108,14 @@ def folder(
     if not folder.is_dir():  # a drive that is not there
         return [], False
     out, done = [], True
-    files = [(k, p) for k, p in pgnfiles.existing(folder).items() if k.startswith(ratings.CHESSCOM + "-")]
-    for i, (_, path) in enumerate(files):
+    files = [p for k, p in pgnfiles.existing(folder).items() if k.startswith(ratings.CHESSCOM + "-")]
+    for i, path in enumerate(files):
         while resume is not None and not resume.wait(0.5) and not cancel.is_set():
             pass
         if cancel.is_set():
             raise http.Cancelled()
         if i % 50 == 0:
             message(f"Putting the ratings in your comments on Chess.com's scale: {i} of {len(files)}")
-        tmp = path.with_suffix(".pgn.tmp")
         try:
             before = path.stat()
             new = text(path.read_text(encoding="utf-8-sig"), ratings.CHESSCOM)
@@ -135,13 +125,10 @@ def folder(
             if (now.st_mtime_ns, now.st_size) != (before.st_mtime_ns, before.st_size):
                 done = False
                 continue
-            tmp.write_text(new, encoding="utf-8")
-            os.replace(tmp, path)
+            pgnfiles.replace(path, new)
         except OSError:
             log.exception("could not convert the ratings in %s", path)
             done = False
-            with contextlib.suppress(OSError):
-                tmp.unlink(missing_ok=True)
             continue
         except ValueError:  # it never can be read
             log.exception("could not read %s", path)
