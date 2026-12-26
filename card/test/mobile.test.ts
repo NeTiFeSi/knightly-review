@@ -17,6 +17,13 @@ describe('judging a search on the phone', () => {
     expect(moves.map(m => m.nag)).toEqual([1, 1, 6, 4]);
   });
 
+  it('says nothing of Maia-3 when it did not answer', () => {
+    const [first] = judge([line('e2e4', 30), line('d2d4', 25)], 20, true, []);
+    expect(first.info).toEqual({ sf: 1, loss: 0 });
+    const [, second] = judge([line('e2e4', 30), line('d2d4', 25)], 20, true, [['e2e4', 0.6]]);
+    expect(second.info).toMatchObject({ maia: 0, p: 0 }); // it did, and does not expect this one
+  });
+
   it('knows an only move', () => {
     expect(judge([line('e2e4', 30), line('d2d4', -300)], 20, true, [['e2e4', 0.6]])[0].nag).toBe(7);
   });

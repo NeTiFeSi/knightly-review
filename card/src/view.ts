@@ -747,7 +747,7 @@ export class CardView {
       this.threats = msg.moves;
       return this.paintArrows();
     }
-    const game = parseGame(msg.pgn);
+    const game = parseGame(msg.pgn, this.game.last);
     const mistake = game && mistakeAt(game, this.mistake.ply);
     if (!game || !mistake) return;
     const here = pathTo(this.current);

@@ -106,6 +106,23 @@ describe('the arrows', () => {
     expect(gameArrows(mistake.children[0])).toEqual([]); // the end of the game
   });
 
+  it('of moves added after the game are not the game\u2019s', () => {
+    const dashed = (g: NonNullable<ReturnType<typeof parseGame>>, ply: number) => {
+      let at = g.root;
+      while (at.ply < ply) at = at.children[0];
+      const own = new Set(at.children.map(c => c.uci!));
+      expect(own.size).toBe(1);
+      return arrowsAt(at, g.root.children[0], own, []).some(a => a.game);
+    };
+    // Saved in the file: the game ended where its summary is.
+    const saved = parseGame('1. e4 e5 2. Qh5 { Loses 12%. After the game: Loss by resignation, 2 moves (0-1). } Nc6 3. Bc4 *')!;
+    expect([0, 1, 2, 3, 4].map(ply => dashed(saved, ply))).toEqual([true, true, true, false, false]);
+    // Added during the review: it ended where it did when the card was opened.
+    const opened = parseGame('1. e4 e5 *')!;
+    expect(opened.last).toBe(2);
+    expect(dashed(parseGame('1. e4 e5 2. Nf3 *', opened.last)!, 2)).toBe(false);
+  });
+
   it('are those of the engines that are switched on, the mistake and what was played', () => {
     const move = (uci: string, nag: number, info = {}) => ({ uci, nag, san: '', cp: 0, mate: null, info });
     const replies = [move('g1f3', 1, { p: 0.5 }), move('h2h4', 6, { p: 0.3 })];
