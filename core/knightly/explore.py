@@ -270,6 +270,7 @@ def found_from(game: chess.pgn.Game, source: str, path: Sequence[str], move: str
 
 
 def set_comment(game: chess.pgn.Game, path: Sequence[str], text: str) -> None:
+    pgnfiles.note_end(game)  # the summary that tells may be among the words
     node = find(game, path)
     node.comment = moveinfo.with_text(node.comment, text)
 
@@ -325,6 +326,12 @@ class Held:
     def settled(self) -> dict[int, tuple[int, int]]:
         """Ply → (depth, new mark) of those searched enough deeper than the annotation to go by."""
         return {ply: (depth, nag) for ply, (depth, nag, enough) in self._found.items() if enough}
+
+
+def in_game(node: chess.pgn.GameNode) -> bool:
+    """Whether a move was played in the game from the position after `node`."""
+    line = pgnfiles.played(node.game())
+    return node.is_mainline() and bool(line) and node.ply() < line[-1].ply()
 
 
 def refresh(
@@ -398,6 +405,7 @@ def _plain(node: chess.pgn.ChildNode) -> bool:
 def grow(game: chess.pgn.Game, path: Sequence[str], action: str, move: str, tree: Annotator) -> list[str]:
     """Do `action` at the node that the UCI moves of `path` lead to. Returns the path of the node to show."""
     node = find(game, path)
+    pgnfiles.note_end(game)  # what is added there follows it in the file, as if it had been played
     if action == "auto":  # a position nothing is known about: Stockfish's ! moves and Maia-3's likely moves
         tree.add_best(node)
         tree.add_replies(node)

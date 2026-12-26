@@ -55,9 +55,6 @@ export function parseInfo(text: string): MoveInfo {
   return out;
 }
 
-/** How the summary on a game's last move begins (core/knightly/summary.py). */
-const AFTER = 'After the game:';
-
 export interface AnnotatedGame {
   headers: Map<string, string>;
   root: MoveNode;
@@ -65,8 +62,17 @@ export interface AnnotatedGame {
   last: number;
 }
 
-/** `last`: the ply of the game's last move, when known. Otherwise it is the move with the game's closing summary, or the
- * end of the main line in a file without one. */
+/** How many moves of a main line were played, from the comments of all of them: those added after the game's last move
+ * follow it in the file (`moveinfo.played` in core/knightly, which has the reasons). */
+export function playedOf(comments: string[]): number {
+  for (const tells of [/\[%end\]/, /After\s+the\s+game:\s+(Win|Loss|Draw|Unfinished)\b[^•]*?,\s+\d+\s+moves\s+\(/]) {
+    const at = comments.map(c => tells.test(c)).lastIndexOf(true);
+    if (at >= 0) return at + 1;
+  }
+  return comments.length;
+}
+
+/** `last`: the ply of the game's last move, when known. */
 export function parseGame(pgn: string, last?: number): AnnotatedGame | undefined {
   const g = parsePgn(pgn)[0];
   if (!g) return undefined;
@@ -87,7 +93,9 @@ export function parseGame(pgn: string, last?: number): AnnotatedGame | undefined
   if (!root.children.length) return undefined;
   const line: MoveNode[] = [];
   for (let n = root.children[0]; n; n = n.children[0]) line.push(n);
-  const end = last ?? (line.find(n => n.comment.includes(AFTER)) || line[line.length - 1]).ply;
+  const comments: string[] = [];
+  for (let n = g.moves.children[0]; n; n = n.children[0]) comments.push((n.data.comments || []).join(' '));
+  const end = last ?? root.ply + playedOf(comments.slice(0, line.length));
   for (const n of line) if (n.ply <= end) n.played = true;
   return { headers: g.headers, root, last: end };
 }
@@ -189,7 +197,7 @@ export function formatClock(seconds: number): string {
   return Math.floor(s / 60) + ':' + two(s % 60);
 }
 
-const SUMMARY = new RegExp(`(Before the game|${AFTER.slice(0, -1)}):`);
+const SUMMARY = /(Before the game|After the game):/;
 
 /** A comment's own words, and the game summaries in it, each as a title and its lines. */
 export function splitSummaries(comment: string): { text: string; summaries: { title: string; items: string[] }[] } {

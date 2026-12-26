@@ -1,5 +1,7 @@
 import io
+import tempfile
 import unittest
+from pathlib import Path
 from unittest import mock
 
 import chess
@@ -124,6 +126,15 @@ class Account(unittest.TestCase):
         self.assertIn("fair play", self.ask("chesscom", body={"status": "closed:fair_play_violations"}))
         self.assertIn("no longer exists on Chess.com", self.ask("chesscom", 404))
         self.assertEqual(self.ask("pgn"), "")
+
+
+class EarlierAccuracy(unittest.TestCase):
+    def test_moves_added_after_the_end_do_not_count(self):
+        own = "1. e4 { [%kr loss=0] } e5 { After the game: Win by resignation, 2 moves (1-0). [%kr loss=0] }"
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / "game.pgn"
+            path.write_text(own + " 2. Ba6 $4 { [%kr loss=60] } *")
+            self.assertEqual(summary._file_accuracy(path, True), 100)
 
 
 if __name__ == "__main__":

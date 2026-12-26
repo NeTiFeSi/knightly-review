@@ -18,6 +18,11 @@ from .winpct import Eval, of_game_over
 _COMMAND = re.compile(r"\s*\[%kr[^\]]*\]")
 _COMMANDS = re.compile(r"\[%[^\]]*\]")
 _HELD = re.compile(r"\s*\[%held \d+\]")
+_END = re.compile(r"\[%end\]")
+AFTER = "After the game:"  # begins the summary on a game's last move (see summary.py)
+# The beginning of that summary, "After the game: Win by resignation, 40 moves (1-0).", which the player's own words
+# are not taken for. Another program may have broken the line anywhere.
+_SUMMARY = re.compile(r"After\s+the\s+game:\s+(?:Win|Loss|Draw|Unfinished)\b[^•]*?,\s+\d+\s+moves\s+\(")
 _BEST = re.compile(r"\[%best ([01]) (\d+) (-|[a-h1-8qrbn,]+)\]")
 
 
@@ -68,6 +73,22 @@ def put_held(comment: str, depth: int) -> str:
 
 def is_held(comment: str) -> bool:
     return _HELD.search(comment) is not None
+
+
+def put_end(comment: str) -> str:
+    """Note that the move was the game's last: moves can be added after it."""
+    return comment if _END.search(comment) else f"{comment} [%end]".strip()
+
+
+def played(comments: Sequence[str]) -> int:
+    """How many moves of a main line were played, from the comments of all of them: moves added after a game's last one
+    follow it in the file. The last one has our note or, in older files, the game's summary. Without either nothing
+    tells, and all count as played. The card has the same rule (`playedOf` in card/src/moves.ts)."""
+    for tells in (_END.search, _SUMMARY.search):
+        found = [i for i, c in enumerate(comments, start=1) if tells(c)]
+        if found:
+            return found[-1]
+    return len(comments)
 
 
 def of_move(

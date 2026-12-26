@@ -127,6 +127,7 @@ def annotate_one(
     ratings = pgnfiles.maia_ratings(game)
     tree = Annotator(Searcher(engine, opts.depth, cancel, resume), maia, ratings, lambda r: of_game(r, game))
     tree.annotate(pg, mine=game.user_is_white)
+    pgnfiles.note_end(pg)
     try:
         summary.add(pg, game, history or summary.History([]), maia, ratings, summary.account_status)
     except Exception:  # the annotation is worth keeping without them

@@ -54,7 +54,7 @@ def existing(folder: Path) -> dict[str, Path]:
 
 
 class Mainline(chess.pgn.BaseVisitor):
-    """A game's headers and mainline, read without building the tree of `chess.pgn.Game`. The tree is full of
+    """A game's headers and the moves played in it, read without building the tree of `chess.pgn.Game`. The tree is full of
     reference cycles, and Anki collects those only every quarter of an hour: thousands of games read that way fill
     the memory."""
 
@@ -64,6 +64,7 @@ class Mainline(chess.pgn.BaseVisitor):
         self.nags: list[set[int]] = []  # of each move
         self.comments: list[str] = []  # of each move
         self.held: set[int] = set()  # indexes of the mistakes that turned out to hold
+        self.added = 0  # how many moves were added after the last one
         self._depth = 0  # variations we are inside of
 
     def begin_headers(self) -> chess.pgn.Headers:
@@ -102,11 +103,28 @@ class Mainline(chess.pgn.BaseVisitor):
         log.warning("a move of a PGN could not be read: %s", error)
 
     def result(self) -> Mainline:
+        n = moveinfo.played(self.comments)
+        self.added = len(self.moves) - n
+        del self.moves[n:], self.nags[n:], self.comments[n:]
+        self.held = {i for i in self.held if i < n}
         return self
 
 
 def read_mainline(text: str) -> Mainline | None:
     return chess.pgn.read_game(io.StringIO(text), Visitor=Mainline)
+
+
+def played(game: chess.pgn.Game) -> list[chess.pgn.ChildNode]:
+    """The moves of the game itself, without those added after its last one (see `moveinfo.played`)."""
+    line = list(game.mainline())
+    return line[: moveinfo.played([n.comment for n in line])]
+
+
+def note_end(game: chess.pgn.Game) -> None:
+    """Note on the game's last move that it is, for `moveinfo.played`."""
+    line = played(game)
+    if line:
+        line[-1].comment = moveinfo.put_end(line[-1].comment)
 
 
 def date(ts: int) -> str:

@@ -227,11 +227,12 @@ class _Class:
         self.games += 1
         for side, one in like.items():
             self.played[side].append(one)
+        moves = pgnfiles.played(game)
         book = summary.book_plies(game)
         control = _control(game)
         high, low = 0.0, 100.0  # White's best and worst expected score
         losses: dict[tuple[str, str], list[float]] = {}
-        for node in game.mainline():
+        for node in moves:
             white = summary._white_win(node)
             if white is not None:
                 high, low = max(high, white), min(low, white)
@@ -253,7 +254,7 @@ class _Class:
         outcome = {1.0: 0, 0.5: 1, 0.0: 2}[yours]
         color_name = chess.COLOR_NAMES[mine]
         self.results[color_name][outcome] += 1
-        name = openings.find(game.board(), game.mainline_moves())[1]
+        name = openings.find(game.board(), [n.move for n in moves])[1]
         family = name.split(":")[0] if name else "Other"
         self.openings[color_name].setdefault(family, [0, 0, 0])[outcome] += 1
         for color in chess.COLORS:
@@ -374,7 +375,7 @@ class Stats:
         site, kind = _pool(game.headers)
         date = re.match(r"\d{4}\.(?:0[1-9]|1[0-2])", game.headers.get("Date", ""))
         ranges: dict[str, tuple[int, int]] = {}
-        for node in game.mainline():  # moves saved after the game's last one follow it
+        for node in pgnfiles.played(game):
             ranges.update(summary.played_like(moveinfo.words(node.comment)))
         like = {}
         for side, who, color in (("you", "you", mine), ("them", "opponent", not mine)):

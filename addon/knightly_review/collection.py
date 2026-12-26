@@ -62,13 +62,13 @@ def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> dict:
     return nt
 
 
-def mistakes(text: str, names: Iterable[str]) -> tuple[list[int], list[int], list[priority.Mistake]]:
+def mistakes(text: str, names: Iterable[str]) -> tuple[list[int], list[int], list[priority.Mistake], range]:
     """The plies (1 = White's first move) of the game's ?!, ? and ?? moves played by one of `names`, and those of the
     moves, by anyone, that lost such a mark because a deeper search found that they hold. Then what the former are
-    worth learning."""
+    worth learning, and the plies of the moves added after the game's last one."""
     game = pgnfiles.read_mainline(text)
     if game is None:
-        return [], [], []
+        return [], [], [], range(0)
     mine = {n.strip().lower() for n in names if n.strip()}
     sides = {side for side, h in ((True, "White"), (False, "Black")) if game.headers.get(h, "").lower() in mine}
     start = game.headers.board().ply()
@@ -76,7 +76,8 @@ def mistakes(text: str, names: Iterable[str]) -> tuple[list[int], list[int], lis
     # White moves at the even plies.
     mine_bad = [p for p in bad if (p % 2 == 1) in sides]
     held = [p for p in (start + 1 + i for i in game.held) if p not in bad]
-    return mine_bad, held, priority.of_game(game, mine_bad)
+    end = start + len(game.moves)
+    return mine_bad, held, priority.of_game(game, mine_bad), range(end + 1, end + 1 + game.added)
 
 
 def cards_field(plies: Iterable[int]) -> str:
@@ -98,7 +99,7 @@ def pgn_text(field: str) -> str:
 
 # What each file gave the last time it was read: (mtime, size, your names), and what `_contents` returns. A sync
 # follows every annotated game, and reading thousands of files again each time takes long and fills the memory.
-Contents = tuple[str, str, list[int], list[priority.Mistake]]
+Contents = tuple[str, str, list[int], list[priority.Mistake], range]
 _read: dict[Path, tuple[tuple, Contents]] = {}
 
 
@@ -111,8 +112,8 @@ def _contents(path: Path, names: tuple[str, ...]) -> Contents:
     if found and found[0] == stamp:
         return found[1]
     text = path.read_text(encoding="utf-8-sig")
-    plies, held, worth = mistakes(text, names)
-    out = (cards_field(plies), pgn_field(text) if plies or held else "", held, worth)
+    plies, held, worth, added = mistakes(text, names)
+    out = (cards_field(plies), pgn_field(text) if plies or held else "", held, worth, added)
     _read[path] = (stamp, out)
     return out
 
@@ -163,7 +164,7 @@ def sync(col: Collection, folder: Path, names: Iterable[str], deck: str, card_di
     names = tuple(sorted(names))
     for key, path in files.items():
         try:
-            cards, pgn, held, worth[key] = _contents(path, names)
+            cards, pgn, held, worth[key], late = _contents(path, names)
         except (OSError, UnicodeDecodeError, ValueError):
             log.exception("could not read %s", path)
             continue
@@ -176,6 +177,8 @@ def sync(col: Collection, folder: Path, names: Iterable[str], deck: str, card_di
             cards = cards_field(p for p in _plies(note["Cards"]) if p not in held)
             if not cards:  # its last card goes, and the note with it
                 continue
+        if note is not None:  # versions before 0.5 made cards of moves added after the game, which stay
+            cards = cards_field(sorted({*_plies(cards), *(p for p in _plies(note["Cards"]) if p in late)}))
         if note is None:
             note = col.new_note(nt)
             note["Key"], note["Cards"], note["PGN"] = key, cards, pgn

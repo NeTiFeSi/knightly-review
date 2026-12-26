@@ -25,6 +25,46 @@ def game(**kw):
     return Game(**{**base, **kw})
 
 
+class End(unittest.TestCase):
+    """Moves added after a game's last one follow it in the file."""
+
+    def played(self, moves):
+        text = f"{moves} *"
+        read = pgnfiles.read_mainline(text)
+        line = pgnfiles.played(chess.pgn.read_game(io.StringIO(text)))
+        self.assertEqual(read.moves, [n.move for n in line])
+        self.assertEqual((len(read.nags), len(read.comments)), (len(line), len(line)))
+        return len(line)
+
+    def test_at_the_summary(self):
+        self.assertEqual(
+            self.played(
+                "1. e4 e5 { Fine. After the game: Win by resignation, 2 moves (1-0). [%kr loss=0] } 2. Nf3 $4 Nc6"
+            ),
+            2,
+        )
+
+    def test_at_a_summary_that_another_program_wrapped(self):
+        self.assertEqual(self.played("1. e4 e5 { After\nthe game: Draw, 2\nmoves (1/2-1/2). } 2. Nf3"), 2)
+
+    def test_not_where_the_player_writes_the_same_words(self):
+        self.assertEqual(self.played("1. e4 { After the game: the engine prefers d4 } e5 2. Nf3 Nc6"), 4)
+
+    def test_at_our_note_before_all_else(self):
+        self.assertEqual(
+            self.played("1. e4 { [%end] } e5 { After the game: Win by resignation, 2 moves (1-0). } 2. Nf3"), 1
+        )
+
+    def test_all_count_when_nothing_tells(self):
+        self.assertEqual(self.played("1. e4 e5 2. Nf3"), 3)
+        self.assertEqual(self.played("1. e4 { [%clk 0:03:00] } e5 { [%clk 0:03:00] } 2. Nf3"), 3)
+        self.assertEqual(self.played(""), 0)
+
+    def test_what_turned_out_to_hold_after_it_is_left_out(self):
+        text = "1. e4 { [%held 20] } e5 { [%end] } 2. Nf3 { [%held 20] } *"
+        self.assertEqual(pgnfiles.read_mainline(text).held, {0})
+
+
 class Files(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

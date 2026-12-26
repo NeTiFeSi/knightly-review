@@ -43,6 +43,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 - A comment written while the card looks for moves by itself, which can take a minute, is no longer lost on leaving the card or missing after *Save analysis*. A move you add meanwhile no longer waits for it.
 - After Stockfish or Maia-3 stops, or once their paths are corrected, the analysis on the back starts again when you go to another position, without leaving the card (#177).
 - An error on the back goes away when you go to another position (#178).
+- Moves you add and save after a game's last one no longer count as moves of the game: they get no cards, and are left out of the statistics and of your games that reached a position (#186).
 - The arrows on the back meet the middle of the squares at every window size; they were up to 8 pixels off.
 
 ## [0.4.1] - 2026-12-21
