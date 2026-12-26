@@ -6,6 +6,7 @@ import tempfile
 import threading
 import unittest
 from pathlib import Path
+from unittest import mock
 
 from knightly import http, rescale, summary
 
@@ -75,6 +76,17 @@ class Text(unittest.TestCase):
         with self.assertLogs("chess.pgn", "ERROR"):
             self.assertIsNone(rescale.text(OLD.replace("2. g3", "2. Qh7"), "chesscom"))
 
+    def test_a_sentence_the_player_changed_is_theirs(self):
+        for mine in ("about 1200-1800, I think", "you like 1200–1800, says Maia"):
+            new = rescale.text(OLD.replace("you like 1200–1800, opponent like 1400–2200", mine), "chesscom")
+            self.assertIn(f"Played (Maia-3, Lichess ratings): {mine}.", new)
+            self.assertNotIn("[%like", new)
+            self.assertIn("a player rated 1212", new)
+
+    def test_a_file_with_more_than_the_game_stays(self):
+        for more in ('\n[Event "Mine"]\n\n1. d4 { my own analysis } *\n', "\n; my notes\n"):
+            self.assertIsNone(rescale.text(OLD + more, "chesscom"))
+
 
 class Folder(unittest.TestCase):
     def setUp(self):
@@ -82,12 +94,47 @@ class Folder(unittest.TestCase):
         for name in ("a [chesscom-1]", "b [chesscom-2]", "c [lichess-1]"):
             (self.dir / f"{name}.pgn").write_text(OLD, encoding="utf-8")
 
+    def convert(self):
+        changed, done = rescale.folder(self.dir, threading.Event())
+        return [p.name[0] for p in changed], done
+
     def test_the_files_of_chess_com(self):
-        changed = rescale.folder(self.dir, threading.Event())
-        self.assertEqual([p.name for p in changed], ["a [chesscom-1].pgn", "b [chesscom-2].pgn"])
+        self.assertEqual(self.convert(), (["a", "b"], True))
         self.assertEqual((self.dir / "c [lichess-1].pgn").read_text(encoding="utf-8"), OLD)
-        self.assertEqual(rescale.folder(self.dir, threading.Event()), [])
+        self.assertEqual(self.convert(), ([], True))
         self.assertEqual(len(os.listdir(self.dir)), 3)
+
+    def test_a_file_in_use_is_left_for_the_next_time(self):
+        replace = os.replace
+
+        def busy(tmp, path):
+            if path.name.startswith("a"):
+                raise PermissionError("in use")
+            replace(tmp, path)
+
+        with mock.patch.object(rescale.os, "replace", busy), self.assertLogs("knightly.rescale", "ERROR"):
+            self.assertEqual(self.convert(), (["b"], False))
+        self.assertEqual(len(os.listdir(self.dir)), 3)
+        self.assertEqual(self.convert(), (["a"], True))
+
+    def test_a_file_saved_meanwhile_is_not_overwritten(self):
+        text = rescale.text
+
+        def edited(pgn, source):
+            (self.dir / "a [chesscom-1].pgn").write_text(OLD + " ", encoding="utf-8")
+            return text(pgn, source)
+
+        with mock.patch.object(rescale, "text", edited):
+            self.assertEqual(self.convert(), (["b"], False))
+
+    def test_a_file_that_can_never_be_read_does_not_keep_it_from_ending(self):
+        (self.dir / "a [chesscom-1].pgn").write_bytes(b"\xff\xfe")
+        with self.assertLogs("knightly.rescale", "ERROR"):
+            self.assertEqual(self.convert(), (["b"], True))
+
+    def test_a_folder_that_is_not_there(self):
+        self.dir = self.dir / "gone"
+        self.assertEqual(self.convert(), ([], False))
 
     def test_it_can_be_stopped(self):
         cancel = threading.Event()

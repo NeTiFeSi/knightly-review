@@ -173,8 +173,9 @@ def run(
     res = Result()
     folder = Path(opts.pgn_dir).expanduser()
     if cache.get(RESCALED) != str(folder):
-        changed = rescale.folder(folder, cancel, resume, message)
-        cache.set(RESCALED, str(folder))
+        changed, finished = rescale.folder(folder, cancel, resume, message)
+        if finished:
+            cache.set(RESCALED, str(folder))
         if changed:
             on_file(changed[-1])  # one word for all of them
     fetch(opts, cache, res, cancel, message, force)

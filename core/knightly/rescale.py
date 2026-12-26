@@ -3,6 +3,7 @@ them on Chess.com's in the files that have them, as they are written now."""
 
 from __future__ import annotations
 
+import contextlib
 import io
 import logging
 import os
@@ -21,7 +22,8 @@ log = logging.getLogger(__name__)
 _MOVER = re.compile(r"(\bplayers?\s+rated\s+|\bPlayed\s+by\s+(?:under\s+)?\d+%\s+at\s+)(\d+)")
 _OTHER = re.compile(r"(\bof\s+replies\s+at\s+)(\d+)(?=\s+are\s+mistakes)")
 _ABOUT = re.compile(r"(\bonly\s+expected\s+from\s+about\s+)(\d+)")
-_LIKE = re.compile(r"\s+".join(map(re.escape, summary.LIKE.split())) + r"[^.]*\.")
+# As it was written: a sentence the player changed is theirs.
+_LIKE = re.compile(r"\s+".join(map(re.escape, summary.LIKE.split())) + r"(?:,?\s+(?:you|opponent)\s+like\s+\d+–\d+)+\.")
 _ANY = re.compile("|".join(p.pattern for p in (_MOVER, _OTHER, _LIKE)))
 POOLS = ("rapid", "blitz", "bullet")
 
@@ -92,7 +94,8 @@ def text(pgn: str, source: str) -> str | None:
     if source != ratings.CHESSCOM or not _ANY.search(pgn):
         return None
     game = chess.pgn.read_game(io.StringIO(pgn))
-    if game is None or game.errors:  # what could not be read would be lost
+    # Whatever else the player put in the file, such as another game, must not be lost.
+    if game is None or game.errors or str(game).split() != pgn.split():
         return None
     scale, changed = _Scale(game.headers, source), False
     for node in _nodes(game):
@@ -108,9 +111,12 @@ def folder(
     cancel: threading.Event,
     resume: threading.Event | None = None,
     message: Callable[[str], None] = lambda m: None,
-) -> list[Path]:
-    """Returns the files that were changed. It can be stopped and done again: what is converted stays as it is."""
-    out = []
+) -> tuple[list[Path], bool]:
+    """Returns the files that were changed, and whether it is done: not when a file could not be read or written now.
+    It can be stopped and done again: what is converted stays as it is."""
+    if not folder.is_dir():  # a drive that is not there
+        return [], False
+    out, done = [], True
     files = [(k, p) for k, p in pgnfiles.existing(folder).items() if k.startswith(ratings.CHESSCOM + "-")]
     for i, (_, path) in enumerate(files):
         while resume is not None and not resume.wait(0.5) and not cancel.is_set():
@@ -119,17 +125,26 @@ def folder(
             raise http.Cancelled()
         if i % 50 == 0:
             message(f"Putting the ratings in your comments on Chess.com's scale: {i} of {len(files)}")
+        tmp = path.with_suffix(".pgn.tmp")
         try:
             before = path.stat()
             new = text(path.read_text(encoding="utf-8-sig"), ratings.CHESSCOM)
-            now = path.stat()
-            if new is None or (now.st_mtime_ns, now.st_size) != (before.st_mtime_ns, before.st_size):
+            if new is None:
                 continue
-            tmp = path.with_suffix(".pgn.tmp")
+            now = path.stat()
+            if (now.st_mtime_ns, now.st_size) != (before.st_mtime_ns, before.st_size):
+                done = False
+                continue
             tmp.write_text(new, encoding="utf-8")
             os.replace(tmp, path)
-        except (OSError, ValueError):
+        except OSError:
             log.exception("could not convert the ratings in %s", path)
+            done = False
+            with contextlib.suppress(OSError):
+                tmp.unlink(missing_ok=True)
+            continue
+        except ValueError:  # it never can be read
+            log.exception("could not read %s", path)
             continue
         out.append(path)
-    return out
+    return out, done
