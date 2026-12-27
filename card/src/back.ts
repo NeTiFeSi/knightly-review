@@ -468,7 +468,7 @@ export class Back {
   }
 
   private showBoard(): void {
-    this.frame.board.show(this.current, { movable: (this.desktop || this.analysing) && !this.busy });
+    this.frame.board.show(this.current, { movable: !this.busy });
   }
 
   /** What the searches said was of another position, or of another search. */

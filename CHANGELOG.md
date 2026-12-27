@@ -5,6 +5,10 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Fixed
+
+- On AnkiDroid, the board on the back takes moves also while *Stockfish + Maia-3* is off. Before, only the buttons and the move list worked.
+
 ## [0.5.0] - 2026-12-27
 
 ### Added
