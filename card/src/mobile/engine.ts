@@ -152,147 +152,186 @@ let maia: Promise<Maia> | undefined;
 let generation = 0;
 let listener: Listener | undefined;
 
-/** Analyse `p`, telling `to` what is found, until the next `look` or `stop`. */
-export async function look(p: Position, to: Listener): Promise<void> {
-  const mine = ++generation;
-  listener = to;
-  const current = () => mine === generation;
-  const fail = (e: unknown) => {
-    if (current()) to.status('Stockfish or Maia-3 stopped: ' + (e instanceof Error ? e.message : String(e)));
-  };
-  if (!stockfish)
+/** Stockfish, with nothing left to do of what it was asked before. */
+function readyStockfish(): Stockfish {
+  if (stockfish) stockfish.stop();
+  else
     stockfish = new Stockfish(message => {
       listener?.status('Stockfish stopped: ' + message);
       stockfish?.close();
       stockfish = undefined;
     });
-  else stockfish.stop();
-  const sf = stockfish;
-  const fen = p.fens[p.fens.length - 1];
-  const legal = legalMoves(fen).length;
-  if (!legal) return to.status('');
-  const white = fen.split(' ')[1] === 'w';
-  let policy: Policy = [];
-  let wdl: number | null = null;
-  try {
-    if (!maia) {
-      to.status('Loading Maia-3…');
-      maia = Maia.load();
-      maia.catch(() => (maia = undefined));
-    }
-    ({ policy, wdl } = await (await maia).ask(p));
-  } catch (e) {
-    fail(e);
+  return stockfish;
+}
+
+function readyMaia(): Promise<Maia> {
+  if (!maia) {
+    maia = Maia.load();
+    maia.catch(() => (maia = undefined));
   }
-  if (!current()) return;
-  to.status('Loading Stockfish…');
-  // Stockfish writes castling as e1g1, the card as e1h1.
-  const written = new Map(legalMoves(fen).map(m => [m.standard, m.uci]));
-  const asCard = (lines: Line[]) => lines.map(l => ({ ...l, uci: written.get(l.uci) || l.uci }));
-  try {
-    const quick = async (lines: number, only?: string[], at = fen, ms = 0) => {
-      let found: Line[] = [];
-      await sf.search(
-        at,
-        lines,
-        REPLY_DEPTH,
-        (_d, l) => {
-          found = l;
-          return current();
-        },
-        only,
-        ms,
-      );
-      return found;
+  return maia;
+}
+
+/** A position as Stockfish is asked about it. */
+class Asked {
+  readonly white: boolean;
+  /** How many moves it has. */
+  readonly legal: number;
+  private readonly moves: ReturnType<typeof legalMoves>;
+
+  constructor(readonly fen: string) {
+    this.white = fen.split(' ')[1] === 'w';
+    this.moves = legalMoves(fen);
+    this.legal = this.moves.length;
+  }
+
+  /** Stockfish writes castling as e1g1, the card as e1h1. */
+  asCard(lines: Line[]): Line[] {
+    const written = new Map(this.moves.map(m => [m.standard, m.uci]));
+    return lines.map(l => ({ ...l, uci: written.get(l.uci) || l.uci }));
+  }
+
+  /** `ucis`, as the card writes them, for Stockfish. */
+  standard(ucis: Set<string>): string[] {
+    return this.moves.filter(m => ucis.has(m.uci)).map(m => m.standard);
+  }
+}
+
+/** One analysis, until the next one or `stop`. */
+class Look {
+  private readonly mine = ++generation;
+  private readonly at: Asked;
+  private readonly sf: Stockfish;
+  private policy: Policy = [];
+  private wdl: number | null = null;
+
+  constructor(
+    private readonly p: Position,
+    private readonly to: Listener,
+  ) {
+    listener = to;
+    this.sf = readyStockfish();
+    this.at = new Asked(p.fens[p.fens.length - 1]);
+  }
+
+  private get current(): boolean {
+    return this.mine === generation;
+  }
+
+  private fail(e: unknown): void {
+    if (this.current) this.to.status('Stockfish or Maia-3 stopped: ' + (e instanceof Error ? e.message : String(e)));
+  }
+
+  async run(): Promise<void> {
+    if (!this.at.legal) return this.to.status('');
+    try {
+      if (!maia) this.to.status('Loading Maia-3…');
+      ({ policy: this.policy, wdl: this.wdl } = await (await readyMaia()).ask(this.p));
+    } catch (e) {
+      this.fail(e);
+    }
+    if (!this.current) return;
+    this.to.status('Loading Stockfish…');
+    try {
+      if (this.policy.length) await this.replies();
+      if (this.current && this.p.threats) await this.threats();
+      if (this.current) await this.live();
+    } catch (e) {
+      this.fail(e);
+    }
+  }
+
+  /** The best `lines` of a short search. */
+  private async quick(at: Asked, lines: number, only?: string[], ms = 0): Promise<Line[]> {
+    let found: Line[] = [];
+    const onDepth = (_depth: number, l: Line[]) => {
+      found = l;
+      return this.current;
     };
-    if (policy.length) {
-      const shown = new Set(likely(policy));
-      let only: string[] | undefined;
-      if (!p.theirs) {
-        // On the player's turn just these moves and the best two (a move is marked against another one), so that the
-        // analysis starts soon.
-        const best = await quick(Math.min(2, legal));
-        if (!current()) return;
-        const standard = legalMoves(fen).filter(m => shown.has(m.uci)).map(m => m.standard);
-        only = [...new Set([...standard, ...best.map(l => l.uci)])];
-      }
-      const all = asCard(await quick(only ? only.length : legal, only));
-      if (!current()) return;
-      const judged = judge(all, legal, white, policy).filter(m => shown.has(m.uci));
-      if (only) for (const m of judged) delete m.info.sf; // its rank among a few moves only
-      to.replies(judged);
+    await this.sf.search(at.fen, lines, REPLY_DEPTH, onDepth, only, ms);
+    return found;
+  }
+
+  /** The moves Maia-3 expects, judged. */
+  private async replies(): Promise<void> {
+    const { at, policy } = this;
+    const shown = new Set(likely(policy));
+    let only: string[] | undefined;
+    if (!this.p.theirs) {
+      // On the player's turn just these moves and the best two (a move is marked against another one), so that the
+      // analysis starts soon.
+      const best = await this.quick(at, Math.min(2, at.legal));
+      if (!this.current) return;
+      only = [...new Set([...at.standard(shown), ...best.map(l => l.uci)])];
     }
-    const other = p.threats ? passed(fen) : undefined;
-    if (other) {
-      const [now] = await quick(1, undefined, fen, THREAT_MS);
-      if (!current()) return;
-      const moves = legalMoves(other);
-      const found = await quick(Math.min(THREAT_LINES, moves.length), undefined, other, THREAT_MS);
-      const first = found.slice();
-      if (!current()) return;
-      const ask = { fens: [other], ratings: p.ratings, theirs: !p.theirs };
-      let theirs: Policy = [];
-      try {
-        if (maia) theirs = (await (await maia).ask(ask)).policy;
-      } catch (e) {
-        fail(e); // Stockfish's threats and the analysis go on without it
-      }
-      const expected = new Set(likely(theirs));
-      const missing = moves.filter(m => expected.has(m.uci) && !found.some(l => l.uci === m.standard)).map(m => m.standard);
-      if (missing.length && current()) found.push(...(await quick(missing.length, missing, other, THREAT_MS)));
-      if (!current()) return;
-      const name = new Map(moves.map(m => [m.standard, m.uci]));
-      const named = found.map(l => ({ ...l, uci: name.get(l.uci) || l.uci }));
-      if (now) to.threats(threats(now, first, named, moves.length, !white, theirs));
+    const all = at.asCard(await this.quick(at, only ? only.length : at.legal, only));
+    if (!this.current) return;
+    const judged = judge(all, at.legal, at.white, policy).filter(m => shown.has(m.uci));
+    if (only) for (const m of judged) delete m.info.sf; // its rank among a few moves only
+    this.to.replies(judged);
+  }
+
+  /** What the side that is not to move would win by a move now. */
+  private async threats(): Promise<void> {
+    const fen = passed(this.at.fen);
+    if (!fen) return;
+    const other = new Asked(fen);
+    const [now] = await this.quick(this.at, 1, undefined, THREAT_MS);
+    if (!this.current) return;
+    const first = await this.quick(other, Math.min(THREAT_LINES, other.legal), undefined, THREAT_MS);
+    if (!this.current) return;
+    let policy: Policy = [];
+    try {
+      if (maia) ({ policy } = await (await maia).ask({ fens: [fen], ratings: this.p.ratings, theirs: !this.p.theirs }));
+    } catch (e) {
+      this.fail(e); // Stockfish's threats and the analysis go on without it
     }
-    let lines = Math.min(2, legal);
+    const missing = other.standard(new Set(likely(policy))).filter(uci => !first.some(l => l.uci === uci));
+    const rest = missing.length && this.current ? await this.quick(other, missing.length, missing, THREAT_MS) : [];
+    if (!this.current || !now) return;
+    this.to.threats(threats(now, first, other.asCard([...first, ...rest]), other.legal, other.white, policy));
+  }
+
+  /** The best moves, deeper and deeper, with another line for as long as the last one is close to the best. */
+  private async live(): Promise<void> {
+    const { at, policy } = this;
+    let lines = Math.min(2, at.legal);
     let reported = 0;
     for (;;) {
       let wider = false;
-      await sf.search(fen, lines, MAX_DEPTH, (depth, raw) => {
-        if (!current()) return false;
-        const found = asCard(raw);
-        if (depth >= SETTLE && lines < legal && needsMore(found, white)) {
+      await this.sf.search(at.fen, lines, MAX_DEPTH, (depth, raw) => {
+        if (!this.current) return false;
+        const found = at.asCard(raw);
+        if (depth >= SETTLE && lines < at.legal && needsMore(found, at.white)) {
           wider = true;
           return false;
         }
         if (depth >= reported) {
           reported = depth;
-          to.live(depth, judge(found, legal, white, policy), wdl);
+          this.to.live(depth, judge(found, at.legal, at.white, policy), this.wdl);
         }
         return true;
       });
-      if (!wider || !current()) return;
+      if (!wider || !this.current) return;
       lines++;
     }
-  } catch (e) {
-    fail(e);
   }
 }
+
+/** Analyse `p`, telling `to` what is found, until the next `look` or `stop`. */
+export const look = (p: Position, to: Listener): Promise<void> => new Look(p, to).run();
 
 /** Every move of a position, judged, and what Maia-3 would play there: what a game being played needs. */
 export async function assess(fens: string[], ratings: Position['ratings']): Promise<Assessment> {
   const mine = ++generation;
   listener = undefined;
-  if (!stockfish)
-    stockfish = new Stockfish(() => {
-      stockfish?.close();
-      stockfish = undefined;
-    });
-  else stockfish.stop();
-  const sf = stockfish;
-  if (!maia) {
-    maia = Maia.load();
-    maia.catch(() => (maia = undefined));
-  }
-  const fen = fens[fens.length - 1];
-  const { policy, wdl } = await (await maia).ask({ fens, ratings, theirs: false });
-  const written = new Map(legalMoves(fen).map(m => [m.standard, m.uci]));
-  const legal = written.size;
+  const sf = readyStockfish();
+  const { policy, wdl } = await (await readyMaia()).ask({ fens, ratings, theirs: false });
+  const at = new Asked(fens[fens.length - 1]);
   let lines: Line[] = [];
   let timer: ReturnType<typeof setTimeout> | undefined;
   await Promise.race([
-    sf.search(fen, legal, PLAY_DEPTH, (_d, found) => {
+    sf.search(at.fen, at.legal, PLAY_DEPTH, (_d, found) => {
       lines = found;
       return mine === generation;
     }),
@@ -302,8 +341,7 @@ export async function assess(fens: string[], ratings: Position['ratings']): Prom
   ]).finally(() => clearTimeout(timer));
   if (mine !== generation) throw new Error('stopped');
   if (!lines.length) throw new Error('Stockfish found no move');
-  const cards = lines.map(l => ({ ...l, uci: written.get(l.uci) || l.uci }));
-  return { moves: judge(cards, legal, fen.split(' ')[1] === 'w', policy), policy, wdl };
+  return { moves: judge(at.asCard(lines), at.legal, at.white, policy), policy, wdl };
 }
 
 function needsMore(lines: Line[], white: boolean): boolean {

@@ -1,6 +1,7 @@
 // What a Stockfish search says about each move: the mark and the numbers the arrows show. The same rules as the
 // add-on's (core/knightly/nags.py and winpct.py).
 import type { LiveMove, Threat } from '../arrows';
+import { winOf } from '../eval';
 
 /** An evaluation from White's side: centipawns, or moves to a mate (negative: Black mates). */
 export interface Score {
@@ -10,8 +11,7 @@ export interface Score {
 
 export function win(s: Score, white: boolean): number {
   if (s.mate !== null) return s.mate > 0 === white ? 100 : 0;
-  const cp = Math.max(-1000, Math.min(1000, s.cp || 0)) * (white ? 1 : -1);
-  return 100 / (1 + Math.exp(-0.00368208 * cp));
+  return winOf((s.cp || 0) * (white ? 1 : -1));
 }
 
 export const loss = (best: Score, move: Score, white: boolean) => Math.max(0, win(best, white) - win(move, white));

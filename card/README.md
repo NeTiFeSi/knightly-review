@@ -7,3 +7,5 @@ npm ci
 npm test
 npm run build   # dist/_knightly_game.js and the templates
 ```
+
+In `src`, `main.ts` mounts `front.ts` or `back.ts`, which share `frame.ts` (the players, the board, the status line). `play.ts` is *Play from here*. `moves.ts` (the game), `match.ts` (a game being played), `position.ts` and `nags.ts` are plain rules without DOM; `message.ts` has what the add-on sends. `mobile/` is the second script. Both templates come from `templates/card.html`.

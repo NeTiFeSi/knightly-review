@@ -2,10 +2,12 @@
 import { Chess } from 'chessops/chess';
 import { makeFen } from 'chessops/fen';
 import { Node, PgnNodeData, parseComment, parsePgn, startingPosition } from 'chessops/pgn';
-import { makeSanAndPlay, parseSan } from 'chessops/san';
+import { parseSan } from 'chessops/san';
 import type { Color, Move } from 'chessops/types';
 import { makeUci } from 'chessops/util';
 import type { Evaluation } from './eval';
+import { kindOf } from './nags';
+import { Made, make } from './position';
 
 export interface MoveNode {
   /** FEN of the position after the move (the start position for the root). */
@@ -85,7 +87,7 @@ export function parseGame(pgn: string, last?: number): AnnotatedGame | undefined
     check: pos.isCheck(),
     ply: (pos.fullmoves - 1) * 2 + (pos.turn === 'white' ? 0 : 1),
     nags: [],
-    comment: (g.comments || []).join(' ').replace(/\[%[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim(),
+    comment: wordsOf((g.comments || []).join(' ')),
     info: {},
     children: [],
   };
@@ -105,27 +107,45 @@ function build(src: Node<PgnNodeData>, parent: MoveNode, pos: Chess): void {
     const p = pos.clone();
     const move = parseSan(p, child.data.san);
     if (!move) continue;
-    const san = makeSanAndPlay(p, move);
-    const parsed = parseComment((child.data.comments || []).join(' '));
-    const node: MoveNode = {
-      fen: makeFen(p.toSetup()),
-      turn: p.turn,
-      check: p.isCheck(),
-      ply: parent.ply + 1,
-      san,
-      uci: makeUci(move),
-      move,
+    const comment = (child.data.comments || []).join(' ');
+    const parsed = parseComment(comment);
+    const node = addMove(parent, make(p, move), {
       nags: child.data.nags ? child.data.nags.slice() : [],
-      comment: parsed.text.replace(/\[%[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim(),
+      comment: wordsOf(parsed.text),
       eval: parsed.evaluation,
       clock: parsed.clock,
-      info: parseInfo((child.data.comments || []).join(' ')),
-      parent,
-      children: [],
-    };
-    parent.children.push(node);
-    build(child, node, p as Chess);
+      info: parseInfo(comment),
+    });
+    build(child, node, p);
   }
+}
+
+/** A comment without its commands (`[%eval …]`, `[%kr …]`, …). */
+const wordsOf = (comment: string): string => comment.replace(/\[%[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
+
+export function addMove(parent: MoveNode, made: Made, said: Partial<MoveNode> = {}): MoveNode {
+  const node = { ...made, ply: parent.ply + 1, nags: [], comment: '', info: {}, parent, children: [], ...said };
+  parent.children.push(node);
+  return node;
+}
+
+/** The line that leads to `node`, from the start of the game, with it. */
+export function lineTo(node: MoveNode): MoveNode[] {
+  const out = [node];
+  while (out[0].parent) out.unshift(out[0].parent);
+  return out;
+}
+
+/** Its moves, in UCI. */
+export const pathTo = (node: MoveNode): string[] => lineTo(node).slice(1).map(n => n.uci!);
+
+/** Its positions, oldest first. */
+export const fensTo = (node: MoveNode): string[] => lineTo(node).map(n => n.fen);
+
+/** A PGN time control with a clock ("600+5"), in seconds. */
+export function timeControl(header: string): { base: number; increment: number } | undefined {
+  const m = /^(\d+)(?:\+(\d+))?$/.exec(header.trim());
+  return m ? { base: +m[1], increment: +(m[2] || 0) } : undefined;
 }
 
 /** The move of the game at `ply` (the card's cloze number), or undefined. */
@@ -140,12 +160,9 @@ export function gameMove(node: MoveNode): MoveNode | undefined {
   return node.children.find(c => c.played);
 }
 
-/** The NAGs of the ! family: !, !!, !? and □. */
-const GOOD = [1, 3, 5, 7];
-
 /** The answers to the card: the variations beside the mistake that carry a ! mark. */
 export function answers(mistake: MoveNode): MoveNode[] {
-  return mistake.parent!.children.filter(c => c !== mistake && c.nags.some(n => GOOD.indexOf(n) >= 0));
+  return mistake.parent!.children.filter(c => c !== mistake && c.nags.some(n => kindOf(n) === 'good'));
 }
 
 /** The message for a good move, by who would find it; empty when that is nothing special. */
@@ -156,7 +173,7 @@ export function praise(info: MoveInfo): string {
   return 'Played like ' + (/^(8|11..$|18..$)/.test(String(info.from)) ? 'an ' : 'a ') + info.from + '!';
 }
 
-/** Lichess's accuracy of a move, in percent, from the win% it lost (core/knightly/summary.py). */
+/** Lichess's accuracy of a move, in percent, from the win% it lost (core/knightly/measure.py). */
 const accuracy = (loss: number) => Math.min(100, Math.max(1, 103.1668 * Math.exp(-0.04354 * loss) - 3.1669));
 
 /** The message for how much more accurate `move` is than the one played in the game; empty when it is not, or when the
@@ -224,7 +241,7 @@ export const fresh = (): Progress => ({ wrong: 0, hinted: false, found: [], unai
 
 export function tried(p: Progress, uci: string, right: boolean, hintSeen: boolean): Progress {
   if (!right) return p.found.length ? p : { ...p, wrong: p.wrong + 1 };
-  if (p.found.indexOf(uci) >= 0) return p;
+  if (p.found.includes(uci)) return p;
   return { ...p, found: [...p.found, uci], unaided: p.unaided + (hintSeen ? 0 : 1) };
 }
 

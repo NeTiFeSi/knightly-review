@@ -1,6 +1,8 @@
 // The line above and below the board: a player's name, the pieces they have captured, and their clock.
 import { parseFen } from 'chessops/fen';
 import type { Color, Role } from 'chessops/types';
+import { h } from './dom';
+import { effects } from './kept';
 import { formatClock } from './moves';
 
 /** In the order they are shown, with what each is worth. */
@@ -38,20 +40,13 @@ export function materialOf(fens: string[], color: Color): Material {
   return { taken, ahead: Math.max(0, lead) };
 }
 
-function span(cls: string): HTMLElement {
-  const el = document.createElement('span');
-  el.className = cls;
-  return el;
-}
-
 export class PlayerLine {
-  readonly el = document.createElement('div');
-  private readonly name = span('kr-clock-name');
-  private readonly taken = span('kr-taken');
-  private readonly time = span('kr-clock-time');
+  readonly el = h('div', 'kr-clock');
+  private readonly name = h('span', 'kr-clock-name');
+  private readonly taken = h('span', 'kr-taken');
+  private readonly time = h('span', 'kr-clock-time');
 
   constructor(private readonly color: Color) {
-    this.el.className = 'kr-clock';
     this.taken.setAttribute('role', 'img');
     this.el.append(this.name, this.taken, this.time);
   }
@@ -69,15 +64,49 @@ export class PlayerLine {
     const { taken, ahead } = fens ? materialOf(fens, this.color) : { taken: [], ahead: 0 };
     this.taken.hidden = !taken.length && !ahead;
     for (const [role, count] of taken) {
-      const group = this.taken.appendChild(span('kr-taken-group'));
+      const group = this.taken.appendChild(h('span', 'kr-taken-group'));
       for (let i = 0; i < count; i++) {
         const piece = document.createElement('piece');
         piece.className = role + ' ' + (this.color === 'white' ? 'black' : 'white');
         group.appendChild(piece);
       }
     }
-    if (ahead) this.taken.appendChild(span('kr-ahead')).textContent = '+' + ahead;
+    if (ahead) this.taken.appendChild(h('span', 'kr-ahead', '+' + ahead));
     const said = taken.map(([role, count]) => count + ' ' + role + (count > 1 ? 's' : '')).join(', ');
     this.taken.setAttribute('aria-label', (said ? 'Captured: ' + said + '. ' : '') + (ahead ? 'Ahead by ' + ahead + '.' : ''));
+  }
+}
+
+/** The two lines of a board, the player's below it. */
+export class Players {
+  readonly top: PlayerLine;
+  readonly bottom: PlayerLine;
+  private readonly lines: [PlayerLine, Color][];
+
+  constructor(mine: Color) {
+    const theirs = mine === 'white' ? 'black' : 'white';
+    this.top = new PlayerLine(theirs);
+    this.bottom = new PlayerLine(mine);
+    this.lines = [
+      [this.top, theirs],
+      [this.bottom, mine],
+    ];
+  }
+
+  show(of: (color: Color) => { name: string; seconds?: number; turn: boolean }): void {
+    for (const [line, color] of this.lines) {
+      const { name, seconds, turn } = of(color);
+      line.show(name, seconds, turn);
+    }
+  }
+
+  /** `fens`: the positions up to the one shown. Without the captured pieces and without clocks (`timed`), the lines would
+   * say nothing that the title does not. */
+  captured(fens: string[], timed: boolean): void {
+    const on = effects().captured;
+    for (const [line] of this.lines) {
+      line.material(on ? fens : undefined);
+      line.el.hidden = !on && !timed;
+    }
   }
 }

@@ -3,12 +3,12 @@ import { Chessground } from 'chessground';
 import type { Api } from 'chessground/api';
 import type { DrawShape } from 'chessground/draw';
 import type { Key } from 'chessground/types';
+import { normalizeMove } from 'chessops/chess';
 import { chessgroundDests, chessgroundMove } from 'chessops/compat';
 import type { Color, Move, Role } from 'chessops/types';
 import { parseSquare } from 'chessops/util';
-import { normalizeMove } from 'chessops/chess';
-import { Chess } from 'chessops/chess';
-import { parseFen } from 'chessops/fen';
+import { h } from './dom';
+import { positionOf } from './position';
 
 /** What the board needs of a position. */
 export interface BoardNode {
@@ -17,8 +17,6 @@ export interface BoardNode {
   check: boolean;
   move?: Move;
 }
-
-const positionOf = (node: BoardNode) => Chess.fromSetup(parseFen(node.fen).unwrap()).unwrap();
 
 export interface ShowOptions {
   movable: boolean;
@@ -54,7 +52,7 @@ export class Board {
   show(node: BoardNode, o: ShowOptions): void {
     this.node = node;
     this.closePromo();
-    const pos = positionOf(node);
+    const pos = positionOf(node.fen);
     this.cg.set({
       fen: node.fen,
       turnColor: node.turn,
@@ -80,7 +78,7 @@ export class Board {
   private afterMove(orig: Key, dest: Key): void {
     const node = this.node;
     if (!node) return;
-    const pos = positionOf(node);
+    const pos = positionOf(node.fen);
     const from = parseSquare(orig)!;
     const to = parseSquare(dest)!;
     const piece = pos.board.get(from);
@@ -97,14 +95,11 @@ export class Board {
 
   private askPromotion(dest: Key, color: Color, done: (role?: Role) => void): void {
     this.closePromo();
-    const wrap = document.createElement('div');
-    wrap.className = 'kr-promo';
-    const box = document.createElement('div');
-    box.className = 'kr-promo-box';
+    const wrap = h('div', 'kr-promo');
+    const box = h('div', 'kr-promo-box');
     PROMO_ROLES.forEach(role => {
-      const b = document.createElement('button');
+      const b = h('button', 'kr-promo-btn');
       b.type = 'button';
-      b.className = 'kr-promo-btn';
       b.setAttribute('aria-label', 'Promote to ' + role);
       const p = document.createElement('piece');
       p.className = role + ' ' + color;
@@ -127,7 +122,7 @@ export class Board {
   }
 
   private closePromo(): void {
-    if (this.promo && this.promo.parentNode) this.promo.parentNode.removeChild(this.promo);
+    this.promo?.remove();
     this.promo = undefined;
   }
 }

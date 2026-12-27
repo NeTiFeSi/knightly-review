@@ -1,32 +1,11 @@
 // The annotated game as a move list in the manner of a Lichess study: the game in two columns, its comments and
 // variations in blocks between the rows.
+import { h } from './dom';
 import { MoveNode, splitSummaries } from './moves';
-
-const GLYPHS: Record<number, [string, string]> = {
-  1: ['!', 'good'],
-  2: ['?', 'mistake'],
-  3: ['!!', 'brilliant'],
-  4: ['??', 'blunder'],
-  5: ['!?', 'interesting'],
-  6: ['?!', 'dubious'],
-  7: ['□', 'singular'],
-};
-
-export function glyph(node: MoveNode): [string, string] | undefined {
-  for (const n of node.nags) if (GLYPHS[n]) return GLYPHS[n];
-  return undefined;
-}
+import { markOf, nagOf } from './nags';
 
 export function label(node: MoveNode): string {
-  const g = glyph(node);
-  return node.san! + (g ? g[0] : '');
-}
-
-function h(tag: string, cls: string, text?: string): HTMLElement {
-  const el = document.createElement(tag);
-  if (cls) el.className = cls;
-  if (text !== undefined) el.textContent = text;
-  return el;
+  return node.san! + (markOf(nagOf(node.nags))?.[0] ?? '');
 }
 
 export function writeMoves(
@@ -41,7 +20,7 @@ export function writeMoves(
   links.clear();
 
   const link = (node: MoveNode, cls: string): HTMLElement => {
-    const g = glyph(node);
+    const g = markOf(nagOf(node.nags));
     const el = h('span', cls + ' kr-move' + (g ? ' kr-nag-' + g[1] : '') + (node === mistake ? ' kr-puzzle-move' : ''));
     const san = h('span', 'kr-san', node.san);
     if (g) san.appendChild(h('span', 'kr-glyph', g[0]));

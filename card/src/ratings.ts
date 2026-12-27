@@ -1,6 +1,7 @@
 // The players' ratings on Lichess's scale, which is the one Maia-3 learned: `explore.game_ratings` in core/knightly,
 // for the card's own Maia-3 on phones.
 import table from '../../core/knightly/ratings.json';
+import { timeControl } from './moves';
 
 type Pool = 'bullet' | 'blitz' | 'rapid';
 export interface Ratings {
@@ -20,9 +21,9 @@ function between(x: number, xs: number[], ys: number[]): number {
 /** Chess.com's rating pool for a PGN time control. Its rapid starts at 10 minutes, for 40 moves. Games over days have
  * none there, and read as rapid. */
 function poolOf(control: string): Pool {
-  const m = /^(\d+)(?:\+(\d+))?$/.exec(control.trim());
-  if (!m) return 'rapid';
-  const seconds = +m[1] + 40 * +(m[2] || 0);
+  const tc = timeControl(control);
+  if (!tc) return 'rapid';
+  const seconds = tc.base + 40 * tc.increment;
   return seconds < 180 ? 'bullet' : seconds < 600 ? 'blitz' : 'rapid';
 }
 

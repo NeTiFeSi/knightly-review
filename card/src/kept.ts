@@ -1,4 +1,6 @@
 // What the player chose on the card, remembered: by the add-on on desktop, on the device elsewhere.
+import type { Shown } from './arrows';
+import './message';
 
 export function send(message: object): void {
   window.pycmd?.('knightly:' + JSON.stringify(message));
@@ -22,6 +24,21 @@ export function keep(key: string, value: string): void {
   } catch (_) {
     /* no storage */
   }
+}
+
+const ARROWS_KEY = 'kr-arrows';
+
+/** Whose arrows are shown on the back. */
+export function savedArrows(): Shown {
+  const on = ((window.KnightlyDesktop ? window.KnightlyArrows : kept(ARROWS_KEY)) ?? 'sf maia').split(' ');
+  return { sf: on.includes('sf'), maia: on.includes('maia'), threats: on.includes('threats') };
+}
+
+export function saveArrows(shown: Shown): void {
+  const on = (['sf', 'maia', 'threats'] as const).filter(k => shown[k]).join(' ');
+  window.KnightlyArrows = on;
+  if (window.KnightlyDesktop) send({ op: 'arrows', shown: on });
+  else keep(ARROWS_KEY, on);
 }
 
 const EFFECTS_KEY = 'kr-effects';

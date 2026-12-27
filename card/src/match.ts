@@ -1,27 +1,18 @@
 // A game played out against Maia-3: the moves, the clocks and how it ends. No DOM and no engines.
-import { Chess } from 'chessops/chess';
-import { makeFen, parseFen } from 'chessops/fen';
-import { makeSanAndPlay } from 'chessops/san';
 import type { Color, Move } from 'chessops/types';
-import { makeUci, parseUci } from 'chessops/util';
+import { parseUci } from 'chessops/util';
 import type { Evaluation } from 'chessops/pgn';
-import { AnnotatedGame, clocksAt, MoveNode } from './moves';
 import type { BoardNode } from './board';
+import { AnnotatedGame, clocksAt, fensTo, MoveNode, timeControl } from './moves';
+import { Made, make, positionOf } from './position';
 
 const FIRST_MOVE_BONUS = 10; // seconds more for whoever moves first: taking the position in
 
-export interface Ply extends BoardNode {
-  san: string;
-  uci: string;
+export interface Ply extends Made {
   nag: number;
   eval?: Evaluation;
   /** Seconds each side had before the move, to give back when it is taken back. */
   left: Record<Color, number> | null;
-}
-
-export function timeControl(header: string): { base: number; increment: number } {
-  const m = /^(\d+)(?:\+(\d+))?$/.exec(header.trim());
-  return m ? { base: +m[1], increment: +(m[2] || 0) } : { base: 0, increment: 0 };
 }
 
 export class Match {
@@ -31,17 +22,17 @@ export class Match {
   resigned = false;
   flagged = false;
   private readonly increment: number;
-  private readonly before: string[] = [];
+  private readonly before: string[];
 
   constructor(
     game: AnnotatedGame,
     private readonly start: MoveNode,
     readonly mine: Color,
   ) {
-    for (let n = start.parent; n; n = n.parent) this.before.unshift(n.fen);
+    this.before = fensTo(start);
     const tc = timeControl(game.headers.get('TimeControl') || '');
-    this.increment = tc.increment;
-    if (tc.base) {
+    this.increment = tc?.increment ?? 0;
+    if (tc?.base) {
       const then = clocksAt(game, start);
       this.left = { white: then?.white ?? tc.base, black: then?.black ?? tc.base };
       this.left[start.turn] += FIRST_MOVE_BONUS;
@@ -58,26 +49,16 @@ export class Match {
 
   /** The positions up to the current one, oldest first. */
   fens(): string[] {
-    return [...this.before, this.start.fen, ...this.plies.map(p => p.fen)];
+    return [...this.before, ...this.plies.map(p => p.fen)];
   }
 
   /** Make `move`, which took `seconds` off the mover's clock. */
   push(move: Move, seconds: number): Ply {
-    const pos = Chess.fromSetup(parseFen(this.node.fen).unwrap()).unwrap();
+    const pos = positionOf(this.node.fen);
     const mover = pos.turn;
     const left = this.left && { ...this.left };
     if (this.left) this.left[mover] = Math.max(0, this.left[mover] - seconds) + this.increment;
-    const san = makeSanAndPlay(pos, move);
-    const ply: Ply = {
-      fen: makeFen(pos.toSetup()),
-      turn: pos.turn,
-      check: pos.isCheck(),
-      move,
-      san,
-      uci: makeUci(move),
-      nag: 0,
-      left,
-    };
+    const ply: Ply = { ...make(pos, move), nag: 0, left };
     this.plies.push(ply);
     return ply;
   }
@@ -108,7 +89,7 @@ export class Match {
   over(): string {
     if (this.resigned) return 'You resigned.';
     if (this.flagged) return this.node.turn === this.mine ? 'You ran out of time.' : 'Maia-3 ran out of time. You won.';
-    const pos = Chess.fromSetup(parseFen(this.node.fen).unwrap()).unwrap();
+    const pos = positionOf(this.node.fen);
     if (pos.isCheckmate()) return pos.turn === this.mine ? 'Checkmate. Maia-3 won.' : 'Checkmate. You won.';
     if (pos.isStalemate()) return 'Draw: stalemate.';
     if (pos.isInsufficientMaterial()) return 'Draw: insufficient material.';

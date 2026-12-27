@@ -3,8 +3,7 @@
 import { parseSquare } from 'chessops/util';
 import type { Color } from 'chessops/types';
 import { gameMove, MoveInfo, MoveNode } from './moves';
-
-export type Kind = 'good' | 'bad' | 'neutral';
+import { Kind, kindOf, nagOf } from './nags';
 
 export interface Arrow {
   uci: string;
@@ -41,14 +40,6 @@ export interface LiveMove {
   info: MoveInfo;
 }
 
-const BAD = [2, 4, 6];
-const GOOD = [1, 3, 5, 7];
-const GLYPH: Record<number, string> = { 1: '!', 2: '?', 3: '!!', 4: '??', 5: '!?', 6: '?!', 7: '□' };
-
-export function kindOf(nag: number): Kind {
-  return GOOD.indexOf(nag) >= 0 ? 'good' : BAD.indexOf(nag) >= 0 ? 'bad' : 'neutral';
-}
-
 /** The arrows at `node`: the moves Stockfish finds good and those Maia-3 expects (`replies`, or what the file knows until
  * those arrive), as `shown` says; and always the game's mistake and the moves played during this review. The colour is
  * Stockfish's verdict. On your turn that is the file's for a move it marks, as the front was judged by it. */
@@ -64,7 +55,7 @@ export function arrowsAt(
   const theirs = node.turn !== mistake.parent!.turn;
   const expected = new Set(replies.map(m => m.uci));
   for (const c of node.children) {
-    const nag = c.nags.find(n => GLYPH[n]) || 0;
+    const nag = nagOf(c.nags);
     all.set(c.uci!, { nag, info: c.info, good: kindOf(nag) === 'good', marked: nag !== 0 });
   }
   const merge = (m: LiveMove, searched: boolean) => {
