@@ -245,10 +245,7 @@ export class Back {
     keep(ANALYSE_KEY, on ? '1' : '0');
     this.analyseButton!.classList.toggle('kr-save', on);
     this.forget();
-    if (!on) {
-      window.KnightlyMobile?.stop();
-      this.depth.textContent = '';
-    }
+    if (!on) window.KnightlyMobile?.stop();
     this.go(this.current); // starts the analysis
   }
 
@@ -443,13 +440,13 @@ export class Back {
     const best = live?.moves[0];
     this.bars.sf.evaluation(best ? evaluationOf(best) : node.eval);
     this.bars.maia.score(live?.wdl ?? node.info.wdl);
-    this.depth.textContent = live
-      ? 'Stockfish, depth ' +
-        live.depth +
-        ', multipv ' +
-        live.moves.length +
-        (live.deepening ? ' · deepening ' + live.deepening + ' other positions' : '')
-      : '';
+    if (!live) return; // the line may say that the analysis is loading
+    this.depth.textContent =
+      'Stockfish, depth ' +
+      live.depth +
+      ', multipv ' +
+      live.moves.length +
+      (live.deepening ? ' · deepening ' + live.deepening + ' other positions' : '');
   }
 
   private showBoard(): void {
@@ -461,6 +458,7 @@ export class Back {
     this.live = undefined;
     this.replies = [];
     this.threats = [];
+    this.depth.textContent = '';
   }
 
   private go(node: MoveNode): void {

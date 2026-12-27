@@ -1,0 +1,44 @@
+// @vitest-environment happy-dom
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { Back } from '../src/back';
+import type { Listener } from '../src/mobile/engine';
+import { keep } from '../src/kept';
+import { mistakeAt, parseGame } from '../src/moves';
+
+const game = parseGame('1. e4 e5 2. Qh5 $2 ( 2. Nf3 $1 ) 2... Nc6 *')!;
+
+describe('the analysis on the phone', () => {
+  let asked: Listener[];
+  const line = () => document.querySelector('.kr-depth')!.textContent;
+  const click = (text: string) =>
+    [...document.querySelectorAll('button')].find(b => b.textContent === text)!.dispatchEvent(new Event('click'));
+
+  beforeEach(async () => {
+    asked = [];
+    keep('kr-analyse', '0');
+    document.body.innerHTML = '<div id="kr-root"></div>';
+    const look = vi.fn(async (_position: unknown, to: Listener) => void asked.push(to));
+    window.KnightlyMobile = { look, stop: vi.fn(), assess: vi.fn() };
+    new Back(document.getElementById('kr-root')!, game, mistakeAt(game, 3)!, 'key');
+    click('Stockfish + Maia-3');
+  });
+
+  it('says that it is loading until there is a result', async () => {
+    expect(line()).toBe('Loading…');
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    asked[0].status('Loading Stockfish…');
+    asked[0].replies([]);
+    expect(line()).toBe('Loading Stockfish…');
+    asked[0].live(12, [], null);
+    expect(line()).toBe('Stockfish, depth 12, multipv 0');
+  });
+
+  it('says so again at another move, and nothing once it is off', async () => {
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    asked[0].live(12, [], null);
+    click('▶');
+    expect(line()).toBe('Loading…');
+    click('Stockfish + Maia-3');
+    expect(line()).toBe('');
+  });
+});
