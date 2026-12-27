@@ -2,12 +2,10 @@
 
 import os
 import re
-import tempfile
 import threading
-import unittest
-from pathlib import Path
-from unittest import mock
 
+import pytest
+from helpers import logged
 from knightly import http, likeness, rescale
 
 HEAD = """[Event "Rated rapid game"]
@@ -33,115 +31,134 @@ OLD = HEAD + (
 )
 
 
-class Text(unittest.TestCase):
-    def setUp(self):
-        self.new = rescale.text(OLD, "chesscom")
-
-    def test_the_ratings_of_the_player_each_sentence_is_about(self):
-        for said in (
-            "expected from a player rated 1212 (",
-            "51% of replies at 1133 are mistakes",
-            "Played by 21% at 1133.",
-            "Played by 5% of players rated 1133.",
-            "Opponent rated 79 below you.",
-        ):
-            self.assertIn(said, self.new)
-
-    def test_from_which_rating_a_good_move_is_expected(self):
-        self.assertIn("only expected from about 1800.", self.new)
-        self.assertIn("gap=415]", self.new)  # 2000 - 1585: the order of new cards stays
-
-    def test_the_ratings_played_like(self):
-        self.assertIn("(Maia-3, Chess.com ratings): you like 700\u20131500, opponent like 1000\u20132000.", self.new)
-        self.assertEqual(likeness.played_like(self.new), likeness.played_like(OLD))
-        self.assertEqual(likeness.played_like(OLD), {"you": (1200, 1800), "opponent": (1400, 2200)})
-
-    def test_nothing_else_changes(self):
-        def rest(text):
-            text = re.sub(r"\(Maia-3, \S+ ratings\):[^.]*| gap=\d+| \[%like[^]]*\]", "", text)
-            return re.sub(r"((?:rated|% at|replies at|about)) \d{4}", r"\1", text)
-
-        self.assertEqual(rest(self.new), rest(OLD))
-        self.assertIn("My 1585 idea at 1527.", self.new)
-
-    def test_once_is_enough(self):
-        self.assertIsNone(rescale.text(self.new, "chesscom"))
-
-    def test_a_new_file_in_which_one_rating_is_the_others_on_lichess(self):
-        head = HEAD.replace("1133", "1585")  # 1212 on Lichess is 1585
-        self.assertIsNone(rescale.text(head + "1. e4 e5 { Played by 21% at 1585. } 1-0\n", "chesscom"))
-
-    def test_other_sites_and_games_that_cannot_be_read_stay(self):
-        self.assertIsNone(rescale.text(OLD, "lichess"))
-        with self.assertLogs("chess.pgn", "ERROR"):
-            self.assertIsNone(rescale.text(OLD.replace("2. g3", "2. Qh7"), "chesscom"))
-
-    def test_a_sentence_the_player_changed_is_theirs(self):
-        for mine in ("about 1200-1800, I think", "you like 1200–1800, says Maia"):
-            new = rescale.text(OLD.replace("you like 1200–1800, opponent like 1400–2200", mine), "chesscom")
-            self.assertIn(f"Played (Maia-3, Lichess ratings): {mine}.", new)
-            self.assertNotIn("[%like", new)
-            self.assertIn("a player rated 1212", new)
-
-    def test_a_file_with_more_than_the_game_stays(self):
-        for more in ('\n[Event "Mine"]\n\n1. d4 { my own analysis } *\n', "\n; my notes\n"):
-            self.assertIsNone(rescale.text(OLD + more, "chesscom"))
+@pytest.fixture
+def new():
+    return rescale.text(OLD, "chesscom")
 
 
-class Folder(unittest.TestCase):
-    def setUp(self):
-        self.dir = Path(self.enterContext(tempfile.TemporaryDirectory()))
-        for name in ("a [chesscom-1]", "b [chesscom-2]", "c [lichess-1]"):
-            (self.dir / f"{name}.pgn").write_text(OLD, encoding="utf-8")
-
-    def convert(self):
-        changed, done = rescale.folder(self.dir, threading.Event())
-        return [p.name[0] for p in changed], done
-
-    def test_the_files_of_chess_com(self):
-        self.assertEqual(self.convert(), (["a", "b"], True))
-        self.assertEqual((self.dir / "c [lichess-1].pgn").read_text(encoding="utf-8"), OLD)
-        self.assertEqual(self.convert(), ([], True))
-        self.assertEqual(len(os.listdir(self.dir)), 3)
-
-    def test_a_file_in_use_is_left_for_the_next_time(self):
-        replace = os.replace
-
-        def busy(tmp, path):
-            if path.name.startswith("a"):
-                raise PermissionError("in use")
-            replace(tmp, path)
-
-        with mock.patch.object(rescale.pgnfiles.os, "replace", busy), self.assertLogs("knightly.rescale", "ERROR"):
-            self.assertEqual(self.convert(), (["b"], False))
-        self.assertEqual(len(os.listdir(self.dir)), 3)
-        self.assertEqual(self.convert(), (["a"], True))
-
-    def test_a_file_saved_meanwhile_is_not_overwritten(self):
-        text = rescale.text
-
-        def edited(pgn, source):
-            (self.dir / "a [chesscom-1].pgn").write_text(OLD + " ", encoding="utf-8")
-            return text(pgn, source)
-
-        with mock.patch.object(rescale, "text", edited):
-            self.assertEqual(self.convert(), (["b"], False))
-
-    def test_a_file_that_can_never_be_read_does_not_keep_it_from_ending(self):
-        (self.dir / "a [chesscom-1].pgn").write_bytes(b"\xff\xfe")
-        with self.assertLogs("knightly.rescale", "ERROR"):
-            self.assertEqual(self.convert(), (["b"], True))
-
-    def test_a_folder_that_is_not_there(self):
-        self.dir = self.dir / "gone"
-        self.assertEqual(self.convert(), ([], False))
-
-    def test_it_can_be_stopped(self):
-        cancel = threading.Event()
-        cancel.set()
-        with self.assertRaises(http.Cancelled):
-            rescale.folder(self.dir, cancel)
+@pytest.mark.parametrize(
+    "said",
+    [
+        "expected from a player rated 1212 (",
+        "51% of replies at 1133 are mistakes",
+        "Played by 21% at 1133.",
+        "Played by 5% of players rated 1133.",
+        "Opponent rated 79 below you.",
+    ],
+)
+def test_the_ratings_of_the_player_each_sentence_is_about(new, said):
+    assert said in new
 
 
-if __name__ == "__main__":
-    unittest.main()
+def test_from_which_rating_a_good_move_is_expected(new):
+    assert "only expected from about 1800." in new
+    assert "gap=415]" in new  # 2000 - 1585: the order of new cards stays
+
+
+def test_the_ratings_played_like(new):
+    assert "(Maia-3, Chess.com ratings): you like 700–1500, opponent like 1000–2000." in new
+    assert likeness.played_like(new) == likeness.played_like(OLD)
+    assert likeness.played_like(OLD) == {"you": (1200, 1800), "opponent": (1400, 2200)}
+
+
+def test_nothing_else_changes(new):
+    def rest(text):
+        text = re.sub(r"\(Maia-3, \S+ ratings\):[^.]*| gap=\d+| \[%like[^]]*\]", "", text)
+        return re.sub(r"((?:rated|% at|replies at|about)) \d{4}", r"\1", text)
+
+    assert rest(new) == rest(OLD)
+    assert "My 1585 idea at 1527." in new
+
+
+def test_once_is_enough(new):
+    assert rescale.text(new, "chesscom") is None
+
+
+def test_a_new_file_in_which_one_rating_is_the_others_on_lichess():
+    head = HEAD.replace("1133", "1585")  # 1212 on Lichess is 1585
+    assert rescale.text(head + "1. e4 e5 { Played by 21% at 1585. } 1-0\n", "chesscom") is None
+
+
+def test_other_sites_and_games_that_cannot_be_read_stay(caplog):
+    assert rescale.text(OLD, "lichess") is None
+    assert rescale.text(OLD.replace("2. g3", "2. Qh7"), "chesscom") is None
+    assert logged(caplog) == {"chess.pgn"}
+
+
+@pytest.mark.parametrize("mine", ["about 1200-1800, I think", "you like 1200–1800, says Maia"])
+def test_a_sentence_the_player_changed_is_theirs(mine):
+    new = rescale.text(OLD.replace("you like 1200–1800, opponent like 1400–2200", mine), "chesscom")
+    assert f"Played (Maia-3, Lichess ratings): {mine}." in new
+    assert "[%like" not in new
+    assert "a player rated 1212" in new
+
+
+@pytest.mark.parametrize("more", ['\n[Event "Mine"]\n\n1. d4 { my own analysis } *\n', "\n; my notes\n"])
+def test_a_file_with_more_than_the_game_stays(more):
+    assert rescale.text(OLD + more, "chesscom") is None
+
+
+# A folder of games.
+
+
+@pytest.fixture
+def folder(tmp_path):
+    for name in ("a [chesscom-1]", "b [chesscom-2]", "c [lichess-1]"):
+        (tmp_path / f"{name}.pgn").write_text(OLD, encoding="utf-8")
+    return tmp_path
+
+
+def convert(folder):
+    changed, done = rescale.folder(folder, threading.Event())
+    return [p.name[0] for p in changed], done
+
+
+def test_the_files_of_chess_com(folder):
+    assert convert(folder) == (["a", "b"], True)
+    assert (folder / "c [lichess-1].pgn").read_text(encoding="utf-8") == OLD
+    assert convert(folder) == ([], True)
+    assert len(os.listdir(folder)) == 3
+
+
+def test_a_file_in_use_is_left_for_the_next_time(folder, mocker, caplog):
+    replace = os.replace
+
+    def busy(tmp, path):
+        if path.name.startswith("a"):
+            raise PermissionError("in use")
+        replace(tmp, path)
+
+    patch = mocker.patch.object(rescale.pgnfiles.os, "replace", busy)
+    assert convert(folder) == (["b"], False)
+    assert logged(caplog) == {"knightly.rescale"}
+    assert len(os.listdir(folder)) == 3
+    mocker.stop(patch)
+    assert convert(folder) == (["a"], True)
+
+
+def test_a_file_saved_meanwhile_is_not_overwritten(folder, mocker):
+    text = rescale.text
+
+    def edited(pgn, source):
+        (folder / "a [chesscom-1].pgn").write_text(OLD + " ", encoding="utf-8")
+        return text(pgn, source)
+
+    mocker.patch.object(rescale, "text", edited)
+    assert convert(folder) == (["b"], False)
+
+
+def test_a_file_that_can_never_be_read_does_not_keep_it_from_ending(folder, caplog):
+    (folder / "a [chesscom-1].pgn").write_bytes(b"\xff\xfe")
+    assert convert(folder) == (["b"], True)
+    assert logged(caplog) == {"knightly.rescale"}
+
+
+def test_a_folder_that_is_not_there(folder):
+    assert convert(folder / "gone") == ([], False)
+
+
+def test_it_can_be_stopped(folder):
+    cancel = threading.Event()
+    cancel.set()
+    with pytest.raises(http.Cancelled):
+        rescale.folder(folder, cancel)
