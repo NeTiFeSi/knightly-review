@@ -18,6 +18,7 @@ const SETTLE = 10;
 const GAP = 5;
 const REPLY_DEPTH = 11;
 const THREAT_MS = 2000; // for each search for threats, which can take long in a decided position
+const START = 30; // seconds until Stockfish's first word: its files may never finish loading
 const PLAY_DEPTH = 11; // of the search of every move that marks the moves of a game being played
 
 export interface Listener {
@@ -59,13 +60,21 @@ class Stockfish {
 
   constructor(onError: () => void) {
     this.worker = new Worker(new URL(FILES.worker + '#_krg_stockfish.wasm', document.baseURI).href);
-    this.worker.onmessage = e => this.onLine(String(e.data));
     this.failed = new Promise((_, fail) => {
-      this.worker.onerror = e => {
+      const stopped = (message?: string) => {
+        clearInterval(timer);
         this.worker.terminate();
-        fail(new Error(e.message || 'Stockfish did not start'));
+        fail(new Error(message || 'Stockfish did not start'));
         onError();
       };
+      let left = START;
+      // Counted, as a page that was busy or in the background would find the time over before it reads the answer.
+      const timer = setInterval(() => --left || stopped(), 1000);
+      this.worker.onmessage = e => {
+        clearInterval(timer);
+        this.onLine(String(e.data));
+      };
+      this.worker.onerror = e => stopped(e.message);
     });
     this.failed.catch(() => {}); // it may fail between two searches
     this.worker.postMessage('uci');

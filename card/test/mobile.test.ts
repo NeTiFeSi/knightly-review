@@ -219,31 +219,38 @@ describe('the analysis on the phone', () => {
     await expect(engine.assess([START], { white: 1500, black: 1500 })).rejects.toThrow('out of memory');
   });
 
-  it('does not let a Stockfish that failed stop the next one', async () => {
+  it('does not wait without end for a Stockfish that says nothing, nor lets it stop the next one', async () => {
     vi.resetModules();
-    const engine = await import('../src/mobile/engine');
-    const workers: Failing[] = [];
-    class Failing {
-      onerror = (_: { message: string }) => {};
-      postMessage = vi.fn();
-      terminate = vi.fn();
-      constructor() {
-        workers.push(this);
+    vi.useFakeTimers();
+    try {
+      const engine = await import('../src/mobile/engine');
+      const workers: Silent[] = [];
+      class Silent {
+        onerror = (_: { message: string }) => {};
+        postMessage = vi.fn();
+        terminate = vi.fn();
+        constructor() {
+          workers.push(this);
+        }
       }
+      vi.stubGlobal('Worker', Silent);
+      vi.stubGlobal('document', { baseURI: 'http://card/' });
+      const create = () => Promise.reject(new Error('no such file'));
+      vi.stubGlobal('window', { ort: { env: { wasm: {} }, InferenceSession: { create } } });
+      const seen = { live: vi.fn(), replies: vi.fn(), threats: vi.fn(), status: vi.fn(), noMaia: vi.fn() };
+      const position = { fens: [START], ratings: { white: 1500, black: 1500 }, theirs: false };
+      const first = engine.look(position, seen);
+      await vi.advanceTimersByTimeAsync(30000);
+      await first;
+      expect(seen.status).toHaveBeenLastCalledWith('Stockfish stopped: Stockfish did not start');
+      void engine.look(position, seen);
+      workers[0].onerror({ message: 'late' });
+      expect(workers[1].terminate).not.toHaveBeenCalled();
+      engine.stop();
+      expect(workers[1].postMessage).toHaveBeenLastCalledWith('stop');
+    } finally {
+      vi.useRealTimers();
     }
-    vi.stubGlobal('Worker', Failing);
-    vi.stubGlobal('document', { baseURI: 'http://card/' });
-    vi.stubGlobal('window', { ort: { env: { wasm: {} }, InferenceSession: { create: () => new Promise(() => {}) } } });
-    const seen = { live: vi.fn(), replies: vi.fn(), threats: vi.fn(), status: vi.fn(), noMaia: vi.fn() };
-    const position = { fens: [START], ratings: { white: 1500, black: 1500 }, theirs: false };
-    void engine.look(position, seen);
-    workers[0].onerror({ message: 'first' });
-    void engine.look(position, seen);
-    workers[0].onerror({ message: 'late' });
-    expect(workers).toHaveLength(2);
-    expect(workers[1].terminate).not.toHaveBeenCalled();
-    engine.stop();
-    expect(workers[1].postMessage).toHaveBeenLastCalledWith('stop');
   });
 
   it('starts Stockfish in the worker, where what fails in a promise is an error', async () => {
