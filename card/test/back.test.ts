@@ -41,4 +41,13 @@ describe('the analysis on the phone', () => {
     click('Stockfish + Maia-3');
     expect(line()).toBe('');
   });
+
+  it('says so when the engines cannot start', async () => {
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    vi.mocked(window.KnightlyMobile!.look).mockImplementation(() => {
+      throw new Error('no workers here');
+    });
+    click('▶');
+    await vi.waitFor(() => expect(line()).toBe('Stockfish or Maia-3 stopped: no workers here'));
+  });
 });

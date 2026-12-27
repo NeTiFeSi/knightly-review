@@ -252,44 +252,47 @@ export class Back {
   private analyse(): void {
     const node = this.current;
     const here = () => !this.gone && this.current === node;
-    this.depth.textContent = 'Loading…';
-    loadMobile().then(
-      engine => {
-        if (!here() || !this.analysing) return;
-        void engine.look(
-          {
-            fens: fensTo(node).slice(-8),
-            ratings: maiaRatings(this.game.headers),
-            theirs: node.turn !== this.mistake.parent!.turn,
-            threats: this.shown.threats,
-          },
-          {
-            live: (depth, moves, wdl) => {
-              if (!here()) return;
-              this.live = { depth, moves, wdl, deepening: 0 };
-              this.paint();
+    const say = (text: string) => {
+      if (here() && this.analysing && !this.live) this.depth.textContent = text;
+    };
+    say('Loading…');
+    loadMobile()
+      .then(
+        engine => {
+          if (!here() || !this.analysing) return;
+          return engine.look(
+            {
+              fens: fensTo(node).slice(-8),
+              ratings: maiaRatings(this.game.headers),
+              theirs: node.turn !== this.mistake.parent!.turn,
+              threats: this.shown.threats,
             },
-            replies: moves => {
-              if (!here()) return;
-              this.replies = moves;
-              this.paint();
+            {
+              live: (depth, moves, wdl) => {
+                if (!here()) return;
+                this.live = { depth, moves, wdl, deepening: 0 };
+                this.paint();
+              },
+              replies: moves => {
+                if (!here()) return;
+                this.replies = moves;
+                this.paint();
+              },
+              threats: moves => {
+                if (!here()) return;
+                this.threats = moves;
+                this.paintArrows();
+              },
+              status: say,
             },
-            threats: moves => {
-              if (!here()) return;
-              this.threats = moves;
-              this.paintArrows();
-            },
-            status: text => {
-              if (here() && !this.live) this.depth.textContent = text;
-            },
-          },
-        );
-      },
-      () => {
-        this.depth.textContent =
-          'Stockfish and Maia-3 are not in this collection yet: open Anki with the add-on on the computer, then sync both.';
-      },
-    );
+          );
+        },
+        () =>
+          say(
+            'Stockfish and Maia-3 are not in this collection yet: open Anki with the add-on on the computer, then sync both.',
+          ),
+      )
+      .catch(e => say('Stockfish or Maia-3 stopped: ' + (e instanceof Error ? e.message : String(e))));
   }
 
   private writeList(): void {
