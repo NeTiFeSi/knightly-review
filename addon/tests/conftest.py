@@ -6,12 +6,17 @@ import pytest
 from sample import GAME
 
 if not (Path(__file__).parents[1] / "knightly_review" / "vendor" / "knightly").is_dir():
-    pytest.exit("The add-on is not built: run `python addon/build.py --dev` first.", returncode=4)
+    pytest.exit(
+        "The add-on is not built: run `python addon/build.py --dev` first, or only `pytest core/tests`.", returncode=4
+    )
 try:
     import aqt  # noqa: F401
     from anki.collection import Collection
 except ImportError as e:
-    pytest.exit(f"The add-on's tests need Anki: run `pip install 'aqt[qt]'` first ({e}).", returncode=4)
+    pytest.exit(
+        f"The add-on's tests need Anki: run `pip install 'aqt[qt]'` first, or only `pytest core/tests` ({e}).",
+        returncode=4,
+    )
 
 from knightly_review import collection
 

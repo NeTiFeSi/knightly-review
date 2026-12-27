@@ -95,7 +95,7 @@ def test_the_live_analysis_starts_again_after_a_failure_when_asked(make_live, ca
         assert tried.acquire(timeout=5)
         assert not tried.acquire(timeout=0.1)  # not by itself
         assert live.listener.failed.call_count == errors
-    assert {r.name for r in caplog.records} == {module.log.name}
+    assert {(r.name, r.levelname) for r in caplog.records} == {(module.log.name, "ERROR")}
     generation, message = live.listener.failed.call_args_list[0].args
     assert generation == 1
     assert "engine process died" in message

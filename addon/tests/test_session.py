@@ -114,9 +114,11 @@ def test_a_comment_needs_no_engine(review, mocker):
     assert expand._session is None
     assert review.ask(nothing, op="comment", path=["f2f3"], text="Too slow")["dirty"]
     made = expand._session
-    review.ask(nothing, op="save")
-    made.live.close()
-    made.judge.close()
+    try:
+        review.ask(nothing, op="save")
+    finally:
+        made.live.close()
+        made.judge.close()
     assert "Too slow" in review.file.read_text()
 
 
@@ -153,7 +155,7 @@ def test_a_failed_add_says_which_and_the_next_goes_on(review, adding, caplog):
     review.session.add([], "move", "d2d4")
     while adding.finish():
         pass
-    assert {r.name for r in caplog.records} == {session.log.name}
+    assert {(r.name, r.levelname) for r in caplog.records} == {(session.log.name, "ERROR")}
     assert [m["action"] for m in adding.sent if m["type"] == "error"] == ["explain"]
     assert adding.done == [("move", [])]
 
