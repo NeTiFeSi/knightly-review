@@ -5,6 +5,7 @@ The Anki card: the position before your mistake on the front (your move is check
 ```bash
 npm ci
 npm test
+npm run format
 npm run build   # dist/_knightly_game.js and the templates
 ```
 
