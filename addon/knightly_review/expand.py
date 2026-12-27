@@ -5,6 +5,7 @@ While the back is shown, a `Session` holds the card's game and has Stockfish and
 
 from __future__ import annotations
 
+import html
 import json
 import logging
 from collections.abc import Callable
@@ -13,6 +14,7 @@ from typing import Any
 from aqt import gui_hooks, mw
 from aqt.qt import QCheckBox, QMessageBox
 from aqt.reviewer import Reviewer
+from aqt.utils import tooltip
 
 from . import collection as kc
 from . import settings
@@ -50,12 +52,21 @@ def _leave() -> bool:
     session.close()
     try:
         if session.dirty and mw.col is not None and _wants_saving():
-            session.save()
+            _save_leaving(session)
         return mw.col is not None and session.clear()
     finally:
         # Not before: what the card still sends while the question is open belongs to this session.
         if _session is session:
             _session = None
+
+
+def _save_leaving(session: Session) -> None:
+    """An error is told and goes no further: Anki drops a hook that raises, for all cards to come."""
+    try:
+        session.save()
+    except Exception as e:
+        log.exception("%s: what was added could not be saved:\n%s", session.key, session.game)
+        tooltip(f"Could not save what you added to this game: {html.escape(str(e))}", period=8000)
 
 
 def _wants_saving() -> bool:
@@ -70,14 +81,20 @@ def _wants_saving() -> bool:
     box.setText("Save the moves and comments you added to this game?")
     box.setStandardButtons(yes | no)
     box.setDefaultButton(yes)
-    box.setEscapeButton(no)
+    dismissed = box.addButton(QMessageBox.StandardButton.Cancel)  # Escape or closing it: No, but only this time
+    assert dismissed is not None
+    dismissed.hide()
+    box.setEscapeButton(dismissed)
     remember = QCheckBox("Remember my choice and don't ask again")
     remember.setToolTip("You can change it in Tools → Knightly Review → Settings.")
     box.setCheckBox(remember)
-    save = box.exec() == yes
-    if remember.isChecked():
-        settings.save({**settings.load(), "save_changes": "always" if save else "never"})
-    return save
+    answer = box.exec()
+    if remember.isChecked() and answer in (yes, no):
+        try:
+            settings.save({**settings.load(), "save_changes": "always" if answer == yes else "never"})
+        except Exception:  # asked again the next time; the answer still counts
+            log.exception("the choice could not be remembered")
+    return answer == yes
 
 
 _grade: tuple[int, int] | None = None  # (card id, the ease the front's tries earned)

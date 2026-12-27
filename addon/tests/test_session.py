@@ -266,6 +266,16 @@ def test_what_the_card_sends_while_the_question_is_open_is_saved_too(review):
     assert expand._session is None
 
 
+def test_an_error_while_saving_does_not_stop_the_answer(review, mocker, caplog):
+    review.session.dirty = True
+    mocker.patch.object(review.session, "save", side_effect=OSError("disk <full>"))
+    tooltip = mocker.patch.object(expand, "tooltip")
+    assert review.leave(save=True)
+    assert "disk &lt;full&gt;" in tooltip.call_args.args[0]
+    assert expand._session is None
+    assert [r.levelname for r in caplog.records] == ["ERROR"]
+
+
 def test_a_comment_still_being_typed_counts_and_is_not_answered(review):
     review.open()
     review.session.dirty = False
