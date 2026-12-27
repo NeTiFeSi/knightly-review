@@ -56,7 +56,7 @@ class Review:
     def leave(self, save=False):
         """The player answers the card. Returns whether the answer goes on."""
         self.open()
-        self.mocker.patch.object(expand, "askUser", return_value=save)
+        self.mocker.patch.object(expand, "_wants_saving", side_effect=save if callable(save) else lambda: save)
         return expand._on_answer((True, 3), self.mw.reviewer, self.mw.reviewer.card)[0]
 
     def cards(self):
@@ -247,6 +247,41 @@ def test_what_was_added_on_the_card_is_saved_only_when_wanted(review, save):
     text = review.file.read_text()
     assert "1. f3 $1" in text
     assert ("d5" in text, "Mine, today." in text) == (save, save)
+
+
+def test_what_the_card_sends_while_the_question_is_open_is_saved_too(review):
+    f3 = review.session.game.variations[0]
+    f3.add_variation(f3.board().parse_san("d5"))
+    review.session.dirty = True
+
+    def answer():
+        opts = Options(stockfish_path="sf", maia_model="m")
+        review.ask(opts, op="comment", path=["f2f3", "d7d5"], text="Mine, today.")  # of a move not saved yet
+        assert review.ask(opts, op="add", path=[], action="auto") is None  # the engines are stopped
+        assert expand._leave() is False  # asks once
+        return True
+
+    assert review.leave(answer)
+    assert "Mine, today." in review.file.read_text()
+    assert expand._session is None
+
+
+def test_an_error_while_saving_does_not_stop_the_answer(review, mocker, caplog):
+    review.session.dirty = True
+    mocker.patch.object(review.session, "save", side_effect=OSError("disk <full>"))
+    tooltip = mocker.patch.object(expand, "tooltip")
+    assert review.leave(save=True)
+    assert "disk &lt;full&gt;" in tooltip.call_args.args[0]
+    assert expand._session is None
+    assert [r.levelname for r in caplog.records] == ["ERROR"]
+
+
+def test_a_comment_still_being_typed_counts_and_is_not_answered(review):
+    review.open()
+    review.session.dirty = False
+    assert review.ask(Options(), op="comment", path=["f2f3"], text="Mine", typing=True) is None
+    assert review.session.dirty
+    assert "Mine" in str(review.session.game)
 
 
 def test_a_mark_the_saved_game_does_not_have_takes_no_card(review):

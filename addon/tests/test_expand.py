@@ -5,6 +5,7 @@ import json
 from unittest.mock import Mock
 
 import pytest
+from aqt.qt import QApplication, QKeyEvent, QMessageBox, Qt, QTimer
 from knightly_review import expand
 from knightly_review.vendor import chess
 
@@ -102,3 +103,66 @@ def test_a_played_game_is_told_when_its_request_fails(mw, mocker, caplog):
     assert not caplog.records
     assert answer("assess", side_effect=RuntimeError("boom")) == {"type": "assessed", "id": 7, "error": "boom"}
     assert [(r.name, r.levelname) for r in caplog.records] == [(expand.log.name, "ERROR")]
+
+
+@pytest.mark.parametrize(("button", "chosen"), [("Yes", "always"), ("No", "never")])
+def test_whether_to_save_is_asked_until_the_choice_is_remembered(mocker, button, chosen):
+    _app = QApplication.instance() or QApplication([])
+    mocker.patch.object(expand, "mw", None)
+    config = {"deck": "Mine", "save_changes": "ask"}
+    mocker.patch.object(expand.settings, "load", side_effect=lambda: dict(config))
+    mocker.patch.object(expand.settings, "save", side_effect=config.update)
+    remember, asked = False, []
+
+    def answer(box):
+        asked.append(box.text())
+        box.checkBox().setChecked(remember)
+        return QMessageBox.StandardButton[button]
+
+    mocker.patch.object(QMessageBox, "exec", answer)
+    save = button == "Yes"
+    assert expand._wants_saving() == save
+    assert config["save_changes"] == "ask"
+    remember = True
+    assert expand._wants_saving() == save
+    assert config == {"deck": "Mine", "save_changes": chosen}
+    assert expand._wants_saving() == save
+    assert len(asked) == 2
+
+
+@pytest.mark.parametrize("dismiss", ["escape", "close"])
+def test_dismissing_the_question_remembers_nothing(mocker, dismiss):
+    _app = QApplication.instance() or QApplication([])
+    mocker.patch.object(expand, "mw", None)
+    mocker.patch.object(expand.settings, "load", return_value={})
+    save = mocker.patch.object(expand.settings, "save")
+
+    def act():
+        box = QApplication.activeModalWidget()
+        shown = [b.text() for b in box.buttons() if b.isVisible()]
+        assert len(shown) == 2, shown
+        box.checkBox().setChecked(True)
+        if dismiss == "escape":
+            for kind in (QKeyEvent.Type.KeyPress, QKeyEvent.Type.KeyRelease):
+                QApplication.sendEvent(box, QKeyEvent(kind, Qt.Key.Key_Escape, Qt.KeyboardModifier.NoModifier))
+        else:
+            box.close()
+
+    QTimer.singleShot(50, act)
+    assert not expand._wants_saving()
+    save.assert_not_called()
+
+
+def test_the_answer_counts_when_it_cannot_be_remembered(mocker, caplog):
+    _app = QApplication.instance() or QApplication([])
+    mocker.patch.object(expand, "mw", None)
+    mocker.patch.object(expand.settings, "load", return_value={})
+    mocker.patch.object(expand.settings, "save", side_effect=OSError("read-only"))
+
+    def answer(box):
+        box.checkBox().setChecked(True)
+        return QMessageBox.StandardButton.Yes
+
+    mocker.patch.object(QMessageBox, "exec", answer)
+    assert expand._wants_saving()
+    assert [r.levelname for r in caplog.records] == ["ERROR"]

@@ -369,6 +369,9 @@ class PathList(QWidget):
         return [item.text() for i in range(self.list.count()) if (item := self.list.item(i)) is not None]
 
 
+SAVE_CHANGES = (("ask", "Ask whether to save them"), ("always", "Save them"), ("never", "Don't save them"))
+
+
 class SettingsDialog(QDialog):
     def __init__(self, parent: QWidget):
         super().__init__(parent)
@@ -406,6 +409,12 @@ class SettingsDialog(QDialog):
             "Study the deck itself: a deck above it has its own order."
         )
         f.addRow("New cards:", self.order)
+        self.save_changes = QComboBox()
+        for value, label in SAVE_CHANGES:
+            self.save_changes.addItem(label, value)
+        self.save_changes.setCurrentIndex(max(0, self.save_changes.findData(self.cfg.get("save_changes"))))
+        self.save_changes.setToolTip("The moves and comments you add to a game on the back of its card.")
+        f.addRow("Leaving a card with unsaved changes:", self.save_changes)
 
         self.days = _number(0, 36500, int(self.cfg["history_days"]), suffix=" days", lowest="all time")
         f.addRow("Look back:", self.days)
@@ -582,6 +591,7 @@ class SettingsDialog(QDialog):
                 "deck": self.deck.text().strip() or "Knightly Review",
                 "update_on_startup": self.on_start.isChecked(),
                 "update_every_hours": self.every.value(),
+                "save_changes": self.save_changes.currentData(),
                 "setup_done": True,
             }
         )

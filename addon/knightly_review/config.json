@@ -14,5 +14,6 @@
   "deck": "Knightly Review",
   "update_on_startup": true,
   "update_every_hours": 6,
+  "save_changes": "ask",
   "setup_done": false
 }

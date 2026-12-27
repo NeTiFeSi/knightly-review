@@ -9,5 +9,6 @@ Use **Tools → Knightly Review → Settings…** instead of editing this by han
 - `history_days` (0 = all time), `time_classes`, `rated_only`: which games count.
 - `deck`: where new cards go.
 - `update_on_startup`, `update_every_hours` (0 = only when you ask): when new games are fetched and annotated.
+- `save_changes`: what happens to the moves and comments you added to a game when you leave its card without saving: `"ask"`, `"always"` (save them) or `"never"`.
 
 The Lichess login token is kept in `user_files/secrets.json`, not here.
