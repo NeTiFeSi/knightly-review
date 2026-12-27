@@ -72,6 +72,8 @@ export class Back {
 
   private current: MoveNode;
   private live?: { depth: number; moves: LiveMove[]; wdl: number | null; deepening: number };
+  /** Why the analysis goes on without Maia-3, if it does. */
+  private noMaia = '';
   /** Maia-3's likely moves in the position shown. */
   private replies: LiveMove[] = [];
   private threats: Threat[] = [];
@@ -253,8 +255,9 @@ export class Back {
     const node = this.current;
     const here = () => !this.gone && this.current === node;
     const say = (text: string) => {
-      if (here() && this.analysing) this.depth.textContent = text;
+      if (here() && this.analysing) this.say(text);
     };
+    this.noMaia = '';
     say('Loading…');
     loadMobile()
       .then(
@@ -283,6 +286,9 @@ export class Back {
                 this.paintArrows();
               },
               status: say,
+              noMaia: why => {
+                if (here()) this.noMaia = ' · Maia-3 stopped: ' + why;
+              },
             },
           );
         },
@@ -437,13 +443,19 @@ export class Back {
   /** What the live search has now. */
   private found(live: NonNullable<Back['live']>): void {
     this.live = live;
-    this.depth.textContent =
+    this.say(
       'Stockfish, depth ' +
-      live.depth +
-      ', multipv ' +
-      live.moves.length +
-      (live.deepening ? ' · deepening ' + live.deepening + ' other positions' : '');
+        live.depth +
+        ', multipv ' +
+        live.moves.length +
+        (live.deepening ? ' · deepening ' + live.deepening + ' other positions' : ''),
+    );
     this.paint();
+  }
+
+  /** How the analysis is going. */
+  private say(text: string): void {
+    this.depth.textContent = text + this.noMaia;
   }
 
   /** Arrows and bars for the current position, from the file and from the live search. */

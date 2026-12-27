@@ -17,6 +17,7 @@ describe('the analysis on the phone', () => {
   beforeEach(async () => {
     asked = [];
     keep('kr-analyse', '0');
+    keep('kr-arrows', 'sf maia');
     document.body.innerHTML = '<div id="kr-root"></div>';
     const look = vi.fn(async (_position: unknown, to: Listener) => void asked.push(to));
     window.KnightlyMobile = { look, stop: vi.fn(), assess: vi.fn() };
@@ -55,7 +56,17 @@ describe('the analysis on the phone', () => {
     expect(bar()).toBe('+7.8');
     asked[1].live(3, [], null);
     expect(line()).toBe('Stockfish, depth 3, multipv 0');
-    click('Threats'); // remembered
+  });
+
+  it('says all the time that Maia-3 is missing, until it is asked again', async () => {
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    asked[0].noMaia('no such file');
+    asked[0].status('Loading Stockfish…');
+    expect(line()).toBe('Loading Stockfish… · Maia-3 stopped: no such file');
+    asked[0].live(12, [], null);
+    expect(line()).toBe('Stockfish, depth 12, multipv 0 · Maia-3 stopped: no such file');
+    click('▶');
+    expect(line()).toBe('Loading…');
   });
 
   it('says so when the engines cannot start', async () => {
