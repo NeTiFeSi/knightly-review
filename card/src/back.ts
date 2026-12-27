@@ -255,6 +255,7 @@ export class Back {
     const say = (text: string) => {
       if (here() && this.analysing && !this.live) this.depth.textContent = text;
     };
+    this.live = undefined; // with the threats turned on, the position is the same
     say('Loading…');
     loadMobile()
       .then(

@@ -42,6 +42,19 @@ describe('the analysis on the phone', () => {
     expect(line()).toBe('');
   });
 
+  it('says so when it starts again for the threats', async () => {
+    await vi.waitFor(() => expect(asked).toHaveLength(1));
+    asked[0].live(20, [], null);
+    click('Threats');
+    expect(line()).toBe('Loading…');
+    await vi.waitFor(() => expect(asked).toHaveLength(2));
+    asked[1].replies([]);
+    expect(line()).toBe('Loading…');
+    asked[1].live(3, [], null);
+    expect(line()).toBe('Stockfish, depth 3, multipv 0');
+    click('Threats'); // remembered
+  });
+
   it('says so when the engines cannot start', async () => {
     await vi.waitFor(() => expect(asked).toHaveLength(1));
     vi.mocked(window.KnightlyMobile!.look).mockImplementation(() => {
