@@ -72,6 +72,7 @@ def piece(board: chess.Board, move: chess.Move) -> str:
     if kind == chess.BISHOP:
         light = chess.BB_SQUARES[move.from_square] & chess.BB_LIGHT_SQUARES
         return "bishop_light" if light else "bishop_dark"
+    assert kind  # a move is always of a piece
     return PIECES[kind]
 
 
@@ -272,16 +273,18 @@ class _Class:
                 for key in ("all", phase):
                     losses.setdefault((side, key), []).append(loss)
         for (side, key), lost in losses.items():
-            self._at(side, key).games.append(measure.accuracy(lost))
+            accuracy = measure.accuracy(lost)
+            if accuracy is not None:
+                self._at(side, key).games.append(accuracy)
         for key in {k for _, k in losses} - {"all"}:
             yours, theirs = (sum(losses.get((side, key), ())) for side in SIDES)
             old, more = self.apart.get(key, [0, 0, 0, 0]), yours - theirs
             self.apart[key] = [a + b for a, b in zip(old, (1, more, more**2, theirs), strict=True)]
         result = game.headers.get("Result", "*")
-        yours = points(result, mine)
-        if yours is None:
+        score = points(result, mine)
+        if score is None:
             return
-        outcome = {1.0: 0, 0.5: 1, 0.0: 2}[yours]
+        outcome = {1.0: 0, 0.5: 1, 0.0: 2}[score]
         color_name = chess.COLOR_NAMES[mine]
         self.results[color_name][outcome] += 1
         family = opening.split(":")[0] if opening else "Other"
@@ -311,7 +314,7 @@ class _Class:
         clean = not marks & nags.BAD
         clock = _clock(node, control)
         timed: list[str] = []
-        if clock and self.think:
+        if clock and control and self.think:
             if phase == "middlegame":
                 timed.append(f"think:{sum(clock[0] >= limit for limit in self.think)}")
             hurried = clock[1] < TROUBLE * control[0]

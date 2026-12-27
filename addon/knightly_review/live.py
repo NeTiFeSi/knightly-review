@@ -4,10 +4,11 @@ know nothing of Anki."""
 from __future__ import annotations
 
 import contextlib
+import functools
 import logging
 import threading
 import time
-from collections.abc import Callable, Iterator
+from collections.abc import Callable, Generator, Iterator
 from concurrent.futures import ThreadPoolExecutor
 from typing import Any, Protocol
 
@@ -134,7 +135,7 @@ class Live:
                 with self._cond:
                     while (self._target is None or self._held) and not self._closed:
                         self._cond.wait()
-                    if self._closed:
+                    if self._closed or self._target is None:
                         return
                     target, self._target = self._target, None
                     self._interrupted = False
@@ -146,7 +147,7 @@ class Live:
                         cache = SqliteCache(settings.CACHE_PATH)
                     with (
                         contextlib.suppress(http.Cancelled),
-                        shared.use(self.opts, self._interrupt, lambda g=generation: self._current(g)) as engine,
+                        shared.use(self.opts, self._interrupt, functools.partial(self._current, generation)) as engine,
                     ):
                         self._analyse(engine, model, cache, generation, board, positions)
                 except Exception as e:  # not tried again until the next `look`
@@ -217,7 +218,7 @@ class Live:
                 kept = self._cached(cache, board)
                 if kept:
                     self.listener.report(generation, *kept, policy, wdl, len(waiting))
-            latest = None
+            latest: tuple[int, dict] | None = None
             for latest in self._lines(engine, generation, other, self._depths.target(waiting[0])):
                 pass
             if latest:
@@ -295,7 +296,9 @@ class Live:
             return {}
         return evals_of(infos)
 
-    def _lines(self, engine: Any, generation: int, board: Any, depth: int | None) -> Iterator[Any]:
+    def _lines(
+        self, engine: Any, generation: int, board: Any, depth: int | None
+    ) -> Generator[tuple[int, dict], None, None]:
         @contextlib.contextmanager
         def search(lines: int) -> Iterator[Any]:
             with self._cond:

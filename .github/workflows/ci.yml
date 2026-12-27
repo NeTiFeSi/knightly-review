@@ -83,6 +83,7 @@ jobs:
           python -m pip install --upgrade pip && python -m pip install "aqt[qt]" --group core/pyproject.toml:dev
       - name: Bundle the core and python-chess into the add-on folder
         run: python addon/build.py --dev
+      - run: mypy
       - name: Add-on tests
         env:
           QT_QPA_PLATFORM: offscreen

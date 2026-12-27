@@ -99,10 +99,10 @@ def positions(cards: Iterable[Card]) -> dict[int, int]:
         if card.new:
             out[card.id] = LAST
     for group in same.values():
-        waiting = [c for c in group if not c.suspended]
+        waiting = [(c.mistake.worth, -c.id) for c in group if c.mistake and not c.suspended]
         if any(not c.new for c in group) or not waiting:
             continue
-        first = max(waiting, key=lambda c: (c.mistake.worth, -c.id))
-        worth = first.mistake.worth + math.log(min(TIMES, len(group)))
-        out[first.id] = min(LAST - 1, max(1, round(LAST - SCALE * worth)))
+        worth, minus_id = max(waiting)
+        worth += math.log(min(TIMES, len(group)))
+        out[-minus_id] = min(LAST - 1, max(1, round(LAST - SCALE * worth)))
     return out

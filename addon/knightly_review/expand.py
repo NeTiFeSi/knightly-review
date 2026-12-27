@@ -144,14 +144,19 @@ def _keep_grade(card: Any, request: Request) -> None:
         _grade = (card.id, request["ease"])
 
 
+def _remember(key: str, value: object) -> None:
+    assert mw.pm.profile is not None  # one is open during a review
+    mw.pm.profile[key] = str(value)
+
+
 def _keep_arrows(card: Any, request: Request) -> None:
-    mw.pm.profile[ARROWS] = str(request.get("shown", ""))
+    _remember(ARROWS, request.get("shown", ""))
     if _session is not None and _session.nid == card.nid:
         _session.show_threats(_shows_threats())
 
 
 def _keep_effects(_card: Any, request: Request) -> None:
-    mw.pm.profile[EFFECTS] = str(request.get("chosen", ""))
+    _remember(EFFECTS, request.get("chosen", ""))
 
 
 def _keep_keys(_card: Any, request: Request) -> None:
@@ -260,5 +265,5 @@ def setup() -> None:
     gui_hooks.reviewer_did_show_answer.append(_forget_keys)
     gui_hooks.state_shortcuts_will_change.append(_on_shortcuts)
     original = Reviewer._defaultEase
-    Reviewer._defaultEase = lambda self: _default_ease(self, original)
+    Reviewer._defaultEase = lambda self: _default_ease(self, original)  # type: ignore[method-assign,assignment,return-value]
     gui_hooks.profile_will_close.append(_quit)

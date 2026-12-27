@@ -51,7 +51,7 @@ class Annotator:
     def search(self) -> Searcher:
         return self._local.searcher
 
-    def _each(self, job: Callable, items: list) -> list:
+    def _each(self, job: Callable, items: Sequence) -> list:
         """`job(item)` for every item, each on a thread that has a searcher to itself."""
 
         def one(item):
@@ -150,7 +150,7 @@ class Annotator:
         said = comments.of_error(nag, self.said[board.turn], played, board.san(likeliest), best, expected, found_at)
         return said, gap
 
-    def _mark_all(self, moves: list[tuple[chess.pgn.ChildNode, float | None]]) -> list[int]:
+    def _mark_all(self, moves: Sequence[tuple[chess.pgn.ChildNode, float | None]]) -> list[int]:
         return self._each(lambda job: self._mark(*job), moves)
 
     def add_move(self, node: chess.pgn.GameNode, move: chess.Move) -> chess.pgn.ChildNode:

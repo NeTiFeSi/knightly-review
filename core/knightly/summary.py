@@ -298,7 +298,7 @@ class _Played:
         out = []
         for color in self.sides:
             bits = []
-            accuracy = measure.accuracy([self.lost[n] for n in self.moves[color] if self.lost[n] is not None])
+            accuracy = measure.accuracy([x for n in self.moves[color] if (x := self.lost[n]) is not None])
             if accuracy is not None:
                 bits.append(f"{accuracy}% accuracy")
             marks = [nags.of(n.nags) for n in self.moves[color]]
@@ -312,8 +312,8 @@ class _Played:
     def phases(self) -> str:
         phases: dict[str, list[float]] = {}
         for n in self.moves[self.me]:
-            if self.lost[n] is not None:
-                phases.setdefault(measure.phase(n, self.book), []).append(self.lost[n])
+            if (lost := self.lost[n]) is not None:
+                phases.setdefault(measure.phase(n, self.book), []).append(lost)
         if len(phases) < 2:
             return ""
         return f"Your accuracy by phase: {', '.join(f'{k} {measure.accuracy(v)}%' for k, v in phases.items())}."

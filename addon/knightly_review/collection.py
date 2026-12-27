@@ -13,9 +13,10 @@ from collections.abc import Iterable
 from dataclasses import dataclass
 from pathlib import Path
 
+from anki.cards import CardId
 from anki.collection import AddNoteRequest, Collection, OpChanges
 from anki.consts import MODEL_CLOZE
-from anki.notes import Note
+from anki.notes import Note, NoteId
 
 from . import order as new_cards
 from .vendor.knightly import pgnfiles, priority
@@ -51,7 +52,9 @@ def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> dict:
         mm.add_template(nt, t)
         nt["css"] = css
         mm.add_dict(nt)
-        return mm.by_name(MODEL)
+        added = mm.by_name(MODEL)
+        assert added
+        return added
     names = [f["name"] for f in nt["flds"]]
     if names != list(FIELDS) or nt.get("type") != MODEL_CLOZE:
         raise RuntimeError(f'the "{MODEL}" note type has unexpected fields {names}; rename it and try again')
@@ -155,12 +158,11 @@ def sync(col: Collection, folder: Path, names: Iterable[str], deck: str, card_di
     order of what they teach, if wanted (`order.wanted`)."""
     files = pgnfiles.existing(folder)
     nt = ensure_installed(col, card_dir)
-    notes = {}
-    for nid in col.find_notes(f'"note:{MODEL}"'):
-        note = col.get_note(nid)
-        notes[note["Key"]] = note
+    notes = {n["Key"]: n for n in map(col.get_note, col.find_notes(f'"note:{MODEL}"'))}
     out = Synced(changes=OpChanges())
-    changed, added, gone = [], [], []
+    changed: list[Note] = []
+    added: list[Note] = []
+    gone: list[CardId] = []
     worth: dict[str, list[priority.Mistake]] = {}  # by the note's key
     names = tuple(sorted(names))
     for key, path in files.items():
@@ -195,7 +197,7 @@ def sync(col: Collection, folder: Path, names: Iterable[str], deck: str, card_di
     unasked, left = new_cards.prepare(col, deck)
     out.reordered = unasked and had
     step = col.add_custom_undo_entry("Knightly Review: annotated games")
-    if added:  # in one step: Anki forgets the undo entry to merge into after 30 of them
+    if did:  # in one step: Anki forgets the undo entry to merge into after 30 of them
         col.add_notes([AddNoteRequest(note, did) for note in added])
     if changed:
         col.update_notes(changed)
@@ -215,11 +217,11 @@ def sync(col: Collection, folder: Path, names: Iterable[str], deck: str, card_di
 @dataclass
 class Retired:
     changes: OpChanges
-    cards: list[int]  # the ids of the cards removed
+    cards: list[CardId]  # those removed
     note: bool = False  # whether the note went with its last card
 
 
-def retire(col: Collection, nid: int, text: str, plies: Iterable[int], filed: bool = False) -> Retired:
+def retire(col: Collection, nid: NoteId, text: str, plies: Iterable[int], filed: bool = False) -> Retired:
     """The note gets `text`, its game where the moves at `plies` are no longer mistakes: their cards go, and the note
     with its last card, as one undo step. Anki would otherwise keep them as empty cards. `filed`: `text` is in the
     game's PGN file, which the next sync brings to the note; moves without a card (the opponent's) then leave the note

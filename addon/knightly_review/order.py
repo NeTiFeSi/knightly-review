@@ -6,10 +6,13 @@ choice is kept in the collection, as the preset is, so that your computers agree
 
 from __future__ import annotations
 
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
 from typing import Any
 
+from anki.cards import CardId
 from anki.collection import Collection
+from anki.decks import DeckId
+from anki.notes import NoteId
 
 from .vendor.knightly import priority
 
@@ -44,12 +47,13 @@ def _use(col: Collection, deck: dict[str, Any], preset: int) -> None:
     col.decks.update_config(col.decks.config_dict_for_deck_id(deck["id"]))
 
 
-def _set_up(col: Collection, did: int) -> bool:
+def _set_up(col: Collection, did: DeckId) -> bool:
     deck = col.decks.get(did, default=False)
     if not deck or "conf" not in deck:  # a filtered deck has no preset
         return False
     state = _state(col)
-    preset, before = state.get("preset"), int(deck["conf"])
+    preset: Any = state.get("preset")
+    before = int(deck["conf"])
     if not _exists(col, preset):
         conf = col.decks.config_dict_for_deck_id(did)
         conf.update(newGatherPriority=LOWEST_POSITION, newSortOrder=AS_GATHERED)
@@ -61,7 +65,7 @@ def _set_up(col: Collection, did: int) -> bool:
     return True
 
 
-def _turn_off(col: Collection) -> int | None:
+def _turn_off(col: Collection) -> DeckId | None:
     """Give the deck the preset it had, unless you chose another since. Returns the deck."""
     state = _state(col)
     deck = col.decks.get(state["deck"], default=False)
@@ -71,7 +75,7 @@ def _turn_off(col: Collection) -> int | None:
     return state["deck"] if deck else None
 
 
-def prepare(col: Collection, name: str) -> tuple[bool, int | None]:
+def prepare(col: Collection, name: str) -> tuple[bool, DeckId | None]:
     """Bring the options in line with what is wanted for the deck `name`. Returns whether that deck was given our order
     now without the user having asked for it, and the deck that no longer has it. It is no step to undo, and ends those before it when it changes anything."""
     state, did = _state(col), col.decks.id_for_name(name)
@@ -90,10 +94,11 @@ def has_cards(col: Collection, mid: int, name: str) -> bool:
     return bool(did and _cards(col, mid, did))
 
 
-def _cards(col: Collection, mid: int, did: int) -> list[list[int]]:
+def _cards(col: Collection, mid: int, did: DeckId) -> Sequence[Sequence[int]]:
     """Of the note type `mid` in the deck and its subdecks: id, note, number, type, queue, position, and the deck of
     those that are in a filtered one for now."""
     dids = ",".join(str(d) for d in col.decks.deck_and_child_ids(did))
+    assert col.db
     return col.db.all(
         "select c.id, c.nid, c.ord, c.type, c.queue, c.due, c.odid from cards c join notes n on n.id = c.nid "
         f"where n.mid = ? and (c.did in ({dids}) or c.odid in ({dids})) order by c.nid, c.ord",
@@ -102,14 +107,14 @@ def _cards(col: Collection, mid: int, did: int) -> list[list[int]]:
 
 
 def _move(col: Collection, due: dict[int, int]) -> None:
-    cards = [col.get_card(cid) for cid in due]
+    cards = [col.get_card(CardId(cid)) for cid in due]
     for card in cards:
         card.due = due[card.id]
     if cards:
         col.update_cards(cards)
 
 
-def by_worth(col: Collection, mid: int, name: str, mistakes: Callable[[int], list[priority.Mistake]]) -> None:
+def by_worth(col: Collection, mid: int, name: str, mistakes: Callable[[NoteId], list[priority.Mistake]]) -> None:
     """Put the new cards of the deck `name` in order. `mistakes`: those of a note."""
     did = col.decks.id_for_name(name)
     if not did:
@@ -118,14 +123,14 @@ def by_worth(col: Collection, mid: int, name: str, mistakes: Callable[[int], lis
     cards, due = [], {}
     for cid, nid, number, kind, queue, at, filtered in _cards(col, mid, did):
         if nid not in known:
-            known[nid] = {m.ply: m for m in mistakes(nid)}
+            known[nid] = {m.ply: m for m in mistakes(NoteId(nid))}
         cards.append(priority.Card(cid, known[nid].get(number + 1), new=kind == 0, suspended=queue == -1))
         if not filtered:  # there the position means something else
             due[cid] = at
     _move(col, {cid: at for cid, at in priority.positions(cards).items() if due.get(cid, at) != at})
 
 
-def by_age(col: Collection, mid: int, did: int) -> None:
+def by_age(col: Collection, mid: int, did: DeckId) -> None:
     """The order Anki gives cards that are added: by note."""
     due: dict[int, int] = {}
     last, place = None, 0

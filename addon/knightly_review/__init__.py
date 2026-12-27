@@ -3,12 +3,9 @@
 Tools → Knightly Review (runner.py, ui.py; the chess work is the bundled core in vendor/knightly).
 """
 
-try:
-    from aqt import mw
-except ImportError:  # imported by tests, without the Anki GUI
-    mw = None
+from aqt import mw
 
-if mw is not None:
+if mw is not None:  # it is in the tests
     from . import expand, runner, ui
 
     expand.setup()
