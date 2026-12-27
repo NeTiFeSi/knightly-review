@@ -19,7 +19,13 @@ describe('the captured pieces', () => {
 
   it('are what each side took, and only the side ahead has a lead', () => {
     const fens = line('1. e4 d5 2. exd5 Qxd5 3. Nc3 e5 4. Nxd5');
-    expect(materialOf(fens, 'white')).toEqual({ taken: [['pawn', 1], ['queen', 1]], ahead: 9 });
+    expect(materialOf(fens, 'white')).toEqual({
+      taken: [
+        ['pawn', 1],
+        ['queen', 1],
+      ],
+      ahead: 9,
+    });
     expect(materialOf(fens, 'black')).toEqual({ taken: [['pawn', 1]], ahead: 0 });
     expect(materialOf(fens.slice(0, 5), 'white')).toEqual({ taken: [['pawn', 1]], ahead: 0 }); // two moves earlier
   });

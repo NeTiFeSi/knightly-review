@@ -73,7 +73,10 @@ export class PlayerLine {
     }
     if (ahead) this.taken.appendChild(h('span', 'kr-ahead', '+' + ahead));
     const said = taken.map(([role, count]) => count + ' ' + role + (count > 1 ? 's' : '')).join(', ');
-    this.taken.setAttribute('aria-label', (said ? 'Captured: ' + said + '. ' : '') + (ahead ? 'Ahead by ' + ahead + '.' : ''));
+    this.taken.setAttribute(
+      'aria-label',
+      (said ? 'Captured: ' + said + '. ' : '') + (ahead ? 'Ahead by ' + ahead + '.' : ''),
+    );
   }
 }
 

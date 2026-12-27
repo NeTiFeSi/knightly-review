@@ -6,7 +6,15 @@ import type { Assessment } from './mobile/engine';
 /** Paths are UCIs from the start of the game. */
 export type Message =
   | { type: 'game'; pgn: string; path?: string[]; dirty: boolean }
-  | { type: 'live'; pgn: string; path: string[]; depth: number; moves: LiveMove[]; wdl: number | null; deepening: number }
+  | {
+      type: 'live';
+      pgn: string;
+      path: string[];
+      depth: number;
+      moves: LiveMove[];
+      wdl: number | null;
+      deepening: number;
+    }
   | { type: 'replies'; path: string[]; moves: LiveMove[] }
   | { type: 'threats'; path: string[]; moves: Threat[] }
   | { type: 'database'; path: string[]; data: Database }

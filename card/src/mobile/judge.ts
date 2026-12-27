@@ -46,7 +46,10 @@ export function judge(lines: Line[], legal: number, white: boolean, policy: Poli
   let holding = lines.filter(l => !bad(best, l, white) && loss(best, l, white) <= 2);
   if (holding.length === legal) holding = [];
   const only =
-    holding.length === 1 && holding[0] === best && lines.length > 1 && lines.slice(1).every(l => loss(best, l, white) >= 10);
+    holding.length === 1 &&
+    holding[0] === best &&
+    lines.length > 1 &&
+    lines.slice(1).every(l => loss(best, l, white) >= 10);
   return lines.map((l, i) => {
     const rank = policy.findIndex(([uci]) => uci === l.uci);
     const p = rank < 0 ? 0 : policy[rank][1];

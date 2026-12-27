@@ -77,7 +77,8 @@ export function arrowsAt(
   for (const [uci, { nag, info, good }] of all) {
     const maia = shown.maia && (replies.length ? expected.has(uci) : info.maia === 1 || (info.p || 0) >= 0.1);
     const always = played.has(uci) || (node === mistake.parent && uci === mistake.uci);
-    if (always || maia || (shown.sf && good)) out.push({ uci, nag, info, maia, ...(uci === game ? { game: true } : {}) });
+    if (always || maia || (shown.sf && good))
+      out.push({ uci, nag, info, maia, ...(uci === game ? { game: true } : {}) });
   }
   return out;
 }
@@ -263,5 +264,7 @@ export function hover(layer: SVGElement, at: { x: number; y: number } | undefine
         if (p.isPointInFill(point)) uci = p.getAttribute('data-uci');
       });
   }
-  layer.querySelectorAll('.kr-arrow-label').forEach(l => l.classList.toggle('kr-show', l.getAttribute('data-uci') === uci));
+  layer
+    .querySelectorAll('.kr-arrow-label')
+    .forEach(l => l.classList.toggle('kr-show', l.getAttribute('data-uci') === uci));
 }

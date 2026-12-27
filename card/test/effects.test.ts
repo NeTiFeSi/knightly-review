@@ -6,7 +6,13 @@ import { soundOf } from '../src/sound';
 describe('the message for a good move', () => {
   it('names the rating that finds it', () => {
     expect(praise(parseInfo('[%kr sf=2 from=2200]'))).toBe('Played like a 2200!');
-    expect([800, 1100, 1700, 1800, 2100].map(from => praise({ from }).split(' ')[2])).toEqual(['an', 'an', 'a', 'an', 'a']);
+    expect([800, 1100, 1700, 1800, 2100].map(from => praise({ from }).split(' ')[2])).toEqual([
+      'an',
+      'an',
+      'a',
+      'an',
+      'a',
+    ]);
   });
 
   it('names the machine only for Stockfish’s best move', () => {
@@ -35,7 +41,12 @@ describe('the message for a better move than in the game', () => {
 describe('the sound of a move', () => {
   it('is that of what it does', () => {
     expect(['e4', 'Nxe5', 'O-O', 'O-O-O+', 'Qxf7#', 'exd8=Q'].map(soundOf)).toEqual([
-      'move', 'capture', 'castle', 'check', 'check', 'capture',
+      'move',
+      'capture',
+      'castle',
+      'check',
+      'check',
+      'capture',
     ]);
   });
 });
@@ -43,7 +54,12 @@ describe('the sound of a move', () => {
 describe('the choice of effects', () => {
   it('is on until changed', () => {
     expect(readEffects(undefined)).toEqual({ sound: true, volume: 50, messages: true, captured: true });
-    expect(readEffects('sound=0 volume=30 messages=0')).toEqual({ sound: false, volume: 30, messages: false, captured: true });
+    expect(readEffects('sound=0 volume=30 messages=0')).toEqual({
+      sound: false,
+      volume: 30,
+      messages: false,
+      captured: true,
+    });
     expect(readEffects('volume=900 captured=0')).toEqual({ sound: true, volume: 100, messages: true, captured: false });
   });
 });

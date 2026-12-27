@@ -47,7 +47,10 @@ describe('a game against Maia-3', () => {
   });
 
   it('draws Maia-3’s move from the policy', () => {
-    const policy: [string, number][] = [['e7e5', 0.6], ['c7c5', 0.4]];
+    const policy: [string, number][] = [
+      ['e7e5', 0.6],
+      ['c7c5', 0.4],
+    ];
     expect(choose(policy, 0.59)).toEqual(parseUci('e7e5'));
     expect(choose(policy, 0.61)).toEqual(parseUci('c7c5'));
   });

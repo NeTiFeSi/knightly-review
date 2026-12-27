@@ -41,7 +41,8 @@ export function effectsButtons(controls: HTMLElement, onCaptured: () => void): v
     el.type = type;
     ownKeys(el); // the arrow keys and the space bar
     // Anki's own shortcut for the space bar comes before the page: the add-on hands the key over while this has it.
-    for (const t of ['focus', 'blur']) el.addEventListener(t, () => window.KnightlyDesktop && send({ op: 'keys', here: t === 'focus' }));
+    for (const t of ['focus', 'blur'])
+      el.addEventListener(t, () => window.KnightlyDesktop && send({ op: 'keys', here: t === 'focus' }));
     // After the mouse, the keys are the reviewer's again.
     el.addEventListener('pointerup', () => window.setTimeout(() => el.blur()));
     return el;
