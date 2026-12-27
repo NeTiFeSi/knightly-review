@@ -252,4 +252,17 @@ describe('the analysis on the phone', () => {
       vi.useRealTimers();
     }
   });
+
+  it('starts Stockfish in the worker, where what fails in a promise is an error', async () => {
+    vi.resetModules();
+    const listen = vi.fn();
+    const load = vi.fn();
+    vi.stubGlobal('self', { addEventListener: listen });
+    vi.stubGlobal('importScripts', load);
+    await import('../src/mobile/engine');
+    expect(load).toHaveBeenCalledWith('_krg_stockfish.js');
+    const [event, handler] = listen.mock.calls[0];
+    expect(event).toBe('unhandledrejection');
+    expect(() => handler({ reason: new Error('unreachable') })).toThrow('unreachable');
+  });
 });
