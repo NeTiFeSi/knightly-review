@@ -11,7 +11,8 @@ dependencies = ["chess==1.11.2", "requests>=2.25"]
 knightly = "knightly.cli:main"
 
 [dependency-groups]
-dev = ["ruff>=0.17"]
+# Anki's own tools, and numpy, which Maia-3's test needs.
+dev = ["coverage>=7", "numpy", "pytest>=9", "pytest-mock>=3", "ruff>=0.17"]
 
 [tool.setuptools.dynamic]
 version = { attr = "knightly.__version__" }

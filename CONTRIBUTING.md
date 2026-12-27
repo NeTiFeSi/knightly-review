@@ -10,12 +10,11 @@ You need Python 3.11+ and Node.js 24+.
 
 ```sh
 pip install -e core --group core/pyproject.toml:dev
-pip install anki
+pip install "aqt[qt]"
 (cd card && npm ci && npm run typecheck && npm test && npm run build)
 ruff check . && ruff format --check .
-(cd core && python -m unittest discover -s tests)     # no network or engine needed
 python addon/build.py --dev
-(cd addon && python -m unittest discover -s tests)
+pytest     # no network or engine needed
 ```
 
 Try card or add-on changes in real Anki, in a separate profile. **Never test in your own.**
