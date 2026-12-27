@@ -1,4 +1,7 @@
-# Matches core/pyproject.toml's requires-python. Rules are ruff's defaults; nothing is ignored.
+# Matches core/pyproject.toml's requires-python. Rules are ruff's defaults and those for pytest; nothing is ignored.
 target-version = "py311"
 line-length = 120
 extend-exclude = ["addon/knightly_review/vendor", "card/node_modules"]
+
+[lint]
+extend-select = ["PT"]
