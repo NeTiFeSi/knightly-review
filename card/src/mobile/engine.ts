@@ -6,6 +6,7 @@ import { judge, likely, Line, Policy, THREAT_LINES, threats } from './judge';
 import { encode, legalMoves, outcomeOf, passed, policyOf } from './maia';
 
 const FILES = {
+  worker: '_kr_mobile.js', // this file
   stockfish: '_krg_stockfish.js',
   ort: '_krg_ort.js',
   ortModule: '_krg_ort.mjs',
@@ -17,7 +18,6 @@ const SETTLE = 10;
 const GAP = 5;
 const REPLY_DEPTH = 11;
 const THREAT_MS = 2000; // for each search for threats, which can take long in a decided position
-const START = 30; // seconds until Stockfish's first word: a worker without its .wasm says nothing, not even an error
 const PLAY_DEPTH = 11; // of the search of every move that marks the moves of a game being played
 
 export interface Listener {
@@ -58,22 +58,14 @@ class Stockfish {
   private readonly failed: Promise<never>;
 
   constructor(onError: () => void) {
-    this.worker = new Worker(new URL(FILES.stockfish + '#_krg_stockfish.wasm', document.baseURI).href);
+    this.worker = new Worker(new URL(FILES.worker + '#_krg_stockfish.wasm', document.baseURI).href);
+    this.worker.onmessage = e => this.onLine(String(e.data));
     this.failed = new Promise((_, fail) => {
-      const stopped = (message?: string) => {
-        clearInterval(timer);
+      this.worker.onerror = e => {
         this.worker.terminate();
-        fail(new Error(message || 'Stockfish did not start'));
+        fail(new Error(e.message || 'Stockfish did not start'));
         onError();
       };
-      let left = START;
-      // Counted, as a page that was busy or in the background would find the time over before it reads the answer.
-      const timer = setInterval(() => --left || stopped(), 1000);
-      this.worker.onmessage = e => {
-        clearInterval(timer);
-        this.onLine(String(e.data));
-      };
-      this.worker.onerror = e => stopped(e.message);
     });
     this.failed.catch(() => {}); // it may fail between two searches
     this.worker.postMessage('uci');
@@ -371,4 +363,14 @@ function needsMore(lines: Line[], white: boolean): boolean {
 export function stop(): void {
   generation++;
   stockfish?.stop();
+}
+
+// In the worker this file only starts Stockfish. It searches in promises that nobody waits for: what fails in them is
+// thrown again, or the page would not hear of it.
+declare function importScripts(url: string): void;
+if (typeof document === 'undefined' && typeof importScripts === 'function') {
+  self.addEventListener('unhandledrejection', e => {
+    throw e.reason;
+  });
+  importScripts(FILES.stockfish);
 }
