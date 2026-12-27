@@ -12,6 +12,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - A comment written on the back just before answering the card is no longer lost.
+- On AnkiDroid, the board on the back takes moves also while *Stockfish + Maia-3* is off. Before, only the buttons and the move list worked.
 
 ## [0.5.0] - 2026-12-27
 
