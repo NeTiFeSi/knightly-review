@@ -5,6 +5,7 @@ import json
 from unittest.mock import Mock
 
 import pytest
+from aqt.qt import QApplication, QMessageBox
 from knightly_review import expand
 from knightly_review.vendor import chess
 
@@ -102,3 +103,28 @@ def test_a_played_game_is_told_when_its_request_fails(mw, mocker, caplog):
     assert not caplog.records
     assert answer("assess", side_effect=RuntimeError("boom")) == {"type": "assessed", "id": 7, "error": "boom"}
     assert [(r.name, r.levelname) for r in caplog.records] == [(expand.log.name, "ERROR")]
+
+
+@pytest.mark.parametrize(("button", "chosen"), [("Yes", "always"), ("No", "never")])
+def test_whether_to_save_is_asked_until_the_choice_is_remembered(mocker, button, chosen):
+    _app = QApplication.instance() or QApplication([])
+    mocker.patch.object(expand, "mw", None)
+    config = {"deck": "Mine", "save_changes": "ask"}
+    mocker.patch.object(expand.settings, "load", side_effect=lambda: dict(config))
+    mocker.patch.object(expand.settings, "save", side_effect=config.update)
+    remember, asked = False, []
+
+    def answer(box):
+        asked.append(box.text())
+        box.checkBox().setChecked(remember)
+        return QMessageBox.StandardButton[button]
+
+    mocker.patch.object(QMessageBox, "exec", answer)
+    save = button == "Yes"
+    assert expand._wants_saving() == save
+    assert config["save_changes"] == "ask"
+    remember = True
+    assert expand._wants_saving() == save
+    assert config == {"deck": "Mine", "save_changes": chosen}
+    assert expand._wants_saving() == save
+    assert len(asked) == 2

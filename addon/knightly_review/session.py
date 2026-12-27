@@ -179,12 +179,14 @@ class Session:
                 return self.add(path, action, move)
             send({"type": "skipped", "path": path})
 
-    def comment(self, path: list[str], text: str) -> None:
+    def comment(self, path: list[str], text: str, typing: bool = False) -> None:
+        """`typing`: more may follow at once, and the card needs no answer yet."""
         explore.set_comment(self.game, path, text)
         if self.busy:  # the game is about to be replaced by the one being worked on, which gets it too
             self.written.append((path, text))
         self.dirty = True
-        send({"type": "game", "pgn": str(self.game), "dirty": True})
+        if not typing:
+            send({"type": "game", "pgn": str(self.game), "dirty": True})
 
     def replied(self, generation: int, moves: list) -> None:
         self._on_main(lambda: send({"type": "replies", "path": self.path, "moves": moves}), generation)

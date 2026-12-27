@@ -5,6 +5,14 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+
+- When you leave a card with unsaved moves or comments, the question whether to save them has *Remember my choice and don't ask again*. The choice is then used for every card. Change it in the settings, under *Leaving a card with unsaved changes*.
+
+### Fixed
+
+- A comment written on the back just before answering the card is no longer lost.
+
 ## [0.5.0] - 2026-12-27
 
 ### Added

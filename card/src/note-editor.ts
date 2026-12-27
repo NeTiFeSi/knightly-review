@@ -1,8 +1,9 @@
-// The box where the comment on the position shown is written. It goes to the add-on as it is typed.
+// The box where the comment on the position shown is written. It goes to the add-on as it is typed, which answers
+// once the player pauses.
 import { h, ownKeys } from './dom';
 import { send } from './kept';
 
-const WAIT = 300; // ms after the last key
+const WAIT = 300; // ms after the last key until the add-on is asked to answer
 
 export class NoteEditor {
   readonly el = h('textarea', 'kr-note-edit');
@@ -21,6 +22,8 @@ export class NoteEditor {
       if (busy()) return void (this.el.value = was);
       window.clearTimeout(this.timer);
       const path = this.path();
+      // At once: the player may leave the card before the pause.
+      send({ op: 'comment', path, text: this.el.value, typing: true });
       this.timer = window.setTimeout(() => this.send(path), WAIT);
     });
     // Not `readOnly`: the keys would then be Anki's shortcuts, and grade the card. Composed text can't be cancelled, and

@@ -11,8 +11,8 @@ from collections.abc import Callable
 from typing import Any
 
 from aqt import gui_hooks, mw
+from aqt.qt import QCheckBox, QMessageBox
 from aqt.reviewer import Reviewer
-from aqt.utils import askUser
 
 from . import collection as kc
 from . import settings
@@ -41,17 +41,43 @@ def _quit() -> None:
 
 
 def _leave() -> bool:
-    """The back is going away: stop the engines, offer to save what was done on it, and remove the cards of mistakes
-    that turned out to hold. Returns whether the reviewer's card is one of those."""
+    """The back is going away: stop the engines, save what was done on it if the player wants that, and remove the cards
+    of mistakes that turned out to hold. Returns whether the reviewer's card is one of those."""
     global _session
-    session, _session = _session, None
-    if session is None:
+    session = _session
+    if session is None or session.closed:  # closed: the question below is open
         return False
     session.close()
-    question = "Save the moves and comments you added to this game?"
-    if session.dirty and mw.col is not None and askUser(question, title="Knightly Review"):
-        session.save()
-    return mw.col is not None and session.clear()
+    try:
+        if session.dirty and mw.col is not None and _wants_saving():
+            session.save()
+        return mw.col is not None and session.clear()
+    finally:
+        # Not before: what the card still sends while the question is open belongs to this session.
+        if _session is session:
+            _session = None
+
+
+def _wants_saving() -> bool:
+    """Whether to save what the player added to a game: what they chose for good, or else what they answer now."""
+    chosen = settings.load().get("save_changes")
+    if chosen in ("always", "never"):
+        return chosen == "always"
+    yes, no = QMessageBox.StandardButton.Yes, QMessageBox.StandardButton.No
+    box = QMessageBox(mw)
+    box.setIcon(QMessageBox.Icon.Question)
+    box.setWindowTitle("Knightly Review")
+    box.setText("Save the moves and comments you added to this game?")
+    box.setStandardButtons(yes | no)
+    box.setDefaultButton(yes)
+    box.setEscapeButton(no)
+    remember = QCheckBox("Remember my choice and don't ask again")
+    remember.setToolTip("You can change it in Tools → Knightly Review → Settings.")
+    box.setCheckBox(remember)
+    save = box.exec() == yes
+    if remember.isChecked():
+        settings.save({**settings.load(), "save_changes": "always" if save else "never"})
+    return save
 
 
 _grade: tuple[int, int] | None = None  # (card id, the ease the front's tries earned)
@@ -181,7 +207,7 @@ ON_CARD: dict[str, Callable[[Any, Request], None]] = {
 ON_GAME: dict[str, Callable[[Session, list[str], Request], None]] = {
     "open": lambda session, path, r: session.open(path),
     "add": lambda session, path, r: session.add(path, r["action"], r.get("move", "")),
-    "comment": lambda session, path, r: session.comment(path, r["text"]),
+    "comment": lambda session, path, r: session.comment(path, r["text"], r.get("typing", False)),
     "pause": lambda session, path, r: session.pause(),
     "assess": lambda session, path, r: session.assess(r["id"], path, r["moves"]),
     "save": _save,
@@ -199,7 +225,10 @@ def _handle(request: Request) -> None:
         opts = settings.options()
         if op not in NEED_NO_ENGINE and not (opts.stockfish_path and opts.maia_model):
             return _refuse(request, "Set up Stockfish and Maia-3 in Tools → Knightly Review → Settings.")
-        ON_GAME[op](_session_of(card, opts), request.get("path", []), request)
+        session = _session_of(card, opts)
+        if session.closed and op not in NEED_NO_ENGINE:  # the player is leaving the card
+            return
+        ON_GAME[op](session, request.get("path", []), request)
 
 
 def _session_of(card: Any, opts: Any) -> Session:
