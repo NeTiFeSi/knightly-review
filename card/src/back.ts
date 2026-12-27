@@ -253,9 +253,8 @@ export class Back {
     const node = this.current;
     const here = () => !this.gone && this.current === node;
     const say = (text: string) => {
-      if (here() && this.analysing && !this.live) this.depth.textContent = text;
+      if (here() && this.analysing) this.depth.textContent = text;
     };
-    this.live = undefined; // with the threats turned on, the position is the same
     say('Loading…');
     loadMobile()
       .then(
@@ -271,8 +270,7 @@ export class Back {
             {
               live: (depth, moves, wdl) => {
                 if (!here()) return;
-                this.live = { depth, moves, wdl, deepening: 0 };
-                this.paint();
+                this.found({ depth, moves, wdl, deepening: 0 });
               },
               replies: moves => {
                 if (!here()) return;
@@ -405,9 +403,8 @@ export class Back {
       return;
     }
     if (msg.path.join(' ') !== here.join(' ')) return;
-    this.live = msg;
     this.writeList();
-    this.paint();
+    this.found(msg);
   }
 
   /** The back's first words: how the front went, and the answers. */
@@ -437,20 +434,25 @@ export class Back {
     this.threatKey.style.display = this.shown.threats ? '' : 'none';
   }
 
-  /** Arrows, bars and depth for the current position, from the file and from the live search. */
-  private paint(): void {
-    this.paintArrows();
-    const { live, current: node } = this;
-    const best = live?.moves[0];
-    this.bars.sf.evaluation(best ? evaluationOf(best) : node.eval);
-    this.bars.maia.score(live?.wdl ?? node.info.wdl);
-    if (!live) return; // the line may say that the analysis is loading
+  /** What the live search has now. */
+  private found(live: NonNullable<Back['live']>): void {
+    this.live = live;
     this.depth.textContent =
       'Stockfish, depth ' +
       live.depth +
       ', multipv ' +
       live.moves.length +
       (live.deepening ? ' · deepening ' + live.deepening + ' other positions' : '');
+    this.paint();
+  }
+
+  /** Arrows and bars for the current position, from the file and from the live search. */
+  private paint(): void {
+    this.paintArrows();
+    const { live, current: node } = this;
+    const best = live?.moves[0];
+    this.bars.sf.evaluation(best ? evaluationOf(best) : node.eval);
+    this.bars.maia.score(live?.wdl ?? node.info.wdl);
   }
 
   private showBoard(): void {

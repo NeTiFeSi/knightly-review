@@ -10,6 +10,7 @@ const game = parseGame('1. e4 e5 2. Qh5 $2 ( 2. Nf3 $1 ) 2... Nc6 *')!;
 describe('the analysis on the phone', () => {
   let asked: Listener[];
   const line = () => document.querySelector('.kr-depth')!.textContent;
+  const bar = () => document.querySelector('.kr-evalbar-text')!.textContent;
   const click = (text: string) =>
     [...document.querySelectorAll('button')].find(b => b.textContent === text)!.dispatchEvent(new Event('click'));
 
@@ -42,14 +43,16 @@ describe('the analysis on the phone', () => {
     expect(line()).toBe('');
   });
 
-  it('says so when it starts again for the threats', async () => {
+  it('says so when it starts again for the threats, and keeps what it had', async () => {
     await vi.waitFor(() => expect(asked).toHaveLength(1));
-    asked[0].live(20, [], null);
+    asked[0].live(20, [{ uci: 'g1f3', san: 'Nf3', cp: 777, mate: null, nag: 1, info: {} }], null);
+    expect(bar()).toBe('+7.8');
     click('Threats');
     expect(line()).toBe('Loading…');
     await vi.waitFor(() => expect(asked).toHaveLength(2));
     asked[1].replies([]);
     expect(line()).toBe('Loading…');
+    expect(bar()).toBe('+7.8');
     asked[1].live(3, [], null);
     expect(line()).toBe('Stockfish, depth 3, multipv 0');
     click('Threats'); // remembered
