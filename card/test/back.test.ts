@@ -1,4 +1,5 @@
 // @vitest-environment happy-dom
+import type { Key } from 'chessground/types';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { Back } from '../src/back';
 import type { Listener } from '../src/mobile/engine';
@@ -6,6 +7,26 @@ import { keep } from '../src/kept';
 import { mistakeAt, parseGame } from '../src/moves';
 
 const game = parseGame('1. e4 e5 2. Qh5 $2 ( 2. Nf3 $1 ) 2... Nc6 *')!;
+
+describe('the board on the phone', () => {
+  it('takes moves without the analysis', async () => {
+    keep('kr-analyse', '0');
+    document.body.innerHTML = '<div id="kr-root"></div>';
+    const fresh = parseGame('1. e4 e5 2. Qh5 $2 ( 2. Nf3 $1 ) 2... Nc6 *')!;
+    const back = new Back(document.getElementById('kr-root')!, fresh, mistakeAt(fresh, 3)!, 'key');
+    const { cg } = back['frame'].board;
+    const active = () => document.querySelector('.kr-active .kr-san')!.textContent;
+    const play = async (from: Key, to: Key, san: string) => {
+      [from, to].forEach(k => cg.selectSquare(k));
+      await vi.waitFor(() => expect(active()).toMatch(san)); // chessground tells of a move a little later
+    };
+    await play('b1', 'c3', 'Nc3'); // not in the file
+    await play('g8', 'f6', 'Nf6');
+    back.prev();
+    back.prev();
+    await play('g1', 'f3', 'Nf3'); // the file's
+  });
+});
 
 describe('the analysis on the phone', () => {
   let asked: Listener[];
