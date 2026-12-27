@@ -24,6 +24,8 @@ export interface Listener {
   replies(moves: LiveMove[]): void;
   threats(moves: Threat[]): void;
   status(text: string): void;
+  /** Maia-3 does not answer, and why. The analysis goes on without it. */
+  noMaia(why: string): void;
 }
 
 export interface Assessment {
@@ -51,11 +53,19 @@ class Stockfish {
   private readonly worker: Worker;
   private onLine: (line: string) => void = () => {};
   private queue: Promise<void> = Promise.resolve();
+  /** Rejects when the worker fails: a search would wait for its answer without end. */
+  private readonly failed: Promise<never>;
 
-  constructor(onError: (message: string) => void) {
+  constructor(onError: () => void) {
     this.worker = new Worker(new URL(FILES.stockfish + '#_krg_stockfish.wasm', document.baseURI).href);
     this.worker.onmessage = e => this.onLine(String(e.data));
-    this.worker.onerror = e => onError(e.message || 'Stockfish did not start');
+    this.failed = new Promise((_, fail) => {
+      this.worker.onerror = e => {
+        fail(new Error(e.message || 'it did not start'));
+        onError();
+      };
+    });
+    this.failed.catch(() => {}); // it may fail between two searches
     this.worker.postMessage('uci');
   }
 
@@ -65,7 +75,7 @@ class Stockfish {
 
   /** Search `fen` until Stockfish says bestmove. `onDepth` gets the lines of each completed depth, best first, and
    * returns false to end the search. `only`: the moves to search, all without it. `ms`: the most
-   * it may take. */
+   * it may take. Rejects when Stockfish fails. */
   search(
     fen: string,
     lines: number,
@@ -104,7 +114,7 @@ class Stockfish {
         );
       });
     this.queue = this.queue.then(run);
-    return this.queue;
+    return Promise.race([this.queue, this.failed]);
   }
 
   close(): void {
@@ -152,14 +162,12 @@ class Maia {
 let stockfish: Stockfish | undefined;
 let maia: Promise<Maia> | undefined;
 let generation = 0;
-let listener: Listener | undefined;
 
 /** Stockfish, with nothing left to do of what it was asked before. */
 function readyStockfish(): Stockfish {
   if (stockfish) stockfish.stop();
   else
-    stockfish = new Stockfish(message => {
-      listener?.status('Stockfish stopped: ' + message);
+    stockfish = new Stockfish(() => {
       stockfish?.close();
       stockfish = undefined;
     });
@@ -199,6 +207,8 @@ class Asked {
   }
 }
 
+const reason = (e: unknown): string => (e instanceof Error ? e.message : String(e));
+
 /** One analysis, until the next one or `stop`. */
 class Look {
   private readonly mine = ++generation;
@@ -211,7 +221,6 @@ class Look {
     private readonly p: Position,
     private readonly to: Listener,
   ) {
-    listener = to;
     this.sf = readyStockfish();
     this.at = new Asked(p.fens[p.fens.length - 1]);
   }
@@ -220,8 +229,8 @@ class Look {
     return this.mine === generation;
   }
 
-  private fail(e: unknown): void {
-    if (this.current) this.to.status('Stockfish or Maia-3 stopped: ' + (e instanceof Error ? e.message : String(e)));
+  private noMaia(e: unknown): void {
+    if (this.current) this.to.noMaia(reason(e));
   }
 
   async run(): Promise<void> {
@@ -230,7 +239,7 @@ class Look {
       if (!maia) this.to.status('Loading Maia-3…');
       ({ policy: this.policy, wdl: this.wdl } = await (await readyMaia()).ask(this.p));
     } catch (e) {
-      this.fail(e);
+      this.noMaia(e);
     }
     if (!this.current) return;
     this.to.status('Loading Stockfish…');
@@ -239,7 +248,7 @@ class Look {
       if (this.current && this.p.threats) await this.threats();
       if (this.current) await this.live();
     } catch (e) {
-      this.fail(e);
+      if (this.current) this.to.status('Stockfish stopped: ' + reason(e));
     }
   }
 
@@ -286,7 +295,7 @@ class Look {
     try {
       if (maia) ({ policy } = await (await maia).ask({ fens: [fen], ratings: this.p.ratings, theirs: !this.p.theirs }));
     } catch (e) {
-      this.fail(e); // Stockfish's threats and the analysis go on without it
+      this.noMaia(e); // Stockfish's threats and the analysis go on without it
     }
     const missing = other.standard(new Set(likely(policy))).filter(uci => !first.some(l => l.uci === uci));
     const rest = missing.length && this.current ? await this.quick(other, missing.length, missing, THREAT_MS) : [];
@@ -326,7 +335,6 @@ export const look = (p: Position, to: Listener): Promise<void> => new Look(p, to
 /** Every move of a position, judged, and what Maia-3 would play there: what a game being played needs. */
 export async function assess(fens: string[], ratings: Position['ratings']): Promise<Assessment> {
   const mine = ++generation;
-  listener = undefined;
   const sf = readyStockfish();
   const { policy, wdl } = await (await readyMaia()).ask({ fens, ratings, theirs: false });
   const at = new Asked(fens[fens.length - 1]);

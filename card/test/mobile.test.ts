@@ -158,11 +158,64 @@ describe('the analysis on the phone', () => {
     vi.stubGlobal('window', {
       ort: { env: { wasm: {} }, Tensor: class {}, InferenceSession: { create: async () => ({ run }) } },
     });
-    const seen = { live: vi.fn(), replies: vi.fn(), threats: vi.fn(), status: vi.fn() };
+    const seen = { live: vi.fn(), replies: vi.fn(), threats: vi.fn(), status: vi.fn(), noMaia: vi.fn() };
     await look({ fens: [START], ratings: { white: 1500, black: 1500 }, theirs: false, threats: true }, seen);
     expect(run).toHaveBeenCalledTimes(2);
-    expect(seen.status).toHaveBeenCalledWith('Stockfish or Maia-3 stopped: out of memory');
+    expect(seen.noMaia).toHaveBeenCalledWith('out of memory');
     expect(seen.threats.mock.calls[0][0]).toHaveLength(1);
     expect(seen.live).toHaveBeenCalled();
+  });
+
+  it('ends with the error when Stockfish fails while Maia-3 loads, and starts another the next time', async () => {
+    vi.resetModules(); // no Stockfish and no Maia-3 yet
+    const engine = await import('../src/mobile/engine');
+    const workers: Broken[] = [];
+    class Broken {
+      onerror = (_: { message?: string }) => {};
+      postMessage = vi.fn();
+      terminate = vi.fn();
+      constructor() {
+        workers.push(this);
+      }
+    }
+    vi.stubGlobal('Worker', Broken);
+    vi.stubGlobal('document', { baseURI: 'http://card/' });
+    const create = async () => {
+      workers[workers.length - 1].onerror({});
+      throw new Error('no such file');
+    };
+    vi.stubGlobal('window', { ort: { env: { wasm: {} }, InferenceSession: { create } } });
+    const seen = { live: vi.fn(), replies: vi.fn(), threats: vi.fn(), status: vi.fn(), noMaia: vi.fn() };
+    const position = { fens: [START], ratings: { white: 1500, black: 1500 }, theirs: false };
+    for (const n of [1, 2]) {
+      await engine.look(position, seen);
+      expect(seen.noMaia).toHaveBeenLastCalledWith('no such file');
+      expect(seen.status).toHaveBeenLastCalledWith('Stockfish stopped: it did not start');
+      expect(workers).toHaveLength(n);
+      expect(workers[n - 1].terminate).toHaveBeenCalled();
+    }
+  });
+
+  it('tells a game being played at once when Stockfish fails', async () => {
+    vi.resetModules();
+    const engine = await import('../src/mobile/engine');
+    let worker: { onerror: (e: { message: string }) => void };
+    class Broken {
+      onerror = (_: { message: string }) => {};
+      postMessage(text: string) {
+        if (text.startsWith('go')) queueMicrotask(() => worker.onerror({ message: 'out of memory' }));
+      }
+      terminate() {}
+      constructor() {
+        worker = this;
+      }
+    }
+    vi.stubGlobal('Worker', Broken);
+    vi.stubGlobal('document', { baseURI: 'http://card/' });
+    const run = async () => ({ logits_move: { data: new Float32Array(4352) }, logits_value: { data: [0, 0, 0] } });
+    vi.stubGlobal('window', {
+      ort: { env: { wasm: {} }, Tensor: class {}, InferenceSession: { create: async () => ({ run }) } },
+    });
+    await expect(engine.assess([START], { white: 1500, black: 1500 })).rejects.toThrow('out of memory');
   });
 });
