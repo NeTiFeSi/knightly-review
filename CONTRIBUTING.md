@@ -11,7 +11,7 @@ You need Python 3.11+ and Node.js 24+.
 ```sh
 pip install -e core --group core/pyproject.toml:dev
 pip install "aqt[qt]"
-(cd card && npm ci && npm run typecheck && npm test && npm run build)
+(cd card && npm ci && npm run format:check && npm run typecheck && npm test && npm run build)
 ruff check . && ruff format --check .
 python addon/build.py --dev
 mypy
