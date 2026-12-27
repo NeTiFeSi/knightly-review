@@ -14,6 +14,7 @@ pip install "aqt[qt]"
 (cd card && npm ci && npm run typecheck && npm test && npm run build)
 ruff check . && ruff format --check .
 python addon/build.py --dev
+mypy
 pytest     # no network or engine needed
 ```
 

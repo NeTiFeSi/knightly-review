@@ -12,7 +12,7 @@ knightly = "knightly.cli:main"
 
 [dependency-groups]
 # Anki's own tools, and numpy, which Maia-3's test needs.
-dev = ["coverage>=7", "numpy", "pytest>=9", "pytest-mock>=3", "ruff>=0.17"]
+dev = ["coverage>=7", "mypy>=2", "numpy", "pytest>=9", "pytest-mock>=3", "ruff>=0.17", "types-requests"]
 
 [tool.setuptools.dynamic]
 version = { attr = "knightly.__version__" }

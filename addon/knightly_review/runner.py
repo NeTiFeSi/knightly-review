@@ -106,8 +106,12 @@ class Updater:
                 log.exception("the run failed")
                 self.say(f"Failed: {e}")
                 if manual:
-                    err = str(e)
-                    mw.taskman.run_on_main(lambda: showWarning(f"Knightly Review: {err}"))
+                    text = f"Knightly Review: {e}"
+
+                    def warn() -> None:
+                        showWarning(text)
+
+                    mw.taskman.run_on_main(warn)
             else:
                 for w in res.warnings:
                     self.say(f"Warning: {w}")

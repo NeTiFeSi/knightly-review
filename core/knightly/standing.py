@@ -7,7 +7,7 @@ errors). When the numbers are too few to tell, that is what is said (None)."""
 from __future__ import annotations
 
 import math
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from typing import Any
 
 BETTER, SAME, WORSE = 1, 0, -1
@@ -56,7 +56,7 @@ def lost(apart: Sequence[float]) -> int | None:
 
 
 def verdicts(
-    you: dict[str, dict], them: dict[str, dict], apart: dict[str, Sequence[float]]
+    you: dict[str, dict], them: dict[str, dict], apart: Mapping[str, Sequence[float]]
 ) -> dict[str, dict[str, int | None]]:
     """Of every measure that has a better and a worse, by key and measure. `apart`: what `lost` takes, by phase."""
     out: dict[str, dict[str, int | None]] = {key: {"lost": lost(x)} for key, x in apart.items()}

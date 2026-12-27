@@ -69,6 +69,13 @@ def _bg(work, done, fail=None) -> None:
     threading.Thread(target=run, daemon=True).start()
 
 
+def _copy(text: str) -> None:
+    clipboard = QApplication.clipboard()
+    assert clipboard is not None
+    clipboard.setText(text)
+    tooltip("Copied")
+
+
 def _button(label: str, do: Callable[[], object]) -> QPushButton:
     button = QPushButton(label)
     button.clicked.connect(lambda: do())
@@ -138,7 +145,7 @@ class EngineDialog(QDialog):
             gl.addWidget(QLabel(f"Install it yourself with {opt.manager}, then press “Check again”:"))
             cmd = QLineEdit(opt.command)
             cmd.setReadOnly(True)
-            copy = _button("Copy", lambda: (QApplication.clipboard().setText(opt.command), tooltip("Copied")))
+            copy = _button("Copy", lambda: _copy(opt.command))
             cmd_row = _row(cmd, copy)
             if opt.argv:
                 run = _button("Run it for me", lambda: self.run_option(opt, run))
@@ -268,10 +275,12 @@ class AccountsTable(QWidget):
         lay.setContentsMargins(0, 0, 0, 0)
         self.table = QTableWidget(0, 2)
         self.table.setHorizontalHeaderLabels(["Site", "Your username"])
-        header = self.table.horizontalHeader()
+        header, rows = self.table.horizontalHeader(), self.table.verticalHeader()
+        assert header is not None  # one without rows is false
+        assert rows is not None
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
-        self.table.verticalHeader().setVisible(False)
+        rows.setVisible(False)
         self.table.setSelectionBehavior(QAbstractItemView.SelectionBehavior.SelectRows)
         self.table.setToolTip(
             "A name in PGN files is matched against the White and\n"
@@ -300,13 +309,18 @@ class AccountsTable(QWidget):
         for r in sorted({i.row() for i in self.table.selectedIndexes()}, reverse=True):
             self.table.removeRow(r)
 
+    def _site(self, row: int) -> str:
+        box = self.table.cellWidget(row, 0)
+        assert isinstance(box, QComboBox)
+        return box.currentData()
+
     def accounts(self) -> list[dict]:
         out = []
         for r in range(self.table.rowCount()):
             item = self.table.item(r, 1)
             name = item.text().strip() if item else ""
             if name:
-                out.append({"source": self.table.cellWidget(r, 0).currentData(), "name": name})
+                out.append({"source": self._site(r), "name": name})
         return out
 
     def add_if_missing(self, source: str, name: str) -> None:
@@ -315,7 +329,7 @@ class AccountsTable(QWidget):
             return
         for r in range(self.table.rowCount()):
             item = self.table.item(r, 1)
-            if self.table.cellWidget(r, 0).currentData() == source and not (item and item.text().strip()):
+            if self._site(r) == source and not (item and item.text().strip()):
                 self.table.setItem(r, 1, QTableWidgetItem(name))
                 return
         self.add_row(source, name)
@@ -352,7 +366,7 @@ class PathList(QWidget):
             self.list.takeItem(self.list.row(item))
 
     def paths(self) -> list[str]:
-        return [self.list.item(i).text() for i in range(self.list.count())]
+        return [item.text() for i in range(self.list.count()) if (item := self.list.item(i)) is not None]
 
 
 class SettingsDialog(QDialog):
@@ -424,8 +438,8 @@ class SettingsDialog(QDialog):
         self.maia_status = _wrapped()
         self.maia_dl = _button("Download (66 MB)", self.download_maia)
         f.addRow("Maia-3:", _row(self.maia_status, self.maia_dl, wide=self.maia_status))
-        self.depth = _number(6, 40, int(self.cfg["depth"]))
-        f.addRow("Search depth:", self.depth)
+        self.search_depth = _number(6, 40, int(self.cfg["depth"]))
+        f.addRow("Search depth:", self.search_depth)
         self.threads = _number(0, 256, int(self.cfg["threads"]), lowest="all CPU cores but one")
         f.addRow("Stockfish threads:", self.threads)
         self.hash = _number(16, 65536, int(self.cfg["hash_mb"]), suffix=" MB")
@@ -559,7 +573,7 @@ class SettingsDialog(QDialog):
                 "contact_email": self.contact.text().strip(),
                 "stockfish_path": self.engine_path,
                 "maia_model": self.maia_model,
-                "depth": self.depth.value(),
+                "depth": self.search_depth.value(),
                 "threads": self.threads.value(),
                 "hash_mb": self.hash.value(),
                 "history_days": self.days.value(),

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 import threading
-from collections.abc import Callable, Iterable, Iterator, Sequence
+from collections.abc import Callable, Generator, Iterable, Sequence
 from contextlib import AbstractContextManager, ExitStack
 from typing import Any
 
@@ -33,7 +33,7 @@ def _wider(best: Eval, last: Eval, mover: chess.Color) -> bool:
 
 def live_lines(
     board: chess.Board, search: Callable[[int], AbstractContextManager[Any]]
-) -> Iterator[tuple[int, dict[chess.Move, Eval]]]:
+) -> Generator[tuple[int, dict[chess.Move, Eval]], None, None]:
     """(depth, evaluations best first) as a search of `board` deepens. `search(n)` opens one with `n` lines, giving
     python-chess infos."""
     legal = board.legal_moves.count()
@@ -109,9 +109,9 @@ def positions(game: chess.pgn.Game, floor: int) -> list[tuple[chess.Board, int, 
         epd = board.epd()
         if epd in out or board.is_game_over():
             continue
-        scored = [c for c in node.variations if c.eval() is not None]
-        depth = min((c.eval_depth() or floor for c in scored), default=0)
-        mate = bool(scored) and any(c.eval().is_mate() for c in scored if c.is_main_variation())
+        scored = [(c, score) for c in node.variations if (score := c.eval()) is not None]
+        depth = min((c.eval_depth() or floor for c, _ in scored), default=0)
+        mate = any(score.is_mate() for c, score in scored if c.is_main_variation())
         out[epd] = (board, depth, mate)
     return list(out.values())
 
@@ -122,7 +122,8 @@ REPLY_DEPTH = 14  # of the one search of every move that judges the opponent's l
 
 def likely(policy: Sequence[tuple[chess.Move, float]]) -> list[chess.Move]:
     """The moves of `policy` (most likely first) that a card shows for the opponent: up to 80 % of it, six at most."""
-    out, total = [], 0.0
+    out: list[chess.Move] = []
+    total = 0.0
     for move, p in policy:
         if len(out) == REPLIES or total >= REPLY_MASS:
             break
@@ -349,8 +350,10 @@ def refresh(
         of_game = mainline and child.is_main_variation()
         if of_game and old in nags.BAD and deeper and held is not None and best is not None:
             # A move that is no longer among the search's lines is not known to hold.
-            holds = found and nags.holds(best, evals[child.move], board.turn) and _plain(child)
-            held.note(child.ply(), depth, found["nag"] if holds else None, best.mate is not None)
+            holds = (
+                found["nag"] if found and nags.holds(best, evals[child.move], board.turn) and _plain(child) else None
+            )
+            held.note(child.ply(), depth, holds, best.mate is not None)
         if not found:
             continue
         new = found["nag"]

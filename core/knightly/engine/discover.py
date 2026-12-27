@@ -71,9 +71,9 @@ def _candidates(engines_dir: str | None) -> Iterable[tuple[str, str]]:
         for p in sorted(glob.glob(os.path.join(engines_dir, "**", f"stockfish*{exe}"), recursive=True), reverse=True):
             if os.path.isfile(p) and (exe or os.access(p, os.X_OK)):
                 yield p, "downloaded"
-    p = shutil.which(NAME)
-    if p:
-        yield p, "PATH"
+    installed = shutil.which(NAME)
+    if installed:
+        yield installed, "PATH"
     if sys.platform == "darwin":
         for prefix in ("/opt/homebrew/bin", "/usr/local/bin"):
             yield os.path.join(prefix, NAME), "Homebrew"

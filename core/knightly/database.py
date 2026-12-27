@@ -80,9 +80,8 @@ class Index:
                 "draw": scores.count(0.5),
                 "loss": scores.count(0.0),
             }
-            for move, scores in moves.items()
+            for move, scores in sorted(moves.items(), key=lambda x: -len(x[1]))
         ]
-        rows.sort(key=lambda r: -r["games"])
         games = sorted((entry for entry, _ in found), key=lambda g: g.date, reverse=True)
         return {
             "games": len(found),
@@ -117,11 +116,11 @@ def update(index: Index, opts: Options, cache_path: Path | None) -> None:
         path = stamp[0]
         try:
             game = pgnfiles.read_mainline(path.read_text(encoding="utf-8-sig"))
-            start = game.headers.board() if game else None  # raises for a bad FEN or an unknown variant
+            if game is None:
+                continue
+            start = game.headers.board()  # raises for a bad FEN or an unknown variant
         except (OSError, UnicodeDecodeError, ValueError):
             log.exception("could not read %s", path)
-            continue
-        if game is None:
             continue
         h = game.headers
         white, black = h.get("White", "?"), h.get("Black", "?")
