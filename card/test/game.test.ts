@@ -97,7 +97,9 @@ describe('the arrows', () => {
 
   it('of the moves played in the game are known as such, and no others', () => {
     const gameArrows = (node: typeof before) =>
-      arrowsAt(node, mistake, new Set(node.children.map(c => c.uci!)), []).filter(a => a.game).map(a => a.uci);
+      arrowsAt(node, mistake, new Set(node.children.map(c => c.uci!)), [])
+        .filter(a => a.game)
+        .map(a => a.uci);
     expect(gameArrows(before)).toEqual(['d1h5']); // the mistake
     expect(gameArrows(game.root)).toEqual(['e2e4']);
     expect(gameArrows(mistake)).toEqual(['b8c6']);
@@ -116,7 +118,9 @@ describe('the arrows', () => {
       return arrowsAt(at, g.root.children[0], own, []).some(a => a.game);
     };
     // Saved in the file: the game ended where its summary is.
-    const saved = parseGame('1. e4 e5 2. Qh5 { Loses 12%. After the game: Loss by resignation, 2 moves (0-1). } Nc6 3. Bc4 *')!;
+    const saved = parseGame(
+      '1. e4 e5 2. Qh5 { Loses 12%. After the game: Loss by resignation, 2 moves (0-1). } Nc6 3. Bc4 *',
+    )!;
     expect([0, 1, 2, 3, 4].map(ply => dashed(saved, ply))).toEqual([true, true, true, false, false]);
     // Our note says it before the summary does, and the player's own words do not.
     const last = (moves: string) => parseGame(moves + ' *')!.last;
@@ -134,9 +138,7 @@ describe('the arrows', () => {
     const move = (uci: string, nag: number, info = {}) => ({ uci, nag, san: '', cp: 0, mate: null, info });
     const replies = [move('g1f3', 1, { p: 0.5 }), move('h2h4', 6, { p: 0.3 })];
     const shown = (sf: boolean, maia: boolean) =>
-      arrowsAt(before, mistake, new Set(['a2a3']), [], replies, { sf, maia }).map(
-        a => a.uci + (a.maia ? ' maia' : ''),
-      );
+      arrowsAt(before, mistake, new Set(['a2a3']), [], replies, { sf, maia }).map(a => a.uci + (a.maia ? ' maia' : ''));
     expect(shown(true, false)).toEqual(['d1h5', 'g1f3', 'b1c3', 'd2d4', 'f1c4', 'a2a3']);
     expect(shown(false, true)).toEqual(['d1h5', 'g1f3 maia', 'a2a3', 'h2h4 maia']);
     expect(shown(true, true)).toEqual(['d1h5', 'g1f3 maia', 'b1c3', 'd2d4', 'f1c4', 'a2a3', 'h2h4 maia']);

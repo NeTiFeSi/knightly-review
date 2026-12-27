@@ -78,7 +78,10 @@ export class Front {
     this.floating?.remove();
     this.replay(replay);
     this.setAwaiting(true);
-    this.frame.say('', (this.before.turn === 'white' ? 'White' : 'Black') + ' to move. Find a better move than in the game.');
+    this.frame.say(
+      '',
+      (this.before.turn === 'white' ? 'White' : 'Black') + ' to move. Find a better move than in the game.',
+    );
   }
 
   /** Whether a move is waited for; otherwise one was made, and can be made again. */

@@ -29,7 +29,13 @@ describe('judging a search on the phone', () => {
   });
 
   it('draws Maia-3’s moves up to 80 %', () => {
-    expect(likely([['a', 0.5], ['b', 0.35], ['c', 0.1]])).toEqual(['a', 'b']);
+    expect(
+      likely([
+        ['a', 0.5],
+        ['b', 0.35],
+        ['c', 0.1],
+      ]),
+    ).toEqual(['a', 'b']);
   });
 });
 
@@ -65,7 +71,10 @@ describe('Maia-3 on the phone', () => {
 describe('the threats on the phone', () => {
   type Score = Parameters<typeof threats>[0];
   const found = (now: Score, lines: Parameters<typeof threats>[2], free?: Score) =>
-    threats(now, free ? [now, now, free, free, free] : [], lines, 20, true, [['d2d4', 0.6], ['a2a3', 0.3]]).map(t => [t.uci, t.expected, t.info.gain]);
+    threats(now, free ? [now, now, free, free, free] : [], lines, 20, true, [
+      ['d2d4', 0.6],
+      ['a2a3', 0.3],
+    ]).map(t => [t.uci, t.expected, t.info.gain]);
 
   it('are the add-on’s', () => {
     // a search of the missing moves comes after the first: they are sorted again
@@ -108,7 +117,11 @@ describe('the threats on the phone', () => {
 
   it('are looked for after a pass, which is not possible in check', () => {
     expect(passed(START)!.split(' ')[1]).toBe('b');
-    expect(passed('rnbqkbnr/1pp1pppp/p7/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 3')!.split(' ').slice(1, 4)).toEqual(['b', 'KQkq', '-']);
+    expect(passed('rnbqkbnr/1pp1pppp/p7/3pP3/8/8/PPPP1PPP/RNBQKBNR w KQkq d6 0 3')!.split(' ').slice(1, 4)).toEqual([
+      'b',
+      'KQkq',
+      '-',
+    ]);
     expect(passed('rnbqkbnr/1pp1pppp/p7/1B1pP3/8/8/PPPP1PPP/RNBQK1NR b KQkq - 1 3')).toBeUndefined();
   });
 });
@@ -130,7 +143,9 @@ describe('the analysis on the phone', () => {
         const moves = legalMoves(fen).slice(0, lines);
         queueMicrotask(() => {
           moves.forEach((m, i) =>
-            this.onmessage({ data: `info depth 11 multipv ${i + 1} score cp ${theirs && !i ? 500 : 0} nodes 1 pv ${m.standard}` }),
+            this.onmessage({
+              data: `info depth 11 multipv ${i + 1} score cp ${theirs && !i ? 500 : 0} nodes 1 pv ${m.standard}`,
+            }),
           );
           this.onmessage({ data: 'bestmove ' + moves[0].standard });
         });
@@ -140,7 +155,9 @@ describe('the analysis on the phone', () => {
     const run = vi.fn().mockRejectedValue(new Error('out of memory'));
     vi.stubGlobal('Worker', Stockfish);
     vi.stubGlobal('document', { baseURI: 'http://card/' });
-    vi.stubGlobal('window', { ort: { env: { wasm: {} }, Tensor: class {}, InferenceSession: { create: async () => ({ run }) } } });
+    vi.stubGlobal('window', {
+      ort: { env: { wasm: {} }, Tensor: class {}, InferenceSession: { create: async () => ({ run }) } },
+    });
     const seen = { live: vi.fn(), replies: vi.fn(), threats: vi.fn(), status: vi.fn() };
     await look({ fens: [START], ratings: { white: 1500, black: 1500 }, theirs: false, threats: true }, seen);
     expect(run).toHaveBeenCalledTimes(2);

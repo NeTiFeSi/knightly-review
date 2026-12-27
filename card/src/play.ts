@@ -78,7 +78,8 @@ export class PlayView {
         this.engine = engine;
         void this.next();
       },
-      () => this.fail('they are not in this collection yet: open Anki with the add-on on the computer, then sync both.'),
+      () =>
+        this.fail('they are not in this collection yet: open Anki with the add-on on the computer, then sync both.'),
     );
   }
 
@@ -234,12 +235,15 @@ export class PlayView {
   }
 
   private draw(): void {
-    this.board.show(this.match.node, { movable: !this.paused && !!this.engine && this.match.node.turn === this.match.mine });
+    this.board.show(this.match.node, {
+      movable: !this.paused && !!this.engine && this.match.node.turn === this.match.mine,
+    });
     this.players.captured(this.match.fens(), !!this.match.left);
     this.list.textContent = '';
     this.match.plies.forEach((p, i) => {
       const n = this.match.firstPly + i;
-      if (n % 2 === 0 || i === 0) this.list.appendChild(h('span', 'kr-num', Math.floor(n / 2) + 1 + (n % 2 ? '…' : '.')));
+      if (n % 2 === 0 || i === 0)
+        this.list.appendChild(h('span', 'kr-num', Math.floor(n / 2) + 1 + (n % 2 ? '…' : '.')));
       const s = markOf(p.nag);
       const el = this.list.appendChild(h('span', 'kr-move' + (s ? ' kr-nag-' + s[1] : ''), p.san));
       if (s) el.appendChild(h('span', 'kr-glyph', s[0]));

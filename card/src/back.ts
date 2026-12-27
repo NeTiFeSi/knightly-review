@@ -131,7 +131,11 @@ export class Back {
     for (const [who, text, name] of [
       ['sf', 'SF arrows', 'The moves Stockfish finds good'],
       ['maia', 'Maia arrows', 'The moves Maia-3 expects from players of that rating'],
-      ['threats', 'Threats', 'What the side that is not to move would win by a move now, beyond what any free move does'],
+      [
+        'threats',
+        'Threats',
+        'What the side that is not to move would win by a move now, beyond what any free move does',
+      ],
     ] as const) {
       const b = button(controls, text, () => {
         this.shown[who] = !this.shown[who];
@@ -169,7 +173,9 @@ export class Back {
     ])
       entry(h('span', 'kr-legend-item'), kind, text);
     entry(this.threatKey, 'threat', 'threat');
-    legend.appendChild(h('span', 'kr-legend-keys', 'wider: more players play it · SF rank −win% lost · M Maia rank, % of players'));
+    legend.appendChild(
+      h('span', 'kr-legend-keys', 'wider: more players play it · SF rank −win% lost · M Maia rank, % of players'),
+    );
   }
 
   private desktopSide(): HTMLElement {
@@ -438,7 +444,10 @@ export class Back {
     this.bars.sf.evaluation(best ? evaluationOf(best) : node.eval);
     this.bars.maia.score(live?.wdl ?? node.info.wdl);
     this.depth.textContent = live
-      ? 'Stockfish, depth ' + live.depth + ', multipv ' + live.moves.length +
+      ? 'Stockfish, depth ' +
+        live.depth +
+        ', multipv ' +
+        live.moves.length +
         (live.deepening ? ' · deepening ' + live.deepening + ' other positions' : '')
       : '';
   }

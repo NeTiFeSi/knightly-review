@@ -99,7 +99,9 @@ class Stockfish {
         };
         this.worker.postMessage('setoption name MultiPV value ' + lines);
         this.worker.postMessage('position fen ' + fen);
-        this.worker.postMessage('go depth ' + depth + (ms ? ' movetime ' + ms : '') + (only.length ? ' searchmoves ' + only.join(' ') : ''));
+        this.worker.postMessage(
+          'go depth ' + depth + (ms ? ' movetime ' + ms : '') + (only.length ? ' searchmoves ' + only.join(' ') : ''),
+        );
       });
     this.queue = this.queue.then(run);
     return this.queue;

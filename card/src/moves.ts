@@ -121,7 +121,11 @@ function build(src: Node<PgnNodeData>, parent: MoveNode, pos: Chess): void {
 }
 
 /** A comment without its commands (`[%eval …]`, `[%kr …]`, …). */
-const wordsOf = (comment: string): string => comment.replace(/\[%[^\]]*\]/g, ' ').replace(/\s+/g, ' ').trim();
+const wordsOf = (comment: string): string =>
+  comment
+    .replace(/\[%[^\]]*\]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 
 export function addMove(parent: MoveNode, made: Made, said: Partial<MoveNode> = {}): MoveNode {
   const node = { ...made, ply: parent.ply + 1, nags: [], comment: '', info: {}, parent, children: [], ...said };
@@ -137,7 +141,10 @@ export function lineTo(node: MoveNode): MoveNode[] {
 }
 
 /** Its moves, in UCI. */
-export const pathTo = (node: MoveNode): string[] => lineTo(node).slice(1).map(n => n.uci!);
+export const pathTo = (node: MoveNode): string[] =>
+  lineTo(node)
+    .slice(1)
+    .map(n => n.uci!);
 
 /** Its positions, oldest first. */
 export const fensTo = (node: MoveNode): string[] => lineTo(node).map(n => n.fen);
@@ -221,7 +228,13 @@ export function splitSummaries(comment: string): { text: string; summaries: { ti
   const parts = comment.split(SUMMARY);
   const summaries = [];
   for (let i = 1; i < parts.length; i += 2)
-    summaries.push({ title: parts[i], items: parts[i + 1].split(' • ').map(x => x.trim()).filter(x => x) });
+    summaries.push({
+      title: parts[i],
+      items: parts[i + 1]
+        .split(' • ')
+        .map(x => x.trim())
+        .filter(x => x),
+    });
   return { text: parts[0].trim(), summaries };
 }
 
