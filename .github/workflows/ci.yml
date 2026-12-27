@@ -83,13 +83,14 @@ jobs:
           python -m pip install --upgrade pip && python -m pip install "aqt[qt]" --group core/pyproject.toml:dev
       - name: Bundle the core and python-chess into the add-on folder
         run: python addon/build.py --dev
-      - run: mypy
       - name: Add-on tests
         env:
           QT_QPA_PLATFORM: offscreen
         run: |
           coverage run --source=addon/knightly_review --omit='*/vendor/*' -m pytest addon/tests
           coverage report --format=markdown >> "$GITHUB_STEP_SUMMARY"
+      - name: Types  # after the tests, which must do without a python-chess of their own
+        run: python -m pip install -e core && mypy
       - name: Build the .ankiaddon
         run: python addon/build.py
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
