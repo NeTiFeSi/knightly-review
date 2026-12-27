@@ -22,5 +22,5 @@ The Python package `knightly`, no Anki imports.
 - `engine/`: Stockfish (search, discovery, download) and Maia-3.
 
 ```bash
-python -m unittest discover -s tests
+pytest tests
 ```

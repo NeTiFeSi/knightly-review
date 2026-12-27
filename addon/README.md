@@ -5,6 +5,6 @@ Runs the core in a background thread and keeps one note per annotated PGN file. 
 ```bash
 (cd ../card && npm ci && npm run build)
 python build.py --dev            # fills vendor/ and card/
-python -m unittest discover -s tests   # needs `pip install anki`
+pytest tests                     # needs `pip install "aqt[qt]"`
 python build.py                  # dist/knightly_review.ankiaddon
 ```
