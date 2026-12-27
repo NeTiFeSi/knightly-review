@@ -5,6 +5,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-27
+
 ### Added
 
 - *Play from here* has a *Take back* button on your turn: it takes back your last move and Maia-3's reply, as many times as you like, down to the starting position, and gives the clocks back. It is there too when the game has ended, unless you resigned (#166).
@@ -405,7 +407,8 @@ First public release.
 - Anki 25.07 or newer (the add-on needs Python 3.11 or newer; building from source also needs Python 3.11+ and
   Node.js).
 
-[Unreleased]: https://github.com/NeTiFeSi/knightly-review/compare/v0.4.1...HEAD
+[Unreleased]: https://github.com/NeTiFeSi/knightly-review/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/NeTiFeSi/knightly-review/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/NeTiFeSi/knightly-review/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/NeTiFeSi/knightly-review/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/NeTiFeSi/knightly-review/compare/v0.2.1...v0.3.0
