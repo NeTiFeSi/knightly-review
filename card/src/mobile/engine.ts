@@ -17,6 +17,7 @@ const SETTLE = 10;
 const GAP = 5;
 const REPLY_DEPTH = 11;
 const THREAT_MS = 2000; // for each search for threats, which can take long in a decided position
+const START_MS = 30000; // until Stockfish's first word: a worker without its .wasm says nothing, not even an error
 const PLAY_DEPTH = 11; // of the search of every move that marks the moves of a game being played
 
 export interface Listener {
@@ -58,11 +59,20 @@ class Stockfish {
 
   constructor(onError: () => void) {
     this.worker = new Worker(new URL(FILES.stockfish + '#_krg_stockfish.wasm', document.baseURI).href);
-    this.worker.onmessage = e => this.onLine(String(e.data));
     this.failed = new Promise((_, fail) => {
-      this.worker.onerror = e => {
-        fail(new Error(e.message || 'it did not start'));
+      const stopped = (message?: string) => {
+        this.worker.terminate();
+        fail(new Error(message || 'Stockfish did not start'));
         onError();
+      };
+      const timer = setTimeout(stopped, START_MS);
+      this.worker.onmessage = e => {
+        clearTimeout(timer);
+        this.onLine(String(e.data));
+      };
+      this.worker.onerror = e => {
+        clearTimeout(timer);
+        stopped(e.message);
       };
     });
     this.failed.catch(() => {}); // it may fail between two searches
@@ -116,10 +126,6 @@ class Stockfish {
     this.queue = this.queue.then(run);
     return Promise.race([this.queue, this.failed]);
   }
-
-  close(): void {
-    this.worker.terminate();
-  }
 }
 
 /* eslint-disable @typescript-eslint/no-explicit-any */
@@ -166,11 +172,12 @@ let generation = 0;
 /** Stockfish, with nothing left to do of what it was asked before. */
 function readyStockfish(): Stockfish {
   if (stockfish) stockfish.stop();
-  else
-    stockfish = new Stockfish(() => {
-      stockfish?.close();
-      stockfish = undefined;
+  else {
+    const started = new Stockfish(() => {
+      if (stockfish === started) stockfish = undefined;
     });
+    stockfish = started;
+  }
   return stockfish;
 }
 
