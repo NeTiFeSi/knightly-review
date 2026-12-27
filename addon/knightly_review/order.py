@@ -98,7 +98,7 @@ def _cards(col: Collection, mid: int, did: DeckId) -> Sequence[Sequence[int]]:
     """Of the note type `mid` in the deck and its subdecks: id, note, number, type, queue, position, and the deck of
     those that are in a filtered one for now."""
     dids = ",".join(str(d) for d in col.decks.deck_and_child_ids(did))
-    assert col.db
+    assert col.db is not None
     return col.db.all(
         "select c.id, c.nid, c.ord, c.type, c.queue, c.due, c.odid from cards c join notes n on n.id = c.nid "
         f"where n.mid = ? and (c.did in ({dids}) or c.odid in ({dids})) order by c.nid, c.ord",

@@ -53,7 +53,7 @@ def ensure_installed(col: Collection, card_dir: Path = CARD_DIR) -> dict:
         nt["css"] = css
         mm.add_dict(nt)
         added = mm.by_name(MODEL)
-        assert added
+        assert added is not None
         return added
     names = [f["name"] for f in nt["flds"]]
     if names != list(FIELDS) or nt.get("type") != MODEL_CLOZE:

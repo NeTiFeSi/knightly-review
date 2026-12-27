@@ -71,7 +71,7 @@ def _bg(work, done, fail=None) -> None:
 
 def _copy(text: str) -> None:
     clipboard = QApplication.clipboard()
-    assert clipboard
+    assert clipboard is not None
     clipboard.setText(text)
     tooltip("Copied")
 
@@ -276,8 +276,8 @@ class AccountsTable(QWidget):
         self.table = QTableWidget(0, 2)
         self.table.setHorizontalHeaderLabels(["Site", "Your username"])
         header, rows = self.table.horizontalHeader(), self.table.verticalHeader()
-        assert header
-        assert rows
+        assert header is not None  # one without rows is false
+        assert rows is not None
         header.setSectionResizeMode(0, QHeaderView.ResizeMode.ResizeToContents)
         header.setSectionResizeMode(1, QHeaderView.ResizeMode.Stretch)
         rows.setVisible(False)
@@ -366,7 +366,7 @@ class PathList(QWidget):
             self.list.takeItem(self.list.row(item))
 
     def paths(self) -> list[str]:
-        return [item.text() for i in range(self.list.count()) if (item := self.list.item(i))]
+        return [item.text() for i in range(self.list.count()) if (item := self.list.item(i)) is not None]
 
 
 class SettingsDialog(QDialog):
