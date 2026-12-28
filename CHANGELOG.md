@@ -5,6 +5,8 @@ and the project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [0.5.1] - 2026-12-28
+
 ### Added
 
 - When you leave a card with unsaved moves or comments, the question whether to save them has *Remember my choice and don't ask again*. The choice is then used for every card. Change it in the settings, under *Leaving a card with unsaved changes*.
@@ -12,6 +14,7 @@ and the project follows [Semantic Versioning](https://semver.org/).
 ### Fixed
 
 - A comment written on the back just before answering the card is no longer lost.
+- When your moves and comments can't be saved as you leave a card, for example because the game's file can't be written, a message says so. Before, the add-on could also stop offering to save on later cards until Anki was restarted.
 - On AnkiDroid, the board on the back takes moves also while *Stockfish + Maia-3* is off. Before, only the buttons and the move list worked.
 
 ## [0.5.0] - 2026-12-27
@@ -416,7 +419,8 @@ First public release.
 - Anki 25.07 or newer (the add-on needs Python 3.11 or newer; building from source also needs Python 3.11+ and
   Node.js).
 
-[Unreleased]: https://github.com/NeTiFeSi/knightly-review/compare/v0.5.0...HEAD
+[Unreleased]: https://github.com/NeTiFeSi/knightly-review/compare/v0.5.1...HEAD
+[0.5.1]: https://github.com/NeTiFeSi/knightly-review/compare/v0.5.0...v0.5.1
 [0.5.0]: https://github.com/NeTiFeSi/knightly-review/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/NeTiFeSi/knightly-review/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/NeTiFeSi/knightly-review/compare/v0.3.0...v0.4.0
